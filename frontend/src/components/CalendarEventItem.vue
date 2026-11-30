@@ -216,20 +216,15 @@ const handleFocus = () => {
   transform: scale(1.02);
 }
 
-.event-item:focus {
-  outline: 2px solid var(--on-event, var(--on-event-ink));
-  outline-offset: -2px;
-  border-color: var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 2px var(--focus-ring);
-  z-index: var(--z-sticky);
-  position: relative;
-}
-
+/* The ring is painted inside the chip: `.day-events` clips the cell, so an
+   outer shadow lost its top and right edges. The 2px --on-event border stays
+   between the ring and the event fill, where the chip ink clears 4.5:1. */
+.event-item:focus,
 .event-item.focused {
-  outline: 2px solid var(--on-event, var(--on-event-ink));
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
   border-color: var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 2px var(--focus-ring);
+  box-shadow: none;
   z-index: var(--z-sticky);
   position: relative;
 }
@@ -346,13 +341,13 @@ const handleFocus = () => {
   }
 }
 
-/* High Contrast drops the focus box-shadow; an outline keeps the focused chip
-   visible against its own event colour. */
+/* High Contrast keeps the outline inside the cell too, so the day cell cannot
+   clip it. */
 @media (forced-colors: active) {
   .event-item:focus,
   .event-item.focused {
     outline: 2px solid Highlight;
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 </style>

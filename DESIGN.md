@@ -1,0 +1,95 @@
+# Design
+
+The project's design memory. Read it before a frontend change; update the relevant section and add a dated
+line under Decisions in the same PR. Tokens live in `frontend/src/styles/theme.css`; the doctrine is
+`docs/design/frontend-doctrine.md`.
+
+## Subject
+
+Calvin is a self-hosted Raspberry Pi dashboard for a household: calendars, photos and web services on a
+wall panel, a phone or a desktop browser. Its primary job is to be read at a glance from across the room,
+then operated by touch or a remote without a pointer.
+
+## Where it lives
+
+Vue 3 + Vite under `frontend/src/`; FastAPI serves the built app. The dev-only component gallery is
+`/ui-gallery.html` (`frontend/src/dev/UiGallery.vue`, entry `ui-gallery-main.js`), and the plugin renderer
+gallery is `/renderer-gallery.html`. `gallery.pages` at the repo root lists the gallery for design-shots.
+
+## Tokens
+
+Light ("Paper"): `--bg-0` `#eef1f4`, `--bg-1` `#ffffff`, `--ink` `#1b242b`, `--ink-2` `#5d6b75`,
+`--line` `#dde3e8`, `--focus` `#e08a1e`.
+Dark ("Backlit"): `--bg-0` `#0e1316`, `--bg-1` `#151c21`, `--ink` `#eaf0f3`, `--ink-2` `#9aa7b0`,
+`--line` `#27313a`, `--focus` `#f3b052`.
+
+`--focus-ring: color-mix(in srgb, var(--focus) 75%, var(--ink))` in the light theme and `var(--focus)` in
+the dark one. Orange means action, selection or focus only. Calendar chips use the `--event-1` … `--event-8`
+palette and pick `--on-event-ink` or `--on-event-ink-dark` by the fill's luminance.
+
+## Type
+
+IBM Plex Sans Condensed for display roles, IBM Plex Sans for UI and body, IBM Plex Mono for data. The
+semantic scale: `--text-dense` 0.6rem (calendar chrome), `--text-caption` 0.75, `--text-meta` 0.8,
+`--text-body` 0.9, `--text-label` 1, `--text-title` 1.15, `--text-display` 1.7rem. Weights are 400/500/600
+only.
+
+## Spacing and layout
+
+A 4px grid in role tokens (`--gap-1` … `--gap-8`, `--gap-inline`, `--gap-stack`, `--gap-group`,
+`--gap-section`), panel insets `--panel-pad-x/y`. Radii: `--radius-control` 8px, `--radius-card` 12px,
+`--radius-panel` 16px, `--radius-round` 999px. Elevation only `--elev-1` and `--elev-2`. Breakpoints:
+phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×480 kiosk), wide is ≥ 1024px.
+
+```
+┌ clock bar ──────────────────────────────────────────────┐
+│ CAL·VIN              clock                    status   │
+├ region (calendar) ─────────────┬ region (photos) ───────┤
+│ month / week grid, day cells    │ slideshow             │
+│ event chips inside day cells    │                      │
+├ region (services) ─────────────┴───────────────────────┤
+│ plugin cards / list rows                               │
+└────────────────────────────────────────────────────────┘
+```
+
+## Components
+
+- `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in a day cell;
+  gallery entry `gallery-calendar-chip`; default, focused, selected, focused+selected, long title,
+  multi-day start/middle/end, focused at the cell's top-right edge.
+- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
+- `frontend/src/components/ui/` — the shared blocks (Button, TextField, Card, ListRow, Popover, Menu,
+  Tabs, Dialog, ColourField, …), each with a gallery section. Use these before a one-off.
+- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
+
+## Principles
+
+1. Roles, not sizes: components use semantic tokens; raw scales live in `theme.css`.
+2. One component per job; extend `components/ui/` rather than restyling a control in feature code.
+3. Orange means "act here", "selected" or "focused"; never decoration.
+4. The wall is read from across the room: dense calendar chrome, but every focus state must remain visible.
+5. Every rule is checked by a test, not by memory.
+
+## Quality floor, added
+
+Works at 390px with no horizontal scroll, at 1280px, and on the 800×480 kiosk. Visible keyboard focus on
+every control; focus rings stay inside clipping boundaries. Reduced motion honoured; forced-colors mode
+keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, in light and dark.
+
+## Seeing it run
+
+```
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5179
+~/.agents/bin/design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
+  --out "$(git rev-parse --git-dir)/design-shots/after"
+```
+
+The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone/fixtures/api-mock.js`).
+`design-shots` needs Playwright: set `DESIGN_SHOTS_PLAYWRIGHT` to the project's `playwright` binary.
+
+## Decisions
+
+- 2026-11-30 — CLV-512: the calendar event chip's focus ring is an inset `--focus-ring` outline at
+  `outline-offset: -2px`, so the day cell's clipping boundary cannot cut its top and right edges.
+- 2026-11-30 — The UI gallery follows `prefers-color-scheme` when no `?theme`/`?mode` query is given, so
+  design-shots' light and dark passes show both modes.

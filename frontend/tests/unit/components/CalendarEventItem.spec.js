@@ -4,6 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import CalendarEventItem from "@/components/CalendarEventItem.vue";
@@ -284,6 +286,32 @@ describe("CalendarEventItem", () => {
       const wrapper = createWrapper();
 
       expect(wrapper.find(".event-item").attributes("tabindex")).toBe("0");
+    });
+  });
+
+  describe("Focus ring (CLV-512)", () => {
+    // jsdom cannot paint, so pin the CSS contract: the ring is drawn inside
+    // the chip because the day cell clips anything that bleeds past its edge.
+    const source = readFileSync(
+      resolve(__dirname, "../../../src/components/CalendarEventItem.vue"),
+      "utf-8"
+    );
+    const focusRules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => /\.event-item\s*:\s*focus|\.event-item\.focused/.test(selector))
+      .map(([, selector, body]) => ({ selector: selector.trim(), body }));
+
+    it("draws the --focus-ring outline inside the chip", () => {
+      const ring = focusRules.find(({ body }) => body.includes("--focus-ring"));
+
+      expect(ring, "no focus rule uses the --focus-ring token").toBeTruthy();
+      expect(ring.body).toMatch(/outline:\s*2px solid var\(--focus-ring\)/);
+      expect(ring.body).toMatch(/outline-offset:\s*-2px/);
+    });
+
+    it("does not draw the focus ring outside the chip, where the cell clips it", () => {
+      for (const { selector, body } of focusRules) {
+        expect(body, selector).not.toMatch(/box-shadow:\s*0\s+0\s+0\s+2px\s+var\(--focus-ring\)/);
+      }
     });
   });
 });

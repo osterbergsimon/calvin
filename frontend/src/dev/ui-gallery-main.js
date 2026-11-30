@@ -1,5 +1,6 @@
 // Dev-only entry for the UI gallery (see /ui-gallery.html).
 import { createApp } from "vue";
+import { createPinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import "../styles/main.css";
 import "../styles/theme.css";
@@ -13,4 +14,6 @@ const router = createRouter({
   routes: [{ path: "/:any(.*)*", component: { render: () => null } }],
 });
 
-createApp(UiGallery).use(router).mount("#gallery");
+// The calendar chip reads its colours and ink through the calendar/config
+// stores, exactly as it does in the app.
+createApp(UiGallery).use(createPinia()).use(router).mount("#gallery");
