@@ -54,12 +54,16 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
 
 ## Components
 
-- `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in a day cell;
-  gallery entry `gallery-calendar-chip`; default, focused, selected, focused+selected, long title,
-  multi-day start/middle/end, focused at the cell's top-right edge.
+- `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in the week/agenda
+  and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
+  `gallery-calendar-chip`; default, focused, selected, focused+selected, focused with a forced hover,
+  long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
+  top-right edge.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
-- `frontend/src/components/ui/` — the shared blocks (Button, TextField, Card, ListRow, Popover, Menu,
-  Tabs, Dialog, ColourField, …), each with a gallery section. Use these before a one-off.
+- `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
+  InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
+  ScopeLine, SettingRowStack, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have
+  only their own tests. Use these before a one-off.
 - `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
 
 ## Principles
@@ -78,10 +82,12 @@ keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, i
 
 ## Seeing it run
 
+From the repo root, one command starts the gallery, shoots it, and stops the server:
+
 ```
-cd frontend && npm run dev -- --host 127.0.0.1 --port 5179
-~/.agents/bin/design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
-  --out "$(git rev-parse --git-dir)/design-shots/after"
+design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
+  --out "$(git rev-parse --git-dir)/design-shots/after" \
+  --serve "npm --prefix frontend run dev -- --host 127.0.0.1 --port 5179 --strictPort"
 ```
 
 The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone/fixtures/api-mock.js`).
@@ -90,6 +96,10 @@ The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone
 ## Decisions
 
 - 2026-11-30 — CLV-512: the calendar event chip's focus ring is an inset `--focus-ring` outline at
-  `outline-offset: -2px`, so the day cell's clipping boundary cannot cut its top and right edges.
+  `outline-offset: -2px` over a 2px inset `--on-event` separator, so the ring never sits directly on the
+  event fill (where several colours are below 3:1) and the day cell's clipping boundary cannot cut it.
 - 2026-11-30 — The UI gallery follows `prefers-color-scheme` when no `?theme`/`?mode` query is given, so
   design-shots' light and dark passes show both modes.
+- 2026-12-01 — CLV-512 review: a focused chip clears its endcap margins and hover transform so the ring
+  stays inside the cell at every width; forced colours thicken the outline (4px) instead of recolouring
+  only; gallery fixtures include the real single-day start+end flags and a focused multi-day state.

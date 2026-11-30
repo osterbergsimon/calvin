@@ -182,6 +182,18 @@
               />
             </div>
           </div>
+          <div class="ui-gallery__chip-cell ui-gallery__chip-cell--hover">
+            <span class="ui-gallery__chip-label">Focused, forced hover</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
           <div class="ui-gallery__chip-cell">
             <span class="ui-gallery__chip-label">Long title</span>
             <div class="ui-gallery__chip-events">
@@ -223,6 +235,18 @@
                 :day-index="0"
                 :event-index="0"
                 :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day middle, focused</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.middle"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
               />
             </div>
           </div>
@@ -682,8 +706,10 @@ const galleryChipEvents = {
     end: "2026-11-22T11:00:00",
     color: "#275f86",
     _isMultiDay: false,
-    _isStart: false,
-    _isEnd: false,
+    // CalendarView marks a single-day event as both start and end, which adds
+    // the two endcap margins that used to push a focused chip under the clip.
+    _isStart: true,
+    _isEnd: true,
     _isMiddle: false,
   },
   long: {
@@ -693,8 +719,8 @@ const galleryChipEvents = {
     end: "2026-11-22T15:00:00",
     color: "#275f86",
     _isMultiDay: false,
-    _isStart: false,
-    _isEnd: false,
+    _isStart: true,
+    _isEnd: true,
     _isMiddle: false,
   },
   start: {
@@ -908,6 +934,13 @@ onMounted(syncGalleryColours);
   gap: var(--gap-1);
   overflow: hidden;
   overflow-x: clip;
+}
+/* Static stand-in for :hover in the gallery. The zero-specificity :where lets
+   the chip's own focused rule (transform: none) win, as it does for a real
+   hover, so the focused shot proves the ring is not scaled under the clip. */
+:where(.ui-gallery__chip-cell--hover) :deep(.event-item) {
+  opacity: 0.9;
+  transform: scale(1.02);
 }
 
 .ui-gallery__full-sheet {

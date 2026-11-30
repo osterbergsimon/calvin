@@ -300,18 +300,52 @@ describe("CalendarEventItem", () => {
       .filter(([, selector]) => /\.event-item\s*:\s*focus|\.event-item\.focused/.test(selector))
       .map(([, selector, body]) => ({ selector: selector.trim(), body }));
 
-    it("draws the --focus-ring outline inside the chip", () => {
+    it("draws the --focus-ring outline inside the chip over a --on-event separator", () => {
       const ring = focusRules.find(({ body }) => body.includes("--focus-ring"));
 
       expect(ring, "no focus rule uses the --focus-ring token").toBeTruthy();
       expect(ring.body).toMatch(/outline:\s*2px solid var\(--focus-ring\)/);
       expect(ring.body).toMatch(/outline-offset:\s*-2px/);
+      // The outline covers the border, so a second inset --on-event band is
+      // what keeps the ring from sitting directly on the event fill.
+      expect(ring.body).toMatch(/box-shadow:\s*inset 0 0 0 2px var\(--on-event/);
+    });
+
+    it("keeps the separator when a focused chip is also selected", () => {
+      const combined = focusRules.find(({ selector }) =>
+        /\.focused\.selected|:focus\.selected/.test(selector)
+      );
+
+      expect(combined, "no focused + selected rule").toBeTruthy();
+      expect(combined.body).toMatch(/inset 0 0 0 2px var\(--on-event/);
+    });
+
+    it("pulls the focused chip back inside the cell, without the hover lift", () => {
+      const box = focusRules.find(({ body }) => body.includes("margin-inline"));
+
+      expect(box, "no focus rule clears the endcap margins").toBeTruthy();
+      expect(box.body).toMatch(/margin-inline:\s*0/);
+      expect(box.body).toMatch(/transform:\s*none/);
+
+      const hover = focusRules.find(({ selector }) =>
+        /:focus:hover|\.focused:hover/.test(selector)
+      );
+      expect(hover, "no focused + hover rule").toBeTruthy();
+      expect(hover.body).toMatch(/transform:\s*none/);
     });
 
     it("does not draw the focus ring outside the chip, where the cell clips it", () => {
       for (const { selector, body } of focusRules) {
         expect(body, selector).not.toMatch(/box-shadow:\s*0\s+0\s+0\s+2px\s+var\(--focus-ring\)/);
       }
+    });
+
+    it("thickens the forced-colors outline as well as recolouring it", () => {
+      const forced = focusRules.find(({ body }) => body.includes("Highlight"));
+
+      expect(forced, "no forced-colors focus rule").toBeTruthy();
+      expect(forced.body).toMatch(/outline:\s*4px solid Highlight/);
+      expect(forced.body).toMatch(/outline-offset:\s*-4px/);
     });
   });
 });
