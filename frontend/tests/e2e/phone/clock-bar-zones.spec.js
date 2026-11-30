@@ -292,17 +292,48 @@ for (const scenario of SCENARIOS) {
   }
 }
 
-// What gives way, in order (calvin-r7lb): every tile name goes before any tile
-// value loses a character; the room name ends in an ellipsis; nothing, the
-// menu included, is ever drawn past the screen edge.
+// What gives way, in order (calvin-r7lb, CLV-514): every tile name goes before
+// any tile value loses a character; a value that is cut must still draw about
+// four characters or its whole tile is dropped; the room name ends in an
+// ellipsis; nothing, the menu included, is ever drawn past the screen edge.
 const cutFlags = page =>
   page.evaluate(() => {
+    const visible = el => {
+      const box = el.getBoundingClientRect();
+      let left = box.left;
+      let right = box.right;
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const style = getComputedStyle(a);
+        if (!["hidden", "clip", "auto", "scroll"].includes(style.overflowX)) continue;
+        const clip = a.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        right = Math.min(right, clip.right);
+      }
+      return Math.max(0, right - left);
+    };
+    const scaleOf = el => {
+      let scale = 1;
+      for (let a = el; a; a = a.parentElement) {
+        const zoom = parseFloat(getComputedStyle(a).zoom);
+        if (Number.isFinite(zoom) && zoom > 0 && zoom !== 1) scale *= zoom;
+      }
+      return scale;
+    };
     const cells = [...document.querySelectorAll(".clock-bar-horizontal .status__cell")];
     const cut = el => el.scrollWidth > el.clientWidth + 1;
-    const valueCut = cells
-      .map(cell => cell.querySelector(".status__cell-value"))
-      .filter(el => el && cut(el))
-      .map(el => el.textContent.trim());
+    const valueCut = [];
+    const unreadable = [];
+    for (const cell of cells) {
+      const el = cell.querySelector(".status__cell-value");
+      if (!el || !cut(el)) continue;
+      const text = el.textContent.trim();
+      const natural = el.scrollWidth * scaleOf(el);
+      const drawn = visible(el);
+      const floor = text.length ? natural * (Math.min(4, text.length) / text.length) : 0;
+      valueCut.push(text);
+      if (drawn + 1 < floor)
+        unreadable.push(`${text} drew ${Math.round(drawn)} of ${Math.round(natural)}px`);
+    }
     const nameWhole = cells
       .map(cell => cell.querySelector(".status__cell-text"))
       .filter(el => el && el.clientWidth > 2)
@@ -310,7 +341,7 @@ const cutFlags = page =>
     const nameCut = cells
       .map(cell => cell.querySelector(".status__cell-text"))
       .filter(el => el && cut(el)).length;
-    return { valueCut, nameWhole, nameCut };
+    return { valueCut, nameWhole, nameCut, unreadable };
   });
 
 const pastScreenEdge = page =>
@@ -363,9 +394,9 @@ const openLive = async (page, { tiles, config = {}, kiosk = null, kioskExtras = 
 const expectOrderly = async page => {
   expect(collisions(await measure(page, ".clock-bar-horizontal"))).toEqual([]);
   expect(await pastScreenEdge(page)).toEqual([]);
-  const { valueCut, nameWhole } = await cutFlags(page);
-  // A value may only be cut once every name is already gone.
-  if (valueCut.length) expect({ valueCut, nameWhole }).toEqual({ valueCut, nameWhole: [] });
+  const { unreadable } = await cutFlags(page);
+  // A cut value is allowed only above the four-character floor (CLV-514).
+  expect(unreadable).toEqual([]);
 };
 
 test.describe("what gives way in a crowded live bar", () => {
@@ -385,14 +416,8 @@ test.describe("what gives way in a crowded live bar", () => {
       for (let width = 1500; width >= 500; width -= 50) {
         await page.setViewportSize({ width, height: 800 });
         await page.waitForTimeout(120);
-        const { valueCut, nameWhole } = await cutFlags(page);
-        expect({
-          width,
-          valueCut: valueCut.length && nameWhole.length ? [valueCut, nameWhole] : [],
-        }).toEqual({
-          width,
-          valueCut: [],
-        });
+        const { unreadable } = await cutFlags(page);
+        expect({ width, unreadable }).toEqual({ width, unreadable: [] });
       }
     });
   }

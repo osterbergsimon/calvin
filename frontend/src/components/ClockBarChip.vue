@@ -3,6 +3,7 @@
     v-if="editable"
     class="clock-bar-chip"
     :class="{ 'is-selected': selected }"
+    :style="hidden ? { display: 'none' } : null"
     role="button"
     tabindex="0"
     :aria-label="label"
@@ -36,6 +37,9 @@ defineProps({
   index: { type: Number, default: 0 },
   count: { type: Number, default: 1 },
   label: { type: String, default: "" },
+  // The editor takes a tile that cannot fit out of the bar; it still stays
+  // mounted so it can measure itself back in when the bar gets wider.
+  hidden: { type: Boolean, default: false },
 });
 defineEmits(["select", "move"]);
 </script>

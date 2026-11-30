@@ -2,6 +2,7 @@
   <ClockBarChip
     :editable="editable"
     :selected="selected"
+    :hidden="unfit"
     :part-id="partId"
     :zone="zone"
     :index="index"
@@ -75,6 +76,7 @@
       :ids="instanceIds"
       :orientation="orientation"
       :size="part.sizePx ?? null"
+      @unfit-change="onUnfitChange"
     />
 
     <BarActionCluster v-else-if="partId === 'status'" :compact="orientation === 'vertical'" />
@@ -82,7 +84,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import BarActionCluster from "./BarActionCluster.vue";
 import BarLogo from "./BarLogo.vue";
 import ClockBarChip from "./ClockBarChip.vue";
@@ -118,9 +120,16 @@ const props = defineProps({
   // The side bar's compact-time layout draws a non-stacked date vertically.
   compactDate: { type: Boolean, default: false },
 });
-defineEmits(["select", "move", "select-screen"]);
+const emit = defineEmits(["select", "move", "select-screen", "unfit-change"]);
 
 const isTile = computed(() => isTilePart(props.partId));
+// A tile whose cells all dropped is hidden in the editor's bar and listed
+// below it instead (CLV-514).
+const unfit = ref(false);
+function onUnfitChange(ids) {
+  unfit.value = ids.length > 0;
+  emit("unfit-change", { partId: props.partId, ids });
+}
 // A single tile chip carries its own instance id; the live bar's grouped
 // "tiles" part carries the whole run.
 const instanceIds = computed(() => (isTile.value ? [tileInstanceId(props.partId)] : props.tileIds));

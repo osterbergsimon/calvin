@@ -87,6 +87,7 @@
                 :selected-part="selectedPart"
                 @select-part="selectPart"
                 @move-part="onMovePart"
+                @unfit-change="event => onUnfitChange(event, 'horizontal')"
               />
               <ClockBarVertical
                 v-else
@@ -99,8 +100,28 @@
                 :selected-part="selectedPart"
                 @select-part="selectPart"
                 @move-part="onMovePart"
+                @unfit-change="event => onUnfitChange(event, 'vertical')"
               />
               <div class="cbe-page-body" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div v-if="unfitParts.length" class="cbe-unfit" data-test="clock-bar-unfit">
+            <span class="cbe-unfit-title">Not enough room:</span>
+            <div class="cbe-unfit-chips">
+              <button
+                v-for="partId in unfitParts"
+                :key="partId"
+                type="button"
+                class="cbe-unfit-chip"
+                :class="{ 'is-selected': selectedPart === partId }"
+                :data-part-id="partId"
+                :aria-label="`${labelFor(partId)} doesn't fit at this size`"
+                @click.stop="selectPart(partId)"
+              >
+                <span class="cbe-unfit-name">{{ labelFor(partId) }}</span>
+                <span class="cbe-unfit-why">Doesn't fit at this size</span>
+              </button>
             </div>
           </div>
 
@@ -500,6 +521,22 @@ const resolved = computed(() => {
 });
 const shapeDesign = computed(() => resolved.value[shape.value]);
 const hiddenParts = computed(() => shapeDesign.value.hidden || []);
+// Tiles whose value has no readable fragment: the bar drops them (as the live
+// bar does) and the stage lists them below it as dimmed chips (CLV-514).
+const unfitSet = ref(new Set());
+const onUnfitChange = (event, fromShape) => {
+  if (fromShape !== shape.value) return;
+  const next = new Set(unfitSet.value);
+  if (event.ids.length) next.add(event.partId);
+  else next.delete(event.partId);
+  unfitSet.value = next;
+};
+const shownPartIds = computed(
+  () => new Set(zoneKeys.value.flatMap(key => shapeDesign.value.zones[key] || []))
+);
+const unfitParts = computed(() =>
+  [...unfitSet.value].filter(partId => shownPartIds.value.has(partId))
+);
 
 const resetDraft = () => {
   designState.value = cloneDesign(
@@ -1174,6 +1211,63 @@ onMounted(() => {
     linear-gradient(var(--line-soft), var(--line-soft)) padding-box,
     var(--bg-2);
   opacity: 0.5;
+}
+
+.cbe-unfit {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--gap-2);
+  padding: var(--gap-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.cbe-unfit-title {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+
+.cbe-unfit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.cbe-unfit-chip {
+  display: flex;
+  min-height: var(--touch-target);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  padding: var(--gap-1) var(--gap-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.cbe-unfit-name {
+  color: var(--ink-2);
+  font-size: var(--text-body);
+}
+
+.cbe-unfit-why {
+  font-size: var(--text-meta);
+}
+
+.cbe-unfit-chip.is-selected {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 30%, transparent);
+}
+
+.cbe-unfit-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .cbe-shelf {

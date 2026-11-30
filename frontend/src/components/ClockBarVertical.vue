@@ -31,6 +31,7 @@
             :compact-date="compactDate"
             @select="$emit('select-part', $event)"
             @move="$emit('move-part', $event)"
+            @unfit-change="$emit('unfit-change', $event)"
           />
           <ClockBarPart
             part-id="date"
@@ -47,6 +48,7 @@
             :compact-date="compactDate"
             @select="$emit('select-part', $event)"
             @move="$emit('move-part', $event)"
+            @unfit-change="$emit('unfit-change', $event)"
           />
         </div>
         <ClockBarPart
@@ -69,6 +71,7 @@
           :active-screen-id="activeScreenId"
           @select="$emit('select-part', $event)"
           @move="$emit('move-part', $event)"
+          @unfit-change="$emit('unfit-change', $event)"
           @select-screen="activateScreen"
         />
       </template>
@@ -138,7 +141,7 @@ const props = defineProps({
   },
 });
 
-defineEmits(["select-part", "move-part"]);
+defineEmits(["select-part", "move-part", "unfit-change"]);
 
 const configStore = useConfigStore();
 const webServicesStore = useWebServicesStore();
