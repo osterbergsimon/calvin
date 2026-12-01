@@ -10,19 +10,15 @@
 export const CLOCK_BAR_MIN_VALUE_CHARS = 4;
 
 /**
- * The width of the readable part of a value: its first
- * `CLOCK_BAR_MIN_VALUE_CHARS` characters, or the whole value when shorter.
+ * The least width a cut value may be drawn in: its first
+ * `CLOCK_BAR_MIN_VALUE_CHARS` characters and the ellipsis after them, never
+ * more than the whole value.
  *
- * `naturalWidth` is the value's unclipped width, so the floor tracks the real
- * font and the value's own characters instead of a guessed character width.
+ * All three widths are measured from the value itself, so the floor follows the
+ * real font and characters instead of a guessed character width.
  */
-export function clockBarValueFloorWidth(
-  naturalWidth,
-  charCount,
-  floorChars = CLOCK_BAR_MIN_VALUE_CHARS
-) {
-  if (!(naturalWidth > 0) || !(charCount > 0)) return 0;
-  return naturalWidth * (Math.min(floorChars, charCount) / charCount);
+export function clockBarValueFloorWidth({ naturalWidth, firstCharsWidth, ellipsisWidth }) {
+  return Math.min(naturalWidth, firstCharsWidth + ellipsisWidth);
 }
 
 /**
@@ -32,15 +28,10 @@ export function clockBarValueFloorWidth(
  * the floor; only a cut value is measured against the floor. `visibleWidth`
  * is what the bar actually paints, after every clipping ancestor.
  */
-export function isClockBarValueUnreadable({
-  naturalWidth,
-  visibleWidth,
-  charCount,
-  floorChars = CLOCK_BAR_MIN_VALUE_CHARS,
-}) {
-  if (!(naturalWidth > 0) || !(charCount > 0)) return false;
-  if (visibleWidth + 0.5 >= naturalWidth) return false;
-  return visibleWidth + 0.5 < clockBarValueFloorWidth(naturalWidth, charCount, floorChars);
+export function isClockBarValueUnreadable({ visibleWidth, ...value }) {
+  if (!(value.naturalWidth > 0)) return false;
+  if (visibleWidth + 0.5 >= value.naturalWidth) return false;
+  return visibleWidth + 0.5 < clockBarValueFloorWidth(value);
 }
 
 /**

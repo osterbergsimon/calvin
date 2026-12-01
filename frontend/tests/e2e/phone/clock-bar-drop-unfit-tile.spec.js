@@ -118,12 +118,14 @@ const tileOverrides = (tiles, { delay = () => 0, items = tile => tile.items, pol
 const report = (page, barSelector) =>
   page.evaluate(selector => {
     const bar = document.querySelector(selector);
+    // Clipped by the bar, by every clipping box up to the page (the editor's
+    // device frame included) and by the screen itself.
     const visible = el => {
       const box = el.getBoundingClientRect();
       const frame = bar.getBoundingClientRect();
-      let left = Math.max(box.left, frame.left);
-      let right = Math.min(box.right, frame.right);
-      for (let a = el.parentElement; a && a !== bar; a = a.parentElement) {
+      let left = Math.max(box.left, frame.left, 0);
+      let right = Math.min(box.right, frame.right, document.documentElement.clientWidth);
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
         const style = getComputedStyle(a);
         if (!["hidden", "clip", "auto", "scroll"].includes(style.overflowX)) continue;
         const clip = a.getBoundingClientRect();
@@ -132,6 +134,23 @@ const report = (page, barSelector) =>
       }
       return Math.max(0, right - left);
     };
+    // The painted width of the first `count` characters of a value.
+    const charsWidth = (el, count) => {
+      const range = document.createRange();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let left = count;
+      let started = false;
+      for (let node = walker.nextNode(); node && left > 0; node = walker.nextNode()) {
+        const from = started ? 0 : node.data.length - node.data.trimStart().length;
+        if (from >= node.data.length) continue;
+        if (!started) range.setStart(node, from);
+        started = true;
+        const take = Math.min(left, node.data.length - from);
+        range.setEnd(node, from + take);
+        left -= take;
+      }
+      return range.getBoundingClientRect().width;
+    };
     const scale = bar.getBoundingClientRect().width / bar.offsetWidth;
     const underFloor = [];
     const orphanDividers = [];
@@ -139,6 +158,7 @@ const report = (page, barSelector) =>
     const tiles = [];
     const cutValues = [];
     const wholeNames = [];
+    const rowsOutOfOrder = [];
     const nameSlivers = [];
     for (const rowEl of bar.querySelectorAll(".status--row")) {
       const drawnCells = [...rowEl.querySelectorAll(".status__cell")].filter(
@@ -154,6 +174,8 @@ const report = (page, barSelector) =>
       if (getComputedStyle(drawnCells[0]).borderLeftWidth !== "0px")
         orphanDividers.push(drawnCells[0].textContent.trim());
       const values = [];
+      const cutBefore = cutValues.length;
+      const namesBefore = wholeNames.length;
       for (const cell of drawnCells) {
         const value = cell.querySelector(".status__cell-value");
         const name = cell.querySelector(".status__cell-text");
@@ -169,11 +191,14 @@ const report = (page, barSelector) =>
         const drawn = visible(value);
         if (natural <= drawn + 1.5) continue;
         cutValues.push(text);
-        const floor = natural * (Math.min(4, text.length) / text.length);
+        // Four characters and the ellipsis after them.
+        const floor = Math.min(natural, charsWidth(value, 4) + charsWidth(value, 1));
         if (drawn + 1.5 < floor)
           underFloor.push(`${text} drew ${Math.round(drawn)} of ${Math.round(natural)}px`);
       }
       tiles.push(values.join(" + "));
+      if (cutValues.length > cutBefore && wholeNames.length > namesBefore)
+        rowsOutOfOrder.push(values.join(" + "));
     }
     const unfit = [...document.querySelectorAll(".cbe-root .cbe-unfit-chip")].map(el => ({
       id: el.dataset.partId,
@@ -187,20 +212,24 @@ const report = (page, barSelector) =>
       tiles,
       cutValues,
       wholeNames,
+      rowsOutOfOrder,
       unfit,
     };
   }, barSelector);
 
 const LIVE = ".clock-bar-horizontal";
+const LIVE_SIDE = ".clock-bar-vertical";
 const EDITOR = ".cbe-root .clock-bar-horizontal";
 
-const expectReadable = measured => {
+const expectReadable = (measured, { stacked = false } = {}) => {
   expect(measured.underFloor).toEqual([]);
   expect(measured.orphanDividers).toEqual([]);
   expect(measured.emptyBoxes).toEqual([]);
   expect(measured.nameSlivers).toEqual([]);
   // Names go before values: no value is cut while any name still shows.
-  if (measured.cutValues.length) expect(measured.wholeNames).toEqual([]);
+  // On a side bar each row has the width to itself, so the order holds per row.
+  if (stacked) expect(measured.rowsOutOfOrder).toEqual([]);
+  else if (measured.cutValues.length) expect(measured.wholeNames).toEqual([]);
 };
 
 const rowsLoaded = async (page, count) => {
@@ -209,13 +238,14 @@ const rowsLoaded = async (page, count) => {
 };
 
 const openLive = async (page, tiles, options = {}) => {
-  const { mode = "horizontal", kiosk = null, ...overrides } = options;
+  const { mode = "horizontal", kiosk = null, config = {}, ...overrides } = options;
   const api = await installApiMock(page, {
     overrides: tileOverrides(tiles, overrides),
     config: {
       clockBarMode: mode,
       clockBarPosition: mode === "horizontal" ? "top" : "left",
       clockBarShowInKiosk: true,
+      ...config,
     },
   });
   await page.goto(kiosk ? `/?kiosk=${kiosk}` : "/");
@@ -316,7 +346,7 @@ test.describe("the live bar", () => {
   }
 
   test("a sibling that gets shorter brings the dropped tiles back", async ({ page }) => {
-    await page.setViewportSize({ width: 560, height: 800 });
+    await page.setViewportSize({ width: 480, height: 800 });
     let short = false;
     await openLive(page, ALL_TILES, {
       poll: 400,
@@ -331,7 +361,74 @@ test.describe("the live bar", () => {
     await rowsLoaded(page, ALL_TILES.length);
     const fresh = await report(page, LIVE);
     expect(after.tiles).toEqual(fresh.tiles);
-    expect(after.tiles.length).toBeGreaterThanOrEqual(before.tiles.length);
+    expect(before.tiles.length).toBeLessThan(ALL_TILES.length);
+    expect(after.tiles.length).toBeGreaterThan(before.tiles.length);
+  });
+});
+
+test.describe("the live side bar", () => {
+  for (const width of [390, 480]) {
+    test(`crowded at ${width} px: nothing runs off the screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const api = await openLive(page, ALL_TILES, { mode: "vertical" });
+      const measured = await report(page, LIVE_SIDE);
+      expectReadable(measured, { stacked: true });
+      expect(measured.tiles).toContain("2°");
+      const box = await page.locator(LIVE_SIDE).boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+      expect(api.hostActions).toEqual([]);
+    });
+  }
+});
+
+test.describe("the cost of the fit", () => {
+  // A resize is fitted before the frame that shows it is painted: an observer
+  // made after the bar's own already sees the fitted bar.
+  test("a narrower bar is fitted in the same frame", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openLive(page, ALL_TILES);
+    const seen = await page.evaluate(
+      () =>
+        new Promise(resolve => {
+          const bar = document.querySelector(".clock-bar-horizontal");
+          const drawn = () =>
+            [...bar.querySelectorAll(".status__cell")].filter(c => c.getClientRects().length)
+              .length;
+          const before = drawn();
+          let first = true;
+          const observer = new ResizeObserver(() => {
+            if (first) {
+              first = false;
+              // The bar's box changes from outside: nothing inside it does.
+              bar.parentElement.style.maxWidth = "480px";
+              return;
+            }
+            observer.disconnect();
+            resolve({ before, after: drawn() });
+          });
+          observer.observe(bar);
+        })
+    );
+    expect(seen.after).toBeLessThan(seen.before);
+  });
+
+  test("a ticking clock does not refit the bar", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 480 });
+    const tiles = [...ALL_TILES, ...outdoorTiles(8)];
+    await openLive(page, tiles, {
+      config: { clockBarDesign: { horizontal: { parts: { time: { seconds: true } } } } },
+    });
+    await expect(page.locator(".clock-time")).toHaveText(/\d\d:\d\d:\d\d/);
+    await page.waitForTimeout(1500);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Performance.enable");
+    const layouts = async () =>
+      (await session.send("Performance.getMetrics")).metrics.find(m => m.name === "LayoutCount")
+        .value;
+    const start = await layouts();
+    await page.waitForTimeout(5000);
+    // About one layout a tick: the browser's own for the new digits.
+    expect((await layouts()) - start).toBeLessThanOrEqual(12);
   });
 });
 
@@ -350,8 +447,11 @@ test.describe("the editor", () => {
   test("the note sits above the bar and is in view without scrolling", async ({ page }) => {
     await openEditor(page, ALL_TILES, { orientation: "Portrait" });
     const note = page.locator('[data-test="clock-bar-unfit"]');
-    const chips = note.locator(".cbe-unfit-chip");
-    for (const chip of await chips.all()) await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(note).toBeInViewport({ ratio: 1 });
+    // On a phone it is one scrolling line; what does not fit leads it.
+    const first = note.locator(".cbe-unfit-chip").first();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(first).toHaveAttribute("data-part-id", /^tile:/);
     const noteBox = await note.boundingBox();
     const barBox = await page.locator(EDITOR).boundingBox();
     expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(barBox.y);
@@ -419,6 +519,73 @@ test.describe("the editor", () => {
     expect(await report(page, EDITOR)).toEqual(first);
   });
 
+  for (const [width, height] of [
+    [390, 844],
+    [480, 800],
+  ]) {
+    test(`side bar preview at ${width} px: nothing is cut by the frame`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openEditor(page, ALL_TILES, { shape: "vertical", orientation: "Portrait" });
+      expectReadable(await report(page, ".cbe-root .clock-bar-vertical"), { stacked: true });
+    });
+
+    for (const part of ["tile:yr", "tile:sl", "time"]) {
+      test(`phone sheet at ${width} px: ${part} stays above it`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+        await page.locator(`.cbe-root .clock-bar-chip[data-part-id="${part}"]`).click();
+        await page.waitForTimeout(600);
+        const sheet = await page.locator(".cbe-rail.is-sheet").boundingBox();
+        const bar = await page.locator(EDITOR).boundingBox();
+        expect(bar.y + bar.height).toBeLessThanOrEqual(sheet.y + 0.5);
+        const onTop = await page.evaluate(
+          ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".cbe-rail")),
+          [sheet.x + sheet.width / 2, sheet.y + 8]
+        );
+        expect(onTop).toBe(true);
+        // The list of what is left out takes one line.
+        const note = await page.locator('[data-test="clock-bar-unfit"]').boundingBox();
+        expect(note.height).toBeLessThan(60);
+      });
+    }
+  }
+
+  test("the phone sheet stacks over the bar even where the bar reaches it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    await page.locator('.cbe-root .clock-bar-chip[data-part-id="tile:yr"]').click();
+    await page.waitForTimeout(600);
+    const hidden = await page.evaluate(() => {
+      const rail = document.querySelector(".cbe-rail.is-sheet").getBoundingClientRect();
+      const bad = [];
+      for (let x = rail.left + 5; x < rail.right; x += 20) {
+        for (const y of [rail.top + 6, rail.top + 24, rail.top + 60]) {
+          if (!document.elementFromPoint(x, y)?.closest(".cbe-rail")) bad.push([x, y]);
+        }
+      }
+      return bad;
+    });
+    expect(hidden).toEqual([]);
+  });
+
+  for (const [id, label] of [
+    ["tile:sl", "SL departures"],
+    ["tile:yr", "Yr weather"],
+  ]) {
+    test(`${label} shown again goes back where it was`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const { editor } = await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+      const before = await report(page, EDITOR);
+      await editor.locator(`.clock-bar-chip[data-part-id="${id}"]`).click();
+      const toggle = editor.getByRole("switch", { name: `Show ${label}` });
+      await toggle.click();
+      await page.waitForTimeout(400);
+      await toggle.click();
+      await page.waitForTimeout(600);
+      expect((await report(page, EDITOR)).tiles).toEqual(before.tiles);
+    });
+  }
+
   test("a tile that shows only some of its rows says so", async ({ page }) => {
     // The short row is kept as long as any long value can give way instead.
     const mixed = {
@@ -436,6 +603,27 @@ test.describe("the editor", () => {
       text: "Shows 1 of 2 at this size",
     });
   });
+});
+
+// The preview is the previewed screen, whatever the editor itself is shown on.
+test("a crowded 480 px preview matches the live bar from any editor width", async ({ browser }) => {
+  const open = async (width, run) => {
+    const context = await browser.newContext({ viewport: { width, height: 844 } });
+    const result = await run(await context.newPage());
+    await context.close();
+    return result;
+  };
+  const live = await open(480, async page => {
+    await openLive(page, ALL_TILES);
+    return (await report(page, LIVE)).tiles;
+  });
+  for (const width of [390, 430, 480, 600, 1280]) {
+    const preview = await open(width, async page => {
+      await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+      return (await report(page, EDITOR)).tiles;
+    });
+    expect({ width, tiles: preview }).toEqual({ width, tiles: live });
+  }
 });
 
 // The preview tells the truth: with the owner's normal bar, what the editor

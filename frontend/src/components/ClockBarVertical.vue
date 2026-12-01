@@ -268,7 +268,10 @@ const partFor = partId => {
 .clock-bar-vertical {
   height: 100%;
   width: auto;
-  min-width: fit-content;
+  /* As wide as its widest part, but never wider than the room it is in: past
+     that the tiles give way instead of running off the screen (CLV-514). */
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-1);
   border-right: 1px solid var(--line);
   display: flex;
@@ -295,6 +298,17 @@ const partFor = partId => {
   border: none;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   border-radius: var(--radius-control);
+}
+
+.clock-bar-zone {
+  min-width: 0;
+}
+
+/* The zones centre their parts, which would let a wide tile run out both sides. */
+.clock-bar-zone > :deep(*),
+.clock-bar-vertical :deep(.plugin-statusbar-items__row),
+.clock-bar-vertical :deep(.status--row) {
+  max-width: 100%;
 }
 
 .clock-bar-top {

@@ -6,45 +6,42 @@ import {
   planClockBarDrops,
 } from "@/utils/clockBarFit";
 
+// Widths in px of a 16 character value, 132 px whole: its first four
+// characters take 33, the ellipsis after them 8.
+const long = { naturalWidth: 132, firstCharsWidth: 33, ellipsisWidth: 8 };
+
 describe("clock bar fit floor", () => {
   it("keeps a short value that shows whole", () => {
     // The Yr tile's "2°": two characters, both drawn.
-    expect(isClockBarValueUnreadable({ naturalWidth: 17, visibleWidth: 17, charCount: 2 })).toBe(
-      false
-    );
+    const yr = { naturalWidth: 17, firstCharsWidth: 17, ellipsisWidth: 9 };
+    expect(isClockBarValueUnreadable({ ...yr, visibleWidth: 17 })).toBe(false);
   });
 
   it("drops a short value that cannot show whole", () => {
-    // "2°" squeezed to a fragment or an ellipsis: it cannot reach the floor.
-    expect(isClockBarValueUnreadable({ naturalWidth: 17, visibleWidth: 5, charCount: 2 })).toBe(
-      true
-    );
+    const yr = { naturalWidth: 17, firstCharsWidth: 17, ellipsisWidth: 9 };
+    expect(isClockBarValueUnreadable({ ...yr, visibleWidth: 14 })).toBe(true);
   });
 
-  it("keeps a long value that still shows four characters", () => {
-    // 16 characters in 132 px: the floor is 132 * 4 / 16 = 33 px.
-    expect(isClockBarValueUnreadable({ naturalWidth: 132, visibleWidth: 34, charCount: 16 })).toBe(
-      false
-    );
+  it("keeps a cut value with room for four characters and the ellipsis", () => {
+    expect(isClockBarValueUnreadable({ ...long, visibleWidth: 41 })).toBe(false);
   });
 
-  it("drops a long value below four characters", () => {
-    expect(isClockBarValueUnreadable({ naturalWidth: 132, visibleWidth: 28, charCount: 16 })).toBe(
-      true
-    );
+  it("does not count the ellipsis as one of the four characters", () => {
+    expect(isClockBarValueUnreadable({ ...long, visibleWidth: 34 })).toBe(true);
   });
 
   it("has no floor for an empty value", () => {
-    expect(isClockBarValueUnreadable({ naturalWidth: 0, visibleWidth: 0, charCount: 0 })).toBe(
-      false
-    );
-    expect(clockBarValueFloorWidth(0, 0)).toBe(0);
+    const empty = { naturalWidth: 0, firstCharsWidth: 0, ellipsisWidth: 0 };
+    expect(isClockBarValueUnreadable({ ...empty, visibleWidth: 0 })).toBe(false);
+    expect(clockBarValueFloorWidth(empty)).toBe(0);
   });
 
-  it("uses four characters as the floor", () => {
+  it("never asks for more than the whole value", () => {
     expect(CLOCK_BAR_MIN_VALUE_CHARS).toBe(4);
-    expect(clockBarValueFloorWidth(100, 10)).toBe(40);
-    expect(clockBarValueFloorWidth(100, 2)).toBe(100);
+    expect(clockBarValueFloorWidth(long)).toBe(41);
+    expect(
+      clockBarValueFloorWidth({ naturalWidth: 44, firstCharsWidth: 38, ellipsisWidth: 9 })
+    ).toBe(44);
   });
 });
 

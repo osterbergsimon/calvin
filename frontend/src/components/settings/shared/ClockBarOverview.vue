@@ -11,7 +11,7 @@
       />
     </div>
     <p v-if="leftOut" class="clock-bar-overview__note" data-test="clock-bar-mini-note">
-      This small preview has no room for all of: {{ leftOut }}. The editor shows each screen size.
+      This small preview leaves out: {{ leftOut }}. The editor shows each screen size.
     </p>
     <SettingRow
       label="Clock bar"

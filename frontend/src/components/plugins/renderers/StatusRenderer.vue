@@ -71,6 +71,9 @@
 // Schema:
 //   kind: "status"
 //   layout: "tile" | "row" | "list"   (default: "tile" in panels, "row" in the statusbar)
+//              "row" is the statusbar's strip. Its names-before-values weights
+//              come from the clock bar's fit pass, so a row drawn anywhere else
+//              shrinks its cells equally.
 //   data_path: JSON path scoping the payload; an array yields one item per
 //              element, anything else yields a single item
 //   item: { icon, label, value, unit, status } — each key also accepts a
@@ -226,6 +229,18 @@ function readoutClass(item) {
 
 .status__cell[data-fit-tail] {
   padding-right: 0;
+}
+
+/* While the fit pass measures, every cell has an inner cell's spacing and its
+   natural size. */
+.status__cell.status__cell[data-fit-measure] {
+  flex: none;
+  padding: 0 0.65rem;
+  border-left: 1px solid var(--line-soft);
+}
+
+.status__cell[data-fit-measure] > * {
+  flex: none;
 }
 
 .status--row[data-fit-dropped],
