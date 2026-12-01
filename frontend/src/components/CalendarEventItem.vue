@@ -242,19 +242,22 @@ const handleFocus = () => {
   z-index: var(--z-sticky);
 }
 
-/* The endcap side border grows from 1px to 2px on focus; take that 1px back
-   from the inline padding on the same side, so the text box keeps its resting
-   width and the focus does not rewrap. */
+/* The endcap side border grows from 1px to 2px on focus or selection; take
+   that 1px back from the inline padding on the same side, so the text box
+   keeps its resting width through rest, focus, selection and both. */
 .event-item.event-start:focus,
-.event-item.event-start.focused {
+.event-item.event-start.focused,
+.event-item.event-start.selected {
   padding-right: calc(var(--chip-pad-inline) - 1px);
 }
 .event-item.event-end:focus,
-.event-item.event-end.focused {
+.event-item.event-end.focused,
+.event-item.event-end.selected {
   padding-left: calc(var(--chip-pad-inline) - 1px);
 }
 .event-item.event-middle:focus,
-.event-item.event-middle.focused {
+.event-item.event-middle.focused,
+.event-item.event-middle.selected {
   padding-left: calc(var(--chip-pad-inline) - 1px);
   padding-right: calc(var(--chip-pad-inline) - 1px);
 }

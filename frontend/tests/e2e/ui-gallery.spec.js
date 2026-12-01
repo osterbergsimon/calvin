@@ -43,7 +43,8 @@ async function openGallery(page, theme) {
 }
 
 // Squeeze the long-title chip into a real week-column width, then compare its
-// resting height with develop's known height and its focused height with rest.
+// resting height with develop's known height and prove rest, focus, selection
+// and focused + selected keep the same text box.
 async function narrowChipCheck(page, expectedRestingHeight) {
   await page.addStyleTag({
     content:
@@ -54,8 +55,15 @@ async function narrowChipCheck(page, expectedRestingHeight) {
   const read = () =>
     chip.evaluate(el => {
       const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
       return {
-        height: el.getBoundingClientRect().height,
+        height: box.height,
+        contentWidth:
+          box.width -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
         borderWidths: [
           style.borderTopWidth,
           style.borderRightWidth,
@@ -66,7 +74,21 @@ async function narrowChipCheck(page, expectedRestingHeight) {
       };
     });
 
-  const rest = await read();
+  const states = [
+    ["rest", []],
+    ["focused", ["focused"]],
+    ["selected", ["selected"]],
+    ["focused+selected", ["focused", "selected"]],
+  ];
+  const measured = {};
+  for (const [name, classes] of states) {
+    await chip.evaluate((el, classes) => {
+      el.classList.toggle("focused", classes.includes("focused"));
+      el.classList.toggle("selected", classes.includes("selected"));
+    }, classes);
+    measured[name] = await read();
+  }
+  const rest = measured.rest;
   expect(rest.height, "resting height differs from develop").toBeCloseTo(expectedRestingHeight, 0);
   expect(rest.borderWidths, "resting endcaps are not 1px dashed").toEqual([
     "2px",
@@ -75,15 +97,18 @@ async function narrowChipCheck(page, expectedRestingHeight) {
     "1px",
   ]);
 
-  await chip.evaluate(el => el.classList.add("focused"));
-  const focused = await read();
-  expect(focused.height, "focus rewraps the long-title chip").toBeCloseTo(rest.height, 0);
-  expect(focused.borderWidths, "focus is not 2px solid on every side").toEqual([
-    "2px",
-    "2px",
-    "2px",
-    "2px",
-  ]);
+  for (const [name, state] of Object.entries(measured)) {
+    expect(state.height, `${name} rewraps the long-title chip`).toBeCloseTo(rest.height, 0);
+    expect(state.contentWidth, `${name} changes the text box`).toBeCloseTo(rest.contentWidth, 0);
+    if (name !== "rest") {
+      expect(state.borderWidths, `${name} is not 2px solid on every side`).toEqual([
+        "2px",
+        "2px",
+        "2px",
+        "2px",
+      ]);
+    }
+  }
 
   // Forced colours paints a 4px band from the edge; border + padding must keep
   // the glyphs outside it, allowing the 0.075px subpixel rounding at 390.
