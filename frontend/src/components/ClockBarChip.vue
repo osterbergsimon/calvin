@@ -3,7 +3,6 @@
     v-if="editable"
     class="clock-bar-chip"
     :class="{ 'is-selected': selected }"
-    :style="hidden ? { display: 'none' } : null"
     role="button"
     tabindex="0"
     :aria-label="label"
@@ -37,9 +36,6 @@ defineProps({
   index: { type: Number, default: 0 },
   count: { type: Number, default: 1 },
   label: { type: String, default: "" },
-  // The editor takes a tile that cannot fit out of the bar; it still stays
-  // mounted so it can measure itself back in when the bar gets wider.
-  hidden: { type: Boolean, default: false },
 });
 defineEmits(["select", "move"]);
 </script>
@@ -50,9 +46,13 @@ defineEmits(["select", "move"]);
   align-items: center;
   gap: var(--gap-1);
   min-height: 2.5rem;
-  padding: 0.15rem 0.45rem;
+  /* The chip's frame is an outline and takes no width, so the preview has the
+     same room for each part as the live bar (CLV-514). */
+  padding: 0.15rem 0;
   background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--ink-3) 55%, transparent);
+  border: 0;
+  outline: 1px dashed color-mix(in srgb, var(--ink-3) 55%, transparent);
+  outline-offset: 2px;
   border-radius: var(--radius-control);
   color: inherit;
   font: inherit;
@@ -71,8 +71,13 @@ defineEmits(["select", "move"]);
   flex: 0 var(--tile-shrink, 1) auto;
 }
 
+/* A tile with nothing left to draw; the editor names it above the bar. */
+.clock-bar-chip.clock-bar-chip[data-fit-dropped] {
+  display: none;
+}
+
 .clock-bar-chip.is-selected {
-  border-color: var(--focus);
+  outline-color: var(--focus);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 35%, transparent);
 }
 

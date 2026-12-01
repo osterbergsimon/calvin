@@ -42,3 +42,32 @@ export function isClockBarValueUnreadable({
   if (visibleWidth + 0.5 >= naturalWidth) return false;
   return visibleWidth + 0.5 < clockBarValueFloorWidth(naturalWidth, charCount, floorChars);
 }
+
+/**
+ * Which cells a crowded bar leaves out. Cells are given in bar order, each
+ * flagged short (its value is no longer than the floor, so it is only readable
+ * whole). `fits(dropped)` says whether the bar with those cells left out draws
+ * no value under the floor.
+ *
+ * The order is fixed: long values go first, from the end of the bar, and short
+ * ones only when no long one is left. Then every dropped cell gets one chance
+ * to come back, the last to be given up first (short ones from the start of
+ * the bar, then long ones), so a cell is not lost to a squeeze that a later
+ * drop already solved. The answer depends on the arguments alone.
+ */
+export function planClockBarDrops(shortCells, fits) {
+  const dropped = new Set();
+  if (fits(dropped)) return dropped;
+  const indices = shortCells.map((_, index) => index);
+  const short = indices.filter(index => shortCells[index]);
+  const long = indices.filter(index => !shortCells[index]);
+  for (const index of [...long.reverse(), ...short.slice().reverse()]) {
+    dropped.add(index);
+    if (fits(dropped)) break;
+  }
+  for (const index of [...short, ...long.slice().reverse()]) {
+    if (!dropped.delete(index)) continue;
+    if (!fits(dropped)) dropped.add(index);
+  }
+  return dropped;
+}

@@ -10,14 +10,14 @@
         :key="`${service.id}:${retryKey}`"
         :service-id="service.id"
         :schema="service.statusbar_schema"
-        @fit-change="onFitChange"
+        :data-fit-tile="service.id"
       />
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, defineComponent, h, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, defineComponent, h, onMounted, ref } from "vue";
 import { useWebServicesStore } from "../stores/webServices";
 import { useProgressStore } from "../stores/progress";
 
@@ -92,8 +92,6 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(["unfit-change"]);
-
 const sizeStyle = computed(() =>
   props.size != null ? { "--plugin-value-size-sm": `${props.size}px` } : null
 );
@@ -122,32 +120,6 @@ const schemaServices = computed(() => {
   }
   return barServices.filter(isStatusbarVisible);
 });
-
-// A tile whose value has no readable fragment hides itself; the editor shows
-// it as a dimmed chip below the bar instead of leaving an empty chip in place
-// (CLV-514). The live bar ignores this list.
-const unfit = ref(new Set());
-
-function onFitChange({ serviceId, allDropped }) {
-  const next = new Set(unfit.value);
-  if (allDropped) next.add(serviceId);
-  else next.delete(serviceId);
-  if (next.size === unfit.value.size && [...next].every(id => unfit.value.has(id))) return;
-  unfit.value = next;
-  emit("unfit-change", [...next]);
-}
-
-watch(
-  schemaServices,
-  services => {
-    const present = new Set(services.map(service => service.id));
-    const next = new Set([...unfit.value].filter(id => present.has(id)));
-    if (next.size === unfit.value.size) return;
-    unfit.value = next;
-    emit("unfit-change", [...next]);
-  },
-  { deep: true }
-);
 
 onMounted(() => {
   if (webServicesStore.services.length === 0) {
@@ -196,6 +168,11 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* Every tile in this group was left out of a crowded bar (CLV-514). */
+.plugin-statusbar-items.plugin-statusbar-items[data-fit-dropped] {
+  display: none;
 }
 
 .plugin-statusbar-items.ghost {

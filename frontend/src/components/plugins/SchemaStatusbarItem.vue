@@ -5,7 +5,6 @@
     :data="data"
     :plugin-id="serviceId"
     context="statusbar"
-    @fit-change="$emit('fit-change', { serviceId, ...$event })"
   />
 </template>
 
@@ -19,7 +18,6 @@ const props = defineProps({
   serviceId: { type: String, required: true },
   schema: { type: Object, required: true },
 });
-defineEmits(["fit-change"]);
 
 // The statusbar has its own kind namespace — a statusbar item can't declare a
 // full panel (iframe, card-grid, ...). The backend enforces this at plugin

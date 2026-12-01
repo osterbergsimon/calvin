@@ -56,32 +56,48 @@ The clock bar is one row at the top or bottom (or a column on the side):
 ```
 [logo] [room] [dots]        [time] [date]        [tiles…] [status & menu]
 ```
-The editor is a full dialog with a scaled preview stage, an inspector rail, a "Doesn't fit" row and a
-"Not shown" shelf.
+The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row directly above
+the scaled preview (only when something is left out), then the preview, then the "Not shown" shelf.
+
+## The clock bar's fit rule
+
+One pass per bar ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
+[useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
+starts with every tile restored, so what is drawn never depends on load order or earlier sizes.
+
+1. Names give way first, across all tiles. A value of up to four characters is never cut.
+2. If a value would still show under about four characters, cells are dropped in a fixed order: longer
+   values from the end of the bar first, short ones only when no longer one is left.
+3. Each dropped cell then gets one chance back: short ones from the start of the bar, then longer ones in
+   the reverse of the order they went.
+4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
 
 ## Components
 
 | Component | Gallery | States |
 | --- | --- | --- |
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
-| `ClockBarChip` / `ClockBarPart` | `renderer-gallery.html` above, and the editor | resting, selected, focus-visible, dropped (editor) |
-| `ClockBarEditor` | `renderer-gallery.html` (bar) + unit/e2e specs | horizontal/vertical, landscape/portrait, dropped-tile row |
-| `PluginStatusbarItems` | `renderer-gallery.html` statusbar strips | loading, retry, running, dropped |
+| `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
+| `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
+| `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
 
 ## Principles
 
 1. **Read from the wall.** A value is data only if it can be read; a fragment or a lone ellipsis is noise.
 2. **Give way in order.** Names truncate before values; a value that would fall below about four characters
    takes its whole tile and divider with it.
-3. **A short whole value wins.** "Yr 2°" stays whole even in a crowded bar; protect it, do not squeeze it.
-4. **The editor tells the truth.** The preview is the real bar; a dropped tile is named below it, never left
-   as an empty chip.
+3. **A short whole value wins.** "Yr 2°" keeps its value whole in a crowded bar and is the last to go.
+4. **The editor tells the truth.** The preview is the real bar with the real bar's room: chip frames are
+   outlines that take no width, and a preview of a narrow screen applies the phone rule. What it leaves out
+   is named directly above it, never left as an empty chip.
 5. **One bold move per surface.** The clock bar's data is the event; chrome stays quiet.
 
 ## Quality floor, added
 
 390 px and 1280 px, no horizontal scroll; visible keyboard focus; reduced motion respected; text contrast
-4.5:1 and UI parts 3:1 in light and dark; touch targets 44 px in the editor's chips and rail.
+4.5:1 and UI parts 3:1 in light and dark; touch targets 44 px in the editor's left-out chips, shelf chips and
+rail. Chips inside the preview bar are as small as the scaled bar draws them.
 
 ## Seeing it run
 
@@ -98,5 +114,7 @@ so their e2e specs mock every API route.
 - 2026-11-04 — Clock bar editor spec: one resolved design, real bar components in the preview.
 - 2026-11-08 — Names truncate before values across tiles (calvin-r7lb).
 - 2026-12-01 — A value cut below ~4 characters drops its whole tile and divider; a short whole value is
-  protected; the editor lists dropped tiles as dimmed "Doesn't fit at this size" chips below the bar
-  (CLV-514).
+  protected; the editor lists dropped tiles as dimmed "Doesn't fit at this size" chips (CLV-514).
+- 2026-12-01 — One fit pass per bar with a fixed drop order replaces per-tile drops. The editor's list moved
+  above the preview and also names partly shown tiles and parts hidden on narrow screens. In-preview chip
+  frames became outlines, and portrait previews apply the live phone rule (CLV-514).

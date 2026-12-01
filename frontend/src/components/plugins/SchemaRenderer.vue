@@ -14,7 +14,6 @@
     :context="context"
     :link-action="linkAction"
     v-bind="actionProps"
-    @fit-change="emit('fit-change', $event)"
   />
 </template>
 
@@ -38,8 +37,6 @@ const props = defineProps({
   // declare it get it (switch-grid clears its settled states on it).
   dataUpdatedAt: { type: Number, default: 0 },
 });
-
-const emit = defineEmits(["fit-change"]);
 
 const renderer = computed(() => renderers[props.schema?.kind] || null);
 

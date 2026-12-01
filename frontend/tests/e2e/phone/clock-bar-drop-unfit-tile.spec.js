@@ -4,12 +4,19 @@
  *
  * The floor is about four characters of the value. A short value that shows
  * whole ("2°") must stay; a tile that is dropped takes its cell and its
- * divider with it. Every route is mocked; nothing reaches a real server.
+ * divider with it. What is drawn depends only on what is on the bar and how
+ * much room there is, never on what loaded first or on earlier sizes. Every
+ * route is mocked; nothing reaches a real server.
  */
 import { expect } from "@playwright/test";
 import { test } from "./fixtures/phone-audit.js";
 import { installApiMock } from "./fixtures/api-mock.js";
-import { gotoSettings, expectSettingsReady, selectCategory } from "./fixtures/navigation.js";
+import {
+  gotoSettings,
+  expectSettingsReady,
+  selectCategory,
+  KIOSK_ID,
+} from "./fixtures/navigation.js";
 
 const row = (label, value, unit) => ({ label, value, ...(unit ? { unit } : {}) });
 
@@ -45,29 +52,43 @@ const tilePlugin = tile => ({
   },
 });
 
-const tileOverrides = [
-  [
-    /^\/api\/plugins$/,
-    async (route, { url }) => {
-      if (url.searchParams.get("plugin_type") !== "service") return false;
-      await route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({ plugins: ALL_TILES.map(tilePlugin) }),
-      });
-    },
-  ],
-  ...ALL_TILES.flatMap(tile => [
+const NORMAL_TILES = [
+  ALL_TILES[1],
+  { id: "energy", name: "Energy", items: [row("Elpris", "148", "öre")] },
+];
+
+const outdoorTiles = count =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `outdoor${i}`,
+    name: `Outdoor ${i}`,
+    items: [row("Outdoor", "21", "°")],
+  }));
+
+const json = (route, body) =>
+  route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+
+// `delay` and `items` are read at request time, so a test can change the order
+// tiles arrive in between loads, or a tile's data between polls.
+const tileOverrides = (tiles, { delay = () => 0, items = tile => tile.items, poll } = {}) => {
+  const plugin = tile => {
+    const base = tilePlugin(tile);
+    if (poll) base.statusbar_schema = { ...base.statusbar_schema, poll_interval_ms: poll };
+    return base;
+  };
+  return [
     [
-      new RegExp(`^/api/plugins/${tile.id}$`),
-      route =>
-        route.fulfill({ contentType: "application/json", body: JSON.stringify(tilePlugin(tile)) }),
+      /^\/api\/plugins$/,
+      async (route, { url }) => {
+        if (url.searchParams.get("plugin_type") !== "service") return false;
+        await json(route, { plugins: tiles.map(plugin) });
+      },
     ],
-    [
-      new RegExp(`^/api/plugins/${tile.id}/instances$`),
-      route =>
-        route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({
+    ...tiles.flatMap(tile => [
+      [new RegExp(`^/api/plugins/${tile.id}$`), route => json(route, plugin(tile))],
+      [
+        new RegExp(`^/api/plugins/${tile.id}/instances$`),
+        route =>
+          json(route, {
             instances: [
               {
                 id: tile.id,
@@ -80,28 +101,29 @@ const tileOverrides = [
               },
             ],
           }),
-        }),
-    ],
-    [
-      new RegExp(`^/api/plugins/${tile.id}/data$`),
-      route =>
-        route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({ items: tile.items }),
-        }),
-    ],
-  ]),
-];
+      ],
+      [
+        new RegExp(`^/api/plugins/${tile.id}/data$`),
+        async route => {
+          await new Promise(resolve => setTimeout(resolve, delay(tile)));
+          await json(route, { items: items(tile) });
+        },
+      ],
+    ]),
+  ];
+};
 
-// What is actually painted inside the bar: a value clipped by a tile, a chip
-// or the bar itself draws only the part inside every overflow-hidden ancestor.
+// What is actually painted inside the bar: a value clipped by a tile, a chip,
+// the bar or the screen edge draws only the part inside all of them.
 const report = (page, barSelector) =>
   page.evaluate(selector => {
+    const bar = document.querySelector(selector);
     const visible = el => {
       const box = el.getBoundingClientRect();
-      let left = box.left;
-      let right = box.right;
-      for (let a = el.parentElement; a; a = a.parentElement) {
+      const frame = bar.getBoundingClientRect();
+      let left = Math.max(box.left, frame.left);
+      let right = Math.min(box.right, frame.right);
+      for (let a = el.parentElement; a && a !== bar; a = a.parentElement) {
         const style = getComputedStyle(a);
         if (!["hidden", "clip", "auto", "scroll"].includes(style.overflowX)) continue;
         const clip = a.getBoundingClientRect();
@@ -110,121 +132,331 @@ const report = (page, barSelector) =>
       }
       return Math.max(0, right - left);
     };
-    const floor = (natural, chars) => (chars > 0 ? natural * (Math.min(4, chars) / chars) : 0);
-    const scaleOf = el => {
-      let scale = 1;
-      for (let a = el; a; a = a.parentElement) {
-        const zoom = parseFloat(getComputedStyle(a).zoom);
-        if (Number.isFinite(zoom) && zoom > 0 && zoom !== 1) scale *= zoom;
-      }
-      return scale;
-    };
+    const scale = bar.getBoundingClientRect().width / bar.offsetWidth;
     const underFloor = [];
-    const emptyCells = [];
     const orphanDividers = [];
-    let yrWhole = false;
-    for (const cell of document.querySelectorAll(`${selector} .status__cell`)) {
-      if (cell.getBoundingClientRect().width < 1) continue;
-      const text = cell.textContent.trim();
-      if (!text) {
-        emptyCells.push("a drawn cell with no text");
+    const emptyBoxes = [];
+    const tiles = [];
+    const cutValues = [];
+    const wholeNames = [];
+    for (const rowEl of bar.querySelectorAll(".status--row")) {
+      const drawnCells = [...rowEl.querySelectorAll(".status__cell")].filter(
+        cell => cell.getClientRects().length > 0
+      );
+      if (!drawnCells.length) {
+        if (rowEl.getClientRects().length && rowEl.getBoundingClientRect().width >= 1)
+          emptyBoxes.push("a row with no cells has a box");
+        const chip = rowEl.closest(".clock-bar-chip");
+        if (chip && chip.getClientRects().length) emptyBoxes.push("an empty chip has a box");
         continue;
       }
-      if (getComputedStyle(cell).borderLeftWidth !== "0px") {
-        const previous = cell.previousElementSibling;
-        if (!previous || previous.getBoundingClientRect().width < 1) {
-          orphanDividers.push(text);
-        }
+      if (getComputedStyle(drawnCells[0]).borderLeftWidth !== "0px")
+        orphanDividers.push(drawnCells[0].textContent.trim());
+      const values = [];
+      for (const cell of drawnCells) {
+        const value = cell.querySelector(".status__cell-value");
+        const name = cell.querySelector(".status__cell-text");
+        if (name && name.clientWidth > 2) wholeNames.push(name.textContent.trim());
+        if (!value) continue;
+        const text = value.textContent.trim();
+        values.push(text);
+        const natural = value.scrollWidth * scale;
+        const drawn = visible(value);
+        if (natural <= drawn + 1.5) continue;
+        cutValues.push(text);
+        const floor = natural * (Math.min(4, text.length) / text.length);
+        if (drawn + 1.5 < floor)
+          underFloor.push(`${text} drew ${Math.round(drawn)} of ${Math.round(natural)}px`);
       }
-      const value = cell.querySelector(".status__cell-value");
-      if (!value) continue;
-      const valueText = value.textContent.trim();
-      const natural = value.scrollWidth * scaleOf(value);
-      const drawn = visible(value);
-      if (valueText === "2°" && natural <= drawn + 1) yrWhole = true;
-      if (natural <= drawn + 1) continue;
-      if (drawn + 1 < floor(natural, valueText.length)) {
-        underFloor.push(`${valueText} drew ${Math.round(drawn)} of ${natural}px`);
-      }
+      tiles.push(values.join(" + "));
     }
-    const blankChips = [];
-    for (const chip of document.querySelectorAll(
-      `${selector} .clock-bar-chip[data-part-id^="tile:"]`
-    )) {
-      if (getComputedStyle(chip).display === "none") continue;
-      if (chip.getBoundingClientRect().width < 1) continue;
-      if (!chip.textContent.trim()) blankChips.push(chip.dataset.partId);
-    }
-    const unfit = [...document.querySelectorAll(".cbe-root .cbe-unfit-why")].map(el =>
-      el.textContent.trim()
-    );
-    return { underFloor, emptyCells, orphanDividers, yrWhole, blankChips, unfit };
+    const unfit = [...document.querySelectorAll(".cbe-root .cbe-unfit-chip")].map(el => ({
+      id: el.dataset.partId,
+      text: el.querySelector(".cbe-unfit-why").textContent.trim(),
+    }));
+    return { underFloor, orphanDividers, emptyBoxes, tiles, cutValues, wholeNames, unfit };
   }, barSelector);
 
-const openEditor = async page => {
-  await gotoSettings(page);
-  await expectSettingsReady(page);
-  await selectCategory(page, "Dashboard");
-  await page.locator('[data-test="edit-clock-bar"]').click();
-  const editor = page.locator(".cbe-root");
-  await expect(editor).toBeVisible();
-  // The 480 px kiosk is the portrait preview, the case the design lead saw.
-  await editor.getByRole("radio", { name: "Portrait" }).click();
-  await expect(editor.locator(".plugin-statusbar-items .status--row").first()).toBeAttached();
-  await page.waitForTimeout(600);
-  return editor;
+const LIVE = ".clock-bar-horizontal";
+const EDITOR = ".cbe-root .clock-bar-horizontal";
+
+const expectReadable = measured => {
+  expect(measured.underFloor).toEqual([]);
+  expect(measured.orphanDividers).toEqual([]);
+  expect(measured.emptyBoxes).toEqual([]);
+  // Names go before values: no value is cut while any name still shows.
+  if (measured.cutValues.length) expect(measured.wholeNames).toEqual([]);
 };
 
-test.use({ viewport: { width: 480, height: 800 } });
+const rowsLoaded = async (page, count) => {
+  await expect(page.locator(".plugin-statusbar-items .status--row")).toHaveCount(count);
+  await page.waitForTimeout(500);
+};
 
-test("editor at 480 px: no value under the floor, the short Yr tile stays whole", async ({
-  page,
-}) => {
-  const api = await installApiMock(page, { overrides: tileOverrides });
-  await openEditor(page);
-  const measured = await report(page, ".cbe-root .clock-bar-horizontal");
-
-  expect(measured.blankChips).toEqual([]);
-  expect(measured.underFloor).toEqual([]);
-  expect(measured.emptyCells).toEqual([]);
-  expect(measured.orphanDividers).toEqual([]);
-  expect(measured.yrWhole).toBe(true);
-  expect(api.hostActions).toEqual([]);
-});
-
-test("editor at 480 px: a dropped tile says it doesn't fit instead of an empty chip", async ({
-  page,
-}) => {
-  await installApiMock(page, { overrides: tileOverrides });
-  await openEditor(page);
-  const measured = await report(page, ".cbe-root .clock-bar-horizontal");
-
-  expect(measured.unfit.length).toBeGreaterThan(0);
-  for (const message of measured.unfit) expect(message).toBe("Doesn't fit at this size");
-  // The message is a chip you can still select, not a silent empty box.
-  expect(measured.blankChips).toEqual([]);
-});
-
-test("live bar at 480 px: dropped cells take their dividers with them", async ({ page }) => {
+const openLive = async (page, tiles, options = {}) => {
+  const { mode = "horizontal", kiosk = null, ...overrides } = options;
   const api = await installApiMock(page, {
-    overrides: tileOverrides,
+    overrides: tileOverrides(tiles, overrides),
     config: {
-      clockBarMode: "horizontal",
-      clockBarPosition: "top",
+      clockBarMode: mode,
+      clockBarPosition: mode === "horizontal" ? "top" : "left",
       clockBarShowInKiosk: true,
     },
   });
-  await page.goto("/");
-  const bar = page.locator(".clock-bar-horizontal").first();
-  await expect(bar).toBeVisible();
-  await expect(page.locator(".plugin-statusbar-items .status--row").first()).toBeAttached();
-  await page.waitForTimeout(600);
+  await page.goto(kiosk ? `/?kiosk=${kiosk}` : "/");
+  await rowsLoaded(page, tiles.length);
+  return api;
+};
 
-  const measured = await report(page, ".clock-bar-horizontal");
-  expect(measured.underFloor).toEqual([]);
-  expect(measured.emptyCells).toEqual([]);
-  expect(measured.orphanDividers).toEqual([]);
-  expect(measured.yrWhole).toBe(true);
-  expect(measured.blankChips).toEqual([]);
-  expect(api.hostActions).toEqual([]);
+const openEditor = async (page, tiles, { orientation, kiosk = null, shape, ...overrides } = {}) => {
+  const api = await installApiMock(page, { overrides: tileOverrides(tiles, overrides) });
+  await gotoSettings(page, undefined, { kiosk });
+  await expectSettingsReady(page);
+  await selectCategory(page, "Dashboard");
+  const button = page.locator('[data-test="edit-clock-bar"]');
+  await button.click();
+  const editor = page.locator(".cbe-root");
+  await expect(editor).toBeVisible();
+  if (shape === "vertical") await editor.getByRole("radio", { name: "Side bar" }).click();
+  const portrait = editor.getByRole("radio", { name: orientation || "Landscape" });
+  if (await portrait.count()) await portrait.click();
+  await expect(editor.locator(".plugin-statusbar-items .status--row")).toHaveCount(tiles.length);
+  await page.waitForTimeout(600);
+  return { api, editor };
+};
+
+// Every tile the design puts on the bar is either drawn or named, never both.
+const expectUnfitMatchesBar = async (page, tiles, barSelector = EDITOR) => {
+  const measured = await report(page, barSelector);
+  const gone = await page.evaluate(selector => {
+    return [...document.querySelectorAll(`${selector} .clock-bar-chip[data-part-id^="tile:"]`)]
+      .filter(chip => !chip.getClientRects().length)
+      .map(chip => chip.dataset.partId);
+  }, barSelector);
+  const named = measured.unfit
+    .filter(entry => entry.text === "Doesn't fit at this size")
+    .map(entry => entry.id);
+  expect(named.filter(id => id.startsWith("tile:")).sort()).toEqual(gone.sort());
+  return measured;
+};
+
+test.describe("the live bar", () => {
+  for (const [width, count] of [
+    [480, 2],
+    [480, 3],
+    [800, 8],
+    [390, 4],
+  ]) {
+    test(`${count} short tiles at ${width} px: every drawn value is whole`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const api = await openLive(page, outdoorTiles(count));
+      const measured = await report(page, LIVE);
+      expectReadable(measured);
+      expect(measured.cutValues).toEqual([]);
+      // As many as fit stay; two fit at 480.
+      if (count <= 3 && width === 480) expect(measured.tiles.length).toBeGreaterThanOrEqual(2);
+      expect(measured.tiles.length).toBeGreaterThan(0);
+      expect(api.hostActions).toEqual([]);
+    });
+  }
+
+  for (const width of [390, 480, 800]) {
+    test(`crowded at ${width} px: the same tiles whatever arrives first`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width, height: 480 });
+      let load = 0;
+      await installApiMock(page, {
+        overrides: tileOverrides(ALL_TILES, {
+          delay: tile => ((ALL_TILES.findIndex(t => t.id === tile.id) * 3 + load * 5) % 7) * 60,
+        }),
+        config: { clockBarMode: "horizontal", clockBarPosition: "top", clockBarShowInKiosk: true },
+      });
+      const seen = new Set();
+      for (load = 0; load < 5; load += 1) {
+        await page.goto("/");
+        await rowsLoaded(page, ALL_TILES.length);
+        const measured = await report(page, LIVE);
+        expectReadable(measured);
+        expect(measured.tiles).toContain("2°");
+        seen.add(JSON.stringify(measured.tiles));
+      }
+      expect([...seen]).toHaveLength(1);
+
+      // A resize round trip, in one jump and in small steps, ends where it began.
+      for (const other of [1920, width]) {
+        await page.setViewportSize({ width: other, height: 480 });
+        await page.waitForTimeout(500);
+      }
+      expect(JSON.stringify((await report(page, LIVE)).tiles)).toBe([...seen][0]);
+      for (let w = width; w <= width + 320; w += 16) {
+        await page.setViewportSize({ width: w, height: 480 });
+        await page.waitForTimeout(40);
+      }
+      await page.waitForTimeout(400);
+      const stepped = await report(page, LIVE);
+      await page.reload();
+      await rowsLoaded(page, ALL_TILES.length);
+      expect(stepped.tiles).toEqual((await report(page, LIVE)).tiles);
+    });
+  }
+
+  test("a sibling that gets shorter brings the dropped tiles back", async ({ page }) => {
+    await page.setViewportSize({ width: 560, height: 800 });
+    let short = false;
+    await openLive(page, ALL_TILES, {
+      poll: 400,
+      items: tile => (short && tile.id === "trafik" ? [row("Slussen", "3m")] : tile.items),
+    });
+    const before = await report(page, LIVE);
+    short = true;
+    await page.waitForTimeout(1500);
+    const after = await report(page, LIVE);
+    expectReadable(after);
+    await page.reload();
+    await rowsLoaded(page, ALL_TILES.length);
+    const fresh = await report(page, LIVE);
+    expect(after.tiles).toEqual(fresh.tiles);
+    expect(after.tiles.length).toBeGreaterThanOrEqual(before.tiles.length);
+  });
+});
+
+test.describe("the editor", () => {
+  test.use({ viewport: { width: 480, height: 800 } });
+
+  test("no value under the floor, the short Yr tile stays, drops are named", async ({ page }) => {
+    const { api } = await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    const measured = await expectUnfitMatchesBar(page, ALL_TILES);
+    expectReadable(measured);
+    expect(measured.tiles).toContain("2°");
+    expect(measured.unfit.length).toBeGreaterThan(0);
+    expect(api.hostActions).toEqual([]);
+  });
+
+  test("the note sits above the bar and is in view without scrolling", async ({ page }) => {
+    await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    const note = page.locator('[data-test="clock-bar-unfit"]');
+    const chips = note.locator(".cbe-unfit-chip");
+    for (const chip of await chips.all()) await expect(chip).toBeInViewport({ ratio: 1 });
+    const noteBox = await note.boundingBox();
+    const barBox = await page.locator(EDITOR).boundingBox();
+    expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(barBox.y);
+  });
+
+  test("a dropped tile moves with the arrow keys", async ({ page }) => {
+    await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    const chip = page.locator('.cbe-unfit-chip[data-part-id^="tile:"]').first();
+    const id = await chip.getAttribute("data-part-id");
+    await chip.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator('[data-test="clock-bar-announcer"]')).toContainText("moved to");
+    await expect(page.locator(`.cbe-root [data-part-id="${id}"]:focus`)).toHaveCount(1);
+  });
+
+  test("a dropped tile can be dragged to Not shown", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openEditor(page, ALL_TILES, { orientation: "Landscape" });
+    const chip = page.locator('.cbe-unfit-chip[data-part-id^="tile:"]').first();
+    const id = await chip.getAttribute("data-part-id");
+    const from = await chip.boundingBox();
+    const to = await page.locator(".cbe-shelf").boundingBox();
+    await page.mouse.move(from.x + 10, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator(`.cbe-shelf-chip[data-part-id="${id}"]`)).toBeVisible();
+  });
+
+  test("hiding the other tiles brings a dropped one back", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { editor } = await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    const hide = async id => {
+      const target = editor.locator(`[data-part-id="${id}"]:visible`).first();
+      await target.click();
+      await editor
+        .getByRole("switch", { name: /^Show / })
+        .first()
+        .click();
+    };
+    for (const id of ["tile:trafik", "tile:energy", "tile:yr", "date"]) await hide(id);
+    await page.waitForTimeout(500);
+    const measured = await expectUnfitMatchesBar(page, ALL_TILES);
+    expect(measured.tiles).toHaveLength(1);
+    expect(measured.tiles[0]).toContain("176");
+  });
+
+  test("switching the bar shape leaves no stale names", async ({ page }) => {
+    const { editor } = await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    await editor.getByRole("radio", { name: "Side bar" }).click();
+    await page.waitForTimeout(600);
+    await expectUnfitMatchesBar(page, ALL_TILES, ".cbe-root .clock-bar-vertical");
+    await editor.getByRole("radio", { name: "Top / bottom bar" }).click();
+    await page.waitForTimeout(600);
+    await expectUnfitMatchesBar(page, ALL_TILES);
+  });
+
+  test("orientation round trips end where they began", async ({ page }) => {
+    const { editor } = await openEditor(page, ALL_TILES, { orientation: "Portrait" });
+    const first = await report(page, EDITOR);
+    for (const name of ["Landscape", "Portrait"]) {
+      await editor.getByRole("radio", { name }).click();
+      await page.waitForTimeout(500);
+    }
+    expect(await report(page, EDITOR)).toEqual(first);
+  });
+
+  test("a tile that shows only some of its rows says so", async ({ page }) => {
+    // The short row is kept as long as any long value can give way instead.
+    const mixed = {
+      id: "energy",
+      name: "Energy",
+      items: [row("Elpris just nu", "148,2 öre/kWh"), row("Ute", "5", "°")],
+    };
+    const tiles = [...ALL_TILES.slice(0, 3), mixed];
+    await openEditor(page, tiles, { orientation: "Portrait" });
+    const measured = await expectUnfitMatchesBar(page, tiles);
+    expectReadable(measured);
+    expect(measured.tiles).toContain("5°");
+    expect(measured.unfit).toContainEqual({
+      id: "tile:energy",
+      text: "Shows 1 of 2 at this size",
+    });
+  });
+});
+
+// The preview tells the truth: with the owner's normal bar, what the editor
+// draws is what the live bar draws at that size.
+test.describe("editor and live bar agree on a normal bar", () => {
+  for (const scenario of [
+    { name: "480x800 portrait", width: 480, height: 800, orientation: "Portrait" },
+    { name: "390x844 portrait", width: 390, height: 844, orientation: "Portrait" },
+    {
+      name: "800x480 kiosk, side bar",
+      width: 800,
+      height: 480,
+      kiosk: KIOSK_ID,
+      shape: "vertical",
+    },
+    { name: "800x480 kiosk, top bar", width: 800, height: 480, kiosk: KIOSK_ID },
+  ]) {
+    test(scenario.name, async ({ browser }) => {
+      const context = () =>
+        browser.newContext({ viewport: { width: scenario.width, height: scenario.height } });
+      const shape = scenario.shape || "horizontal";
+      const liveContext = await context();
+      const live = await liveContext.newPage();
+      await openLive(live, NORMAL_TILES, { mode: shape, kiosk: scenario.kiosk });
+      const liveMeasured = await report(live, `.clock-bar-${shape}`);
+      await liveContext.close();
+
+      const editorContext = await context();
+      const editorPage = await editorContext.newPage();
+      await openEditor(editorPage, NORMAL_TILES, scenario);
+      const editorMeasured = await report(editorPage, `.cbe-root .clock-bar-${shape}`);
+      await editorContext.close();
+
+      expect(liveMeasured.tiles).toEqual(["2°", "148öre"]);
+      expect(editorMeasured.tiles).toEqual(liveMeasured.tiles);
+      expect(editorMeasured.unfit.filter(entry => entry.id.startsWith("tile:"))).toEqual([]);
+    });
+  }
 });

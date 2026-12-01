@@ -18,7 +18,7 @@
       <p class="gallery__caption">
         Status bar at 260 px: an unreadable value drops its whole tile; a short whole value stays.
       </p>
-      <div class="gallery__bar gallery__bar--narrow">
+      <GalleryNarrowBar>
         <span class="gallery__clock">21:47</span>
         <div class="gallery__tiles">
           <SchemaRenderer
@@ -29,7 +29,7 @@
             context="statusbar"
           />
         </div>
-      </div>
+      </GalleryNarrowBar>
 
       <div class="gallery__grid">
         <section
@@ -64,6 +64,7 @@
 <script setup>
 import SchemaRenderer from "../components/plugins/SchemaRenderer.vue";
 import SwitchGrid from "../components/plugins/renderers/SwitchGrid.vue";
+import GalleryNarrowBar from "./GalleryNarrowBar.vue";
 
 // ?theme=dark / ?theme=light renders a single theme (handy for screenshots)
 const themeParam = new URLSearchParams(window.location.search).get("theme");
@@ -421,7 +422,7 @@ const panels = [
   width: fit-content;
 }
 
-.gallery__bar--narrow {
+:deep(.gallery__bar--narrow) {
   width: 260px;
   max-width: 100%;
   overflow: hidden;

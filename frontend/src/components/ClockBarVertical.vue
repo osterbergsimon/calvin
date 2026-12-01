@@ -1,6 +1,7 @@
 <template>
   <div
     v-if="shouldShow"
+    ref="barEl"
     class="clock-bar-vertical"
     :class="[`position-${position}`]"
     :style="{ padding: barPaddingStyle }"
@@ -31,7 +32,6 @@
             :compact-date="compactDate"
             @select="$emit('select-part', $event)"
             @move="$emit('move-part', $event)"
-            @unfit-change="$emit('unfit-change', $event)"
           />
           <ClockBarPart
             part-id="date"
@@ -48,7 +48,6 @@
             :compact-date="compactDate"
             @select="$emit('select-part', $event)"
             @move="$emit('move-part', $event)"
-            @unfit-change="$emit('unfit-change', $event)"
           />
         </div>
         <ClockBarPart
@@ -71,7 +70,6 @@
           :active-screen-id="activeScreenId"
           @select="$emit('select-part', $event)"
           @move="$emit('move-part', $event)"
-          @unfit-change="$emit('unfit-change', $event)"
           @select-screen="activateScreen"
         />
       </template>
@@ -80,9 +78,10 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useClockBar } from "../composables/useClockBar";
 import { useBarServices } from "../composables/useBarServices";
+import { useClockBarFit } from "../composables/useClockBarFit";
 import { useConfigStore } from "../stores/config";
 import { useWebServicesStore } from "../stores/webServices";
 import { useKeyboardActions } from "../composables/useKeyboardActions";
@@ -141,7 +140,10 @@ const props = defineProps({
   },
 });
 
-defineEmits(["select-part", "move-part", "unfit-change"]);
+const emit = defineEmits(["select-part", "move-part", "fit-change"]);
+
+const barEl = ref(null);
+useClockBarFit(barEl, tiles => emit("fit-change", tiles));
 
 const configStore = useConfigStore();
 const webServicesStore = useWebServicesStore();

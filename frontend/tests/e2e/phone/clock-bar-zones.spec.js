@@ -394,8 +394,10 @@ const openLive = async (page, { tiles, config = {}, kiosk = null, kioskExtras = 
 const expectOrderly = async page => {
   expect(collisions(await measure(page, ".clock-bar-horizontal"))).toEqual([]);
   expect(await pastScreenEdge(page)).toEqual([]);
-  const { unreadable } = await cutFlags(page);
-  // A cut value is allowed only above the four-character floor (CLV-514).
+  const { valueCut, nameWhole, unreadable } = await cutFlags(page);
+  // A value may only be cut once every name is already gone, and then only
+  // down to the four-character floor (CLV-514).
+  if (valueCut.length) expect({ valueCut, nameWhole }).toEqual({ valueCut, nameWhole: [] });
   expect(unreadable).toEqual([]);
 };
 
@@ -416,8 +418,12 @@ test.describe("what gives way in a crowded live bar", () => {
       for (let width = 1500; width >= 500; width -= 50) {
         await page.setViewportSize({ width, height: 800 });
         await page.waitForTimeout(120);
-        const { unreadable } = await cutFlags(page);
-        expect({ width, unreadable }).toEqual({ width, unreadable: [] });
+        const { valueCut, nameWhole, unreadable } = await cutFlags(page);
+        expect({
+          width,
+          valueCut: valueCut.length && nameWhole.length ? [valueCut, nameWhole] : [],
+          unreadable,
+        }).toEqual({ width, valueCut: [], unreadable: [] });
       }
     });
   }
@@ -473,9 +479,15 @@ test.describe("what gives way in a crowded live bar", () => {
 test.describe("owner tiles keep their values whole", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("editor preview, top/bottom bar, landscape", async ({ page }) => {
+  test("editor preview, top/bottom bar, landscape, large tiles", async ({ page }) => {
     await installApiMock(page, { overrides: tileOverrides(ALL_TILES.slice(0, 2)) });
-    await openEditor(page, { shape: "horizontal", orientation: "landscape" });
+    const editor = await openEditor(page, { shape: "horizontal", orientation: "landscape" });
+    // The preview's chips take no width, so at size M the two names fit whole.
+    await editor
+      .getByRole("radiogroup", { name: "Tile size" })
+      .getByRole("radio", { name: "L" })
+      .click();
+    await page.waitForTimeout(400);
     const flags = await cutFlags(page);
     expect(flags.nameCut).toBeGreaterThan(0);
     expect(flags.valueCut).toEqual([]);

@@ -68,6 +68,30 @@
           ]"
           @pointerdown="startDrag"
         >
+          <!-- What the previewed bar leaves out, named next to the bar so it is
+               in view without scrolling (CLV-514). -->
+          <div v-if="leftOut.length" class="cbe-unfit" data-test="clock-bar-unfit">
+            <span class="cbe-unfit-title">Left out of this bar:</span>
+            <button
+              v-for="entry in leftOut"
+              :key="entry.partId"
+              type="button"
+              class="cbe-unfit-chip"
+              :class="{ 'is-selected': selectedPart === entry.partId }"
+              :data-part-id="entry.partId"
+              :aria-label="`${labelFor(entry.partId)}. ${entry.why}`"
+              :aria-pressed="selectedPart === entry.partId ? 'true' : 'false'"
+              @click.stop="selectPart(entry.partId)"
+              @keydown.left.prevent="onMovePart({ partId: entry.partId, direction: 'left' })"
+              @keydown.right.prevent="onMovePart({ partId: entry.partId, direction: 'right' })"
+              @keydown.up.prevent="onMovePart({ partId: entry.partId, direction: 'up' })"
+              @keydown.down.prevent="onMovePart({ partId: entry.partId, direction: 'down' })"
+            >
+              <span class="cbe-unfit-name">{{ labelFor(entry.partId) }}</span>
+              <span class="cbe-unfit-why">{{ entry.why }}</span>
+            </button>
+          </div>
+
           <div class="cbe-legend" aria-hidden="true">
             <span v-for="zoneKey in zoneKeys" :key="zoneKey" class="cbe-legend-item">
               {{ zoneLabels[zoneKey] }}
@@ -85,9 +109,10 @@
                 :sample="true"
                 :editable="true"
                 :selected-part="selectedPart"
+                :phone-preview="phonePreview"
                 @select-part="selectPart"
                 @move-part="onMovePart"
-                @unfit-change="event => onUnfitChange(event, 'horizontal')"
+                @fit-change="onFitChange"
               />
               <ClockBarVertical
                 v-else
@@ -100,28 +125,9 @@
                 :selected-part="selectedPart"
                 @select-part="selectPart"
                 @move-part="onMovePart"
-                @unfit-change="event => onUnfitChange(event, 'vertical')"
+                @fit-change="onFitChange"
               />
               <div class="cbe-page-body" aria-hidden="true" />
-            </div>
-          </div>
-
-          <div v-if="unfitParts.length" class="cbe-unfit" data-test="clock-bar-unfit">
-            <span class="cbe-unfit-title">Not enough room:</span>
-            <div class="cbe-unfit-chips">
-              <button
-                v-for="partId in unfitParts"
-                :key="partId"
-                type="button"
-                class="cbe-unfit-chip"
-                :class="{ 'is-selected': selectedPart === partId }"
-                :data-part-id="partId"
-                :aria-label="`${labelFor(partId)} doesn't fit at this size`"
-                @click.stop="selectPart(partId)"
-              >
-                <span class="cbe-unfit-name">{{ labelFor(partId) }}</span>
-                <span class="cbe-unfit-why">Doesn't fit at this size</span>
-              </button>
             </div>
           </div>
 
@@ -420,6 +426,7 @@ import { useRouter } from "vue-router";
 import { useKiosksStore } from "@/stores/kiosks";
 import { useWebServicesStore } from "@/stores/webServices";
 import { getKioskId } from "@/utils/kioskId";
+import { PHONE_MAX_WIDTH } from "@/styles/breakpoints.js";
 import { screenLabel } from "@/utils/screenLabel";
 import { useEditorLayout } from "@/composables/useEditorLayout";
 import Button from "@/components/ui/Button.vue";
@@ -521,23 +528,6 @@ const resolved = computed(() => {
 });
 const shapeDesign = computed(() => resolved.value[shape.value]);
 const hiddenParts = computed(() => shapeDesign.value.hidden || []);
-// Tiles whose value has no readable fragment: the bar drops them (as the live
-// bar does) and the stage lists them below it as dimmed chips (CLV-514).
-const unfitSet = ref(new Set());
-const onUnfitChange = (event, fromShape) => {
-  if (fromShape !== shape.value) return;
-  const next = new Set(unfitSet.value);
-  if (event.ids.length) next.add(event.partId);
-  else next.delete(event.partId);
-  unfitSet.value = next;
-};
-const shownPartIds = computed(
-  () => new Set(zoneKeys.value.flatMap(key => shapeDesign.value.zones[key] || []))
-);
-const unfitParts = computed(() =>
-  [...unfitSet.value].filter(partId => shownPartIds.value.has(partId))
-);
-
 const resetDraft = () => {
   designState.value = cloneDesign(
     resolveClockBarDesign(props.config, services.value, resolveOptions())
@@ -546,6 +536,15 @@ const resetDraft = () => {
   undoState.value = null;
   sheetOpen.value = false;
 };
+
+// A draft taken before the plugins had loaded holds the stored `tiles`
+// placeholder, which names no tile to move: take it again once they are here.
+watch(
+  () => webServicesStore.loaded,
+  loaded => {
+    if (loaded && designState.value) designState.value = cloneDesign(resolved.value);
+  }
+);
 
 const persist = () => {
   if (!designState.value) return;
@@ -584,6 +583,10 @@ const orientationBadge = computed(() =>
 // the stage, so the zones lay out as they do on the screen (spec section 8).
 const PREVIEW_WIDTH = { landscape: 800, portrait: 480 };
 const previewWidth = computed(() => PREVIEW_WIDTH[orientation.value] || PREVIEW_WIDTH.landscape);
+// A top or bottom bar this narrow follows the live bar's phone rule.
+const phonePreview = computed(
+  () => shape.value === "horizontal" && previewWidth.value <= PHONE_MAX_WIDTH
+);
 const deviceStyle = computed(() => {
   const available = stageSize.value.width;
   const scale = available > 0 ? Math.min(1, available / previewWidth.value) : 1;
@@ -598,6 +601,35 @@ const setShape = value => {
   selectedPart.value = null;
   sheetOpen.value = false;
 };
+
+/* --- left out ------------------------------------------------------------- */
+// The preview is the real bar, so it leaves out what the live bar leaves out.
+// Its fit pass reports the tiles not drawn whole; each report replaces the last.
+const fitTiles = ref([]);
+const onFitChange = tiles => {
+  fitTiles.value = tiles;
+};
+// The other shape is another bar, with a report of its own.
+watch(shape, () => {
+  fitTiles.value = [];
+});
+const PHONE_HIDDEN_PARTS = ["room", "pageDots"];
+const leftOut = computed(() => {
+  const byPart = new Map(
+    fitTiles.value.map(tile => [
+      `tile:${tile.id}`,
+      tile.shown ? `Shows ${tile.shown} of ${tile.total} at this size` : "Doesn't fit at this size",
+    ])
+  );
+  return zoneKeys.value
+    .flatMap(key => shapeDesign.value.zones[key] || [])
+    .flatMap(partId => {
+      if (phonePreview.value && PHONE_HIDDEN_PARTS.includes(partId)) {
+        return [{ partId, why: "Hidden on screens this narrow" }];
+      }
+      return byPart.has(partId) ? [{ partId, why: byPart.get(partId) }] : [];
+    });
+});
 
 /* --- state edits --------------------------------------------------------- */
 const currentShapeState = () => designState.value?.[shape.value];
@@ -785,9 +817,15 @@ const moveLater = () => {
 
 // A keyboard move re-renders the bar; keep the keyboard on the chip it moved
 // so the next arrow key still lands on it.
+// A tile the bar leaves out has no box there, only its chip above the bar, and
+// which of the two it is settles a tick after the move.
 const focusChip = async partId => {
   await nextTick();
-  stageEl.value?.querySelector(`[data-part-id="${CSS.escape(partId)}"]`)?.focus();
+  await nextTick();
+  const chips = [
+    ...(stageEl.value?.querySelectorAll(`[data-part-id="${CSS.escape(partId)}"]`) || []),
+  ];
+  (chips.find(chip => chip.getClientRects().length) || chips[0])?.focus();
 };
 
 const onMovePart = ({ partId, direction }) => {
@@ -951,12 +989,14 @@ const updateDropTarget = event => {
     chip => chip.dataset.partId !== dragState.value?.partId
   );
   const point = horizontal ? event.clientX : event.clientY;
-  let index = 0;
-  for (const chip of chips) {
+  // A part the bar leaves out has no box: it keeps its place in the order but
+  // takes no part in where the pointer is.
+  const drawn = chips.filter(chip => chip.getClientRects().length);
+  const after = drawn.find(chip => {
     const rect = chip.getBoundingClientRect();
-    const middle = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
-    if (point > middle) index += 1;
-  }
+    return point <= (horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
+  });
+  const index = after ? chips.indexOf(after) : chips.length;
   dropTarget.value = { zone, index };
 
   const stageRect = stageEl.value?.getBoundingClientRect() || { left: 0, top: 0 };
@@ -964,7 +1004,7 @@ const updateDropTarget = event => {
     left: stageRect.left - (stageEl.value?.scrollLeft || 0),
     top: stageRect.top - (stageEl.value?.scrollTop || 0),
   };
-  const before = chips[index];
+  const before = after;
   if (before) {
     const rect = before.getBoundingClientRect();
     dropLine.value = horizontal
@@ -982,7 +1022,7 @@ const updateDropTarget = event => {
         };
     return;
   }
-  const last = chips[chips.length - 1];
+  const last = drawn[drawn.length - 1];
   if (last) {
     const rect = last.getBoundingClientRect();
     dropLine.value = horizontal
@@ -1216,23 +1256,14 @@ onMounted(() => {
 .cbe-unfit {
   display: flex;
   flex: 0 0 auto;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--gap-2);
-  padding: var(--gap-3);
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-control);
-  background: transparent;
 }
 
 .cbe-unfit-title {
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: var(--text-meta);
-}
-
-.cbe-unfit-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-2);
 }
 
 .cbe-unfit-chip {
@@ -1241,18 +1272,19 @@ onMounted(() => {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: 0;
   padding: var(--gap-1) var(--gap-3);
-  border: 1px dashed var(--line);
+  border: 1px dashed var(--ink-3);
   border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-3);
+  background: var(--bg-1);
+  color: var(--ink-2);
   font-family: var(--font-ui);
-  cursor: pointer;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
 }
 
 .cbe-unfit-name {
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: var(--text-body);
 }
 
