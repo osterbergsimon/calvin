@@ -20,6 +20,18 @@ const setStyle = (element, name, value) => {
   if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
 };
 
+// A name squeezed to a few pixels draws a stray mark, not a name.
+const MIN_NAME_PX = 4;
+
+function hideNameSlivers(cells) {
+  for (const { element } of cells) {
+    const text = element.querySelector(".status__cell-text");
+    if (!text) continue;
+    const sliver = text.clientWidth < MIN_NAME_PX && text.scrollWidth > text.clientWidth;
+    mark(text, "data-fit-sliver", sliver);
+  }
+}
+
 const valueText = cell => cell.querySelector(".status__cell-value")?.textContent.trim() || "";
 
 const cellChrome = style =>
@@ -170,6 +182,7 @@ export function fitClockBar(root) {
   const short = cells.map(({ element }) => valueText(element).length <= CLOCK_BAR_MIN_VALUE_CHARS);
   const dropped = planClockBarDrops(short, fits);
   apply(rows, cells, dropped);
+  hideNameSlivers(cells);
 
   const tiles = new Map();
   cells.forEach(({ row }, index) => {

@@ -194,6 +194,10 @@ function readoutClass(item) {
   text-overflow: ellipsis;
 }
 
+.status__cell-text[data-fit-sliver] {
+  visibility: hidden;
+}
+
 .status__cell-value {
   min-width: 0;
   flex: 0 1 auto;

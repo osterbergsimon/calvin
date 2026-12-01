@@ -139,6 +139,7 @@ const report = (page, barSelector) =>
     const tiles = [];
     const cutValues = [];
     const wholeNames = [];
+    const nameSlivers = [];
     for (const rowEl of bar.querySelectorAll(".status--row")) {
       const drawnCells = [...rowEl.querySelectorAll(".status__cell")].filter(
         cell => cell.getClientRects().length > 0
@@ -157,6 +158,10 @@ const report = (page, barSelector) =>
         const value = cell.querySelector(".status__cell-value");
         const name = cell.querySelector(".status__cell-text");
         if (name && name.clientWidth > 2) wholeNames.push(name.textContent.trim());
+        // A few pixels of a squeezed name are a stray mark, not a name.
+        if (name && name.clientWidth > 0 && name.clientWidth < 4) {
+          if (getComputedStyle(name).visibility !== "hidden") nameSlivers.push(name.textContent);
+        }
         if (!value) continue;
         const text = value.textContent.trim();
         values.push(text);
@@ -174,7 +179,16 @@ const report = (page, barSelector) =>
       id: el.dataset.partId,
       text: el.querySelector(".cbe-unfit-why").textContent.trim(),
     }));
-    return { underFloor, orphanDividers, emptyBoxes, tiles, cutValues, wholeNames, unfit };
+    return {
+      underFloor,
+      orphanDividers,
+      emptyBoxes,
+      nameSlivers,
+      tiles,
+      cutValues,
+      wholeNames,
+      unfit,
+    };
   }, barSelector);
 
 const LIVE = ".clock-bar-horizontal";
@@ -184,6 +198,7 @@ const expectReadable = measured => {
   expect(measured.underFloor).toEqual([]);
   expect(measured.orphanDividers).toEqual([]);
   expect(measured.emptyBoxes).toEqual([]);
+  expect(measured.nameSlivers).toEqual([]);
   // Names go before values: no value is cut while any name still shows.
   if (measured.cutValues.length) expect(measured.wholeNames).toEqual([]);
 };
