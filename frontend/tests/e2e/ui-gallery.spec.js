@@ -42,6 +42,77 @@ async function openGallery(page, theme) {
   await page.locator('[data-test="gallery-text-field-focus"]').locator("input").focus();
 }
 
+// Squeeze the long-title chip into a real week-column width, then compare its
+// resting height with develop's known height and its focused height with rest.
+async function narrowChipCheck(page, expectedRestingHeight) {
+  await page.addStyleTag({
+    content:
+      '[data-test="gallery-chip-long"] { width: 40px !important; box-sizing: border-box; }\n' +
+      '[data-test="gallery-chip-long"] .event-item { transition: none !important; }',
+  });
+  const chip = page.locator('[data-test="gallery-chip-long"] .event-item');
+  const read = () =>
+    chip.evaluate(el => {
+      const style = getComputedStyle(el);
+      return {
+        height: el.getBoundingClientRect().height,
+        borderWidths: [
+          style.borderTopWidth,
+          style.borderRightWidth,
+          style.borderBottomWidth,
+          style.borderLeftWidth,
+        ],
+        paddings: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+      };
+    });
+
+  const rest = await read();
+  expect(rest.height, "resting height differs from develop").toBeCloseTo(expectedRestingHeight, 0);
+  expect(rest.borderWidths, "resting endcaps are not 1px dashed").toEqual([
+    "2px",
+    "1px",
+    "2px",
+    "1px",
+  ]);
+
+  await chip.evaluate(el => el.classList.add("focused"));
+  const focused = await read();
+  expect(focused.height, "focus rewraps the long-title chip").toBeCloseTo(rest.height, 0);
+  expect(focused.borderWidths, "focus is not 2px solid on every side").toEqual([
+    "2px",
+    "2px",
+    "2px",
+    "2px",
+  ]);
+
+  // Forced colours paints a 4px band from the edge; border + padding must keep
+  // the glyphs outside it, allowing the 0.075px subpixel rounding at 390.
+  await page.emulateMedia({ forcedColors: "active" });
+  const forced = await chip.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+      borderRight: style.borderRightWidth,
+      paddingRight: style.paddingRight,
+      borderLeft: style.borderLeftWidth,
+      paddingLeft: style.paddingLeft,
+    };
+  });
+  expect(forced.outlineWidth).toBe("4px");
+  expect(forced.outlineOffset).toBe("-4px");
+  const band = parseFloat(forced.outlineWidth);
+  for (const [border, padding] of [
+    [forced.borderLeft, forced.paddingLeft],
+    [forced.borderRight, forced.paddingRight],
+  ]) {
+    expect(
+      parseFloat(border) + parseFloat(padding),
+      "the forced-colours band reaches the glyphs"
+    ).toBeGreaterThanOrEqual(band - 0.1);
+  }
+}
+
 test.describe("ui gallery palettes", () => {
   test("the switcher reaches every built-in theme in light and dark", async ({ page }) => {
     await page.goto("/ui-gallery.html?theme=calvin");
@@ -253,6 +324,32 @@ for (const viewport of VIEWPORTS) {
     });
   }
 }
+
+// The narrow-cell checks pin rest height against develop and prove focus adds
+// the ring without changing the text box at the two width-sensitive sizes.
+for (const viewport of [
+  { name: "390", size: { width: 390, height: 844 }, expected: 192 },
+  { name: "800x480", size: { width: 800, height: 480 }, expected: 354.09 },
+]) {
+  test.describe(`narrow calendar chip ${viewport.name}`, () => {
+    test.use({ viewport: viewport.size });
+
+    test("resting height matches develop and focus does not rewrap", async ({ page }) => {
+      await openGallery(page, "light");
+      await narrowChipCheck(page, viewport.expected);
+    });
+  });
+}
+
+test.describe("narrow calendar chip 800x480 kiosk", () => {
+  test.use({ viewport: { width: 800, height: 480 } });
+
+  test("resting height matches develop and focus does not rewrap", async ({ page }) => {
+    await openGallery(page, "light");
+    await page.evaluate(() => document.documentElement.classList.add("calvin-kiosk"));
+    await narrowChipCheck(page, 573.38);
+  });
+});
 
 // Windows High Contrast drops author colours and box-shadows, so state and
 // focus must not depend on them (calvin-kajl M2). These cases run the gallery

@@ -197,7 +197,7 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-long">
             <span class="ui-gallery__chip-label">Long title</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem

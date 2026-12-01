@@ -112,6 +112,7 @@ The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone
 - 2026-12-01 — CLV-512 review: a focused chip clears its endcap margins and hover transform so the ring
   stays inside the cell at every width; forced colours thicken the outline (4px) instead of recolouring
   only; gallery fixtures include the real single-day start+end flags and a focused multi-day state.
-- 2026-12-01 — CLV-512 review 2: a focused chip forces a 2px solid border on every side (the endcaps
-  were 1px dashed, halving the separator), and phone chips keep at least 2px block / 4px inline padding
-  so the 4px forced-colours band clears the glyphs; the gallery pins the rendered ring geometry.
+- 2026-12-01 — CLV-512 review 2: endcaps stay 1px dashed at rest; a focused chip makes every side 2px
+  solid and takes 1px back from the inline padding on the sides that grew, so rest matches develop and
+  focus does not rewrap. Phone chips keep develop's inline padding and get a 2px block-padding floor,
+  which clears the 4px forced-colours band at 390 and 800×480; the gallery pins the rendered geometry.
