@@ -75,6 +75,10 @@ display_schema={
 }
 ```
 
+`layout: "row"` is made for the statusbar: the clock bar decides what gives way
+in it (names first, then values, then whole cells). A row in a panel shrinks its
+cells equally, so use `tile` or `list` there.
+
 `item.status` takes `"ok" | "warn" | "error"` — `ok` renders monochrome;
 `warn`/`error` light the square indicator lamp and tint the value. Color on
 the wall means "needs attention"; don't mark everything.

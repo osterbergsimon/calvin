@@ -1,27 +1,49 @@
 # Design
 
 The project's design memory. Read it before a frontend change; update the relevant section and add a dated
-line under Decisions in the same PR. Tokens live in `frontend/src/styles/theme.css`; the doctrine is
-`docs/design/frontend-doctrine.md`.
+line under Decisions in the same PR when a token, a component or a rule changes. Tokens live in
+[theme.css](frontend/src/styles/theme.css); this file names the ones that carry the product, not every
+variable. The doctrine is [frontend-doctrine.md](docs/design/frontend-doctrine.md).
 
 ## Subject
 
 Calvin is a self-hosted Raspberry Pi dashboard for a household: calendars, photos and web services on a
-wall panel, a phone or a desktop browser. Its primary job is to be read at a glance from across the room,
-then operated by touch or a remote without a pointer.
+wall panel (kiosk browser), a phone or a desktop browser. Its primary job is to be read at a glance from
+across the room, then operated by touch or a remote without a pointer. A crowded clock bar must not become
+decorative noise.
 
 ## Where it lives
 
-Vue 3 + Vite under `frontend/src/`; FastAPI serves the built app. The dev-only component gallery is
-`/ui-gallery.html` (`frontend/src/dev/UiGallery.vue`, entry `ui-gallery-main.js`), and the plugin renderer
-gallery is `/renderer-gallery.html`. `gallery.pages` at the repo root lists the gallery for design-shots.
+Vue 3 + Vite under `frontend/src/`; FastAPI serves the built app. The dev-only galleries are the component
+gallery `/ui-gallery.html` (`frontend/src/dev/UiGallery.vue`, entry `ui-gallery-main.js`) and the plugin
+renderer gallery `/renderer-gallery.html` (with a statusbar strip, both themes). `gallery.pages` at the repo
+root lists them for design-shots.
+
+The clock bar is
+[ClockBarHorizontal](frontend/src/components/ClockBarHorizontal.vue) /
+[ClockBarVertical](frontend/src/components/ClockBarVertical.vue) composed from
+[ClockBarPart](frontend/src/components/ClockBarPart.vue) and
+[ClockBarChip](frontend/src/components/ClockBarChip.vue); plugin values render through
+[PluginStatusbarItems](frontend/src/components/PluginStatusbarItems.vue) and
+[StatusRenderer](frontend/src/components/plugins/renderers/StatusRenderer.vue). The editor is
+[ClockBarEditor](frontend/src/components/settings/shared/ClockBarEditor.vue), opened from Dashboard › Clock bar.
 
 ## Tokens
 
-Light ("Paper"): `--bg-0` `#eef1f4`, `--bg-1` `#ffffff`, `--ink` `#1b242b`, `--ink-2` `#5d6b75`,
-`--line` `#dde3e8`, `--focus` `#e08a1e`.
-Dark ("Backlit"): `--bg-0` `#0e1316`, `--bg-1` `#151c21`, `--ink` `#eaf0f3`, `--ink-2` `#9aa7b0`,
-`--line` `#27313a`, `--focus` `#f3b052`.
+| Role | Light | Dark |
+| --- | --- | --- |
+| Surface `--bg-1` | `#ffffff` | `#151c21` |
+| Recessed surface `--bg-2` | `#ffffff` | `#1d262d` |
+| Ink `--ink` | `#1b242b` | `#eaf0f3` |
+| Quiet ink `--ink-3` | `#636e77` | `#818d96` |
+| Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
+| Focus `--focus` | `#e08a1e` | `#f3b052` |
+
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
+theme contrast spec pins AA in every theme and mode.
+
+Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
+`#5d6b75` / `#9aa7b0`.
 
 `--focus-ring: color-mix(in srgb, var(--focus) 75%, var(--ink))` in the light theme and `var(--focus)` in
 the dark one. Orange means action, selection or focus only. Calendar chips use the `--event-1` … `--event-8`
@@ -33,6 +55,10 @@ IBM Plex Sans Condensed for display roles, IBM Plex Sans for UI and body, IBM Pl
 semantic scale: `--text-dense` 0.6rem (calendar chrome), `--text-caption` 0.75, `--text-meta` 0.8,
 `--text-body` 0.9, `--text-label` 1, `--text-title` 1.15, `--text-display` 1.7rem. Weights are 400/500/600
 only.
+
+- `--font-display` IBM Plex Sans Condensed: time, room, titles.
+- `--font-ui` IBM Plex Sans: labels, controls, body.
+- `--font-data` IBM Plex Mono: values and small data readouts, tabular numerals.
 
 ## Spacing and layout
 
@@ -52,7 +78,42 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
 └────────────────────────────────────────────────────────┘
 ```
 
+Shadows are reserved for raised or selected states; a resting surface earns a hairline, not a shadow. The
+phone rule is written `@media (--bp-phone)`.
+
+The clock bar is one row at the top or bottom (or a column on the side):
+```
+[logo] [room] [dots]        [time] [date]        [tiles…] [status & menu]
+```
+The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row directly above
+the scaled preview (only when something is left out), then the preview, then the "Not shown" shelf. The
+preview is laid out at the screen's own size and scaled with a transform, never CSS `zoom`, which would lay
+it out differently. On a phone the left-out row is one sideways-scrolling line with the tiles that do not
+fit first, and the inspector sheet stacks over the stage, which scrolls the selection above it. A part
+shown again returns to the place it was hidden from.
+
+## The clock bar's fit rule
+
+One pass per bar ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
+[useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
+starts with every tile restored, so what is drawn never depends on load order or earlier sizes.
+
+1. Names give way first, across all tiles. A value of up to four characters is never cut.
+2. A cut value must show four characters and the ellipsis after them. If one would not, cells are
+   dropped in a fixed order: longer values from the end of the bar
+   first, short ones only when no longer one is left.
+3. Each dropped cell then gets one chance back: short ones from the start of the bar, then longer ones in
+   the reverse of the order they went.
+4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
+
+A pass runs when a tile changes, a part is added or removed, or a box in the bar changes size, never for a
+clock tick that keeps its width. It reads each natural size once and costs one layout per trial. The side
+bar is never wider than the room it is in; past that its rows give way the same way. A status `row` outside
+a clock bar gets no weights: it is a statusbar layout.
+
 ## Components
+
+### Calendar and shared blocks
 
 - `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in the week/agenda
   and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
@@ -68,7 +129,19 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
   stack; the stack has a gallery section.
 - `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
 
+### Clock bar
+
+| Component | Gallery | States |
+| --- | --- | --- |
+| `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
+| `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
+| `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
+| `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
+
 ## Principles
+
+### Everywhere
 
 1. Roles, not sizes: components use semantic tokens; raw scales live in `theme.css`.
 2. One component per job; extend `components/ui/` rather than restyling a control in feature code.
@@ -76,11 +149,24 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
 4. The wall is read from across the room: dense calendar chrome, but every focus state must remain visible.
 5. The goal is every rule checked by a test, not by memory.
 
+### Clock bar
+
+1. **Read from the wall.** A value is data only if it can be read; a fragment or a lone ellipsis is noise.
+2. **Give way in order.** Names truncate before values; a value that would fall below about four characters
+   takes its whole tile and divider with it.
+3. **A short whole value wins.** "Yr 2°" keeps its value whole in a crowded bar and is the last to go.
+4. **The editor tells the truth.** The preview is the real bar with the real bar's room: chip frames are
+   outlines that take no width, and a preview of a narrow screen applies the phone rule. What it leaves out
+   is named directly above it, never left as an empty chip.
+5. **One bold move per surface.** The clock bar's data is the event; chrome stays quiet.
+
 ## Quality floor, added
 
 Works at 390px with no horizontal scroll, at 1280px, and on the 800×480 kiosk. Visible keyboard focus on
 every control; focus rings stay inside clipping boundaries. Reduced motion honoured; forced-colors mode
-keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, in light and dark.
+keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, in light and dark. Touch targets
+are 44 px in the clock bar editor's left-out chips, shelf chips and rail; chips inside its preview bar are as
+small as the scaled bar draws them.
 
 ## Seeing it run
 
@@ -101,14 +187,26 @@ design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
 ```
 
 The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone/fixtures/api-mock.js`).
+Shots are 390 and 1280 px, light and dark. The clock bar's dashboard and editor need a login, so their e2e
+specs mock every API route.
 
 ## Decisions
 
+- 2026-11-04 — Clock bar editor spec: one resolved design, real bar components in the preview.
+- 2026-11-08 — Names truncate before values across tiles (calvin-r7lb).
 - 2026-11-30 — CLV-512: the calendar event chip's focus ring is an inset `--focus-ring` outline at
   `outline-offset: -2px` over a 2px inset `--on-event` separator, so the ring never sits directly on the
   event fill (where several colours are below 3:1) and the day cell's clipping boundary cannot cut it.
 - 2026-11-30 — The UI gallery follows `prefers-color-scheme` when no `?theme`/`?mode` query is given, so
   design-shots' light and dark passes show both modes.
+- 2026-12-01 — A value cut below ~4 characters drops its whole tile and divider; a short whole value is
+  protected; the editor lists dropped tiles as dimmed "Doesn't fit at this size" chips (CLV-514).
+- 2026-12-01 — One fit pass per bar with a fixed drop order replaces per-tile drops. The editor's list moved
+  above the preview and also names partly shown tiles and parts hidden on narrow screens. In-preview chip
+  frames became outlines, and portrait previews apply the live phone rule (CLV-514).
+- 2026-12-01 — The floor counts four characters before the ellipsis. The preview scales by transform. The
+  side bar is capped at its container's width. The phone left-out list is one line under the sheet's stack,
+  and a re-shown part returns to its old place (CLV-514).
 - 2026-12-01 — CLV-512 review: a focused chip clears its endcap margins and hover transform so the ring
   stays inside the cell at every width; forced colours thicken the outline (4px) instead of recolouring
   only; gallery fixtures include the real single-day start+end flags and a focused multi-day state.

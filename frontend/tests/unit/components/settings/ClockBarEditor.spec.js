@@ -55,9 +55,9 @@ const services = () => [
   },
 ];
 
-const mountEditor = (config = baseConfig(), mountOptions = {}) => {
+const mountEditor = (config = baseConfig(), mountOptions = {}, initialServices = services()) => {
   const web = useWebServicesStore();
-  web.services = services();
+  web.services = initialServices;
   web.fetchServices = vi.fn(async () => {});
   const kiosks = useKiosksStore();
   kiosks.loadKiosks = vi.fn(async () => {});
@@ -133,6 +133,23 @@ describe("ClockBarEditor", () => {
     const design = latestDesign(wrapper);
     expect(design.horizontal.zones.center).not.toContain("time");
     expect(design.horizontal.zones.right).toContain("time");
+  });
+
+  it("moves a tile when the editor opened before the plugins had loaded", async () => {
+    const web = useWebServicesStore();
+    web.loaded = false;
+    const wrapper = mountEditor(baseConfig(), {}, []);
+    await flushPromises();
+    web.services = services();
+    web.loaded = true;
+    await flushPromises();
+
+    await select(wrapper, "tile:weather");
+    await wrapper.find('[aria-label="Move Weather earlier"]').trigger("click");
+    await flushPromises();
+
+    const design = latestDesign(wrapper);
+    expect(design.horizontal.zones.right).toEqual(["status"]);
   });
 
   it("keeps focus on Move later when the part is already at the end", async () => {

@@ -13,6 +13,24 @@
         />
       </div>
 
+      <!-- A crowded bar (CLV-514): at 260 px a tile below the four-character
+           floor drops with its divider, while the short whole "2°" stays. -->
+      <p class="gallery__caption">
+        Status bar at 260 px: an unreadable value drops its whole tile; a short whole value stays.
+      </p>
+      <GalleryNarrowBar>
+        <span class="gallery__clock">21:47</span>
+        <div class="gallery__tiles">
+          <SchemaRenderer
+            v-for="tile in fixtures.statusCrowded"
+            :key="tile.label"
+            :schema="tile.schema"
+            :data="tile.data"
+            context="statusbar"
+          />
+        </div>
+      </GalleryNarrowBar>
+
       <div class="gallery__grid">
         <section
           v-for="f in panels"
@@ -46,6 +64,7 @@
 <script setup>
 import SchemaRenderer from "../components/plugins/SchemaRenderer.vue";
 import SwitchGrid from "../components/plugins/renderers/SwitchGrid.vue";
+import GalleryNarrowBar from "./GalleryNarrowBar.vue";
 
 // ?theme=dark / ?theme=light renders a single theme (handy for screenshots)
 const themeParam = new URLSearchParams(window.location.search).get("theme");
@@ -130,6 +149,37 @@ const fixtures = {
       ],
     },
   },
+  statusCrowded: [
+    {
+      label: "departures",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: {
+        items: [{ label: "Departures from the central station", value: "Pendeltåg 41 · 3 min" }],
+      },
+    },
+    {
+      label: "yr",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: { items: [{ label: "Yr", value: "2", unit: "°" }] },
+    },
+    {
+      label: "energy",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: { items: [{ label: "Elpris just nu", value: "148,2 öre/kWh" }] },
+    },
+  ],
 };
 
 const panels = [
@@ -370,6 +420,27 @@ const panels = [
   padding: 0.4rem 1rem;
   margin-bottom: 1.5rem;
   width: fit-content;
+}
+
+:deep(.gallery__bar--narrow) {
+  width: 260px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.gallery__tiles {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.gallery__caption {
+  max-width: 40rem;
+  margin: 0 0 0.5rem;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
 }
 
 .gallery__clock {
