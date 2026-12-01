@@ -125,6 +125,150 @@
         </div>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-calendar-chip">
+        <h2 class="ui-gallery__heading">CalendarEventItem</h2>
+        <p class="ui-gallery__note">
+          The calendar event chip. A day cell is a clipping boundary, so its focus ring sits
+          entirely inside the chip: the same ring is visible at every cell edge, in light and dark.
+        </p>
+
+        <h3 class="ui-gallery__group">States</h3>
+        <div class="ui-gallery__chip-grid">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-default">
+            <span class="ui-gallery__chip-label">Default</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused">
+            <span class="ui-gallery__chip-label">Focused</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Selected</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-selected
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Focused and selected</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+                is-selected
+              />
+            </div>
+          </div>
+          <div
+            class="ui-gallery__chip-cell ui-gallery__chip-cell--hover"
+            data-test="gallery-chip-focused-hover"
+          >
+            <span class="ui-gallery__chip-label">Focused, forced hover</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-long">
+            <span class="ui-gallery__chip-label">Long title</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.long"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day start</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.start"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day middle</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.middle"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day end</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.end"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused-multiday">
+            <span class="ui-gallery__chip-label">Multi-day middle, focused</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.middle"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+        </div>
+
+        <h3 class="ui-gallery__group">Focused at the cell's top-right edge</h3>
+        <div class="ui-gallery__chip-edge-cell" data-test="gallery-chip-focused-edge">
+          <div class="ui-gallery__chip-events">
+            <CalendarEventItem
+              :event="galleryChipEvents.default"
+              :day-index="0"
+              :event-index="0"
+              :day-date="galleryChipDate"
+              is-focused
+            />
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-progress-bar">
         <h2 class="ui-gallery__heading">ProgressBar</h2>
         <p class="ui-gallery__note">
@@ -495,6 +639,7 @@ import {
 } from "@mdi/js";
 import { GALLERY_MODE_OPTIONS, GALLERY_THEME_OPTIONS, galleryTheme } from "./galleryThemes.js";
 import Button from "../components/ui/Button.vue";
+import CalendarEventItem from "../components/CalendarEventItem.vue";
 import Card from "../components/ui/Card.vue";
 import ColourField from "../components/ui/ColourField.vue";
 import Dialog from "../components/ui/Dialog.vue";
@@ -526,8 +671,17 @@ const requestedMode = params.get("mode");
 const themeName = ref(
   GALLERY_THEME_OPTIONS.some(option => option.value === requestedTheme) ? requestedTheme : "calvin"
 );
+// With no query, follow the OS colour scheme, so a plain gallery link and the
+// design-shots light/dark pass show the two modes.
+const prefersDark =
+  !requestedMode &&
+  !requestedTheme &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
 const mode = ref(
-  requestedMode === "dark" || (!requestedMode && requestedTheme === "dark") ? "dark" : "light"
+  requestedMode === "dark" || (!requestedMode && requestedTheme === "dark") || prefersDark
+    ? "dark"
+    : "light"
 );
 const preset = computed(() => galleryTheme(themeName.value, mode.value));
 
@@ -546,6 +700,66 @@ watch(
   },
   { immediate: true }
 );
+const galleryChipDate = new Date(2026, 10, 22);
+const galleryChipEvents = {
+  default: {
+    id: "gallery-chip-default",
+    title: "Dentist",
+    start: "2026-11-22T10:00:00",
+    end: "2026-11-22T11:00:00",
+    color: "#275f86",
+    _isMultiDay: false,
+    // CalendarView marks a single-day event as both start and end, which adds
+    // the two endcap margins that used to push a focused chip under the clip.
+    _isStart: true,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+  long: {
+    id: "gallery-chip-long",
+    title: "Dentist appointment with a deliberately long name",
+    start: "2026-11-22T14:00:00",
+    end: "2026-11-22T15:00:00",
+    color: "#275f86",
+    _isMultiDay: false,
+    _isStart: true,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+  start: {
+    id: "gallery-chip-start",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: true,
+    _isEnd: false,
+    _isMiddle: false,
+  },
+  middle: {
+    id: "gallery-chip-middle",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: false,
+    _isEnd: false,
+    _isMiddle: true,
+  },
+  end: {
+    id: "gallery-chip-end",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: false,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+};
 const text = ref("");
 const dialogOpen = ref(false);
 const dialogMode = ref("form");
@@ -690,6 +904,46 @@ onMounted(syncGalleryColours);
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);
+}
+/* A day cell's clipping boundary, without the calendar's own scoped styles:
+   the chip is flush to the events container's top and right, where the old
+   outward focus shadow was cut off. */
+.ui-gallery__chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--gap-group);
+}
+.ui-gallery__chip-cell,
+.ui-gallery__chip-edge-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: 0.2rem 0.3rem 0.3rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+}
+.ui-gallery__chip-edge-cell {
+  width: min(100%, 14rem);
+}
+.ui-gallery__chip-label {
+  font-family: var(--font-data);
+  font-size: var(--text-caption);
+  color: var(--ink-3);
+}
+.ui-gallery__chip-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  overflow: hidden;
+  overflow-x: clip;
+}
+/* Static stand-in for :hover in the gallery. The zero-specificity :where lets
+   the chip's own focused rule (transform: none) win, as it does for a real
+   hover, so the focused shot proves the ring is not scaled under the clip. */
+:where(.ui-gallery__chip-cell--hover) :deep(.event-item) {
+  opacity: 0.9;
+  transform: scale(1.02);
 }
 
 .ui-gallery__full-sheet {
