@@ -96,6 +96,96 @@ for (const viewport of VIEWPORTS) {
         });
       });
 
+      test("the focused calendar chip keeps its ring inside the cell", async ({ page }) => {
+        await openGallery(page, theme);
+
+        const chip = id => page.locator(`[data-test="${id}"] .event-item`);
+        const ring = async locator => {
+          await locator.hover();
+          return locator.evaluate(el => {
+            const parent = el.parentElement.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return {
+              gap: {
+                left: box.left - parent.left,
+                right: parent.right - box.right,
+                top: box.top - parent.top,
+                bottom: parent.bottom - box.bottom,
+              },
+              transform: style.transform,
+              outline: {
+                width: style.outlineWidth,
+                style: style.outlineStyle,
+                offset: style.outlineOffset,
+              },
+              boxShadow: style.boxShadow,
+              borderWidths: [
+                style.borderTopWidth,
+                style.borderRightWidth,
+                style.borderBottomWidth,
+                style.borderLeftWidth,
+              ],
+              borderStyles: [
+                style.borderTopStyle,
+                style.borderRightStyle,
+                style.borderBottomStyle,
+                style.borderLeftStyle,
+              ],
+            };
+          });
+        };
+
+        for (const id of [
+          "gallery-chip-focused",
+          "gallery-chip-focused-hover",
+          "gallery-chip-focused-multiday",
+          "gallery-chip-focused-edge",
+        ]) {
+          const focused = chip(id);
+          await expect(focused).toHaveClass(/focused/);
+          const state = await ring(focused);
+
+          for (const gap of Object.values(state.gap)) {
+            expect(gap, `${id}: chip box leaves its clipping cell`).toBeGreaterThanOrEqual(-0.5);
+          }
+          expect(state.transform, `${id}: focused chip lifts under hover`).toBe("none");
+          expect(state.outline).toEqual({ width: "2px", style: "solid", offset: "-2px" });
+          expect(state.boxShadow, `${id}: no inset separator`).toContain("inset");
+          expect(state.borderWidths, `${id}: separator is not 2px on every side`).toEqual([
+            "2px",
+            "2px",
+            "2px",
+            "2px",
+          ]);
+          expect(state.borderStyles, `${id}: separator is not solid on every side`).toEqual([
+            "solid",
+            "solid",
+            "solid",
+            "solid",
+          ]);
+        }
+
+        // Focus must not rewrap the text: the focused chip keeps the default
+        // chip's height even though its 2px border replaces the 1px endcap.
+        const defaultBox = await chip("gallery-chip-default").boundingBox();
+        const focusedBox = await chip("gallery-chip-focused").boundingBox();
+        expect(Math.abs(focusedBox.height - defaultBox.height)).toBeLessThanOrEqual(1);
+
+        // Forced colours changes the geometry (4px band), so check it too.
+        await page.emulateMedia({ forcedColors: "active" });
+        await openGallery(page, theme);
+        for (const id of ["gallery-chip-focused", "gallery-chip-focused-edge"]) {
+          const state = await ring(chip(id));
+          expect(state.outline).toEqual({ width: "4px", style: "solid", offset: "-4px" });
+          for (const gap of Object.values(state.gap)) {
+            expect(gap, `${id} forced: chip box leaves its clipping cell`).toBeGreaterThanOrEqual(
+              -0.5
+            );
+          }
+        }
+      });
+
       test("the popover, menu and colour field states", async ({ page }) => {
         await openGallery(page, theme);
 

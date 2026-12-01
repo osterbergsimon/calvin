@@ -134,7 +134,7 @@
 
         <h3 class="ui-gallery__group">States</h3>
         <div class="ui-gallery__chip-grid">
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-default">
             <span class="ui-gallery__chip-label">Default</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -145,7 +145,7 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused">
             <span class="ui-gallery__chip-label">Focused</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -182,7 +182,10 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell ui-gallery__chip-cell--hover">
+          <div
+            class="ui-gallery__chip-cell ui-gallery__chip-cell--hover"
+            data-test="gallery-chip-focused-hover"
+          >
             <span class="ui-gallery__chip-label">Focused, forced hover</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -238,7 +241,7 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused-multiday">
             <span class="ui-gallery__chip-label">Multi-day middle, focused</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -253,7 +256,7 @@
         </div>
 
         <h3 class="ui-gallery__group">Focused at the cell's top-right edge</h3>
-        <div class="ui-gallery__chip-edge-cell">
+        <div class="ui-gallery__chip-edge-cell" data-test="gallery-chip-focused-edge">
           <div class="ui-gallery__chip-events">
             <CalendarEventItem
               :event="galleryChipEvents.default"

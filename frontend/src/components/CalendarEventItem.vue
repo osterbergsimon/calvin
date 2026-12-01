@@ -142,7 +142,7 @@ const handleFocus = () => {
   /* Reduce negative margin to prevent grid expansion */
   margin-right: calc(-1 * clamp(0.02rem, 0.1vw, 0.05rem));
   z-index: var(--z-raised);
-  border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
+  border-right: 2px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
 }
@@ -155,7 +155,7 @@ const handleFocus = () => {
   /* Reduce negative margin to prevent grid expansion */
   margin-left: calc(-1 * clamp(0.02rem, 0.1vw, 0.05rem));
   z-index: var(--z-raised);
-  border-left: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
+  border-left: 2px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
 }
@@ -166,8 +166,8 @@ const handleFocus = () => {
   margin-left: calc(-1 * clamp(0.02rem, 0.1vw, 0.05rem));
   margin-right: calc(-1 * clamp(0.02rem, 0.1vw, 0.05rem));
   z-index: var(--z-raised);
-  border-left: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
-  border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
+  border-left: 2px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
+  border-right: 2px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margins don't cause cell expansion */
   position: relative;
 }
@@ -225,6 +225,10 @@ const handleFocus = () => {
 .event-item.focused {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+  /* Endcaps keep a 2px dashed vertical edge; focus makes every side solid so
+     the separator stays a full 2px under the outline without a width shift. */
+  border-width: 2px;
+  border-style: solid;
   border-color: var(--on-event, var(--on-event-ink));
   box-shadow: inset 0 0 0 2px var(--on-event, var(--on-event-ink));
   z-index: var(--z-sticky);
@@ -255,7 +259,9 @@ const handleFocus = () => {
 @media (--bp-phone), (orientation: portrait) {
   .event-item {
     font-size: clamp(var(--fs-3xs), 1.5vw, var(--fs-2xs));
-    padding: clamp(0.1rem, 0.5vw, 0.25rem) clamp(0.2rem, 0.75vw, 0.5rem);
+    /* At least 2px block and 4px inline: the forced-colors focus band is 4px
+       deep, so tighter phone padding lets it run into the glyphs. */
+    padding: clamp(0.125rem, 0.5vw, 0.25rem) clamp(0.25rem, 0.75vw, 0.5rem);
     line-height: 1.2;
   }
 
@@ -281,7 +287,7 @@ const handleFocus = () => {
 @media (--bp-phone) {
   .event-item {
     font-size: clamp(var(--fs-3xs), 1.8vw, var(--fs-micro));
-    padding: clamp(0.05rem, 0.5vw, 0.15rem) clamp(0.15rem, 0.75vw, 0.35rem);
+    padding: clamp(0.125rem, 0.5vw, 0.15rem) clamp(0.25rem, 0.75vw, 0.35rem);
   }
 
   .event-continuation {
@@ -306,7 +312,7 @@ const handleFocus = () => {
 @media (orientation: portrait) and (max-height: 800px) {
   .event-item {
     font-size: clamp(var(--fs-3xs), 1.8vh, var(--fs-micro));
-    padding: clamp(0.05rem, 0.5vh, 0.15rem) clamp(0.15rem, 0.75vh, 0.35rem);
+    padding: clamp(0.125rem, 0.5vh, 0.15rem) clamp(0.25rem, 0.75vh, 0.35rem);
   }
 
   .event-continuation {
@@ -331,7 +337,7 @@ const handleFocus = () => {
 @media (orientation: portrait) and (max-height: 600px) {
   .event-item {
     font-size: var(--fs-3xs);
-    padding: 0.05rem 0.15rem;
+    padding: 0.125rem 0.25rem;
   }
 
   .event-continuation {

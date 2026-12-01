@@ -62,8 +62,10 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
-  ScopeLine, SettingRowStack, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have
-  only their own tests. Use these before a one-off.
+  ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
+  tests. Use these before a one-off.
+- `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
+  stack; the stack has a gallery section.
 - `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
 
 ## Principles
@@ -72,7 +74,7 @@ phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×48
 2. One component per job; extend `components/ui/` rather than restyling a control in feature code.
 3. Orange means "act here", "selected" or "focused"; never decoration.
 4. The wall is read from across the room: dense calendar chrome, but every focus state must remain visible.
-5. Every rule is checked by a test, not by memory.
+5. The goal is every rule checked by a test, not by memory.
 
 ## Quality floor, added
 
@@ -82,7 +84,15 @@ keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, i
 
 ## Seeing it run
 
-From the repo root, one command starts the gallery, shoots it, and stops the server:
+Open the gallery directly with the dev server:
+
+```
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5179
+# then open http://127.0.0.1:5179/ui-gallery.html
+```
+
+For scripted before/after shots, `design-shots` is optional external tooling (not in this repo); it
+starts the server itself:
 
 ```
 design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
@@ -91,7 +101,6 @@ design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
 ```
 
 The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone/fixtures/api-mock.js`).
-`design-shots` needs Playwright: set `DESIGN_SHOTS_PLAYWRIGHT` to the project's `playwright` binary.
 
 ## Decisions
 
@@ -103,3 +112,6 @@ The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone
 - 2026-12-01 — CLV-512 review: a focused chip clears its endcap margins and hover transform so the ring
   stays inside the cell at every width; forced colours thicken the outline (4px) instead of recolouring
   only; gallery fixtures include the real single-day start+end flags and a focused multi-day state.
+- 2026-12-01 — CLV-512 review 2: a focused chip forces a 2px solid border on every side (the endcaps
+  were 1px dashed, halving the separator), and phone chips keep at least 2px block / 4px inline padding
+  so the 4px forced-colours band clears the glyphs; the gallery pins the rendered ring geometry.
