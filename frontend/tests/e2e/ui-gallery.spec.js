@@ -179,9 +179,12 @@ for (const viewport of VIEWPORTS) {
         // Follow-up calvin-4qdt: generate the baselines in CI, then delete
         // this addStyleTag. FieldTable (screen schedule) waits on the same
         // follow-up; its own unit spec covers the block meanwhile.
+        // CLV-515: EventDetailPanel is newer than these baselines too; the
+        // phone event-detail-panel spec and the a11y gallery audit cover it
+        // until the same follow-up regenerates the full-page shots.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,
