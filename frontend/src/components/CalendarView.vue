@@ -574,7 +574,7 @@ onMounted(async () => {
       // contentRect is the cached measurement: no clientWidth read (which
       // forces layout) per render or input event.
       const width = entries[0]?.contentRect?.width;
-      if (width > 0) headerWidth.value = width;
+      if (width > 0 && width !== headerWidth.value) applyHeaderWidth(width);
     });
     if (headerEl.value) headerObserver.observe(headerEl.value);
   }
@@ -602,6 +602,10 @@ onUnmounted(() => {
   densityObserver = null;
   headerObserver?.disconnect();
   headerObserver = null;
+  if (headerWidthFrame !== null) {
+    cancelAnimationFrame(headerWidthFrame);
+    headerWidthFrame = null;
+  }
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
@@ -630,7 +634,24 @@ const calendarView = ref(null);
 const headerEl = ref(null);
 const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
+let headerWidthFrame = null;
 const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
+// Apply a measured width on the next animation frame, never inside the
+// ResizeObserver callback. A narrow width swaps the header's view selector,
+// which changes the header's own height; resizing an observed element inside
+// its callback is what makes the browser report "ResizeObserver loop completed
+// with undelivered notifications" (CLV-524).
+const applyHeaderWidth = width => {
+  if (typeof requestAnimationFrame !== "function") {
+    headerWidth.value = width;
+    return;
+  }
+  if (headerWidthFrame !== null) cancelAnimationFrame(headerWidthFrame);
+  headerWidthFrame = requestAnimationFrame(() => {
+    headerWidthFrame = null;
+    headerWidth.value = width;
+  });
+};
 const focusedDayIndex = ref(null);
 const focusedEventIndex = ref(null);
 const eventRefs = ref({});
