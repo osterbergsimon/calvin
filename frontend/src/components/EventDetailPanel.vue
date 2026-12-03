@@ -73,7 +73,7 @@
           <path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Z" />
           <circle cx="12" cy="11" r="2" />
         </svg>
-        <span>{{ event.location }}</span>
+        <span class="event-detail__where-text">{{ event.location }}</span>
       </div>
 
       <!-- Description -->
@@ -308,6 +308,7 @@ watch(
   font-weight: var(--weight-title);
   line-height: 1.1;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 
@@ -417,7 +418,13 @@ watch(
   gap: 0.55rem;
   margin-top: 1rem;
   font-size: var(--fs-md);
+  /* Meeting links and long compound words have no space to break at. */
+  overflow-wrap: anywhere;
   color: var(--ink);
+}
+
+.event-detail__where-text {
+  min-width: 0;
 }
 
 .event-detail__where-icon {
@@ -432,6 +439,7 @@ watch(
   line-height: 1.6;
   color: var(--ink-2);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The day's other events */

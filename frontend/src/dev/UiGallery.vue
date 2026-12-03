@@ -551,33 +551,40 @@
         <p class="ui-gallery__note">
           The panel a calendar chip opens: the event colour runs down the spine, the time is the
           hero, then the location, description and the day's other events. Each stage is a
-          containing block for the panel's fixed position, so the 390px shot shows the panel fit in
-          a phone-width room instead of covering the gallery.
+          containing block for the panel's fixed position, so the panel sizes to its stage as it
+          would to a screen of that width.
         </p>
 
-        <div class="ui-gallery__grid">
-          <div class="ui-gallery__panel-demo" data-test="gallery-panel-single">
-            <span class="ui-gallery__chip-label">Single day, nothing else scheduled</span>
-            <div class="ui-gallery__panel-stage">
-              <EventDetailPanel :event="galleryPanelEvents.single" />
+        <h3 class="ui-gallery__group">Phone, a 390px stage (narrower only on a narrower screen)</h3>
+        <div class="ui-gallery__panel-grid">
+          <div
+            v-for="state in galleryPanelStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-${state.key}`"
+            data-panel-room="phone"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__panel-stage ui-gallery__panel-stage--phone">
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
             </div>
           </div>
-          <div class="ui-gallery__panel-demo" data-test="gallery-panel-all-day">
-            <span class="ui-gallery__chip-label">All day, with the day's other events</span>
+        </div>
+
+        <div class="ui-gallery__panel-wide">
+          <h3 class="ui-gallery__group">
+            Wide screen, a full-row stage: 400px for short content, up to 460px for long
+          </h3>
+          <div
+            v-for="state in galleryPanelWideStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-wide-${state.key}`"
+            data-panel-room="wide"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
             <div class="ui-gallery__panel-stage">
-              <EventDetailPanel :event="galleryPanelEvents.allDay" />
-            </div>
-          </div>
-          <div class="ui-gallery__panel-demo" data-test="gallery-panel-multi-day">
-            <span class="ui-gallery__chip-label">Multi-day range</span>
-            <div class="ui-gallery__panel-stage">
-              <EventDetailPanel :event="galleryPanelEvents.multiDay" />
-            </div>
-          </div>
-          <div class="ui-gallery__panel-demo" data-test="gallery-panel-long">
-            <span class="ui-gallery__chip-label">Long title and description</span>
-            <div class="ui-gallery__panel-stage">
-              <EventDetailPanel :event="galleryPanelEvents.long" />
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
             </div>
           </div>
         </div>
@@ -813,7 +820,7 @@ const galleryPanelEvents = {
     location: "Storgatan 4",
     description: "Routine check-up. Bring the insurance card.",
   },
-  allDay: {
+  "all-day": {
     id: "gallery-panel-all-day",
     title: "School holiday",
     start: "2026-11-22T00:00:00",
@@ -822,7 +829,7 @@ const galleryPanelEvents = {
     source: "src-family",
     color: "#26844e",
   },
-  multiDay: {
+  "multi-day": {
     id: "gallery-panel-multi-day",
     title: "Grandma visiting",
     start: "2026-11-20T18:00:00",
@@ -834,16 +841,26 @@ const galleryPanelEvents = {
   },
   long: {
     id: "gallery-panel-long",
-    title: "Dentist appointment with a deliberately long name that wraps",
+    title: "Long name with Donaudampfschifffahrtsgesellschaftskapitän",
     start: "2026-11-22T14:00:00",
     end: "2026-11-22T15:30:00",
     all_day: false,
     source: "src-family",
     color: "#a45c2a",
+    location: `https://meet.example.com/j/${"a1b2c3d4e5".repeat(6)}`,
     description:
-      "A deliberately long description so the body has to wrap several lines at a phone width and still leave the close button and the day's other events in reach.",
+      "A deliberately long description so the body wraps several lines and keeps the day's other events in reach. Notes: https://docs.example.com/d/agenda-and-minutes-for-the-whole-spring-term",
   },
 };
+const galleryPanelStates = [
+  { key: "single", label: "Single day, nothing else scheduled" },
+  { key: "all-day", label: "All day, with the day's other events" },
+  { key: "multi-day", label: "Multi-day range" },
+  { key: "long", label: "Long title, link and description" },
+];
+const galleryPanelWideStates = galleryPanelStates.filter(({ key }) =>
+  ["single", "long"].includes(key)
+);
 
 // The panel reads the day's events and the calendar name from the stores. Give
 // it a fixed day so every state renders the same and no source request goes out.
@@ -997,20 +1014,40 @@ onMounted(syncGalleryColours);
 }
 /* The event panel is position: fixed; a transformed ancestor becomes its
    containing block, so the demo panel centres in its own stage rather than
-   covering the gallery. The stage is the phone-width room the panel fits into. */
+   covering the gallery. The panel keeps 16px from the stage's sides. */
+.ui-gallery__panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+  gap: var(--gap-group);
+}
 .ui-gallery__panel-demo {
   display: flex;
   flex-direction: column;
   gap: var(--gap-tight);
 }
+.ui-gallery__panel-wide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-group);
+  margin-top: var(--gap-group);
+}
+.ui-gallery__panel-wide > .ui-gallery__group {
+  margin: 0;
+}
 .ui-gallery__panel-stage {
   position: relative;
-  height: 38rem;
+  height: 40rem;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
+  /* An outline, not a border: a border would take the room from the panel. */
+  outline: 1px solid var(--line);
   background: var(--bg-0);
   transform: translateZ(0);
+}
+/* A real phone's width. On a 390px screen the column is narrower than that, so
+   the stage bleeds out through the gallery's padding to the screen edges. */
+.ui-gallery__panel-stage--phone {
+  width: min(390px, 100vw);
+  margin-inline: calc(50% - min(195px, 50vw));
 }
 .ui-gallery__stack {
   display: flex;
@@ -1093,6 +1130,9 @@ onMounted(syncGalleryColours);
   }
   .ui-gallery__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-gallery__panel-wide {
+    display: none;
   }
 }
 </style>

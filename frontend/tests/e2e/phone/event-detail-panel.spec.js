@@ -33,7 +33,11 @@ const todayEvent = () => {
   };
 };
 
-const installEventApi = page =>
+// Meeting links and long compound words have no space to break at.
+const LONG_URL = `https://meet.example.com/j/${"a1b2c3d4e5".repeat(6)}`;
+const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitän";
+
+const installEventApi = (page, event = {}) =>
   installApiMock(page, {
     overrides: [
       [
@@ -42,7 +46,7 @@ const installEventApi = page =>
           route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ events: [todayEvent()] }),
+            body: JSON.stringify({ events: [{ ...todayEvent(), ...event }] }),
           }),
       ],
     ],
@@ -101,6 +105,36 @@ test.describe("CLV-515 event detail panel fits a 390px phone", () => {
     expect(desktop.panel.width).toBeLessThanOrEqual(460);
     expect(desktop.panel.x).toBeGreaterThanOrEqual(0);
     expect(desktop.panel.x + desktop.panel.width).toBeLessThanOrEqual(desktop.viewport.width);
+
+    expect(api.hostActions).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("long links and long words wrap inside the panel", async ({ page, consoleErrors }) => {
+    const api = await installEventApi(page, {
+      title: LONG_WORD,
+      location: LONG_URL,
+      description: `Join here: ${LONG_URL}`,
+    });
+    await gotoDashboard(page);
+    await page.locator(".dashboard-view.is-active-screen .timed-event").first().click();
+    await expect(page.locator(".event-detail-panel")).toBeVisible();
+
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(size);
+      const overflow = await page.evaluate(() =>
+        ["body", "title", "where", "desc"].map(part => {
+          const element = document.querySelector(`.event-detail__${part}`);
+          return { part, excess: element.scrollWidth - element.clientWidth };
+        })
+      );
+      for (const { part, excess } of overflow) {
+        expect(excess, `${part} runs off the side at ${size.width}`).toBeLessThanOrEqual(0);
+      }
+    }
 
     expect(api.hostActions).toEqual([]);
     expect(consoleErrors).toEqual([]);
