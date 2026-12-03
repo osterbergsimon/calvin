@@ -466,7 +466,10 @@ async function submitSetup() {
   try {
     await auth.setup(password.value, setupCode.value.trim());
     resetSetupFields();
-    notifications.notify({ severity: "success", message: "Admin password set." });
+    if (!auth.sessionLost) {
+      const toastId = notifications.notify({ severity: "success", message: "Admin password set." });
+      auth.noteSignInToast(toastId);
+    }
   } catch (err) {
     const code = authErrorCode(err);
     if (err?.response?.status === 429 || code === "rate_limited") {

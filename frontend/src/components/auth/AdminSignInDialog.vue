@@ -181,8 +181,15 @@ async function submit() {
   submitting.value = true;
   try {
     await auth.login(password.value);
+    // A refused admin call may have landed first and already replaced the
+    // success with the one session-not-kept error (CLV-521): no toast then.
+    if (auth.sessionLost) {
+      auth.closeSignIn();
+      return;
+    }
     // Never replay the request: close, restore focus and let the person choose again.
-    notifications.notify({ severity: "success", message: action.value.toast });
+    const toastId = notifications.notify({ severity: "success", message: action.value.toast });
+    auth.noteSignInToast(toastId);
     auth.closeSignIn();
   } catch (err) {
     const code = authErrorCode(err);

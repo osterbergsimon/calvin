@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import api from "@/services/api";
 import { actionForUrl, authErrorCode, retryAfterSeconds, useAuthStore } from "@/stores/auth";
+import { useNotificationsStore } from "@/stores/notifications";
 
 function httpError(status, detail, options = {}) {
   return {
@@ -185,6 +186,64 @@ describe("auth store", () => {
       auth.closeSignIn();
 
       expect(auth.dialog.open).toBe(false);
+    });
+  });
+
+  describe("login-ok-then-401 (CLV-521)", () => {
+    async function signIn(auth) {
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      await auth.login("correct horse");
+    }
+
+    it("answers with one error, not a second prompt, when the session cookie is not kept", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+      await signIn(auth);
+      expect(auth.authenticated).toBe(true);
+
+      const error = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
+      expect(auth.handleUnauthorized(error)).toBe(true);
+
+      expect(auth.dialog.open).toBe(false);
+      expect(auth.authenticated).toBe(false);
+      expect(error.adminRequired).toBe(true);
+      const errors = notifications.items.filter(item => item.severity === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+    });
+
+    it("says it once for a burst of refused admin calls", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+      await signIn(auth);
+
+      auth.handleUnauthorized(
+        httpError(401, { code: "admin_required" }, { url: "/system/reboot" })
+      );
+      const second = httpError(401, { code: "admin_required" }, { url: "/system/update" });
+      expect(auth.handleUnauthorized(second)).toBe(true);
+
+      expect(auth.dialog.open).toBe(false);
+      expect(second.adminRequired).toBe(true);
+      expect(notifications.items.filter(item => item.severity === "error")).toHaveLength(1);
+    });
+
+    it("opens the normal sign-in prompt once the grace window has passed", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
+        const auth = useAuthStore();
+        await signIn(auth);
+        vi.advanceTimersByTime(61_000);
+
+        const error = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
+        expect(auth.handleUnauthorized(error)).toBe(true);
+
+        expect(auth.dialog.open).toBe(true);
+        expect(error.adminRequired).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

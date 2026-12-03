@@ -195,6 +195,74 @@ test.describe("admin sign-in over the dashboard", () => {
       consoleErrors.filter(text => !/401|Unauthorized|Failed to update config/.test(text))
     ).toEqual([]);
   });
+
+  test("shows one error, not a second prompt, when the session cookie is not kept", async ({
+    page,
+    consoleErrors,
+  }) => {
+    const api = await installApiMock(page, {
+      overrides: [
+        [
+          /^\/api\/config$/,
+          (route, { method }) =>
+            method === "POST"
+              ? route.fulfill({
+                  status: 401,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    detail: { code: "admin_required", message: "Admin required." },
+                  }),
+                })
+              : false,
+        ],
+        // The password is right, but this browser does not keep the cookie:
+        // every admin call after the sign-in is still refused (CLV-521).
+        [
+          /^\/api\/auth\/login$/,
+          route =>
+            route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ ok: true, session: "device" }),
+            }),
+        ],
+      ],
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".clock-bar-horizontal")).toBeVisible();
+
+    const openLayout = async () => {
+      await page.getByRole("button", { name: "More controls" }).click();
+      await page.getByRole("menuitem", { name: /Lock layout|Unlock layout/ }).click();
+    };
+
+    await openLayout();
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toBeVisible();
+    await page.locator("#admin-signin-dialog-password").fill("correct horse");
+    await dialog.getByRole("button", { name: "Sign in" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".status-rail")).toContainText("Signed in. Try again to continue.");
+
+    // The same admin write is refused again: the success toast is replaced by
+    // the one error, and no second sign-in prompt opens.
+    await openLayout();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".status-rail .annunciator--error")).toContainText(
+      "Calvin couldn't keep you signed in."
+    );
+    await expect(
+      page.locator(".status-rail").getByText("Signed in. Try again to continue.")
+    ).toHaveCount(0);
+
+    expect(api.unmatched).toEqual([]);
+    expect(api.hostActions).toEqual([]);
+    expect(
+      consoleErrors.filter(text => !/401|Unauthorized|Failed to update config/.test(text))
+    ).toEqual([]);
+  });
 });
 
 test.describe("toasts over the pages editor", () => {
