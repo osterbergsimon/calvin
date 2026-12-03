@@ -222,6 +222,9 @@ specs mock every API route.
   and get a 2px block-padding floor to clear the 4px forced-colours band at 390 and 800×480. That floor
   is an intentional exception at rare portrait sizes (320×568, 360×590: about +2.4px height per chip);
   at 390×844 it is within 0.12px of develop with no wrap change.
+- 2026-12-03 — The renderer gallery follows the phone rule (one column, 16px page gutter); its statusbar
+  strip wraps (clock first, then its status cells) and stays inside both gutters down to 320px, while the
+  260px crowded-bar fixture stays one line (CLV-517).
 - 2026-12-03 — CLV-515: the event panel fits its room. `min-width`/`max-width` are
   `min(400px|460px, calc(100% - 2 * var(--gap-4)))`, so a 390px phone keeps a 16px inset on both
   sides (the close button stays on screen) and the 400–460px range holds on wider screens. Title,
