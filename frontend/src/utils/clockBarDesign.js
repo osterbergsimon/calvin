@@ -508,14 +508,20 @@ export function resolveClockBarDesign(config, services, options = {}) {
  *
  * With no tile in the default zone the placeholder must still be written, or a
  * new instance would land after Status & menu: see `keepPlaceholder`.
+ *
+ * `keepExplicit` holds tiles the design shows even though their own flag is off.
+ * The placeholder is not an explicit listing, so folding one of those into it
+ * would hide the tile on the next resolve (CLV-518): a run that contains one is
+ * left explicit.
  */
-function compressZone(zone, tileOrder) {
+function compressZone(zone, tileOrder, keepExplicit = new Set()) {
   const tokens = zone.filter(token => isTilePart(token));
   if (!tokens.length) return [...zone];
   const first = zone.indexOf(tokens[0]);
   const last = zone.indexOf(tokens[tokens.length - 1]);
   const slice = zone.slice(first, last + 1);
   if (!slice.every(token => isTilePart(token))) return [...zone];
+  if (slice.some(token => keepExplicit.has(token))) return [...zone];
   const indexes = tokens.map(token => tileOrder.get(token));
   if (indexes.some(index => index === undefined)) return [...zone];
   const sorted = indexes.every((value, i) => i === 0 || indexes[i - 1] < value);
@@ -529,14 +535,18 @@ function compressZone(zone, tileOrder) {
  * default zone before Status & menu, where it expands to nothing today (every
  * tile is listed or hidden) and still catches a new instance. Resolve removes an
  * expanded placeholder, so it has to be added back on every build.
+ *
+ * A run holding an explicitly shown flag-off tile is not compressible (CLV-518):
+ * the placeholder there would hide it, so the placeholder goes to the default
+ * zone instead and the tile keeps its id.
  */
-function keepPlaceholder(zones, defaultZone, tileOrder) {
+function keepPlaceholder(zones, defaultZone, tileOrder, keepExplicit) {
   const lists = Object.values(zones);
   // Still there while the plugins are loading.
   if (lists.some(zone => zone.includes(CLOCK_BAR_TILES))) return;
   const holders = Object.keys(zones).filter(key => zones[key].some(isTilePart));
   if (holders.length === 1) {
-    const compressed = compressZone(zones[holders[0]], tileOrder);
+    const compressed = compressZone(zones[holders[0]], tileOrder, keepExplicit);
     if (compressed.includes(CLOCK_BAR_TILES)) {
       zones[holders[0]] = compressed;
       return;
@@ -554,6 +564,13 @@ export function buildClockBarDesign(resolved) {
     const tileOrder = new Map((source.tileIds || []).map((id, index) => [tilePartId(id), index]));
     const defaultZone = CLOCK_BAR_DEFAULT_ZONE[shape];
     const hiddenTiles = new Set((source.hidden || []).filter(isTilePart));
+    // Tiles the design shows explicitly even though their own flag is off; a
+    // placeholder must not swallow them (CLV-518).
+    const keepExplicit = new Set();
+    for (const id of source.tileIds || []) {
+      const flag = source.services?.[id]?.config?.show_in_statusbar;
+      if (flag !== undefined && !asBoolean(flag)) keepExplicit.add(tilePartId(id));
+    }
     const pinnedElsewhere = new Set();
     for (const key of CLOCK_BAR_ZONE_KEYS[shape]) {
       if (key === defaultZone) continue;
@@ -574,9 +591,11 @@ export function buildClockBarDesign(resolved) {
     for (const key of CLOCK_BAR_ZONE_KEYS[shape]) {
       const zone = source.zones?.[key] || [];
       zones[key] =
-        key === defaultZone && defaultHoldsRemainder ? compressZone(zone, tileOrder) : [...zone];
+        key === defaultZone && defaultHoldsRemainder
+          ? compressZone(zone, tileOrder, keepExplicit)
+          : [...zone];
     }
-    if (!defaultRun.length) keepPlaceholder(zones, defaultZone, tileOrder);
+    if (!defaultRun.length) keepPlaceholder(zones, defaultZone, tileOrder, keepExplicit);
     const parts = {};
     for (const partId of ["logo", "room", "time", "date"]) {
       const part = source.parts?.[partId] || {};

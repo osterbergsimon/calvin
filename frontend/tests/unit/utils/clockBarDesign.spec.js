@@ -444,6 +444,30 @@ describe("buildClockBarDesign", () => {
       expect(design[name].zones[middle]).toEqual(["tile:c", "tile:a", "tile:b"]);
       expect(design[name].zones[last]).toEqual(["tiles", "status"]);
     });
+
+    it("leaves an explicitly shown flag-off tile explicit instead of compressing it (CLV-518)", () => {
+      const list = [tile("a"), tile("b"), tile("c", { show_in_statusbar: false })];
+      const stored = defaultClockBarDesign();
+      stored[name].zones[middle] = ["time", ...tokens];
+      stored[name].zones[last] = ["tiles", "status"];
+
+      // The design lists tile:c, so it is shown even though its own flag is off.
+      const resolved = reload(stored, list);
+      expect(resolved.hidden).not.toContain("tile:c");
+
+      const design = buildClockBarDesign({ [name]: resolved });
+
+      expect(design[name].zones[middle]).toEqual(["time", ...tokens]);
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+
+      // Reopening or saving must not hide the tile: the round trip stays stable.
+      const again = reload(design, list);
+      expect(again.zones[middle]).toEqual(["time", ...tokens]);
+      expect(again.hidden).not.toContain("tile:c");
+
+      // A new instance still lands in the default zone, as before.
+      expect(reload(design, [...list, tile("new")]).zones[last]).toEqual(["tile:new", "status"]);
+    });
   });
 
   it("does not add a second placeholder while the plugins are still loading", () => {
