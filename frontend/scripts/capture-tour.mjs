@@ -384,9 +384,17 @@ async function main() {
 
       await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
       await pause(3_000);
-      await page.getByRole("button", { name: "More controls" }).click();
-      await pause(700);
-      await page.locator('[data-admin="settings"]').click();
+      // Reach Settings the way a person does: the phone has its own Settings
+      // button, while a wider layout keeps it as the first item of the shared
+      // ⋯ menu (CLV-90).
+      const phoneSettings = page.locator('[data-test="phone-settings-button"]').first();
+      if (await phoneSettings.isVisible()) {
+        await phoneSettings.click();
+      } else {
+        await page.getByRole("button", { name: "More controls" }).click();
+        await pause(700);
+        await page.getByRole("menuitem", { name: "Settings" }).click();
+      }
       await pause(1_800);
 
       await page.locator('[data-test="auth-card"]').waitFor();
@@ -399,27 +407,30 @@ async function main() {
       await page.getByRole("button", { name: "Set password" }).click();
       await pause(2_500);
 
-      await page.locator(".category-rail__item", { hasText: "Content" }).first().click();
+      // On a phone Settings is a stack of pages: the category list, then the
+      // Content sections, then Calendars itself.
+      await page.locator('[data-test="settings-phone-category-content"]').click();
+      await pause(1_200);
+      await page.locator('[data-test="section-index-content-calendars"]').click();
       await pause(1_200);
       await page.locator(".content-settings").scrollIntoViewIfNeeded();
       await pause(1_300);
       await page.getByRole("button", { name: "Add a calendar" }).click();
       await pause(900);
-      await page.locator(".pp-panel").waitFor();
-      await pause(700);
-      await page.locator('.pp-panel [data-provider-id="ical"]').click();
-      await page.locator(".instance-modal").waitFor();
+      await page.locator('[data-provider-id="ical"]').click();
+      const form = page.locator(".dialog").filter({ has: page.locator("#instance-form") });
+      await form.waitFor();
       await pause(900);
 
-      await page.locator('.instance-modal input.form-input[type="text"]').first().fill("Family calendar");
-      await page
-        .locator(".instance-modal .plugin-field input")
+      await form.locator(".text-field__input").first().fill("Family calendar");
+      await form
+        .locator(".plugin-field input")
         .first()
         .pressSequentially(`http://127.0.0.1:${ics.port}/book-club.ics`, { delay: 12 });
       await pause(900);
-      const save = page.locator(".instance-modal").getByRole("button", { name: "Save" });
+      const save = form.getByRole("button", { name: "Save" });
       await save.click();
-      await page.locator(".instance-modal").waitFor({ state: "hidden", timeout: 15_000 });
+      await form.waitFor({ state: "hidden", timeout: 15_000 });
       await pause(2_000);
 
       await page.getByRole("button", { name: "Done" }).click();
@@ -429,9 +440,9 @@ async function main() {
 
       // End on today's day view, where the newly added calendar's event is
       // readable on a phone-width screen (month cells only show a few chips).
+      // The narrow header shows the view as a SelectPill, not a segment.
       await page.locator(".calendar-header__view-switch").first().click();
-      await pause(700);
-      await page.locator(".calendar-header__view-switch").first().click();
+      await page.getByRole("option", { name: "Day", exact: true }).click();
       await pause(3_000);
 
       await context.close();
@@ -590,7 +601,9 @@ async function main() {
       await guardHostActions(page);
       await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
       await page.waitForTimeout(1_500);
-      await page.locator(".category-rail__item", { hasText: "Content" }).first().click();
+      await page.locator('[data-test="settings-phone-category-content"]').click();
+      await page.waitForTimeout(1_200);
+      await page.locator('[data-test="section-index-content-calendars"]').click();
       await page.waitForTimeout(1_200);
       await page.locator(".content-settings").scrollIntoViewIfNeeded();
       await page.waitForTimeout(800);
