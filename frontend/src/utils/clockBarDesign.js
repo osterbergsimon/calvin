@@ -515,18 +515,31 @@ export function resolveClockBarDesign(config, services, options = {}) {
  * left explicit.
  */
 function compressZone(zone, tileOrder, keepExplicit = new Set()) {
+  const unchanged = { zone: [...zone], compressed: false, explicit: false };
   const tokens = zone.filter(token => isTilePart(token));
-  if (!tokens.length) return [...zone];
+  if (!tokens.length) return unchanged;
   const first = zone.indexOf(tokens[0]);
   const last = zone.indexOf(tokens[tokens.length - 1]);
   const slice = zone.slice(first, last + 1);
-  if (!slice.every(token => isTilePart(token))) return [...zone];
-  if (slice.some(token => keepExplicit.has(token))) return [...zone];
+  if (!slice.every(token => isTilePart(token))) return unchanged;
+  if (slice.some(token => keepExplicit.has(token))) return { ...unchanged, explicit: true };
   const indexes = tokens.map(token => tileOrder.get(token));
-  if (indexes.some(index => index === undefined)) return [...zone];
+  if (indexes.some(index => index === undefined)) return unchanged;
   const sorted = indexes.every((value, i) => i === 0 || indexes[i - 1] < value);
-  if (!sorted) return [...zone];
-  return [...zone.slice(0, first), CLOCK_BAR_TILES, ...zone.slice(last + 1)];
+  if (!sorted) return unchanged;
+  return {
+    zone: [...zone.slice(0, first), CLOCK_BAR_TILES, ...zone.slice(last + 1)],
+    compressed: true,
+    explicit: false,
+  };
+}
+
+/** Put the placeholder just before Status & menu (or at the end when absent). */
+function withPlaceholder(zone) {
+  const status = zone.indexOf("status");
+  const next = [...zone];
+  next.splice(status < 0 ? next.length : status, 0, CLOCK_BAR_TILES);
+  return next;
 }
 
 /**
@@ -547,13 +560,12 @@ function keepPlaceholder(zones, defaultZone, tileOrder, keepExplicit) {
   const holders = Object.keys(zones).filter(key => zones[key].some(isTilePart));
   if (holders.length === 1) {
     const compressed = compressZone(zones[holders[0]], tileOrder, keepExplicit);
-    if (compressed.includes(CLOCK_BAR_TILES)) {
-      zones[holders[0]] = compressed;
+    if (compressed.compressed) {
+      zones[holders[0]] = compressed.zone;
       return;
     }
   }
-  const status = zones[defaultZone].indexOf("status");
-  zones[defaultZone].splice(status < 0 ? zones[defaultZone].length : status, 0, CLOCK_BAR_TILES);
+  zones[defaultZone] = withPlaceholder(zones[defaultZone]);
 }
 
 export function buildClockBarDesign(resolved) {
@@ -590,10 +602,22 @@ export function buildClockBarDesign(resolved) {
     const zones = {};
     for (const key of CLOCK_BAR_ZONE_KEYS[shape]) {
       const zone = source.zones?.[key] || [];
-      zones[key] =
-        key === defaultZone && defaultHoldsRemainder
-          ? compressZone(zone, tileOrder, keepExplicit)
-          : [...zone];
+      if (key === defaultZone && defaultHoldsRemainder && !zone.includes(CLOCK_BAR_TILES)) {
+        const compressed = compressZone(zone, tileOrder, keepExplicit);
+        if (compressed.compressed) {
+          zones[key] = compressed.zone;
+        } else if (compressed.explicit) {
+          // The explicit flag-off tile keeps its id, so the run cannot be
+          // compressed. Write the placeholder anyway, before Status & menu:
+          // otherwise an unrelated edit would drop it and the next visible
+          // instance would fall back after Status & menu (CLV-518).
+          zones[key] = withPlaceholder(zone);
+        } else {
+          zones[key] = [...zone];
+        }
+      } else {
+        zones[key] = [...zone];
+      }
     }
     if (!defaultRun.length) keepPlaceholder(zones, defaultZone, tileOrder, keepExplicit);
     const parts = {};

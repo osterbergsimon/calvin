@@ -470,6 +470,49 @@ describe("buildClockBarDesign", () => {
     });
   });
 
+  describe.each([
+    ["horizontal", "right"],
+    ["vertical", "bottom"],
+  ])("with the tiles in the %s default zone", (name, last) => {
+    const services = [tile("a"), tile("b"), tile("c", { show_in_statusbar: false })];
+    const tokens = ["tile:a", "tile:b", "tile:c"];
+
+    it("keeps the placeholder through an unrelated edit and puts a new instance before Status & menu (CLV-518)", () => {
+      const stored = defaultClockBarDesign();
+      stored[name].zones[last] = [...tokens, "tiles", "status"];
+
+      // The design lists tile:c, so it shows even though its own flag is off;
+      // a new instance already lands before Status & menu.
+      const resolved = shape(
+        resolveClockBarDesign(config({ clockBarDesign: stored }), services),
+        name
+      );
+      expect(resolved.zones[last]).toEqual([...tokens, "status"]);
+      expect(resolved.hidden).not.toContain("tile:c");
+      expect(
+        shape(
+          resolveClockBarDesign(config({ clockBarDesign: stored }), [...services, tile("new")]),
+          name
+        ).zones[last]
+      ).toEqual([...tokens, "tile:new", "status"]);
+
+      // An unrelated edit keeps the ids explicit and the placeholder before
+      // Status & menu instead of dropping it.
+      resolved.tileSize = "l";
+      const design = buildClockBarDesign({ [name]: resolved });
+      expect(design[name].zones[last]).toEqual([...tokens, "tiles", "status"]);
+
+      // Reopening keeps the flag-off tile and the next instance still lands
+      // before Status & menu.
+      const fresh = shape(
+        resolveClockBarDesign(config({ clockBarDesign: design }), [...services, tile("new")]),
+        name
+      );
+      expect(fresh.zones[last]).toEqual([...tokens, "tile:new", "status"]);
+      expect(fresh.hidden).not.toContain("tile:c");
+    });
+  });
+
   it("does not add a second placeholder while the plugins are still loading", () => {
     const stored = defaultClockBarDesign();
     stored.horizontal.zones.left = ["tiles"];
