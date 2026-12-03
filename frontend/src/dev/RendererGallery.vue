@@ -36,7 +36,7 @@
           v-for="f in panels"
           :key="f.title"
           class="gallery__panel focus-panel-mock"
-          :style="{ gridColumn: f.wide ? 'span 2' : 'span 1' }"
+          :class="{ 'gallery__panel--wide': f.wide }"
         >
           <header class="gallery__panel-header">{{ f.title }}</header>
           <div class="gallery__panel-body">
@@ -412,6 +412,7 @@ const panels = [
 
 .gallery__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1.25rem;
   background: var(--bg-1);
@@ -426,6 +427,7 @@ const panels = [
   width: 260px;
   max-width: 100%;
   overflow: hidden;
+  flex-wrap: nowrap;
 }
 
 .gallery__tiles {
@@ -466,6 +468,10 @@ const panels = [
   overflow: hidden;
 }
 
+.gallery__panel--wide {
+  grid-column: span 2;
+}
+
 .gallery__panel-header {
   padding: 0.5rem 1rem;
   color: var(--ink);
@@ -485,5 +491,25 @@ const panels = [
   min-height: 0;
   padding: 1rem;
   overflow: hidden;
+}
+
+/* Doctrine §4.8: a phone gets one column with a 16px page gutter and never a
+   horizontal page scroll. The strip wraps its clock onto its own line, and on
+   the smallest phones its status cells wrap too. */
+@media (max-width: 600px) {
+  .gallery {
+    padding: var(--gap-4);
+  }
+  .gallery__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery__panel--wide {
+    grid-column: auto;
+  }
+  .gallery__bar:not(.gallery__bar--narrow) > :deep(.status) {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 </style>
