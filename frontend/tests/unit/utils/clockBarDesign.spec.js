@@ -358,6 +358,22 @@ describe("buildClockBarDesign", () => {
     expect(design.horizontal.zones.right).toEqual(["tiles", "status"]);
   });
 
+  it("does not drag the other tiles when one moves to another zone (calvin-hn5i)", () => {
+    const services = [tile("a"), tile("b"), tile("c")];
+    const resolved = resolveClockBarDesign(config({}), services);
+    resolved.horizontal.zones.center = ["tile:a", "time"];
+    resolved.horizontal.zones.right = ["tile:b", "tile:c", "status"];
+
+    const design = buildClockBarDesign(resolved);
+
+    expect(design.horizontal.zones.center).toEqual(["tile:a", "time"]);
+    expect(design.horizontal.zones.right).toEqual(["tiles", "status"]);
+
+    const again = resolveClockBarDesign(config({ clockBarDesign: design }), services);
+    expect(again.horizontal.zones.center).toEqual(["tile:a", "time"]);
+    expect(again.horizontal.zones.right).toEqual(["tile:b", "tile:c", "status"]);
+  });
+
   it("keeps a pinned tile explicit when its order no longer matches the instance order", () => {
     const resolved = resolveClockBarDesign(config({}), [tile("weather"), tile("recipes")]);
     resolved.horizontal.zones.right = ["tile:recipes", "tile:weather", "status"];

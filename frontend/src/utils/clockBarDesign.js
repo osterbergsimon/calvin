@@ -498,6 +498,13 @@ export function resolveClockBarDesign(config, services, options = {}) {
  *
  * Consecutive tiles in instance order are compressed back to the `tiles`
  * placeholder, so a new plugin instance still lands where the old tiles sat.
+ *
+ * Only the shape's default zone may hold the placeholder. It stands for every
+ * tile that is neither pinned in another zone nor on the hidden shelf, so a
+ * zone's run is compressed only when it is exactly that remainder in instance
+ * order. Compressing a partial run (a tile moved to another zone) would make
+ * the placeholder claim the tiles that now live elsewhere and drag them back
+ * (calvin-hn5i).
  */
 function compressZone(zone, tileOrder) {
   const tokens = zone.filter(token => isTilePart(token));
@@ -519,9 +526,29 @@ export function buildClockBarDesign(resolved) {
     const source = resolved?.[shape];
     if (!source) continue;
     const tileOrder = new Map((source.tileIds || []).map((id, index) => [tilePartId(id), index]));
+    const defaultZone = CLOCK_BAR_DEFAULT_ZONE[shape];
+    const hiddenTiles = new Set((source.hidden || []).filter(isTilePart));
+    const pinnedElsewhere = new Set();
+    for (const key of CLOCK_BAR_ZONE_KEYS[shape]) {
+      if (key === defaultZone) continue;
+      for (const token of source.zones?.[key] || []) {
+        if (isTilePart(token)) pinnedElsewhere.add(token);
+      }
+    }
+    // What the placeholder expands to: every tile not pinned or hidden.
+    const remainder = new Set(
+      (source.tileIds || [])
+        .map(tilePartId)
+        .filter(token => !hiddenTiles.has(token) && !pinnedElsewhere.has(token))
+    );
+    const defaultRun = (source.zones?.[defaultZone] || []).filter(isTilePart);
+    const defaultHoldsRemainder =
+      defaultRun.length === remainder.size && defaultRun.every(token => remainder.has(token));
     const zones = {};
     for (const key of CLOCK_BAR_ZONE_KEYS[shape]) {
-      zones[key] = compressZone(source.zones?.[key] || [], tileOrder);
+      const zone = source.zones?.[key] || [];
+      zones[key] =
+        key === defaultZone && defaultHoldsRemainder ? compressZone(zone, tileOrder) : [...zone];
     }
     const parts = {};
     for (const partId of ["logo", "room", "time", "date"]) {
