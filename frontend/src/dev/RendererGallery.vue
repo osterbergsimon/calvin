@@ -494,8 +494,8 @@ const panels = [
 }
 
 /* Doctrine §4.8: a phone gets one column with a 16px page gutter and never a
-   horizontal page scroll. The strip wraps its clock onto its own line rather
-   than widening the page past the screen. */
+   horizontal page scroll. The strip wraps its clock onto its own line, and on
+   the smallest phones its status cells wrap too. */
 @media (max-width: 600px) {
   .gallery {
     padding: var(--gap-4);
@@ -505,6 +505,11 @@ const panels = [
   }
   .gallery__panel--wide {
     grid-column: auto;
+  }
+  .gallery__bar:not(.gallery__bar--narrow) > :deep(.status) {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 </style>
