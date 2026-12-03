@@ -216,3 +216,5 @@ specs mock every API route.
   and get a 2px block-padding floor to clear the 4px forced-colours band at 390 and 800×480. That floor
   is an intentional exception at rare portrait sizes (320×568, 360×590: about +2.4px height per chip);
   at 390×844 it is within 0.12px of develop with no wrap change.
+- 2026-12-03 — The renderer gallery follows the phone rule (one column, 16px page gutter); its statusbar
+  strip wraps rather than widening the page, while the 260px crowded-bar fixture stays one line (CLV-517).
