@@ -374,6 +374,92 @@ describe("buildClockBarDesign", () => {
     expect(again.horizontal.zones.right).toEqual(["tile:b", "tile:c", "status"]);
   });
 
+  describe.each([
+    ["horizontal", "left", "center", "right"],
+    ["vertical", "top", "middle", "bottom"],
+  ])("with no tile left in the %s default zone", (name, first, middle, last) => {
+    const services = [tile("a"), tile("b"), tile("c")];
+    const tokens = ["tile:a", "tile:b", "tile:c"];
+    const reload = (design, list) =>
+      shape(resolveClockBarDesign(config({ clockBarDesign: design }), list), name);
+
+    it("moves the placeholder along when one other zone holds all the shown tiles", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[middle] = ["time", ...tokens];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[middle]).toEqual(["time", "tiles"]);
+      expect(design[name].zones[last]).toEqual(["status"]);
+      const again = reload(design, [...services, tile("new")]);
+      expect(again.zones[middle]).toEqual(["time", ...tokens, "tile:new"]);
+      expect(again.zones[last]).toEqual(["status"]);
+    });
+
+    it("keeps a stored placeholder through an unrelated edit", () => {
+      const stored = defaultClockBarDesign();
+      stored[name].zones[first] = ["tiles"];
+      stored[name].zones[last] = ["status"];
+      const resolved = resolveClockBarDesign(config({ clockBarDesign: stored }), services);
+      resolved[name].tileSize = "l";
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[first]).toEqual(["tiles"]);
+      const again = reload(design, [...services, tile("new")]);
+      expect(again.zones[first]).toEqual([...tokens, "tile:new"]);
+      expect(again.zones[last]).toEqual(["status"]);
+    });
+
+    it("keeps the placeholder before Status & menu when the tiles are split", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[first].push("tile:a");
+      resolved[name].zones[middle] = ["time", "tile:b", "tile:c"];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+      const same = reload(design, services);
+      expect(same.zones[first]).toEqual(resolved[name].zones[first]);
+      expect(same.zones[middle]).toEqual(["time", "tile:b", "tile:c"]);
+      expect(same.zones[last]).toEqual(["status"]);
+      expect(reload(design, [...services, tile("new")]).zones[last]).toEqual([
+        "tile:new",
+        "status",
+      ]);
+      expect(
+        buildClockBarDesign(resolveClockBarDesign({ clockBarDesign: design }, services))
+      ).toEqual(design);
+    });
+
+    it("keeps the placeholder before Status & menu when the other zone cannot be compressed", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[middle] = ["tile:c", "tile:a", "tile:b"];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[middle]).toEqual(["tile:c", "tile:a", "tile:b"]);
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+    });
+  });
+
+  it("does not add a second placeholder while the plugins are still loading", () => {
+    const stored = defaultClockBarDesign();
+    stored.horizontal.zones.left = ["tiles"];
+    stored.horizontal.zones.right = ["status"];
+    const resolved = resolveClockBarDesign(config({ clockBarDesign: stored }), [], {
+      servicesLoaded: false,
+    });
+
+    const design = buildClockBarDesign(resolved);
+
+    expect(design.horizontal.zones.left).toEqual(["tiles"]);
+    expect(design.horizontal.zones.right).toEqual(["status"]);
+  });
+
   it("keeps a pinned tile explicit when its order no longer matches the instance order", () => {
     const resolved = resolveClockBarDesign(config({}), [tile("weather"), tile("recipes")]);
     resolved.horizontal.zones.right = ["tile:recipes", "tile:weather", "status"];

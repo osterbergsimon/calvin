@@ -499,12 +499,15 @@ export function resolveClockBarDesign(config, services, options = {}) {
  * Consecutive tiles in instance order are compressed back to the `tiles`
  * placeholder, so a new plugin instance still lands where the old tiles sat.
  *
- * Only the shape's default zone may hold the placeholder. It stands for every
- * tile that is neither pinned in another zone nor on the hidden shelf, so a
- * zone's run is compressed only when it is exactly that remainder in instance
- * order. Compressing a partial run (a tile moved to another zone) would make
+ * At most one placeholder is written, normally in the shape's default zone. It
+ * stands for every tile that is neither pinned in another zone nor on the hidden
+ * shelf, so a zone's run is compressed only when it is exactly that remainder in
+ * instance order. Compressing a partial run (a tile moved to another zone) would make
  * the placeholder claim the tiles that now live elsewhere and drag them back
  * (calvin-hn5i).
+ *
+ * With no tile in the default zone the placeholder must still be written, or a
+ * new instance would land after Status & menu: see `keepPlaceholder`.
  */
 function compressZone(zone, tileOrder) {
   const tokens = zone.filter(token => isTilePart(token));
@@ -518,6 +521,29 @@ function compressZone(zone, tileOrder) {
   const sorted = indexes.every((value, i) => i === 0 || indexes[i - 1] < value);
   if (!sorted) return [...zone];
   return [...zone.slice(0, first), CLOCK_BAR_TILES, ...zone.slice(last + 1)];
+}
+
+/**
+ * For a default zone without tiles: if one other zone holds all the shown tiles
+ * and can be compressed, the placeholder goes there. Otherwise it stays in the
+ * default zone before Status & menu, where it expands to nothing today (every
+ * tile is listed or hidden) and still catches a new instance. Resolve removes an
+ * expanded placeholder, so it has to be added back on every build.
+ */
+function keepPlaceholder(zones, defaultZone, tileOrder) {
+  const lists = Object.values(zones);
+  // Still there while the plugins are loading.
+  if (lists.some(zone => zone.includes(CLOCK_BAR_TILES))) return;
+  const holders = Object.keys(zones).filter(key => zones[key].some(isTilePart));
+  if (holders.length === 1) {
+    const compressed = compressZone(zones[holders[0]], tileOrder);
+    if (compressed.includes(CLOCK_BAR_TILES)) {
+      zones[holders[0]] = compressed;
+      return;
+    }
+  }
+  const status = zones[defaultZone].indexOf("status");
+  zones[defaultZone].splice(status < 0 ? zones[defaultZone].length : status, 0, CLOCK_BAR_TILES);
 }
 
 export function buildClockBarDesign(resolved) {
@@ -550,6 +576,7 @@ export function buildClockBarDesign(resolved) {
       zones[key] =
         key === defaultZone && defaultHoldsRemainder ? compressZone(zone, tileOrder) : [...zone];
     }
+    if (!defaultRun.length) keepPlaceholder(zones, defaultZone, tileOrder);
     const parts = {};
     for (const partId of ["logo", "room", "time", "date"]) {
       const part = source.parts?.[partId] || {};
