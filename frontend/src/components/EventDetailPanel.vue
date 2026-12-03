@@ -259,8 +259,12 @@ watch(
   transform: translate(-50%, -50%);
   z-index: var(--z-dialog);
   display: flex;
-  min-width: 400px;
-  max-width: 460px;
+  /* Fit the room the viewport has: on a 390px phone the old 400px floor pushed
+     the panel off both edges (460px wide at x=-35 for long content), cutting
+     off the body and the close button. Keep a 16px inset on a narrow screen and
+     the drawn 400–460px range on wider ones. */
+  min-width: min(400px, calc(100% - 2 * var(--gap-4)));
+  max-width: min(460px, calc(100% - 2 * var(--gap-4)));
   max-height: 80vh;
   overflow: hidden;
   background: var(--bg-1);

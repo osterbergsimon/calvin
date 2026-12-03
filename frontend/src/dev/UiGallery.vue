@@ -546,6 +546,43 @@
         </Tabs>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-event-detail-panel">
+        <h2 class="ui-gallery__heading">EventDetailPanel</h2>
+        <p class="ui-gallery__note">
+          The panel a calendar chip opens: the event colour runs down the spine, the time is the
+          hero, then the location, description and the day's other events. Each stage is a
+          containing block for the panel's fixed position, so the 390px shot shows the panel fit in
+          a phone-width room instead of covering the gallery.
+        </p>
+
+        <div class="ui-gallery__grid">
+          <div class="ui-gallery__panel-demo" data-test="gallery-panel-single">
+            <span class="ui-gallery__chip-label">Single day, nothing else scheduled</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents.single" />
+            </div>
+          </div>
+          <div class="ui-gallery__panel-demo" data-test="gallery-panel-all-day">
+            <span class="ui-gallery__chip-label">All day, with the day's other events</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents.allDay" />
+            </div>
+          </div>
+          <div class="ui-gallery__panel-demo" data-test="gallery-panel-multi-day">
+            <span class="ui-gallery__chip-label">Multi-day range</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents.multiDay" />
+            </div>
+          </div>
+          <div class="ui-gallery__panel-demo" data-test="gallery-panel-long">
+            <span class="ui-gallery__chip-label">Long title and description</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents.long" />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-dialog">
         <h2 class="ui-gallery__heading">Dialog</h2>
         <p class="ui-gallery__note">
@@ -643,6 +680,9 @@ import CalendarEventItem from "../components/CalendarEventItem.vue";
 import Card from "../components/ui/Card.vue";
 import ColourField from "../components/ui/ColourField.vue";
 import Dialog from "../components/ui/Dialog.vue";
+import EventDetailPanel from "../components/EventDetailPanel.vue";
+import { useCalendarStore } from "../stores/calendar";
+import { useConfigStore } from "../stores/config";
 import FieldTable from "../components/ui/FieldTable.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import InlineNote from "../components/ui/InlineNote.vue";
@@ -760,6 +800,61 @@ const galleryChipEvents = {
     _isMiddle: false,
   },
 };
+const galleryPanelDate = new Date(2026, 10, 22);
+const galleryPanelEvents = {
+  single: {
+    id: "gallery-panel-single",
+    title: "Dentist",
+    start: "2026-11-22T09:00:00",
+    end: "2026-11-22T10:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#275f86",
+    location: "Storgatan 4",
+    description: "Routine check-up. Bring the insurance card.",
+  },
+  allDay: {
+    id: "gallery-panel-all-day",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-22T23:59:59",
+    all_day: true,
+    source: "src-family",
+    color: "#26844e",
+  },
+  multiDay: {
+    id: "gallery-panel-multi-day",
+    title: "Grandma visiting",
+    start: "2026-11-20T18:00:00",
+    end: "2026-11-22T11:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#7d5ba6",
+    location: "Home",
+  },
+  long: {
+    id: "gallery-panel-long",
+    title: "Dentist appointment with a deliberately long name that wraps",
+    start: "2026-11-22T14:00:00",
+    end: "2026-11-22T15:30:00",
+    all_day: false,
+    source: "src-family",
+    color: "#a45c2a",
+    description:
+      "A deliberately long description so the body has to wrap several lines at a phone width and still leave the close button and the day's other events in reach.",
+  },
+};
+
+// The panel reads the day's events and the calendar name from the stores. Give
+// it a fixed day so every state renders the same and no source request goes out.
+const galleryCalendarStore = useCalendarStore();
+const galleryConfigStore = useConfigStore();
+galleryCalendarStore.sources = [{ id: "src-family", name: "Family", color: "#26844e" }];
+galleryCalendarStore.selectedDate = galleryPanelDate;
+galleryCalendarStore.dayEvents = [galleryPanelEvents.single];
+galleryCalendarStore.showAllDayEvents = true;
+galleryConfigStore.timeFormat = "24h";
+
 const text = ref("");
 const dialogOpen = ref(false);
 const dialogMode = ref("form");
@@ -899,6 +994,23 @@ onMounted(syncGalleryColours);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: var(--gap-group);
+}
+/* The event panel is position: fixed; a transformed ancestor becomes its
+   containing block, so the demo panel centres in its own stage rather than
+   covering the gallery. The stage is the phone-width room the panel fits into. */
+.ui-gallery__panel-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+.ui-gallery__panel-stage {
+  position: relative;
+  height: 38rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg-0);
+  transform: translateZ(0);
 }
 .ui-gallery__stack {
   display: flex;

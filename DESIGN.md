@@ -121,6 +121,11 @@ a clock bar gets no weights: it is a statusbar layout.
   long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
   top-right edge.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
+- `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
+  opens, with the event colour on the spine, the timetable as the hero, the location, the
+  description and the day's other events; gallery entry `gallery-event-detail-panel`; single day
+  (nothing else scheduled), all day, multi-day range and long title/description, each in the room
+  it fits.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
@@ -216,3 +221,7 @@ specs mock every API route.
   and get a 2px block-padding floor to clear the 4px forced-colours band at 390 and 800×480. That floor
   is an intentional exception at rare portrait sizes (320×568, 360×590: about +2.4px height per chip);
   at 390×844 it is within 0.12px of develop with no wrap change.
+- 2026-12-03 — CLV-515: the event panel fits its room. `min-width`/`max-width` are
+  `min(400px|460px, calc(100% - 2 * var(--gap-4)))`, so a 390px phone keeps a 16px inset on both
+  sides (the close button stays on screen) and the 400–460px range holds on wider screens. Its
+  gallery entry renders the real panel at phone width and desktop width.
