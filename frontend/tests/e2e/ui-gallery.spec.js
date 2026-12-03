@@ -163,6 +163,43 @@ test.describe("ui gallery palettes", () => {
   });
 });
 
+// CLV-515: the gallery draws the event panel at the widths a real screen gives
+// it, and its long state holds strings with nowhere to break.
+test.describe("ui gallery event detail panel rooms", () => {
+  for (const { width, phone, wide } of [
+    { width: 390, phone: 358, wide: [] },
+    { width: 1280, phone: 358, wide: [400, 460] },
+  ]) {
+    test(`real panel widths at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openGallery(page, "light");
+      const measured = await page.evaluate(() => {
+        const panels = room =>
+          [...document.querySelectorAll(`[data-panel-room="${room}"] .event-detail-panel`)].filter(
+            panel => panel.getClientRects().length
+          );
+        const widthOf = panel => Math.round(panel.getBoundingClientRect().width);
+        return {
+          phone: panels("phone").map(widthOf),
+          wide: panels("wide").map(widthOf),
+          overflow: [...panels("phone"), ...panels("wide")].map(panel => {
+            const body = panel.querySelector(".event-detail__body");
+            return body.scrollWidth - body.clientWidth;
+          }),
+          unbroken: document.querySelector('[data-test="gallery-panel-long"]').textContent,
+          pageExcess: document.documentElement.scrollWidth - window.innerWidth,
+        };
+      });
+      expect(measured.phone).toEqual([phone, phone, phone, phone]);
+      expect(measured.wide).toEqual(wide);
+      expect(measured.unbroken).toMatch(/https:\/\/\S{60,}/);
+      expect(measured.unbroken).toMatch(/Donaudampfschifffahrtsgesellschaftskapitän/);
+      for (const excess of measured.overflow) expect(excess).toBeLessThanOrEqual(0);
+      expect(measured.pageExcess).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
     test.describe(`ui gallery ${viewport.name} · ${theme}`, () => {
@@ -179,9 +216,12 @@ for (const viewport of VIEWPORTS) {
         // Follow-up calvin-4qdt: generate the baselines in CI, then delete
         // this addStyleTag. FieldTable (screen schedule) waits on the same
         // follow-up; its own unit spec covers the block meanwhile.
+        // CLV-515: EventDetailPanel is newer than these baselines too; the
+        // phone event-detail-panel spec and the a11y gallery audit cover it
+        // until the same follow-up regenerates the full-page shots.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,

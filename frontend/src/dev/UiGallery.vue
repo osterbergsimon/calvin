@@ -546,6 +546,50 @@
         </Tabs>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-event-detail-panel">
+        <h2 class="ui-gallery__heading">EventDetailPanel</h2>
+        <p class="ui-gallery__note">
+          The panel a calendar chip opens: the event colour runs down the spine, the time is the
+          hero, then the location, description and the day's other events. Each stage is a
+          containing block for the panel's fixed position, so the panel sizes to its stage as it
+          would to a screen of that width.
+        </p>
+
+        <h3 class="ui-gallery__group">Phone, a 390px stage (narrower only on a narrower screen)</h3>
+        <div class="ui-gallery__panel-grid">
+          <div
+            v-for="state in galleryPanelStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-${state.key}`"
+            data-panel-room="phone"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__panel-stage ui-gallery__panel-stage--phone">
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-gallery__panel-wide">
+          <h3 class="ui-gallery__group">
+            Wide screen, a full-row stage: 400px for short content, up to 460px for long
+          </h3>
+          <div
+            v-for="state in galleryPanelWideStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-wide-${state.key}`"
+            data-panel-room="wide"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-dialog">
         <h2 class="ui-gallery__heading">Dialog</h2>
         <p class="ui-gallery__note">
@@ -643,6 +687,9 @@ import CalendarEventItem from "../components/CalendarEventItem.vue";
 import Card from "../components/ui/Card.vue";
 import ColourField from "../components/ui/ColourField.vue";
 import Dialog from "../components/ui/Dialog.vue";
+import EventDetailPanel from "../components/EventDetailPanel.vue";
+import { useCalendarStore } from "../stores/calendar";
+import { useConfigStore } from "../stores/config";
 import FieldTable from "../components/ui/FieldTable.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import InlineNote from "../components/ui/InlineNote.vue";
@@ -760,6 +807,71 @@ const galleryChipEvents = {
     _isMiddle: false,
   },
 };
+const galleryPanelDate = new Date(2026, 10, 22);
+const galleryPanelEvents = {
+  single: {
+    id: "gallery-panel-single",
+    title: "Dentist",
+    start: "2026-11-22T09:00:00",
+    end: "2026-11-22T10:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#275f86",
+    location: "Storgatan 4",
+    description: "Routine check-up. Bring the insurance card.",
+  },
+  "all-day": {
+    id: "gallery-panel-all-day",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-22T23:59:59",
+    all_day: true,
+    source: "src-family",
+    color: "#26844e",
+  },
+  "multi-day": {
+    id: "gallery-panel-multi-day",
+    title: "Grandma visiting",
+    start: "2026-11-20T18:00:00",
+    end: "2026-11-22T11:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#7d5ba6",
+    location: "Home",
+  },
+  long: {
+    id: "gallery-panel-long",
+    title: "Long name with Donaudampfschifffahrtsgesellschaftskapitän",
+    start: "2026-11-22T14:00:00",
+    end: "2026-11-22T15:30:00",
+    all_day: false,
+    source: "src-family",
+    color: "#a45c2a",
+    location: `https://meet.example.com/j/${"a1b2c3d4e5".repeat(6)}`,
+    description:
+      "A deliberately long description so the body wraps several lines and keeps the day's other events in reach. Notes: https://docs.example.com/d/agenda-and-minutes-for-the-whole-spring-term",
+  },
+};
+const galleryPanelStates = [
+  { key: "single", label: "Single day, nothing else scheduled" },
+  { key: "all-day", label: "All day, with the day's other events" },
+  { key: "multi-day", label: "Multi-day range" },
+  { key: "long", label: "Long title, link and description" },
+];
+const galleryPanelWideStates = galleryPanelStates.filter(({ key }) =>
+  ["single", "long"].includes(key)
+);
+
+// The panel reads the day's events and the calendar name from the stores. Give
+// it a fixed day so every state renders the same and no source request goes out.
+const galleryCalendarStore = useCalendarStore();
+const galleryConfigStore = useConfigStore();
+galleryCalendarStore.sources = [{ id: "src-family", name: "Family", color: "#26844e" }];
+galleryCalendarStore.selectedDate = galleryPanelDate;
+galleryCalendarStore.dayEvents = [galleryPanelEvents.single];
+galleryCalendarStore.showAllDayEvents = true;
+galleryConfigStore.timeFormat = "24h";
+
 const text = ref("");
 const dialogOpen = ref(false);
 const dialogMode = ref("form");
@@ -900,6 +1012,43 @@ onMounted(syncGalleryColours);
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: var(--gap-group);
 }
+/* The event panel is position: fixed; a transformed ancestor becomes its
+   containing block, so the demo panel centres in its own stage rather than
+   covering the gallery. The panel keeps 16px from the stage's sides. */
+.ui-gallery__panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+  gap: var(--gap-group);
+}
+.ui-gallery__panel-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+.ui-gallery__panel-wide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-group);
+  margin-top: var(--gap-group);
+}
+.ui-gallery__panel-wide > .ui-gallery__group {
+  margin: 0;
+}
+.ui-gallery__panel-stage {
+  position: relative;
+  height: 40rem;
+  overflow: hidden;
+  /* An outline, not a border: a border would take the room from the panel. */
+  outline: 1px solid var(--line);
+  background: var(--bg-0);
+  transform: translateZ(0);
+}
+/* A real phone's width. On a 390px screen the column is narrower than that, so
+   the stage bleeds out through the gallery's padding to the screen edges. */
+.ui-gallery__panel-stage--phone {
+  width: min(390px, 100vw);
+  margin-inline: calc(50% - min(195px, 50vw));
+}
 .ui-gallery__stack {
   display: flex;
   flex-direction: column;
@@ -981,6 +1130,9 @@ onMounted(syncGalleryColours);
   }
   .ui-gallery__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-gallery__panel-wide {
+    display: none;
   }
 }
 </style>
