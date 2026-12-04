@@ -180,7 +180,9 @@ const handleFocus = () => {
   gap: 0.25rem;
   width: 100%;
   font-size: inherit;
-  opacity: 0.9;
+  /* Full chip ink, never dimmed by opacity: at 0.9 the text fell to 4.11:1 on
+     --event-4 at 9.6px (CLV-530). The arrow below stays a quieter glyph and
+     still clears the 3:1 non-text minimum. */
   padding: 0;
   line-height: inherit;
 }

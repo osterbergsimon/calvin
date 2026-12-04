@@ -119,7 +119,8 @@ a clock bar gets no weights: it is a statusbar layout.
   and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
   `gallery-calendar-chip`; default, focused, selected, focused+selected, focused with a forced hover,
   long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
-  top-right edge.
+  top-right edge. The continuation text stays at the chip's full ink; it is never dimmed with
+  opacity, so every shipped event colour keeps 4.5:1 at the dense size.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
@@ -242,6 +243,10 @@ specs mock every API route.
   height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of
   bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
   chip at the bottom of an overflowing cell.
+- 2026-12-04 — CLV-530: the calendar chip's continuation text no longer sits under an `opacity:
+  0.9`; that dimmed the chip ink to 4.11:1 on `--event-4` at 9.6px. The text now uses the full ink
+  on every shipped `--event-N` (the palette test pins each to 4.5:1), and the gallery a11y spec
+  audits the chip section with `color-contrast` enabled at 390 and 800×480 in both themes.
 - 2026-12-04 — CLV-519 review: the scroll correction applies to `:focus-visible` chips only, so a tap
   or click moves nothing. With effects full, easing border width, padding and
   margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
