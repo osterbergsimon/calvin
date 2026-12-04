@@ -27,6 +27,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -565,10 +566,32 @@ async function main() {
         colorScheme: "light",
       });
       await login(context, baseUrl);
-      // Register a sample kiosk so the Screens page shows a connected display.
+      // Register the sample kiosk as a paired screen, so the Screens page
+      // shows a healthy connected display rather than the unpaired warning.
+      // An install code is the only way to pair an id no screen has claimed.
+      const kioskId = "Kitchen";
+      const minted = await context.request.post(`${baseUrl}/api/kiosks/install-codes`);
+      if (!minted.ok()) throw new Error(`Could not mint a kiosk install code: ${minted.status()}`);
+      const installCode = (await minted.json()).code;
+      const kioskSecret = `clv_kiosk_${randomBytes(32).toString("base64url")}`;
+      const paired = await context.request.post(`${baseUrl}/api/kiosks/${kioskId}/pair`, {
+        headers: { Authorization: `Bearer ${kioskSecret}` },
+        data: { installCode, hostname: kioskId },
+      });
+      if (!paired.ok() || (await paired.json()).state !== "paired") {
+        throw new Error(`Could not pair the sample kiosk: ${paired.status()}`);
+      }
+      // Open it once so it reports in and the row reads Online. The #pair=
+      // fragment is the screen's own secret: the app swaps it for the kiosk
+      // cookie, and a gated (paired) screen only records a poll it can prove
+      // is its own. Reload after the swap so the next poll carries the cookie.
       const kiosk = await context.newPage();
       await guardHostActions(kiosk);
-      await kiosk.goto(`${baseUrl}/?kiosk=Kitchen`, { waitUntil: "networkidle" });
+      await kiosk.goto(`${baseUrl}/?kiosk=${kioskId}#pair=${kioskSecret}`, {
+        waitUntil: "networkidle",
+      });
+      await kiosk.waitForTimeout(1_000);
+      await kiosk.reload({ waitUntil: "networkidle" });
       await kiosk.waitForTimeout(2_500);
       await kiosk.close();
 
@@ -580,7 +603,19 @@ async function main() {
       await page.waitForTimeout(1_500);
       await captureScreenshot(page, join(rawDir, "settings-content.png"));
       await page.locator(".category-rail__item", { hasText: "Screens" }).first().click();
-      await page.waitForTimeout(2_000);
+      // The Screens page renders lazily from the kiosks and config stores.
+      // Wait for both cards, and fail rather than save an empty pane.
+      const defaultCard = page.locator('[data-test="screen-default-card"]');
+      const kitchenCard = page.locator('[data-test="screen-card"]', { hasText: kioskId });
+      await defaultCard.waitFor();
+      await kitchenCard.waitFor();
+      const screensSummary = page.locator('[data-test="screens-count-line"]');
+      await screensSummary.waitFor();
+      const summaryText = await screensSummary.innerText();
+      const kitchenText = await kitchenCard.innerText();
+      if (summaryText.includes("isn't paired") || !kitchenText.includes("Online")) {
+        throw new Error(`The sample kiosk did not render as a paired, online screen: ${kitchenText}`);
+      }
       await captureScreenshot(page, join(rawDir, "settings-screens.png"));
       await context.close();
       log("captured settings pages");
