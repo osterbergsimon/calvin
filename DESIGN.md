@@ -231,7 +231,9 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
-- 2026-12-04 — CLV-521: a sign-in that answers OK and is then refused on an admin route within a
-  minute did not keep its cookie. The success toast is withdrawn and one persistent error-toned
-  rail message says so, in `--err` with no new token; no second sign-in prompt opens. The person is
-  told to open Calvin at its own address and allow cookies for it.
+- 2026-12-04 — CLV-521: a sign-in that answers OK is confirmed with a server status read. If the
+  server cannot read the new session, the success toast is never shown and one persistent
+  error-toned rail message says so, in `--err` with no new token. A later admin 401 can still be an
+  expired or revoked session, so it opens the normal sign-in prompt, and a retry after the error
+  does too: an admin action is never answered with nothing. The person is told to open Calvin at
+  its own address and allow cookies for it.

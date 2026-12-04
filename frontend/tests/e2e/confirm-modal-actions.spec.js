@@ -196,11 +196,14 @@ test.describe("admin sign-in over the dashboard", () => {
     ).toEqual([]);
   });
 
-  test("shows one error, not a second prompt, when the session cookie is not kept", async ({
+  test("shows one error, not a success toast, when the session cookie is not kept", async ({
     page,
     consoleErrors,
   }) => {
     const api = await installApiMock(page, {
+      // The sign-in answers OK, but the server never sees the cookie again:
+      // every status read and admin call stays signed out (CLV-521).
+      auth: { configured: true, authenticated: false },
       overrides: [
         [
           /^\/api\/config$/,
@@ -244,18 +247,17 @@ test.describe("admin sign-in over the dashboard", () => {
     await page.locator("#admin-signin-dialog-password").fill("correct horse");
     await dialog.getByRole("button", { name: "Sign in" }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.locator(".status-rail")).toContainText("Signed in. Try again to continue.");
-
-    // The same admin write is refused again: the success toast is replaced by
-    // the one error, and no second sign-in prompt opens.
-    await openLayout();
-    await expect(dialog).toBeHidden();
     await expect(page.locator(".status-rail .annunciator--error")).toContainText(
       "Calvin couldn't keep you signed in."
     );
     await expect(
       page.locator(".status-rail").getByText("Signed in. Try again to continue.")
     ).toHaveCount(0);
+
+    // An explicit retry is answered, never silently swallowed: the normal
+    // prompt opens again (an expired session must keep doing this too).
+    await openLayout();
+    await expect(dialog).toBeVisible();
 
     expect(api.unmatched).toEqual([]);
     expect(api.hostActions).toEqual([]);

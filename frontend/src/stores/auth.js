@@ -104,13 +104,10 @@ export function idleLabel(seconds) {
   return `${s} seconds`;
 }
 
-// A 401 this soon after a sign-in that answered OK means the browser did not
-// keep the new session cookie (CLV-521), not that the session waited too long:
-// the page and the API may be on different addresses, or the browser may block
-// the cookie. One minute covers the retry the dialog asks for without
-// mislabelling a later expiry.
-const SIGN_IN_GRACE_MS = 60_000;
-
+// The sign-in answered OK but the server's next status read has no session:
+// the browser did not keep the cookie (CLV-521). The same admin_required 401
+// also means an expired or revoked session, so only that status read can tell
+// the two apart; a 401 alone must keep opening the normal sign-in prompt.
 const SESSION_NOT_KEPT_MESSAGE =
   "Calvin couldn't keep you signed in. This page and Calvin may be on different addresses, or your browser is blocking cookies. Open Calvin at its own address, allow cookies for it, and try again.";
 
@@ -134,12 +131,6 @@ export const useAuthStore = defineStore("auth", () => {
   // A touch that has been sent and not answered. Signing out waits for it, so its
   // late Set-Cookie cannot bring a signed-out session back.
   let touchInFlight = null;
-  // When a sign-in last answered OK, whether the cookie then failed to stick,
-  // and the success toast it put on the rail. All three let the 401 that
-  // follows a "successful" sign-in be told apart from a later expiry (CLV-521).
-  const signInAt = ref(0);
-  const sessionLost = ref(false);
-  const signInToastId = ref(null);
 
   const checking = computed(() => status.value === "checking");
 
@@ -169,68 +160,51 @@ export const useAuthStore = defineStore("auth", () => {
   /**
    * A sign-in succeeded. The answer says what kind of session it created (a kiosk
    * session is idle-limited), which the kiosk guard needs right now: Settings only
-   * asks the server at mount, before the password was typed. An answer without it
-   * (an older server) is followed by a status check.
+   * asks the server at mount, before the password was typed. ``sessionKept()``
+   * fills the kind from the status read when an older answer left it out.
    */
-  async function adoptSignIn(data) {
+  function adoptSignIn(data) {
     configured.value = true;
     authenticated.value = true;
     signedOutReason.value = null;
     status.value = "authenticated";
-    signInAt.value = Date.now();
-    sessionLost.value = false;
-    signInToastId.value = null;
     if (data?.session) {
       sessionKind.value = data.session;
       idleSeconds.value = data.idleSeconds ?? null;
-    } else {
-      // Only the kind is taken from the status; a sign-in that just worked is
-      // never undone by what a status check says.
-      try {
-        const { data: status2 } = await api.get("/auth/status");
-        if (status2?.authenticated && status2.session) {
-          sessionKind.value = status2.session;
-          idleSeconds.value = status2.idleSeconds ?? null;
-        }
-      } catch (err) {
-        logError("[auth]", "could not read the session kind", err);
-      }
     }
-  }
-
-  function forgetSignIn() {
-    signInAt.value = 0;
-    sessionLost.value = false;
-    signInToastId.value = null;
-  }
-
-  /** Remember the success toast so a session that does not stick can replace it. */
-  function noteSignInToast(id) {
-    signInToastId.value = id ?? null;
-  }
-
-  function signInStillExpected() {
-    return signInAt.value > 0 && Date.now() - signInAt.value <= SIGN_IN_GRACE_MS;
   }
 
   /**
-   * The sign-in answered OK but the browser did not keep the cookie: say so
-   * once, in the error tone, instead of a success toast and another prompt.
+   * Did this browser keep the cookie the sign-in just set? Only the server can
+   * say: an admin_required 401 also means an expired or revoked session, so it
+   * must keep opening the normal prompt (CLV-521). An unreachable status read is
+   * not proof of loss, so it counts as kept.
    */
-  function noteSessionNotKept() {
-    sessionLost.value = true;
-    authenticated.value = false;
-    status.value = configured.value ? "locked" : "setup";
-    const notifications = useNotificationsStore();
-    if (signInToastId.value !== null) {
-      notifications.dismiss(signInToastId.value);
-      signInToastId.value = null;
+  async function sessionKept() {
+    let data;
+    try {
+      data = (await api.get("/auth/status"))?.data;
+    } catch (err) {
+      logError("[auth]", "could not confirm the new session", err);
+      return true;
     }
-    notifications.notify({
-      severity: "error",
-      eyebrow: "Sign-in",
-      message: SESSION_NOT_KEPT_MESSAGE,
-    });
+    if (data?.authenticated === false) {
+      authenticated.value = false;
+      sessionKind.value = null;
+      idleSeconds.value = null;
+      status.value = configured.value ? "locked" : "setup";
+      useNotificationsStore().notify({
+        severity: "error",
+        eyebrow: "Sign-in",
+        message: SESSION_NOT_KEPT_MESSAGE,
+      });
+      return false;
+    }
+    if (data?.authenticated === true && data.session) {
+      sessionKind.value = data.session;
+      idleSeconds.value = data.idleSeconds ?? null;
+    }
+    return true;
   }
 
   async function setup(password, code) {
@@ -245,7 +219,8 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    await adoptSignIn(data);
+    adoptSignIn(data);
+    return sessionKept();
   }
 
   /**
@@ -275,7 +250,8 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    await adoptSignIn(data);
+    adoptSignIn(data);
+    return sessionKept();
   }
 
   async function logout() {
@@ -291,7 +267,6 @@ export const useAuthStore = defineStore("auth", () => {
     } finally {
       authenticated.value = false;
       status.value = configured.value ? "locked" : "setup";
-      forgetSignIn();
     }
   }
 
@@ -307,7 +282,6 @@ export const useAuthStore = defineStore("auth", () => {
     authenticated.value = false;
     status.value = configured.value ? "locked" : "setup";
     signedOutReason.value = "ended";
-    forgetSignIn();
   }
 
   /** Keep this session alive. Resolves to whether it is still signed in. */
@@ -366,15 +340,6 @@ export const useAuthStore = defineStore("auth", () => {
     // API key management (CLV-32) has no form that reads a 401, so it opens the dialog.
     if (/(^|\/)auth\/(?!keys(\/|$|\?))/.test(url)) return false;
 
-    // A sign-in that just answered OK and is then refused on an admin route did
-    // not keep its cookie (CLV-521). Show the one error and swallow the rest of
-    // the burst; a later retry after the grace still gets the normal prompt.
-    if (code === "admin_required" && !dialog.value.open && signInStillExpected()) {
-      error.adminRequired = true;
-      if (!sessionLost.value) noteSessionNotKept();
-      return true;
-    }
-
     error.adminRequired = true;
     requestSignIn({
       action: actionForUrl(url),
@@ -392,7 +357,6 @@ export const useAuthStore = defineStore("auth", () => {
     signedOutReason,
     sessionKind,
     idleSeconds,
-    sessionLost,
     applyStatus,
     fetchStatus,
     setup,
@@ -406,7 +370,6 @@ export const useAuthStore = defineStore("auth", () => {
     requestSignIn,
     closeSignIn,
     setDialogMode,
-    noteSignInToast,
     handleUnauthorized,
   };
 });

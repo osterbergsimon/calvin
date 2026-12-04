@@ -78,25 +78,16 @@ describe("AdminSignInDialog", () => {
     );
   });
 
-  it("replaces the success toast with one error when the cookie is not kept", async () => {
+  it("shows one error and no success toast when the server cannot read the new session", async () => {
     const auth = useAuthStore();
     const notifications = useNotificationsStore();
     auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
     api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+    api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
 
     wrapper = mountDialog();
     await wrapper.get("#admin-signin-dialog-password").setValue("correct horse");
     await wrapper.get("form").trigger("submit");
-    await flushPromises();
-
-    expect(notifications.items.map(item => item.message)).toContain(
-      "Signed in. Reboot again to continue."
-    );
-
-    auth.handleUnauthorized({
-      response: { status: 401, data: { detail: { code: "admin_required" } }, headers: {} },
-      config: { url: "/system/reboot" },
-    });
     await flushPromises();
 
     expect(auth.dialog.open).toBe(false);

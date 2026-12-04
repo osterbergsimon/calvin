@@ -190,60 +190,70 @@ describe("auth store", () => {
   });
 
   describe("login-ok-then-401 (CLV-521)", () => {
-    async function signIn(auth) {
+    async function signIn(auth, status) {
       api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
-      await auth.login("correct horse");
+      if (status) api.get.mockResolvedValueOnce({ data: status });
+      return auth.login("correct horse");
     }
 
-    it("answers with one error, not a second prompt, when the session cookie is not kept", async () => {
+    it("shows one error and no success when the server cannot read the new session", async () => {
       const auth = useAuthStore();
       const notifications = useNotificationsStore();
-      await signIn(auth);
+
+      const kept = await signIn(auth, { configured: true, authenticated: false });
+
+      expect(kept).toBe(false);
+      expect(auth.authenticated).toBe(false);
+      expect(auth.status).toBe("locked");
+      const errors = notifications.items.filter(item => item.severity === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+      expect(notifications.items.some(item => item.severity === "success")).toBe(false);
+    });
+
+    it("keeps a confirmed session and still prompts normally for a later 401", async () => {
+      const auth = useAuthStore();
+
+      const kept = await signIn(auth, {
+        configured: true,
+        authenticated: true,
+        session: "device",
+      });
+
+      expect(kept).toBe(true);
       expect(auth.authenticated).toBe(true);
 
       const error = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
       expect(auth.handleUnauthorized(error)).toBe(true);
 
-      expect(auth.dialog.open).toBe(false);
-      expect(auth.authenticated).toBe(false);
-      expect(error.adminRequired).toBe(true);
-      const errors = notifications.items.filter(item => item.severity === "error");
-      expect(errors).toHaveLength(1);
-      expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+      expect(auth.dialog.open).toBe(true);
+      // An expired or revoked session is not the cookie-loss error.
+      expect(auth.authenticated).toBe(true);
     });
 
-    it("says it once for a burst of refused admin calls", async () => {
+    it("prompts normally on an explicit retry after the cookie-loss error", async () => {
+      const auth = useAuthStore();
+      await signIn(auth, { configured: true, authenticated: false });
+      expect(auth.dialog.open).toBe(false);
+
+      const retry = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
+      expect(auth.handleUnauthorized(retry)).toBe(true);
+
+      expect(auth.dialog.open).toBe(true);
+      expect(retry.adminRequired).toBe(true);
+    });
+
+    it("treats an unreachable status check as kept", async () => {
       const auth = useAuthStore();
       const notifications = useNotificationsStore();
-      await signIn(auth);
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValueOnce(new Error("offline"));
 
-      auth.handleUnauthorized(
-        httpError(401, { code: "admin_required" }, { url: "/system/reboot" })
-      );
-      const second = httpError(401, { code: "admin_required" }, { url: "/system/update" });
-      expect(auth.handleUnauthorized(second)).toBe(true);
+      const kept = await auth.login("correct horse");
 
-      expect(auth.dialog.open).toBe(false);
-      expect(second.adminRequired).toBe(true);
-      expect(notifications.items.filter(item => item.severity === "error")).toHaveLength(1);
-    });
-
-    it("opens the normal sign-in prompt once the grace window has passed", async () => {
-      vi.useFakeTimers();
-      try {
-        vi.setSystemTime(new Date("2026-12-03T10:00:00Z"));
-        const auth = useAuthStore();
-        await signIn(auth);
-        vi.advanceTimersByTime(61_000);
-
-        const error = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
-        expect(auth.handleUnauthorized(error)).toBe(true);
-
-        expect(auth.dialog.open).toBe(true);
-        expect(error.adminRequired).toBe(true);
-      } finally {
-        vi.useRealTimers();
-      }
+      expect(kept).toBe(true);
+      expect(auth.authenticated).toBe(true);
+      expect(notifications.items.filter(item => item.severity === "error")).toHaveLength(0);
     });
   });
 
