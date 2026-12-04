@@ -267,6 +267,29 @@
             />
           </div>
         </div>
+
+        <div class="ui-gallery__chip-overflow-block">
+          <h3 class="ui-gallery__group">Focused at the bottom of an overflowing day cell</h3>
+          <div
+            class="ui-gallery__chip-cell ui-gallery__chip-bottom-cell"
+            data-test="gallery-chip-focused-overflow"
+          >
+            <span class="ui-gallery__chip-label">
+              Focused last chip, the list clipped at the cell's bottom edge
+            </span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                v-for="(event, index) in galleryOverflowChipEvents"
+                :key="event.id"
+                :event="event"
+                :day-index="0"
+                :event-index="index"
+                :day-date="galleryChipDate"
+                :is-focused="index === galleryOverflowChipEvents.length - 1"
+              />
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="ui-gallery__section" data-test="gallery-progress-bar">
@@ -807,6 +830,28 @@ const galleryChipEvents = {
     _isMiddle: false,
   },
 };
+// A day's list that overflows its cell, for the focused-at-the-bottom state.
+const galleryOverflowChipEvents = [
+  { ...galleryChipEvents.default, id: "gallery-chip-overflow-1", title: "Standup" },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-2",
+    title: "Dentist",
+    color: "#26844e",
+  },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-3",
+    title: "Lunch",
+    color: "#7d5ba6",
+  },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-4",
+    title: "Design review",
+    color: "#a45c2a",
+  },
+];
 const galleryPanelDate = new Date(2026, 10, 22);
 const galleryPanelEvents = {
   single: {
@@ -1074,6 +1119,27 @@ onMounted(syncGalleryColours);
 }
 .ui-gallery__chip-edge-cell {
   width: min(100%, 14rem);
+}
+/* Static stand-in for a week cell whose event list is scrolled to the bottom:
+   the first chip is clipped at the top and the focused last chip sits at the
+   bottom with its whole inset ring inside the cell (CLV-519). */
+.ui-gallery__chip-bottom-cell {
+  width: min(100%, 14rem);
+}
+/* The demo block's fixed height keeps the page's scroll height stable: a
+   fractional content height makes the full-page gallery snapshots flip
+   between two captured heights. */
+.ui-gallery__chip-overflow-block {
+  height: 200px;
+  overflow: hidden;
+}
+.ui-gallery__chip-bottom-cell .ui-gallery__chip-events {
+  height: 5rem;
+  justify-content: flex-end;
+  /* Six px between chips: the a11y floor's target-size rule needs a 24px safe
+     diameter, and the chip is 19.5px tall. */
+  gap: 6px;
+  padding-bottom: 2px;
 }
 .ui-gallery__chip-label {
   font-family: var(--font-data);
