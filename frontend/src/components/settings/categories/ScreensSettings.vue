@@ -886,7 +886,7 @@
         >
           <template #description>
             <InlineNote data-test="screen-software-state">
-              {{ softwareLine(selectedKiosk, { stack: false }) }}
+              {{ softwareLine(selectedKiosk, { stack: phoneSectionOpen }) }}
             </InlineNote>
             <InlineNote v-if="isUpdateBlocked(selectedKiosk)">
               Reinstall this kiosk with a current Raspberry Pi OS, then update.
@@ -2818,9 +2818,10 @@ function softwareTone(k) {
 }
 function softwareLine(k, { stack = true } = {}) {
   if (k?.agentVersion == null) return "";
-  // What the kiosk actually runs, beside the agent version (calvin-2ibz). The
-  // screen's own page leaves the stack to its header tag instead, so the stack
-  // is named once on each view (CLV-522).
+  // What the kiosk actually runs, beside the agent version (calvin-2ibz). A
+  // screen's own page shows the stack in its header tag instead, except on a
+  // phone's focused section page, where the header is hidden and this row is
+  // the stack's only readout; each view names it once (CLV-522).
   const lead = stack ? `${displayStackLabel(k)} · ` : "";
   const tone = softwareTone(k);
   if (k.agentUpdateRequested) return `${lead}Updating to ${shortVersion(availableVersion.value)}…`;
