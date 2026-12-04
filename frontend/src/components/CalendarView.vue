@@ -46,23 +46,28 @@
               @click="previousMonth"
             />
             <!-- The view is picked directly. A narrow region cannot fit three
-                 segments, so it gets the same choice in a SelectPill. -->
-            <SegmentedControl
-              v-if="!isNarrowHeader"
-              class="calendar-header__view-switch"
-              :model-value="viewMode"
-              :options="viewOptions"
-              :aria-label="viewSwitchLabel"
-              @update:model-value="setViewMode"
-            />
-            <SelectPill
-              v-else
-              class="calendar-header__view-switch"
-              :model-value="viewMode"
-              :options="viewOptions"
-              :aria-label="viewSwitchLabel"
-              @update:model-value="setViewMode"
-            />
+                 segments, so it gets the same choice in a SelectPill. The
+                 selector is held until the header's own width is measured: a
+                 wide viewport guess over a narrow region painted the wrong
+                 control for a frame (CLV-524). -->
+            <template v-if="headerMeasured">
+              <SegmentedControl
+                v-if="!isNarrowHeader"
+                class="calendar-header__view-switch"
+                :model-value="viewMode"
+                :options="viewOptions"
+                :aria-label="viewSwitchLabel"
+                @update:model-value="setViewMode"
+              />
+              <SelectPill
+                v-else
+                class="calendar-header__view-switch"
+                :model-value="viewMode"
+                :options="viewOptions"
+                :aria-label="viewSwitchLabel"
+                @update:model-value="setViewMode"
+              />
+            </template>
             <IconButton
               size="custom"
               :icon="mdiChevronRight"
@@ -572,9 +577,11 @@ onMounted(async () => {
   if (typeof ResizeObserver !== "undefined") {
     headerObserver = new ResizeObserver(entries => {
       // contentRect is the cached measurement: no clientWidth read (which
-      // forces layout) per render or input event.
+      // forces layout) per render or input event. Always defer the delivery:
+      // the newest measurement must win even when it returns to the width
+      // already committed (CLV-524).
       const width = entries[0]?.contentRect?.width;
-      if (width > 0 && width !== headerWidth.value) applyHeaderWidth(width);
+      if (width > 0) applyHeaderWidth(width);
     });
     if (headerEl.value) headerObserver.observe(headerEl.value);
   }
@@ -629,9 +636,12 @@ const selectedEvent = computed(() => calendarStore.selectedEvent);
 
 const calendarView = ref(null);
 // The header decides between segments and a pill from its OWN width, not the
-// viewport: a dashboard region can be narrow on a wide desktop screen. Until
-// the first measure lands, the viewport width is the best available guess.
+// viewport: a dashboard region can be narrow on a wide desktop screen. Hold
+// the view selector until the first measurement lands, so a wide viewport
+// guess never paints the wrong control over a narrow region (CLV-524). With no
+// ResizeObserver there is nothing to wait for, so the viewport is the fallback.
 const headerEl = ref(null);
+const headerMeasured = ref(typeof ResizeObserver === "undefined");
 const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
 let headerWidthFrame = null;
@@ -644,12 +654,14 @@ const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
 const applyHeaderWidth = width => {
   if (typeof requestAnimationFrame !== "function") {
     headerWidth.value = width;
+    headerMeasured.value = true;
     return;
   }
   if (headerWidthFrame !== null) cancelAnimationFrame(headerWidthFrame);
   headerWidthFrame = requestAnimationFrame(() => {
     headerWidthFrame = null;
     headerWidth.value = width;
+    headerMeasured.value = true;
   });
 };
 const focusedDayIndex = ref(null);

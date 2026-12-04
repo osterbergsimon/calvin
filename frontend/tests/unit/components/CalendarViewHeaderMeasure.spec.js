@@ -127,11 +127,11 @@ describe("CalendarView header measurement", () => {
   });
 
   it("applies a measured width outside the observer's own delivery (CLV-524)", async () => {
-    // A narrow region swaps the SegmentedControl for the SelectPill, which
-    // changes the header's height (two wrapped rows -> one). Resizing the
-    // observed element inside its own callback is what makes the browser report
-    // "ResizeObserver loop completed with undelivered notifications", so the
-    // width has to land on the next frame, after that delivery has ended.
+    // The selector swaps when the measured width crosses the phone breakpoint,
+    // which can change the header's height. Resizing the observed element
+    // inside its own callback is what makes the browser report "ResizeObserver
+    // loop completed with undelivered notifications", so the width has to land
+    // on the next frame, after that delivery has ended.
     const wrapper = mount(CalendarView, {
       props: { sourceIds: [], regionId: "r1", view: VIEW, focused: true },
       global: { stubs: { ...stubs, teleport: true } },
@@ -140,20 +140,64 @@ describe("CalendarView header measurement", () => {
 
     const headerObserver = headerObserverOf();
     expect(headerObserver).toBeDefined();
-    expect(wrapper.find(".calendar-header__view-switch .seg__btn").exists()).toBe(true);
 
     headerObserver.callback([{ contentRect: { width: 390, height: 80 } }]);
     await wrapper.vm.$nextTick();
 
-    // The callback's delivery leaves the header exactly as it found it.
-    expect(wrapper.find(".calendar-header__view-switch .seg__btn").exists()).toBe(true);
-    expect(wrapper.find(".calendar-header__view-switch .pill").exists()).toBe(false);
+    // Still unmeasured: the delivery itself did not change the header.
+    expect(wrapper.find(".calendar-header__view-switch").exists()).toBe(false);
 
     runAnimationFrame();
     await wrapper.vm.$nextTick();
 
-    // The next frame is free to take the new width and shrink the header.
+    // The next frame is free to take the new width and paint the narrow pill.
     expect(wrapper.find(".calendar-header__view-switch .pill").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("holds the view selector until the first measurement (CLV-524)", async () => {
+    // jsdom's viewport is wide, but the region is narrow. The viewport guess
+    // must not paint the segmented control before the real width lands.
+    const wrapper = mount(CalendarView, {
+      props: { sourceIds: [], regionId: "r1", view: VIEW, focused: true },
+      global: { stubs: { ...stubs, teleport: true } },
+    });
+    await flushPromises();
+
+    expect(wrapper.find(".calendar-header__view-switch").exists()).toBe(false);
+
+    headerObserverOf().callback([{ contentRect: { width: 390, height: 80 } }]);
+    runAnimationFrame();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find(".calendar-header__view-switch .pill").exists()).toBe(true);
+    expect(wrapper.find(".calendar-header__view-switch .seg__btn").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps the newest measurement when it returns to the committed width (CLV-524)", async () => {
+    const wrapper = mount(CalendarView, {
+      props: { sourceIds: [], regionId: "r1", view: VIEW, focused: true },
+      global: { stubs: { ...stubs, teleport: true } },
+    });
+    await flushPromises();
+
+    const headerObserver = headerObserverOf();
+    // A wide region settles on the segmented control.
+    headerObserver.callback([{ contentRect: { width: 800, height: 80 } }]);
+    runAnimationFrame();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".calendar-header__view-switch .seg__btn").exists()).toBe(true);
+
+    // A narrow delivery queues a frame, then the width returns to the committed
+    // 800 before that frame runs: the stale 390 must not win.
+    headerObserver.callback([{ contentRect: { width: 390, height: 80 } }]);
+    headerObserver.callback([{ contentRect: { width: 800, height: 80 } }]);
+    runAnimationFrame();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find(".calendar-header__view-switch .seg__btn").exists()).toBe(true);
+    expect(wrapper.find(".calendar-header__view-switch .pill").exists()).toBe(false);
     wrapper.unmount();
   });
 });
