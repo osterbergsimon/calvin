@@ -82,8 +82,14 @@ const UNREACHABLE = "Couldn't reach Calvin. Check the connection and try again."
 const READS = [
   { name: "status after 0 ms", mock: { statusDelay: 0 } },
   { name: "status after 1500 ms", mock: { statusDelay: 1500 } },
-  // Past the shared client's 10 s timeout; the retry waits long enough.
-  { name: "status after 11000 ms", mock: { statusDelay: 11000 } },
+  // Past the shared client's 10 s timeout; the retry waits long enough. Each
+  // such run takes over 20 s, so one page per sign-in covers it: the whole
+  // desktop job has to fit its CI time limit.
+  {
+    name: "status after 11000 ms",
+    mock: { statusDelay: 11000 },
+    only: ["the lock screen on /settings?category=security", "first-run setup on /settings"],
+  },
   { name: "status aborted", mock: { statusAborted: true } },
 ];
 
@@ -91,6 +97,7 @@ test.describe("sign-in with a lost session cookie", () => {
   for (const signIn of SIGN_INS) {
     for (const path of PAGES) {
       for (const read of READS) {
+        if (read.only && !read.only.includes(`${signIn.name} on ${path}`)) continue;
         test(`${signIn.name} on ${path}, ${read.name}: one error, no dialog`, async ({ page }) => {
           test.slow(read.mock.statusDelay > 10000);
           const seen = await installLostCookie(page, {
