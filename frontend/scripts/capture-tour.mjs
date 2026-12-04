@@ -613,7 +613,11 @@ async function main() {
       await screensSummary.waitFor();
       const summaryText = await screensSummary.innerText();
       const kitchenText = await kitchenCard.innerText();
-      if (summaryText.includes("isn't paired") || !kitchenText.includes("Online")) {
+      if (
+        summaryText.includes("isn't paired") ||
+        !kitchenText.includes("Online") ||
+        !kitchenText.includes("Paired")
+      ) {
         throw new Error(`The sample kiosk did not render as a paired, online screen: ${kitchenText}`);
       }
       await captureScreenshot(page, join(rawDir, "settings-screens.png"));
