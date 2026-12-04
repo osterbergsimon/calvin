@@ -1332,6 +1332,21 @@ describe("ScreensSettings — display stack (calvin-2ibz)", () => {
     );
   });
 
+  it("shows the display stack once on a screen's own page (CLV-522)", async () => {
+    const { wrapper } = mountScreens({
+      kiosks: [kiosk({ agentVersion: OLD, displayStack: "cog" })],
+      availableVersion: AVAILABLE,
+    });
+    await flushPromises();
+    await selectFirst(wrapper);
+    // The header already names the stack; the Software row talks about the
+    // software build alone rather than repeating it (CLV-522).
+    expect(wrapper.find("[data-test='kiosk-display-stack']").text()).toBe("cog · agent a1b2c3d");
+    expect(wrapper.find("[data-test='screen-software-state']").text()).toBe(
+      "Kiosk software a1b2c3d · e4f5a6b available"
+    );
+  });
+
   it("shows no stack readout for a browser-only screen", async () => {
     const { wrapper } = mountScreens({
       kiosks: [kiosk({ agentVersion: null, displayStack: null })],
