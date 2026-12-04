@@ -1235,11 +1235,13 @@ const isEventSelected = (event, dayDate) => {
 // pixel or two of the chip (and its inset focus ring) under the clip; the
 // list's 2px bottom padding gives the last chip the slack to clear it
 // (CLV-519). Correct the residual after the browser has focused the chip.
+// Only for keyboard or remote focus: a tap or click also focuses the chip, and
+// the list is `overflow: hidden`, so touch could not scroll it back.
 const revealFocusedChip = (dayIndex, eventIndex) => {
   const item = eventRefs.value[`${dayIndex}-${eventIndex}`];
   const chip = item?.$el ?? item;
   const list = chip?.closest?.(".day-events");
-  if (!chip || !list) return;
+  if (!chip || !list || !chip.matches(":focus-visible")) return;
   const chipRect = chip.getBoundingClientRect();
   const listRect = list.getBoundingClientRect();
   const pastBottom = chipRect.bottom - listRect.bottom;
