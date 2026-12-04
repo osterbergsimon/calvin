@@ -290,6 +290,36 @@ describe("ClockBarEditor", () => {
       expect(again.vertical.hidden).not.toContain("tile:c");
     });
 
+    // The live list empties or loses tile:c while the editor is open (a
+    // refetch in flight, a plugin removed elsewhere): the flags the draft
+    // opened with must still keep tile:c explicit.
+    it.each([
+      ["empty", () => []],
+      ["incomplete", () => flagOffServices().filter(service => service.id !== "c")],
+    ])("keeps tile:c explicit when the live list is %s at save", async (_, liveList) => {
+      const stored = defaultClockBarDesign();
+      stored.horizontal.zones.right = [...tokens, "tiles", "status"];
+      stored.vertical.zones.bottom = [...tokens, "tiles", "status"];
+
+      const wrapper = mountEditor(configWith(stored), {}, flagOffServices());
+      await flushPromises();
+      useWebServicesStore().services = liveList();
+      await flushPromises();
+      await select(wrapper, "time");
+      await wrapper.find('[aria-label="Show seconds"]').trigger("click");
+      await flushPromises();
+      const saved = latestDesign(wrapper);
+      wrapper.unmount();
+      expect(saved.horizontal.zones.right).toEqual([...tokens, "tiles", "status"]);
+      expect(saved.vertical.zones.bottom).toEqual([...tokens, "tiles", "status"]);
+
+      // Reopening with the full list still shows tile:c.
+      const again = await editAndSave(saved);
+      expect(again.horizontal.zones.right).toEqual([...tokens, "tiles", "status"]);
+      expect(again.vertical.zones.bottom).toEqual([...tokens, "tiles", "status"]);
+      expect(again.horizontal.hidden).not.toContain("tile:c");
+    });
+
     it("keeps the tiles explicit in another zone across saves", async () => {
       const stored = defaultClockBarDesign();
       stored.horizontal.zones.center = ["time", ...tokens];

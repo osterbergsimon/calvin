@@ -510,7 +510,11 @@ const zoneLabels = computed(() => CLOCK_BAR_ZONE_LABELS[shape.value]);
 
 const services = computed(() => webServicesStore.services);
 const resolveOptions = () => ({ servicesLoaded: webServicesStore.loaded });
-const clonedShape = source => ({
+// `services` keeps the flags the draft opened with, so an explicitly shown
+// flag-off tile stays explicit at save even when the live list is briefly empty
+// or lacks it; live records override them by id (CLV-525). A re-clone keeps the
+// previous draft's records for ids the source no longer has.
+const clonedShape = (source, previous) => ({
   zones: Object.fromEntries(
     CLOCK_BAR_ZONE_KEYS[source.shape].map(key => [key, [...(source.zones[key] || [])]])
   ),
@@ -520,16 +524,17 @@ const clonedShape = source => ({
   tileSize: source.tileSize,
   tiles: [...(source.tiles || [])],
   tileIds: [...(source.tileIds || [])],
+  services: { ...(previous?.services || {}), ...(source.services || {}) },
 });
 const cloneDesign = design => ({
-  horizontal: clonedShape(design.horizontal),
-  vertical: clonedShape(design.vertical),
+  horizontal: clonedShape(design.horizontal, designState.value?.horizontal),
+  vertical: clonedShape(design.vertical, designState.value?.vertical),
 });
 
 const designState = ref(null);
-// The draft holds no service flags, and a flag can change while the editor is
-// open: build with the live list so an explicitly shown flag-off tile keeps its
-// id instead of being swallowed by the tiles placeholder (CLV-525).
+// A flag can change while the editor is open: build with the live list, which
+// overrides the draft's own records by id, so an explicitly shown flag-off tile
+// keeps its id instead of being swallowed by the tiles placeholder (CLV-525).
 const buildDraft = () => buildClockBarDesign(designState.value, services.value);
 const resolved = computed(() => {
   const design = designState.value ? buildDraft() : null;
