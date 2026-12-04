@@ -237,3 +237,7 @@ specs mock every API route.
   expired or revoked session, so it opens the normal sign-in prompt, and a retry after the error
   does too: an admin action is never answered with nothing. The person is told to open Calvin at
   its own address and allow cookies for it.
+- 2026-12-04 — CLV-526: nothing shows as signed in until that status read has answered. The lock
+  screen, first-run setup and the sign-in dialog stay as they are, with the button busy ("Signing
+  in…", "Setting password…"), so no unlocked section mounts on an unconfirmed session and a lost
+  cookie never raises a second sign-in prompt.

@@ -158,41 +158,30 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   /**
-   * A sign-in succeeded. The answer says what kind of session it created (a kiosk
-   * session is idle-limited), which the kiosk guard needs right now: Settings only
-   * asks the server at mount, before the password was typed. ``sessionKept()``
-   * fills the kind from the status read when an older answer left it out.
+   * A sign-in answered OK. Did this browser keep the cookie it set? Only the
+   * server can say: an admin_required 401 also means an expired or revoked
+   * session, so it must keep opening the normal prompt (CLV-521). An unreachable
+   * status read is not proof of loss, so it counts as kept.
+   *
+   * Nothing says "signed in" until that read has answered: Settings mounts its
+   * admin sections on ``authenticated``, and their 401s would open a second
+   * sign-in prompt over the cookie-loss error (CLV-526).
    */
-  function adoptSignIn(data) {
-    configured.value = true;
-    authenticated.value = true;
-    signedOutReason.value = null;
-    status.value = "authenticated";
-    if (data?.session) {
-      sessionKind.value = data.session;
-      idleSeconds.value = data.idleSeconds ?? null;
-    }
-  }
-
-  /**
-   * Did this browser keep the cookie the sign-in just set? Only the server can
-   * say: an admin_required 401 also means an expired or revoked session, so it
-   * must keep opening the normal prompt (CLV-521). An unreachable status read is
-   * not proof of loss, so it counts as kept.
-   */
-  async function sessionKept() {
-    let data;
+  async function confirmSignIn(signIn) {
+    let read = null;
     try {
-      data = (await api.get("/auth/status"))?.data;
+      read = (await api.get("/auth/status"))?.data;
     } catch (err) {
       logError("[auth]", "could not confirm the new session", err);
-      return true;
     }
-    if (data?.authenticated === false) {
+    configured.value = true;
+    signedOutReason.value = null;
+
+    if (read?.authenticated === false) {
       authenticated.value = false;
       sessionKind.value = null;
       idleSeconds.value = null;
-      status.value = configured.value ? "locked" : "setup";
+      status.value = "locked";
       useNotificationsStore().notify({
         severity: "error",
         eyebrow: "Sign-in",
@@ -200,10 +189,17 @@ export const useAuthStore = defineStore("auth", () => {
       });
       return false;
     }
-    if (data?.authenticated === true && data.session) {
-      sessionKind.value = data.session;
-      idleSeconds.value = data.idleSeconds ?? null;
+
+    // The session kind (a kiosk session is idle-limited) is what the kiosk guard
+    // needs right now: Settings only asks the server at mount, before the
+    // password was typed. The sign-in answer fills in for an unreachable read.
+    const session = read?.session ? read : signIn;
+    if (session?.session) {
+      sessionKind.value = session.session;
+      idleSeconds.value = session.idleSeconds ?? null;
     }
+    authenticated.value = true;
+    status.value = "authenticated";
     return true;
   }
 
@@ -219,8 +215,7 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    adoptSignIn(data);
-    return sessionKept();
+    return confirmSignIn(data);
   }
 
   /**
@@ -250,8 +245,7 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    adoptSignIn(data);
-    return sessionKept();
+    return confirmSignIn(data);
   }
 
   async function logout() {
