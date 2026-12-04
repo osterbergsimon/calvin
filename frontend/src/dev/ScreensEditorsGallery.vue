@@ -37,6 +37,7 @@ import ScreenControlsSection from "@/components/settings/categories/screens/Scre
 import ScreenDisplaySection from "@/components/settings/categories/screens/ScreenDisplaySection.vue";
 import ScreenEffectsSection from "@/components/settings/categories/screens/ScreenEffectsSection.vue";
 import ScreenList from "@/components/settings/categories/screens/ScreenList.vue";
+import { isOnline } from "@/components/settings/categories/screens/screenStatus";
 import ScreenLookSection from "@/components/settings/categories/screens/ScreenLookSection.vue";
 import ScreenNameSection from "@/components/settings/categories/screens/ScreenNameSection.vue";
 import ScreenOverrideFooter from "@/components/settings/categories/screens/ScreenOverrideFooter.vue";
@@ -129,13 +130,23 @@ const power = (over = {}) => ({
   followSchedule: noop,
   ...over,
 });
+// The page owns the online window; the gallery reads it against its fixed clock.
+const onlineNow = k => isOnline(k, NOW, 120000);
 const powerProps = (over = {}) =>
-  section({ kiosk: kiosk(), screenName: "Hallway", power: power(), nowTick: NOW, ...over });
+  section({
+    kiosk: kiosk(),
+    screenName: "Hallway",
+    power: power(),
+    nowTick: NOW,
+    isOnline: onlineNow,
+    ...over,
+  });
 const listProps = over => ({
   config,
   kiosks: [kiosk(), offline],
   selectedId: "hallway",
   nowTick: NOW,
+  isOnline: onlineNow,
   desiredVersions: { workshop: "2" },
   availableVersion: AVAILABLE,
   browserSummary: "Same as Default",

@@ -247,6 +247,7 @@ describe("ScreenPowerSection", () => {
       save,
       power,
       nowTick: NOW,
+      isOnline: () => true,
     });
     await segment(wrapper, "Screen power", "Always on").trigger("click");
     await flushPromises();
@@ -268,9 +269,11 @@ describe("ScreenList", () => {
       config,
       kiosks: [kiosk()],
       nowTick: NOW,
+      isOnline: () => false,
       desiredVersions: {},
       browserSummary: "Same as Default",
     });
+    expect(wrapper.find('[data-test="screen-status"]').text()).toBe("Offline");
     await wrapper.find('[data-test="screen-card"]').trigger("click");
     expect(wrapper.emitted("select")).toEqual([["kitchen"]]);
     await wrapper.find('[data-test="screen-default-card"]').trigger("keydown.enter");

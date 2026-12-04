@@ -128,7 +128,7 @@
       :overrides="overrides"
       :screen-name="screenName"
       :asleep="!power.presenceHidden && !power.desiredOnNow"
-      :online="isOnline(kiosk, nowTick)"
+      :online="isOnline(kiosk)"
       @patch="patchBrightness"
       @open-check="openCheck"
     />
@@ -181,7 +181,6 @@ import {
   keyNameLabel,
   nextScheduleBoundary,
 } from "@/utils/screenPower";
-import { isOnline } from "./screenStatus";
 
 const props = defineProps({
   config: { type: Object, required: true },
@@ -197,6 +196,8 @@ const props = defineProps({
   // useScreenPower(): the power state, its re-read and the two commands.
   power: { type: Object, required: true },
   nowTick: { type: Number, required: true },
+  // Whether a screen counts as online right now; the page owns the window.
+  isOnline: { type: Function, required: true },
   checkOpen: { type: Boolean, default: false },
 });
 const emit = defineEmits(["pair", "update:checkOpen"]);
@@ -266,7 +267,7 @@ const unpairedPowerNote = computed(() => {
     : "Not paired, so home automation can't switch it. Its schedule still works.";
 });
 const offlineCopy = computed(() => {
-  if (isOnline(props.kiosk, props.nowTick)) return "";
+  if (props.isOnline(props.kiosk)) return "";
   // A hidden row has no answer to say which way it will go; never guess.
   if (props.power.presenceHidden) return "Offline.";
   return props.power.desiredOnNow

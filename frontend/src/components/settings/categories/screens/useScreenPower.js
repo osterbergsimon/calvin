@@ -3,7 +3,6 @@ import { effectiveScreenMode, effectiveTimeZone, scheduleDesiredOn } from "@/uti
 import { friendlyError } from "@/utils/friendlyError";
 import { APPLIED_BY_AGENT, OFFLINE_COPY } from "./saveCopy";
 import { formatWait, retryAfterSeconds } from "./rateLimit";
-import { isOnline } from "./screenStatus";
 
 // The open screen's power state, its reads and the "Screen now" commands. The
 // page owns it, not the Power section: the answer is re-read on the page's
@@ -17,6 +16,7 @@ export function useScreenPower({
   selectedName,
   overrides,
   nowTick,
+  isOnline,
   powerMsg,
   say,
   clear,
@@ -173,7 +173,7 @@ export function useScreenPower({
     try {
       // One press is one call: the server owns what a command means in the mode.
       await store.setScreenPower(id, power);
-      const online = selectedKiosk.value ? isOnline(selectedKiosk.value, nowTick.value) : false;
+      const online = selectedKiosk.value ? isOnline(selectedKiosk.value) : false;
       say(powerMsg, online ? APPLIED_BY_AGENT : OFFLINE_COPY);
     } catch (err) {
       showPowerFailure(err, `turn ${selectedName.value} ${power}`);
@@ -193,7 +193,7 @@ export function useScreenPower({
     try {
       await store.setScreenPower(id, "schedule");
       cleared = true;
-      const online = selectedKiosk.value ? isOnline(selectedKiosk.value, nowTick.value) : false;
+      const online = selectedKiosk.value ? isOnline(selectedKiosk.value) : false;
       say(powerMsg, online ? APPLIED_BY_AGENT : OFFLINE_COPY);
     } catch (err) {
       showPowerFailure(err, "change this screen");

@@ -153,8 +153,8 @@
           </InlineNote>
         </template>
         <template #actions>
-          <Tag data-test="screen-status" :tone="isOnline(k, nowTick) ? 'ok' : 'neutral'">
-            {{ isOnline(k, nowTick) ? "Online" : "Offline" }}
+          <Tag data-test="screen-status" :tone="isOnline(k) ? 'ok' : 'neutral'">
+            {{ isOnline(k) ? "Online" : "Offline" }}
           </Tag>
           <Tag
             v-if="isPending(k)"
@@ -230,7 +230,7 @@ import { changedSettingCount, hasOwnSettings } from "@/utils/screenOverrides";
 import { effectiveScreenMode } from "@/utils/screenPower";
 import { pageOrFirst, startPageIdFor } from "./screenPages";
 import { softwareLine, softwareTone } from "./screenSoftware";
-import { isOnline, isToday, recentKiosks, relativeTime } from "./screenStatus";
+import { isToday, recentKiosks, relativeTime } from "./screenStatus";
 
 const props = defineProps({
   config: { type: Object, required: true },
@@ -243,6 +243,8 @@ const props = defineProps({
   browserOpen: { type: Boolean, default: false },
   phoneNavOn: { type: Boolean, default: false },
   nowTick: { type: Number, required: true },
+  // Whether a screen counts as online right now; the page owns the window.
+  isOnline: { type: Function, required: true },
   // The display config version each screen should have applied, by id.
   desiredVersions: { type: Object, required: true },
   addOpen: { type: Boolean, default: false },
@@ -432,6 +434,6 @@ const countLine = computed(() => {
 
 function isPending(k) {
   const desired = props.desiredVersions[k.id];
-  return !isOnline(k, props.nowTick) && !!desired && k.lastAppliedVersion !== desired;
+  return !props.isOnline(k) && !!desired && k.lastAppliedVersion !== desired;
 }
 </script>

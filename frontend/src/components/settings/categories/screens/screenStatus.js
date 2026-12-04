@@ -1,9 +1,8 @@
 // Presence facts about a screen, read against the page's clock tick (`now`, ms).
-const ONLINE_WINDOW_MS = 120000; // 2 minutes
-
-export function isOnline(k, now) {
+// The page owns how long a silent screen still counts as online (`windowMs`).
+export function isOnline(k, now, windowMs) {
   if (!k.lastSeen) return false;
-  return now - Date.parse(k.lastSeen) < ONLINE_WINDOW_MS;
+  return now - Date.parse(k.lastSeen) < windowMs;
 }
 
 export function relativeTime(iso, now) {

@@ -4,6 +4,7 @@
     <template #list>
       <div data-test="screens-list">
         <ScreenList
+          :is-online="isOnline"
           v-model:add-open="addOpen"
           :config="config"
           :kiosks="kiosks"
@@ -57,7 +58,7 @@
       <KioskStatusHeader
         v-if="!phoneSectionOpen"
         :kiosk-id="screenLabel(selectedKiosk)"
-        :online="isOnline(selectedKiosk, nowTick)"
+        :online="isOnline(selectedKiosk)"
         :last-seen-label="relativeTime(selectedKiosk.lastSeen)"
         :applied-version="selectedKiosk.lastAppliedVersion ?? null"
         :desired-version="desiredVersions[selectedId] ?? null"
@@ -114,6 +115,7 @@
         :save="saveControls"
       />
       <ScreenPowerSection
+        :is-online="isOnline"
         v-model:check-open="checkOpen"
         :config="config"
         :kiosk="selectedKiosk"
@@ -243,12 +245,15 @@ import ScreenRemoveSection from "./screens/ScreenRemoveSection.vue";
 import ScreenSoftwareSection from "./screens/ScreenSoftwareSection.vue";
 import ScreenTouchSection from "./screens/ScreenTouchSection.vue";
 import { APPLIED_BY_AGENT, APPLIED_BY_PAGE, OFFLINE_COPY } from "./screens/saveCopy";
-import { isOnline, relativeTime as relativeTimeAt } from "./screens/screenStatus";
+import { isOnline as seenWithin, relativeTime as relativeTimeAt } from "./screens/screenStatus";
 import { useLookNote } from "./screens/useLookNote";
 import { useScreenPower } from "./screens/useScreenPower";
 import { scrollBehavior } from "@/utils/scrollIntoViewMotion";
 import { flushKioskOverridesQueues, kioskOverridesQueue } from "@/utils/kioskOverridesQueue";
 import { friendlyError } from "@/utils/friendlyError";
+
+// A screen heard from within this window shows as online.
+const ONLINE_WINDOW_MS = 120000; // 2 minutes
 
 const props = defineProps({
   config: { type: Object, required: true },
@@ -539,9 +544,11 @@ useIntervalWhenVisible(() => {
   nowTick.value = Date.now();
 }, 15000);
 const relativeTime = iso => relativeTimeAt(iso, nowTick.value);
+const isOnline = k => seenWithin(k, nowTick.value, ONLINE_WINDOW_MS);
 
 // --- screen power --------------------------------------------------------
 const power = useScreenPower({
+  isOnline,
   props,
   store,
   auth,
@@ -685,7 +692,7 @@ async function persist(next, messageRef, onlineCopy, offlineCopy) {
   if (messageRef) clear(messageRef);
   try {
     await kioskOverridesQueue(kioskId).replaceAll(next);
-    const online = selectedKiosk.value ? isOnline(selectedKiosk.value, nowTick.value) : false;
+    const online = selectedKiosk.value ? isOnline(selectedKiosk.value) : false;
     if (messageRef) say(messageRef, online ? onlineCopy : offlineCopy);
     await refreshDesiredVersion(kioskId);
     return true;
