@@ -77,9 +77,11 @@ def public_overrides(overrides: dict | None) -> dict:
     return sanitize_overrides(ov)
 
 
-# The display stacks the kiosk agent can run (deploy/kiosk-agent/calvin_display_agent.py).
-# The agent reports one on its config poll so the Screens list can say what a
-# kiosk actually runs; an older agent sends nothing and reads as unknown.
+# The display stacks the kiosk agent can run. This list is repeated in
+# deploy/kiosk-agent/calvin_display_agent.py and
+# frontend/src/utils/kioskSoftware.js; keep all three in step. The agent reports
+# one on its config poll so the Screens list can say what a kiosk actually runs;
+# an older agent sends nothing and reads as unknown.
 DISPLAY_STACKS: tuple[str, ...] = ("x11", "wayland", "cog")
 
 

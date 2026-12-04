@@ -3305,6 +3305,9 @@ _RESOLUTION_RE = re.compile(r"^(\d+x\d+)(?:@(\d+(?:\.\d+)?))?$")
 # alone: an X11 session can host XWayland, and a failed Wayland session can leave
 # a stale variable behind.
 WAYLAND_DISPLAY_DEFAULT = "wayland-0"
+# Repeated in backend/app/services/kiosk_registry.py, which validates what this
+# agent reports, and in frontend/src/utils/kioskSoftware.js; keep all three in
+# step.
 DISPLAY_STACKS = ("x11", "wayland", "cog")
 
 
