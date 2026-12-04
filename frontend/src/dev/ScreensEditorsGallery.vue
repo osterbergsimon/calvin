@@ -369,10 +369,12 @@ onMounted(() => {
 <style scoped>
 .screens-gallery {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  /* The root spans the window so dark theme paints the margins too. */
+  grid-template-columns: minmax(0, 43rem);
+  justify-content: center;
+  align-content: start;
   gap: var(--gap-section);
-  max-width: 45rem;
-  margin: 0 auto;
+  min-height: 100vh;
   padding: var(--gap-4);
   background: var(--bg-0);
   color: var(--ink);
