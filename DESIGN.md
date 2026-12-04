@@ -240,4 +240,7 @@ specs mock every API route.
 - 2026-12-04 — CLV-526: nothing shows as signed in until that status read has answered. The lock
   screen, first-run setup and the sign-in dialog stay as they are, with the button busy ("Signing
   in…", "Setting password…"), so no unlocked section mounts on an unconfirmed session and a lost
-  cookie never raises a second sign-in prompt.
+  cookie never raises a second sign-in prompt. An unanswered status read is retried once with
+  longer to answer (20 s). If that fails too, nothing is shown as signed in: the lock screen or
+  dialog stays with the existing "Couldn't reach Calvin" note, and first-run setup moves on to the
+  sign-in card, because the password has been set.

@@ -1,8 +1,10 @@
 /**
  * CLV-526 (calvin-uyiy) — a sign-in that answers OK while the browser drops the
  * session cookie, from the Settings lock screen and from first-run setup. One
- * error, the lock screen, and no second sign-in prompt, however slow the status
- * read that finds the loss is.
+ * error, the lock screen, and no second sign-in prompt: when the status read
+ * that follows is quick or slow, when it outlasts the client's timeout and the
+ * longer retry finds the loss, and when it is never answered (then the error is
+ * that Calvin could not be reached).
  *
  * Every route is mocked by fixtures/api-mock.js, host-acting ones included.
  */
@@ -17,9 +19,9 @@ const reply = (route, status, body) =>
 /**
  * The password is accepted but no cookie comes back: status keeps saying signed
  * out and every admin call is refused. `statusDelay` slows the reads that follow
- * the sign-in.
+ * the sign-in; `statusAborted` leaves them unanswered.
  */
-async function installLostCookie(page, { configured, statusDelay }) {
+async function installLostCookie(page, { configured, statusDelay = 0, statusAborted }) {
   const seen = { signedIn: false, adminCalls: [] };
   const signIn = route => {
     seen.signedIn = true;
@@ -36,6 +38,7 @@ async function installLostCookie(page, { configured, statusDelay }) {
       [
         /^\/api\/auth\/status$/,
         async route => {
+          if (seen.signedIn && statusAborted) return route.abort("connectionrefused");
           if (seen.signedIn) await new Promise(resolve => setTimeout(resolve, statusDelay));
           return reply(route, 200, {
             configured: configured || seen.signedIn,
@@ -73,28 +76,46 @@ const SIGN_INS = [
 // The categories whose sections ask for admin data as soon as they mount.
 const PAGES = ["/settings", "/settings?category=security", "/settings?category=plugins"];
 
+const LOST = "Calvin couldn't keep you signed in.";
+const UNREACHABLE = "Couldn't reach Calvin. Check the connection and try again.";
+
+const READS = [
+  { name: "status after 0 ms", mock: { statusDelay: 0 } },
+  { name: "status after 1500 ms", mock: { statusDelay: 1500 } },
+  // Past the shared client's 10 s timeout; the retry waits long enough.
+  { name: "status after 11000 ms", mock: { statusDelay: 11000 } },
+  { name: "status aborted", mock: { statusAborted: true } },
+];
+
 test.describe("sign-in with a lost session cookie", () => {
   for (const signIn of SIGN_INS) {
     for (const path of PAGES) {
-      for (const statusDelay of [0, 1500]) {
-        test(`${signIn.name} on ${path}, status after ${statusDelay} ms: one error, no dialog`, async ({
-          page,
-        }) => {
+      for (const read of READS) {
+        test(`${signIn.name} on ${path}, ${read.name}: one error, no dialog`, async ({ page }) => {
+          test.slow(read.mock.statusDelay > 10000);
           const seen = await installLostCookie(page, {
             configured: signIn.configured,
-            statusDelay,
+            ...read.mock,
           });
           await page.goto(path);
           await page.waitForLoadState("networkidle");
 
           await signIn.submit(page);
-          const error = page.locator(".status-rail .annunciator--error");
-          await expect(error).toContainText("Calvin couldn't keep you signed in.");
+          const railError = page.locator(".status-rail .annunciator--error");
+          const cardError = page.locator(".auth-lock").getByText(UNREACHABLE);
+          const error = read.mock.statusAborted ? cardError : railError;
+          await expect(error).toContainText(read.mock.statusAborted ? UNREACHABLE : LOST, {
+            // 10 s for the first read to time out, then 11 s for the retry.
+            timeout: 30_000,
+          });
           await page.waitForLoadState("networkidle");
 
           await expect(page.getByRole("dialog")).toHaveCount(0);
           await expect(page.locator(".auth-lock")).toBeVisible();
           await expect(error).toHaveCount(1);
+          await expect(read.mock.statusAborted ? railError : cardError).toHaveCount(0);
+          // The server took the password, so the way on is to sign in.
+          await expect(page.locator("#auth-signin-password")).toBeEnabled();
           // Nothing behind the lock screen was ever mounted to ask for admin data.
           expect(seen.adminCalls).toEqual([]);
         });

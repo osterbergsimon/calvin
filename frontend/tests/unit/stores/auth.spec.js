@@ -243,18 +243,48 @@ describe("auth store", () => {
       expect(retry.adminRequired).toBe(true);
     });
 
-    it("treats an unreachable status check as kept", async () => {
+    it("retries an unanswered status read once, with longer to answer (CLV-526)", async () => {
       const auth = useAuthStore();
-      const notifications = useNotificationsStore();
       api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
-      api.get.mockRejectedValueOnce(new Error("offline"));
+      api.get
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValueOnce({ data: { configured: true, authenticated: true } });
 
-      const kept = await auth.login("correct horse");
+      expect(await auth.login("correct horse")).toBe(true);
 
-      expect(kept).toBe(true);
       expect(auth.authenticated).toBe(true);
-      expect(notifications.items.filter(item => item.severity === "error")).toHaveLength(0);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      // Longer than the shared client's 10 s default.
+      expect(api.get.mock.calls[1][1].timeout).toBeGreaterThan(10000);
     });
+
+    it.each([
+      ["sign-in", true, auth => auth.login("correct horse")],
+      ["first-run setup", false, auth => auth.setup("correct horse", "ABCD-EFGH")],
+    ])(
+      "does not publish %s when the status read is never answered (CLV-526)",
+      async (_name, configured, signIn) => {
+        const auth = useAuthStore();
+        const notifications = useNotificationsStore();
+        auth.applyStatus({ configured, authenticated: false });
+        api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+        // A refusal that carries a response (a 5xx) is no answer either, and must
+        // not reach the forms as if the sign-in itself had been refused.
+        api.get
+          .mockRejectedValueOnce(new Error("offline"))
+          .mockRejectedValueOnce(httpError(503, {}));
+
+        const error = await signIn(auth).catch(err => err);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error.response).toBeUndefined();
+        expect(auth.authenticated).toBe(false);
+        // The password was accepted, so one exists now: the way on is to sign in.
+        expect(auth.status).toBe("locked");
+        expect(auth.dialog.open).toBe(false);
+        expect(notifications.items).toHaveLength(0);
+      }
+    );
   });
 
   describe("action map", () => {

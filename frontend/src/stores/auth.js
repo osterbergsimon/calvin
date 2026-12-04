@@ -111,6 +111,19 @@ export function idleLabel(seconds) {
 const SESSION_NOT_KEPT_MESSAGE =
   "Calvin couldn't keep you signed in. This page and Calvin may be on different addresses, or your browser is blocking cookies. Open Calvin at its own address, allow cookies for it, and try again.";
 
+// The status read that confirms a sign-in gets one more try, with longer than
+// the shared client's default to answer.
+const STATUS_RETRY_TIMEOUT = 20000;
+
+async function readNewSession() {
+  try {
+    return (await api.get("/auth/status"))?.data;
+  } catch (err) {
+    logError("[auth]", "status read after sign-in failed; retrying once", err);
+    return (await api.get("/auth/status", { timeout: STATUS_RETRY_TIMEOUT }))?.data;
+  }
+}
+
 const initialDialog = () => ({ open: false, mode: "signin", action: CONTINUE_ACTION });
 
 export const useAuthStore = defineStore("auth", () => {
@@ -160,19 +173,26 @@ export const useAuthStore = defineStore("auth", () => {
   /**
    * A sign-in answered OK. Did this browser keep the cookie it set? Only the
    * server can say: an admin_required 401 also means an expired or revoked
-   * session, so it must keep opening the normal prompt (CLV-521). An unreachable
-   * status read is not proof of loss, so it counts as kept.
+   * session, so it must keep opening the normal prompt (CLV-521). A status read
+   * that is never answered proves nothing either way, so it throws and the forms
+   * say Calvin couldn't be reached.
    *
    * Nothing says "signed in" until that read has answered: Settings mounts its
    * admin sections on ``authenticated``, and their 401s would open a second
    * sign-in prompt over the cookie-loss error (CLV-526).
    */
   async function confirmSignIn(signIn) {
-    let read = null;
+    let read;
     try {
-      read = (await api.get("/auth/status"))?.data;
+      read = await readNewSession();
     } catch (err) {
       logError("[auth]", "could not confirm the new session", err);
+      // The password was accepted, so one exists now: first-run setup is over.
+      configured.value = true;
+      if (status.value === "setup") status.value = "locked";
+      // Not the request's own error: the forms would read a response on it as a
+      // refused sign-in.
+      throw new Error("Sign-in unconfirmed: no status read answered", { cause: err });
     }
     configured.value = true;
     signedOutReason.value = null;
@@ -192,7 +212,7 @@ export const useAuthStore = defineStore("auth", () => {
 
     // The session kind (a kiosk session is idle-limited) is what the kiosk guard
     // needs right now: Settings only asks the server at mount, before the
-    // password was typed. The sign-in answer fills in for an unreachable read.
+    // password was typed. The sign-in answer fills in for a read that names none.
     const session = read?.session ? read : signIn;
     if (session?.session) {
       sessionKind.value = session.session;
