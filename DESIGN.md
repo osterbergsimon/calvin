@@ -133,7 +133,10 @@ a clock bar gets no weights: it is a statusbar layout.
   tests. Use these before a one-off.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
-- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
+- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. A chip
+  focused in a clipped day cell is scrolled fully inside the list, including the bottom of its inset
+  ring: the list keeps 2px of bottom slack because whole-pixel scroll offsets cannot reach a
+  fractional content edge.
 
 ### Clock bar
 
@@ -231,3 +234,8 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
+- 2026-12-04 — CLV-519: a focused week/day chip at the edge of a clipped day cell is scrolled fully
+  into the list. The browser's focus scroll stops on a whole pixel and the list's rounded scroll
+  height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of
+  bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
+  chip at the bottom of an overflowing cell.
