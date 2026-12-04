@@ -46,7 +46,11 @@ export function shortVersion(version) {
   return version == null ? "" : String(version).slice(0, 7);
 }
 
-/** The display stacks the kiosk agent can report (calvin-2ibz). */
+/**
+ * The display stacks the kiosk agent can report (calvin-2ibz). Repeated in
+ * backend/app/services/kiosk_registry.py and
+ * deploy/kiosk-agent/calvin_display_agent.py; keep all three in step.
+ */
 export const DISPLAY_STACKS = ["x11", "wayland", "cog"];
 
 /** What the screen runs, or "unknown" when an older agent sends no stack. */
