@@ -133,7 +133,9 @@ a clock bar gets no weights: it is a statusbar layout.
   tests. Use these before a one-off.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
-- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary.
+- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. Its header picks
+  segments or a pill for the view selector from its own width, measured at mount so the first paint is
+  final. Not in the gallery (header: unit specs and `calendar-header-first-paint.spec.js`).
 
 ### Clock bar
 
@@ -231,3 +233,6 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
+- 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
+  widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
+  has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).

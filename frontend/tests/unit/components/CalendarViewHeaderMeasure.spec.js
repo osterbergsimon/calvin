@@ -1,7 +1,8 @@
 /**
- * CalendarView header width comes from the ResizeObserver's contentRect, not a
- * forced `clientWidth` read during mount/render (calvin-ex6w, kiosk
- * performance fix 6).
+ * CalendarView header width: measured once at mount so the first paint already
+ * has the right view selector (calvin-4cwc), then taken from the
+ * ResizeObserver's contentRect. Never a forced `clientWidth` read
+ * (calvin-ex6w, kiosk performance fix 6).
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -103,6 +104,42 @@ describe("CalendarView header measurement", () => {
         element?.classList?.contains("calendar-header")
       )
     );
+
+  // jsdom has no layout: give the header the box a browser would report.
+  const layOutHeader = ({ width, padding }) => {
+    const isHeader = element => element.classList?.contains("calendar-header");
+    const rect = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return isHeader(this) ? { width, height: 42 } : rect.call(this);
+    });
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      isHeader(element)
+        ? { paddingLeft: `${padding}px`, paddingRight: `${padding}px` }
+        : computed(element, pseudo)
+    );
+  };
+
+  it.each([
+    // A 610px border box with 8px padding is 594px of content: narrow.
+    { region: "narrow", width: 610, shown: ".pill", absent: ".seg__btn" },
+    { region: "wide", width: 800, shown: ".seg__btn", absent: ".pill" },
+  ])(
+    "shows the $region selector at mount, before any delivery or frame (calvin-4cwc)",
+    async ({ width, shown, absent }) => {
+      layOutHeader({ width, padding: 8 });
+      const wrapper = mount(CalendarView, {
+        props: { sourceIds: [], regionId: "r1", view: VIEW, focused: true },
+        global: { stubs: { ...stubs, teleport: true } },
+      });
+      // Only Vue's own flush: no observer callback and no animation frame.
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.find(`.calendar-header__view-switch ${shown}`).exists()).toBe(true);
+      expect(wrapper.find(`.calendar-header__view-switch ${absent}`).exists()).toBe(false);
+      wrapper.unmount();
+    }
+  );
 
   it("caches the header width from the ResizeObserver and never reads clientWidth", async () => {
     const wrapper = mount(CalendarView, {

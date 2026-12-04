@@ -47,9 +47,8 @@
             />
             <!-- The view is picked directly. A narrow region cannot fit three
                  segments, so it gets the same choice in a SelectPill. The
-                 selector is held until the header's own width is measured: a
-                 wide viewport guess over a narrow region painted the wrong
-                 control for a frame (CLV-524). -->
+                 header's own width, measured at mount, picks one; a header with
+                 no width yet shows neither (CLV-524). -->
             <template v-if="headerMeasured">
               <SegmentedControl
                 v-if="!isNarrowHeader"
@@ -575,6 +574,7 @@ const handleVisibilityChange = () => {
 // Load calendar sources on mount
 onMounted(async () => {
   if (typeof ResizeObserver !== "undefined") {
+    measureHeaderAtMount();
     headerObserver = new ResizeObserver(entries => {
       // contentRect is the cached measurement: no clientWidth read (which
       // forces layout) per render or input event. Always defer the delivery:
@@ -636,9 +636,10 @@ const selectedEvent = computed(() => calendarStore.selectedEvent);
 
 const calendarView = ref(null);
 // The header decides between segments and a pill from its OWN width, not the
-// viewport: a dashboard region can be narrow on a wide desktop screen. Hold
-// the view selector until the first measurement lands, so a wide viewport
-// guess never paints the wrong control over a narrow region (CLV-524). With no
+// viewport: a dashboard region can be narrow on a wide desktop screen. The
+// width is measured at mount; a header with no width yet holds the view
+// selector until the observer reports one, so a wide viewport guess never
+// paints the wrong control over a narrow region (CLV-524). With no
 // ResizeObserver there is nothing to wait for, so the viewport is the fallback.
 const headerEl = ref(null);
 const headerMeasured = ref(typeof ResizeObserver === "undefined");
@@ -646,6 +647,23 @@ const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
 let headerWidthFrame = null;
 const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
+// One synchronous read at mount, before the first paint: waiting for the
+// observer's frame painted a header without its selector, which then jumped
+// (calvin-4cwc). Content width, to match the observer's contentRect. Nothing is
+// observed yet, so the re-render cannot raise the observer's loop error.
+const measureHeaderAtMount = () => {
+  const header = headerEl.value;
+  if (!header) return;
+  const style = window.getComputedStyle(header);
+  const width =
+    header.getBoundingClientRect().width -
+    (parseFloat(style.paddingLeft) || 0) -
+    (parseFloat(style.paddingRight) || 0);
+  if (width > 0) {
+    headerWidth.value = width;
+    headerMeasured.value = true;
+  }
+};
 // Apply a measured width on the next animation frame, never inside the
 // ResizeObserver callback. A narrow width swaps the header's view selector,
 // which changes the header's own height; resizing an observed element inside
