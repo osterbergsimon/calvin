@@ -43,6 +43,9 @@ const BACKEND_DIR = join(REPO_ROOT, "backend");
 const OUT_DIR = process.env.TOUR_OUT || join(REPO_ROOT, "docs", "images", "tour");
 const KEEP_DATA = process.env.TOUR_KEEP_DATA === "1";
 const TOUR_PASSWORD = "calvin-tour-password";
+// The setup GIF ends on today's day view, so the added feed needs an event on
+// the run day whatever weekday that is. The script waits for this title.
+export const TOUR_RUN_DAY_EVENT = "Family breakfast";
 
 const HOST_ACTIONS = [
   /^\/api\/system\//,
@@ -123,7 +126,7 @@ function runFfmpeg(ffmpeg, args) {
 }
 
 /** Minimal iCal feed for the calendar the GIF adds, so its events are distinct. */
-function buildTourIcs(today = new Date()) {
+export function buildTourIcs(today = new Date()) {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -164,11 +167,20 @@ function buildTourIcs(today = new Date()) {
       event(`market-${dayStamp}`, "Farmers market", at(day, 10), at(day, 12), "Town square");
     }
   }
+  // One event on the run day itself, every weekday: the recurring rules above
+  // leave Friday, Sunday and Tuesday empty, and the GIF ends on today.
+  event(
+    `family-breakfast-${stamp(today)}`,
+    TOUR_RUN_DAY_EVENT,
+    at(today, 8),
+    at(today, 8, 45),
+    "Home"
+  );
   lines.push("END:VCALENDAR");
   return `${lines.join("\r\n")}\r\n`;
 }
 
-async function serveTourIcs() {
+export async function serveTourIcs() {
   const body = buildTourIcs();
   const server = createServer((request, response) => {
     if (request.url?.startsWith("/book-club.ics")) {
@@ -444,6 +456,13 @@ async function main() {
       // The narrow header shows the view as a SelectPill, not a segment.
       await page.locator(".calendar-header__view-switch").first().click();
       await page.getByRole("option", { name: "Day", exact: true }).click();
+      // The GIF is only useful if the calendar it just added is visible: wait
+      // for that feed's run-day event and fail the capture without it.
+      await page
+        .locator(".day-events .event-item")
+        .filter({ hasText: TOUR_RUN_DAY_EVENT })
+        .first()
+        .waitFor({ state: "visible", timeout: 15_000 });
       await pause(3_000);
 
       await context.close();
@@ -669,7 +688,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error(`[tour] ${error.stack || error.message}`);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch(error => {
+    console.error(`[tour] ${error.stack || error.message}`);
+    process.exit(1);
+  });
+}
