@@ -182,7 +182,7 @@ const handleFocus = () => {
   font-size: inherit;
   /* Full chip ink, never dimmed by opacity: at 0.9 the text fell to 4.11:1 on
      --event-4 at 9.6px (CLV-530). The arrow below stays a quieter glyph and
-     still clears the 3:1 non-text minimum. */
+     clears the 3:1 non-text minimum on every shipped colour. */
   padding: 0;
   line-height: inherit;
 }
@@ -214,8 +214,8 @@ const handleFocus = () => {
   max-width: 100%;
 }
 
+/* Hover is the lift alone: fading the chip would drop its ink below 4.5:1. */
 .event-item:hover {
-  opacity: 0.9;
   transform: scale(1.02);
 }
 

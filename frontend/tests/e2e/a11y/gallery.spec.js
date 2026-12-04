@@ -90,6 +90,22 @@ for (const viewport of CHIP_CONTRAST_VIEWPORTS) {
           colorContrast: true,
         });
       });
+
+      test("a hovered continuation chip keeps its text readable", async ({ page }, testInfo) => {
+        await page.goto(`/ui-gallery.html?theme=${theme}`);
+        const section = page.locator('[data-test="gallery-calendar-chip"]');
+        const chip = section.locator(".event-item:has(.continuation-text)").first();
+
+        await chip.hover();
+        // Wait for the hover lift to finish, so axe measures the settled state.
+        await chip.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        expect(await chip.evaluate(el => el.matches(":hover"))).toBe(true);
+
+        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: hovered chip`, {
+          include: ['[data-test="gallery-calendar-chip"] .event-item:hover'],
+          colorContrast: true,
+        });
+      });
     });
   }
 }
