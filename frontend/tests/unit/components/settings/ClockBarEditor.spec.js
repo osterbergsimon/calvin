@@ -250,6 +250,61 @@ describe("ClockBarEditor", () => {
     expect(design.horizontal.zones.right).toContain("tile:recipes");
   });
 
+  describe("an explicitly shown flag-off tile (CLV-525)", () => {
+    const flagOffServices = () =>
+      ["a", "b", "c"].map(id => ({
+        id,
+        name: `Tile ${id}`,
+        statusbar_schema: { kind: "status" },
+        config: id === "c" ? { show_in_statusbar: false } : {},
+      }));
+    const tokens = ["tile:a", "tile:b", "tile:c"];
+    const configWith = design => ({ ...baseConfig(), clockBarDesign: design });
+
+    // An unrelated edit: Time › Show seconds saves both shapes through persist.
+    const editAndSave = async design => {
+      const wrapper = mountEditor(configWith(design), {}, flagOffServices());
+      await flushPromises();
+      await select(wrapper, "time");
+      await wrapper.find('[aria-label="Show seconds"]').trigger("click");
+      await flushPromises();
+      const saved = latestDesign(wrapper);
+      wrapper.unmount();
+      return saved;
+    };
+
+    it("keeps the tiles and the placeholder in the default zone across saves", async () => {
+      const stored = defaultClockBarDesign();
+      stored.horizontal.zones.right = [...tokens, "tiles", "status"];
+      stored.vertical.zones.bottom = [...tokens, "tiles", "status"];
+
+      const saved = await editAndSave(stored);
+      expect(saved.horizontal.zones.right).toEqual([...tokens, "tiles", "status"]);
+      expect(saved.vertical.zones.bottom).toEqual([...tokens, "tiles", "status"]);
+
+      // Reopening and saving again still shows tile:c.
+      const again = await editAndSave(saved);
+      expect(again.horizontal.zones.right).toEqual([...tokens, "tiles", "status"]);
+      expect(again.vertical.zones.bottom).toEqual([...tokens, "tiles", "status"]);
+      expect(again.horizontal.hidden).not.toContain("tile:c");
+      expect(again.vertical.hidden).not.toContain("tile:c");
+    });
+
+    it("keeps the tiles explicit in another zone across saves", async () => {
+      const stored = defaultClockBarDesign();
+      stored.horizontal.zones.center = ["time", ...tokens];
+      stored.horizontal.zones.right = ["tiles", "status"];
+
+      const saved = await editAndSave(stored);
+      expect(saved.horizontal.zones.center).toEqual(["time", ...tokens]);
+      expect(saved.horizontal.zones.right).toEqual(["tiles", "status"]);
+
+      const again = await editAndSave(saved);
+      expect(again.horizontal.zones.center).toEqual(["time", ...tokens]);
+      expect(again.horizontal.hidden).not.toContain("tile:c");
+    });
+  });
+
   it("resets to the default design and can undo it", async () => {
     const wrapper = mountEditor();
     await flushPromises();

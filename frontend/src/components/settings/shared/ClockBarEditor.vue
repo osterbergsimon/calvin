@@ -527,8 +527,12 @@ const cloneDesign = design => ({
 });
 
 const designState = ref(null);
+// The draft holds no service flags, and a flag can change while the editor is
+// open: build with the live list so an explicitly shown flag-off tile keeps its
+// id instead of being swallowed by the tiles placeholder (CLV-525).
+const buildDraft = () => buildClockBarDesign(designState.value, services.value);
 const resolved = computed(() => {
-  const design = designState.value ? buildClockBarDesign(designState.value) : null;
+  const design = designState.value ? buildDraft() : null;
   return resolveClockBarDesign(
     { ...props.config, clockBarDesign: design },
     services.value,
@@ -558,7 +562,7 @@ watch(
 
 const persist = () => {
   if (!designState.value) return;
-  emit("update:config", { clockBarDesign: buildClockBarDesign(designState.value) });
+  emit("update:config", { clockBarDesign: buildDraft() });
 };
 
 const labelFor = partId => partLabel(partId, services.value);
@@ -996,7 +1000,7 @@ const resetTileSize = () => {
 /* --- reset / undo -------------------------------------------------------- */
 let undoTimer = null;
 const resetToDefault = () => {
-  const previous = designState.value ? buildClockBarDesign(designState.value) : null;
+  const previous = designState.value ? buildDraft() : null;
   designState.value = cloneDesign(
     resolveClockBarDesign(
       { clockBarDesign: defaultClockBarDesign() },

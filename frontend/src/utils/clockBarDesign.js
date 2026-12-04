@@ -568,8 +568,18 @@ function keepPlaceholder(zones, defaultZone, tileOrder, keepExplicit) {
   zones[defaultZone] = withPlaceholder(zones[defaultZone]);
 }
 
-export function buildClockBarDesign(resolved) {
+/**
+ * Turn a resolved design (or the editor's draft of one) back into the stored form.
+ *
+ * @param {object} resolved shapes as `resolveClockBarDesign` returns them
+ * @param {Array} [services] plugin instances whose `show_in_statusbar` flags
+ *   decide which listed tiles must stay explicit. The editor's draft carries no
+ *   flags, so it passes the live list here (CLV-525); without it the flags come
+ *   from each shape's resolved `services` map.
+ */
+export function buildClockBarDesign(resolved, services) {
   const design = { version: CLOCK_BAR_DESIGN_VERSION };
+  const liveServices = services === undefined ? null : serviceById(services);
   for (const shape of CLOCK_BAR_SHAPES) {
     const source = resolved?.[shape];
     if (!source) continue;
@@ -580,7 +590,7 @@ export function buildClockBarDesign(resolved) {
     // placeholder must not swallow them (CLV-518).
     const keepExplicit = new Set();
     for (const id of source.tileIds || []) {
-      const flag = source.services?.[id]?.config?.show_in_statusbar;
+      const flag = (liveServices || source.services)?.[id]?.config?.show_in_statusbar;
       if (flag !== undefined && !asBoolean(flag)) keepExplicit.add(tilePartId(id));
     }
     const pinnedElsewhere = new Set();
