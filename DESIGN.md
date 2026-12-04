@@ -133,9 +133,15 @@ a clock bar gets no weights: it is a statusbar layout.
   tests. Use these before a one-off.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
-- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. Its header picks
-  segments or a pill for the view selector from its own width, measured at mount so the first paint is
-  final. Not in the gallery (header: unit specs and `calendar-header-first-paint.spec.js`).
+- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. A chip
+  focused in a clipped day cell is scrolled fully inside the list, including the bottom of its inset
+  ring: the list keeps 2px of bottom slack because whole-pixel scroll offsets cannot reach a
+  fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
+  click leaves it where it is, since touch cannot scroll a clipped list back. The list is
+  corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
+  and move the scroll offset. The header picks segments or a pill for the view selector from its own
+  width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
+  `calendar-header-first-paint.spec.js` cover it).
 
 ### Clock bar
 
@@ -233,6 +239,15 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
+- 2026-12-04 — CLV-519: a focused week/day chip at the edge of a clipped day cell is scrolled fully
+  into the list. The browser's focus scroll stops on a whole pixel and the list's rounded scroll
+  height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of
+  bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
+  chip at the bottom of an overflowing cell.
+- 2026-12-04 — CLV-519 review: the scroll correction applies to `:focus-visible` chips only, so a tap
+  or click moves nothing. With effects full, easing border width, padding and
+  margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
+  `CalendarView` corrects the scroll again on `transitionend`.
 - 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
   widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
   has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).

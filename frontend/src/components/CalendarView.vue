@@ -220,7 +220,7 @@
                       {{ getWeekNumberForDay(dayIndex) }}
                     </div>
                   </div>
-                  <div class="day-events">
+                  <div class="day-events" @transitionend="revealAfterTransition">
                     <CalendarEventItem
                       v-for="(event, eventIndex) in getVisibleEvents(day.events)"
                       :key="eventChipKey(day, event, eventIndex)"
@@ -1281,9 +1281,38 @@ const isEventSelected = (event, dayDate) => {
   return compareDateComponents(selectedDateComponents, dayDateComponents) === 0;
 };
 
+// The day cell clips its event list. The browser's focus scroll lands on a
+// whole-pixel scroll offset, and the list's rounded scroll height can leave a
+// pixel or two of the chip (and its inset focus ring) under the clip; the
+// list's 2px bottom padding gives the last chip the slack to clear it
+// (CLV-519). Correct the residual after the browser has focused the chip.
+// Only for keyboard or remote focus: a tap or click also focuses the chip, and
+// the list is `overflow: hidden`, so touch could not scroll it back.
+const revealFocusedChip = (dayIndex, eventIndex) => {
+  const item = eventRefs.value[`${dayIndex}-${eventIndex}`];
+  const chip = item?.$el ?? item;
+  const list = chip?.closest?.(".day-events");
+  if (!chip || !list || !chip.matches(":focus-visible")) return;
+  const chipRect = chip.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  const pastBottom = chipRect.bottom - listRect.bottom;
+  const pastTop = listRect.top - chipRect.top;
+  if (pastBottom > 0) list.scrollTop += Math.ceil(pastBottom);
+  else if (pastTop > 0) list.scrollTop -= Math.ceil(pastTop);
+};
+
+// With effects full a chip eases every property, so long titles can rewrap
+// mid-transition: the list shrinks, the browser clamps its scroll offset, and
+// nothing restores it. Correct again once the chips have settled (CLV-519).
+const revealAfterTransition = () => {
+  if (focusedDayIndex.value === null || focusedEventIndex.value === null) return;
+  revealFocusedChip(focusedDayIndex.value, focusedEventIndex.value);
+};
+
 const setFocusedEvent = (dayIndex, eventIndex) => {
   focusedDayIndex.value = dayIndex;
   focusedEventIndex.value = eventIndex;
+  revealFocusedChip(dayIndex, eventIndex);
 };
 
 const agendaEventIdentity = (day, event) => {
@@ -2014,6 +2043,10 @@ onActivated(() => {
   flex-direction: column;
   gap: 0.25rem;
   overflow: hidden;
+  /* Focus slack: the cell clips this list, and whole-pixel scroll offsets
+     cannot always reach the last chip's rounded bottom edge. Two pixels let
+     the focused chip clear the clip with its inset ring (CLV-519). */
+  padding-bottom: 2px;
   overflow-x: clip; /* Prevent horizontal overflow from event items */
   min-height: 0;
   min-width: 0;
