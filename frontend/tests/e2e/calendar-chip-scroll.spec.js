@@ -106,7 +106,7 @@ const openOverflowingDay = async (page, { titles = SHORT_TITLES, effects } = {})
  */
 const expectChipRevealed = async (chip, label) => {
   await expect(chip, `${label} focused`).toBeFocused();
-  const box = await chip.evaluate(node => {
+  const box = await chip.evaluate(async node => {
     const list = node.closest(".day-events");
     const animations = list.getAnimations({ subtree: true });
     animations.forEach(animation => animation.pause());
@@ -118,6 +118,10 @@ const expectChipRevealed = async (chip, label) => {
       void list.scrollTop;
     }
     animations.forEach(animation => animation.finish());
+    // transitionend is delivered with the next rendered frame.
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
     const c = node.getBoundingClientRect();
     const l = list.getBoundingClientRect();
     return { chipTop: c.top, chipBottom: c.bottom, listTop: l.top, listBottom: l.bottom };
@@ -204,7 +208,7 @@ test.describe("pointer activation of a clipped calendar chip", () => {
 
   for (const pointer of ["tap", "click"]) {
     test(`a ${pointer} opens the event and leaves the list where it was`, async ({ page }) => {
-      const { list, chips } = await openOverflowingDay(page);
+      const { list } = await openOverflowingDay(page);
       const target = await clipChip(list);
 
       if (pointer === "tap") await page.touchscreen.tap(target.x, target.y);

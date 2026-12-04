@@ -137,8 +137,9 @@ a clock bar gets no weights: it is a statusbar layout.
   focused in a clipped day cell is scrolled fully inside the list, including the bottom of its inset
   ring: the list keeps 2px of bottom slack because whole-pixel scroll offsets cannot reach a
   fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
-  click leaves it where it is, since touch cannot scroll a clipped list back. A chip eases only paint
-  properties, with effects full too: its border width, padding and margin switch at once.
+  click leaves it where it is, since touch cannot scroll a clipped list back. The list is
+  corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
+  and move the scroll offset.
 
 ### Clock bar
 
@@ -242,6 +243,6 @@ specs mock every API route.
   bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
   chip at the bottom of an overflowing cell.
 - 2026-12-04 — CLV-519 review: the scroll correction applies to `:focus-visible` chips only, so a tap
-  or click moves nothing. With effects full a chip no longer transitions every property: easing border
-  width, padding and margin rewrapped long titles mid-transition and pushed the focused chip back
-  under the clip.
+  or click moves nothing. With effects full, easing border width, padding and
+  margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
+  `CalendarView` corrects the scroll again on `transitionend`.

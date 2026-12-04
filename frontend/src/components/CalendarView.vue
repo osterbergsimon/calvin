@@ -216,7 +216,7 @@
                       {{ getWeekNumberForDay(dayIndex) }}
                     </div>
                   </div>
-                  <div class="day-events">
+                  <div class="day-events" @transitionend="revealAfterTransition">
                     <CalendarEventItem
                       v-for="(event, eventIndex) in getVisibleEvents(day.events)"
                       :key="eventChipKey(day, event, eventIndex)"
@@ -1248,6 +1248,14 @@ const revealFocusedChip = (dayIndex, eventIndex) => {
   const pastTop = listRect.top - chipRect.top;
   if (pastBottom > 0) list.scrollTop += Math.ceil(pastBottom);
   else if (pastTop > 0) list.scrollTop -= Math.ceil(pastTop);
+};
+
+// With effects full a chip eases every property, so long titles can rewrap
+// mid-transition: the list shrinks, the browser clamps its scroll offset, and
+// nothing restores it. Correct again once the chips have settled (CLV-519).
+const revealAfterTransition = () => {
+  if (focusedDayIndex.value === null || focusedEventIndex.value === null) return;
+  revealFocusedChip(focusedDayIndex.value, focusedEventIndex.value);
 };
 
 const setFocusedEvent = (dayIndex, eventIndex) => {
