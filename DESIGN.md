@@ -146,6 +146,27 @@ a clock bar gets no weights: it is a statusbar layout.
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
 
+### Screens settings
+
+[ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
+under `frontend/src/components/settings/categories/screens/`: it owns which screen is open, the override
+writes, the messages and the one confirm dialog; each editor takes props and writes through the `save` it is
+given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
+
+| Component | States in the gallery |
+| --- | --- |
+| `ScreenList` | screens, empty, long name with the removed note |
+| `ScreenPairingForm` | default, only paired screens |
+| `ScreenNameSection`, `ScreenPagesSection` | default; long name with an error; changed with a refusal |
+| `ScreenLookSection`, `ScreenDisplaySection`, `ScreenEffectsSection`, `ScreenControlsSection` | default, changed (saved or error) |
+| `ScreenPowerSection` | schedule; external, unpaired and offline; turning off; always on, sign-in needed |
+| `ScreenTouchSection`, `ScreenRemoteSection`, `ScreenBehaviourSection` | default, changed or saved |
+| `ScreenPairingSection` | paired, unpairing, not paired while required, needs update |
+| `ScreenSoftwareSection` | update available, update failed, browser only |
+| `ScreenRemoveSection`, `ScreenOverrideFooter` | default, blocked or saved |
+
+Hover and focus are the shared blocks' own, shown in the main UI gallery.
+
 ### Clock bar
 
 | Component | Gallery | States |
@@ -276,3 +297,5 @@ specs mock every API route.
 - 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
   widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
   has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).
+- 2026-12-04 — CLV-529: the Screens category's inline editors are components under
+  `settings/categories/screens/`, with no visual change; their gallery is `/ui-gallery.html?section=screens`.

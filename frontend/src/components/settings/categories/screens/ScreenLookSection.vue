@@ -1,0 +1,52 @@
+<!-- frontend/src/components/settings/categories/screens/ScreenLookSection.vue -->
+<template>
+  <SettingsSection id="screen-look" title="Look">
+    <template v-for="descriptor in visible" :key="descriptor.key">
+      <ScreenSettingRow
+        :descriptor="descriptor"
+        :id="rowAnchorId(descriptor.key)"
+        :value="values[descriptor.key]"
+        :overridden="Boolean(overridden[descriptor.key])"
+        :note="rowNote.key === descriptor.key ? rowNote.text : ''"
+        @set="value => set(descriptor.key, value)"
+        @reset="() => reset(descriptor.key)"
+      />
+    </template>
+    <InlineNote
+      v-if="note.text"
+      class="screens-saved"
+      :tone="note.tone"
+      role="status"
+      aria-live="polite"
+    >
+      {{ note.text }}
+    </InlineNote>
+  </SettingsSection>
+</template>
+
+<script setup>
+// Theme, light or dark and font (§7 item 6). These rows write this screen's
+// overrides from any browser, so editing the kitchen's theme from a desktop
+// never changes the desktop's own look.
+import InlineNote from "@/components/ui/InlineNote.vue";
+import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
+import ScreenSettingRow from "@/components/settings/shared/ScreenSettingRow.vue";
+import { descriptorsForSection, rowAnchorId } from "@/utils/screenOverrides";
+import { useDescriptorRows } from "./useDescriptorRows";
+
+const props = defineProps({
+  config: { type: Object, required: true },
+  overrides: { type: Object, required: true },
+  // The page owns the message, so leaving a screen clears every section at once.
+  note: { type: Object, required: true },
+  // The short note under the row just changed: { key, text }.
+  rowNote: { type: Object, required: true },
+  // Called as save(next, changedKey).
+  save: { type: Function, required: true },
+});
+
+const { overridden, values, visible, set, reset } = useDescriptorRows(
+  descriptorsForSection("look"),
+  props
+);
+</script>
