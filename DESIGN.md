@@ -237,6 +237,19 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
+- 2026-12-04 — CLV-521: a sign-in that answers OK is confirmed with a server status read. If the
+  server cannot read the new session, the success toast is never shown and one persistent
+  error-toned rail message says so, in `--err` with no new token. A later admin 401 can still be an
+  expired or revoked session, so it opens the normal sign-in prompt, and a retry after the error
+  does too: an admin action is never answered with nothing. The person is told to open Calvin at
+  its own address and allow cookies for it.
+- 2026-12-04 — CLV-526: nothing shows as signed in until that status read has answered. The lock
+  screen, first-run setup and the sign-in dialog stay as they are, with the button busy ("Signing
+  in…", "Setting password…"), so no unlocked section mounts on an unconfirmed session and a lost
+  cookie never raises a second sign-in prompt. An unanswered status read is retried once with
+  longer to answer (20 s). If that fails too, nothing is shown as signed in: the lock screen or
+  dialog stays with the existing "Couldn't reach Calvin" note, and first-run setup moves on to the
+  sign-in card, because the password has been set.
 - 2026-12-04 — CLV-519: a focused week/day chip at the edge of a clipped day cell is scrolled fully
   into the list. The browser's focus scroll stops on a whole pixel and the list's rounded scroll
   height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of

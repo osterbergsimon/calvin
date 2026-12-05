@@ -78,6 +78,28 @@ describe("AdminSignInDialog", () => {
     );
   });
 
+  it("shows one error and no success toast when the server cannot read the new session", async () => {
+    const auth = useAuthStore();
+    const notifications = useNotificationsStore();
+    auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
+    api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+    api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+
+    wrapper = mountDialog();
+    await wrapper.get("#admin-signin-dialog-password").setValue("correct horse");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(auth.dialog.open).toBe(false);
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(notifications.items.map(item => item.message)).not.toContain(
+      "Signed in. Reboot again to continue."
+    );
+    const errors = notifications.items.filter(item => item.severity === "error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+  });
+
   it("offers a Show toggle that reveals the password (mock B1)", async () => {
     const auth = useAuthStore();
     auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
