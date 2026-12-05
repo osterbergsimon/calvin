@@ -420,7 +420,6 @@ const handleFocus = () => {
     position: absolute;
     inset: 0;
     border: 2px dashed Highlight;
-    border-radius: inherit;
     pointer-events: none;
   }
 
