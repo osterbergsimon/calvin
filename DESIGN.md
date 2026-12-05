@@ -139,7 +139,9 @@ a clock bar gets no weights: it is a statusbar layout.
   fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
   click leaves it where it is, since touch cannot scroll a clipped list back. The list is
   corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
-  and move the scroll offset.
+  and move the scroll offset. The header picks segments or a pill for the view selector from its own
+  width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
+  `calendar-header-first-paint.spec.js` cover it).
 
 ### Clock bar
 
@@ -259,3 +261,6 @@ specs mock every API route.
   or click moves nothing. With effects full, easing border width, padding and
   margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
   `CalendarView` corrects the scroll again on `transitionend`.
+- 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
+  widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
+  has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).
