@@ -27,9 +27,19 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +52,9 @@ const BACKEND_DIR = join(REPO_ROOT, "backend");
 const OUT_DIR = process.env.TOUR_OUT || join(REPO_ROOT, "docs", "images", "tour");
 const KEEP_DATA = process.env.TOUR_KEEP_DATA === "1";
 const TOUR_PASSWORD = "calvin-tour-password";
+// The setup GIF ends on today's day view, so the added feed needs an event on
+// the run day whatever weekday that is. The script waits for this title.
+export const TOUR_RUN_DAY_EVENT = "Family breakfast";
 
 const HOST_ACTIONS = [
   /^\/api\/system\//,
@@ -115,14 +128,90 @@ function findFfmpeg() {
 }
 
 function runFfmpeg(ffmpeg, args) {
-  const result = spawnSync(ffmpeg.command, [...ffmpeg.args, "-hide_banner", "-loglevel", "error", ...args], {
-    stdio: "inherit",
-  });
+  const result = spawnSync(
+    ffmpeg.command,
+    [...ffmpeg.args, "-hide_banner", "-loglevel", "error", ...args],
+    {
+      stdio: "inherit",
+    }
+  );
   if (result.status !== 0) throw new Error(`ffmpeg failed (${result.status})`);
 }
 
+const pad2 = value => String(value).padStart(2, "0");
+
+/** Local calendar date, YYYYMMDD, used for UIDs. */
+const localStamp = date =>
+  `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}`;
+
+/** UTC date-time, YYYYMMDDTHHMMSSZ. */
+const utcStamp = date =>
+  `${date.getUTCFullYear()}${pad2(date.getUTCMonth() + 1)}${pad2(date.getUTCDate())}T${pad2(
+    date.getUTCHours()
+  )}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}Z`;
+
+/** Add calendar days in local time, so DST does not shift the day. */
+const addLocalDays = (date, days) => {
+  const value = new Date(date);
+  value.setDate(value.getDate() + days);
+  return value;
+};
+
+/**
+ * The UTC instant for a wall-clock time on the local day. The feed is read by a
+ * browser in the same timezone as this script (Playwright inherits it), and the
+ * backend stores the instant, so an event at 08:00 local lands on the local run
+ * day instead of drifting across the UTC date boundary.
+ */
+const localAt = (day, hour, minute = 0) => {
+  const value = new Date(day);
+  value.setHours(hour, minute, 0, 0);
+  return utcStamp(value);
+};
+
+// The multi-day events the demo seed puts on the dashboard's calendar
+// (backend/app/demo/ics.py), as days after the run day and length in days.
+// They are the bars the README hero is meant to show.
+const DEMO_MULTI_DAY_EVENTS = [
+  { offset: 3, days: 3 }, // Conference (Berlin)
+  { offset: 7, days: 2 }, // Overnight flight to NYC
+  { offset: 10, days: 1 }, // Public holiday
+  { offset: 14, days: 1 }, // Product launch day
+  { offset: 20, days: 8 }, // Vacation
+];
+
+/** A month is only a usable hero if this many seeded bars can be on screen. */
+export const TOUR_MIN_MONTH_BARS = 3;
+
+const monthIndex = date => date.getFullYear() * 12 + date.getMonth();
+
+/**
+ * Pick the month whose dashboard shows the most seeded multi-day events.
+ * Early in a month they are in the current month; late in it they have moved
+ * into the next one, so clicking Next every time loses the showcase.
+ */
+export function chooseTourMonth(today = new Date()) {
+  const base = new Date(today);
+  base.setHours(0, 0, 0, 0);
+  const currentMonth = monthIndex(base);
+  const events = DEMO_MULTI_DAY_EVENTS.map(event => ({
+    days: event.days,
+    start: addLocalDays(base, event.offset),
+  }));
+  const countIn = month =>
+    events.filter(event => {
+      for (let dayIndex = 0; dayIndex < event.days; dayIndex += 1) {
+        if (monthIndex(addLocalDays(event.start, dayIndex)) === month) return true;
+      }
+      return false;
+    }).length;
+  const current = countIn(currentMonth);
+  const next = countIn(currentMonth + 1);
+  return { offset: next > current ? 1 : 0, current, next, count: Math.max(current, next) };
+}
+
 /** Minimal iCal feed for the calendar the GIF adds, so its events are distinct. */
-function buildTourIcs(today = new Date()) {
+export function buildTourIcs(today = new Date()) {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -130,45 +219,61 @@ function buildTourIcs(today = new Date()) {
     "CALSCALE:GREGORIAN",
     "X-WR-CALNAME:Family calendar",
   ];
-  const stamp = date =>
-    `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(
-      date.getUTCDate()
-    ).padStart(2, "0")}`;
-  const at = (date, hour, minute = 0) => {
-    const value = new Date(date);
-    value.setUTCHours(hour, minute, 0, 0);
-    return stamp(value) + "T" + String(hour).padStart(2, "0") + String(minute).padStart(2, "0") + "00Z";
-  };
   const event = (uid, summary, start, end, location) => {
-    lines.push("BEGIN:VEVENT", `UID:${uid}@calvin.test`, `DTSTART:${start}`, `DTEND:${end}`, `SUMMARY:${summary}`);
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${uid}@calvin.test`,
+      `DTSTART:${start}`,
+      `DTEND:${end}`,
+      `SUMMARY:${summary}`
+    );
     if (location) lines.push(`LOCATION:${location}`);
     lines.push("END:VEVENT");
   };
 
-  const startDay = new Date(today);
-  startDay.setUTCDate(startDay.getUTCDate() - 7);
-  startDay.setUTCHours(0, 0, 0, 0);
+  const startDay = addLocalDays(today, -7);
+  startDay.setHours(0, 0, 0, 0);
   for (let offset = 0; offset < 43; offset += 1) {
-    const day = new Date(startDay);
-    day.setUTCDate(day.getUTCDate() + offset);
-    const weekday = day.getUTCDay(); // Sun=0
-    const dayStamp = stamp(day);
+    const day = addLocalDays(startDay, offset);
+    const weekday = day.getDay(); // Sun=0
+    const dayStamp = localStamp(day);
     if (weekday === 3) {
-      event(`book-club-${dayStamp}`, "Book club", at(day, 19), at(day, 20, 30), "Library");
+      event(
+        `book-club-${dayStamp}`,
+        "Book club",
+        localAt(day, 19),
+        localAt(day, 20, 30),
+        "Library"
+      );
     }
     if (weekday === 1 || weekday === 4) {
-      event(`piano-${dayStamp}`, "Piano practice", at(day, 18), at(day, 18, 45));
+      event(`piano-${dayStamp}`, "Piano practice", localAt(day, 18), localAt(day, 18, 45));
     }
     if (weekday === 6) {
-      event(`market-${dayStamp}`, "Farmers market", at(day, 10), at(day, 12), "Town square");
+      event(
+        `market-${dayStamp}`,
+        "Farmers market",
+        localAt(day, 10),
+        localAt(day, 12),
+        "Town square"
+      );
     }
   }
+  // One event on the run day itself, every weekday: the recurring rules above
+  // leave Friday, Sunday and Tuesday empty, and the GIF ends on today.
+  event(
+    `family-breakfast-${localStamp(today)}`,
+    TOUR_RUN_DAY_EVENT,
+    localAt(today, 8),
+    localAt(today, 8, 45),
+    "Home"
+  );
   lines.push("END:VCALENDAR");
   return `${lines.join("\r\n")}\r\n`;
 }
 
-async function serveTourIcs() {
-  const body = buildTourIcs();
+export async function serveTourIcs(today = new Date()) {
+  const body = buildTourIcs(today);
   const server = createServer((request, response) => {
     if (request.url?.startsWith("/book-club.ics")) {
       response.writeHead(200, { "content-type": "text/calendar; charset=utf-8" });
@@ -192,7 +297,10 @@ async function guardHostActions(page) {
         status: 409,
         contentType: "application/json",
         body: JSON.stringify({
-          detail: { code: "host_action_blocked_by_tour_script", message: "Blocked by the screenshot script." },
+          detail: {
+            code: "host_action_blocked_by_tour_script",
+            message: "Blocked by the screenshot script.",
+          },
         }),
       });
     }
@@ -243,6 +351,32 @@ async function resetCalendarView(baseUrl) {
 
 async function captureScreenshot(page, path) {
   await page.screenshot({ path });
+}
+
+/** Distinct multi-day ribbon events the month grid is currently showing. */
+async function countMonthBars(page) {
+  const titles = await page.locator(".calendar-grid .mv-strip .ribbon-title").allInnerTexts();
+  return new Set(titles.map(title => title.trim()).filter(Boolean)).size;
+}
+
+/** Show the month with the most seeded bars, and fail if it has too few. */
+async function showChosenTourMonth(page, label) {
+  const choice = chooseTourMonth();
+  log(
+    `${label}: seeded bars current=${choice.current} next=${choice.next}; ` +
+      `capturing ${choice.offset === 1 ? "next" : "current"} month`
+  );
+  if (choice.offset === 1) {
+    await page.getByRole("button", { name: "Next" }).first().click();
+    await page.waitForTimeout(3_000);
+  }
+  const bars = await countMonthBars(page);
+  if (bars < TOUR_MIN_MONTH_BARS) {
+    throw new Error(
+      `${label}: the captured month shows ${bars} multi-day bars, need at least ${TOUR_MIN_MONTH_BARS}`
+    );
+  }
+  log(`${label}: ${bars} multi-day bars visible`);
 }
 
 async function main() {
@@ -356,7 +490,9 @@ async function main() {
       await page.locator("#auth-setup-code").waitFor();
       const code = await page.locator("#auth-setup-code").inputValue();
       if (code !== setupCode) {
-        throw new Error(`Setup code was not prefilled on the loopback screen (got ${code || "nothing"})`);
+        throw new Error(
+          `Setup code was not prefilled on the loopback screen (got ${code || "nothing"})`
+        );
       }
       await pause(800);
       await captureScreenshot(page, join(rawDir, "phone-setup.png"));
@@ -384,9 +520,17 @@ async function main() {
 
       await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
       await pause(3_000);
-      await page.getByRole("button", { name: "More controls" }).click();
-      await pause(700);
-      await page.locator('[data-admin="settings"]').click();
+      // Reach Settings the way a person does: the phone has its own Settings
+      // button, while a wider layout keeps it as the first item of the shared
+      // ⋯ menu (CLV-90).
+      const phoneSettings = page.locator('[data-test="phone-settings-button"]').first();
+      if (await phoneSettings.isVisible()) {
+        await phoneSettings.click();
+      } else {
+        await page.getByRole("button", { name: "More controls" }).click();
+        await pause(700);
+        await page.getByRole("menuitem", { name: "Settings" }).click();
+      }
       await pause(1_800);
 
       await page.locator('[data-test="auth-card"]').waitFor();
@@ -399,27 +543,30 @@ async function main() {
       await page.getByRole("button", { name: "Set password" }).click();
       await pause(2_500);
 
-      await page.locator(".category-rail__item", { hasText: "Content" }).first().click();
+      // On a phone Settings is a stack of pages: the category list, then the
+      // Content sections, then Calendars itself.
+      await page.locator('[data-test="settings-phone-category-content"]').click();
+      await pause(1_200);
+      await page.locator('[data-test="section-index-content-calendars"]').click();
       await pause(1_200);
       await page.locator(".content-settings").scrollIntoViewIfNeeded();
       await pause(1_300);
       await page.getByRole("button", { name: "Add a calendar" }).click();
       await pause(900);
-      await page.locator(".pp-panel").waitFor();
-      await pause(700);
-      await page.locator('.pp-panel [data-provider-id="ical"]').click();
-      await page.locator(".instance-modal").waitFor();
+      await page.locator('[data-provider-id="ical"]').click();
+      const form = page.locator(".dialog").filter({ has: page.locator("#instance-form") });
+      await form.waitFor();
       await pause(900);
 
-      await page.locator('.instance-modal input.form-input[type="text"]').first().fill("Family calendar");
-      await page
-        .locator(".instance-modal .plugin-field input")
+      await form.locator(".text-field__input").first().fill("Family calendar");
+      await form
+        .locator(".plugin-field input")
         .first()
         .pressSequentially(`http://127.0.0.1:${ics.port}/book-club.ics`, { delay: 12 });
       await pause(900);
-      const save = page.locator(".instance-modal").getByRole("button", { name: "Save" });
+      const save = form.getByRole("button", { name: "Save" });
       await save.click();
-      await page.locator(".instance-modal").waitFor({ state: "hidden", timeout: 15_000 });
+      await form.waitFor({ state: "hidden", timeout: 15_000 });
       await pause(2_000);
 
       await page.getByRole("button", { name: "Done" }).click();
@@ -429,9 +576,18 @@ async function main() {
 
       // End on today's day view, where the newly added calendar's event is
       // readable on a phone-width screen (month cells only show a few chips).
+      // The narrow header shows the view as a SelectPill, not a segment.
       await page.locator(".calendar-header__view-switch").first().click();
-      await pause(700);
-      await page.locator(".calendar-header__view-switch").first().click();
+      await page.getByRole("option", { name: "Day", exact: true }).click();
+      // The GIF is only useful if the calendar it just added is visible: wait
+      // for that feed's run-day event, bring it into the frame and fail the
+      // capture without it.
+      const runDayEvent = page
+        .locator(".day-events .event-item")
+        .filter({ hasText: TOUR_RUN_DAY_EVENT })
+        .first();
+      await runDayEvent.waitFor({ state: "visible", timeout: 15_000 });
+      await runDayEvent.scrollIntoViewIfNeeded();
       await pause(3_000);
 
       await context.close();
@@ -502,10 +658,9 @@ async function main() {
       await guardHostActions(page);
       await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
       await page.waitForTimeout(2_500);
-      // Next month is where the seeded feed fills the grid with multi-day
-      // events as well as the daily/weekly ones.
-      await page.getByRole("button", { name: "Next" }).first().click();
-      await page.waitForTimeout(3_000);
+      // The seeded multi-day events move into next month late in the month;
+      // capture whichever month actually shows them, not Next every time.
+      await showChosenTourMonth(page, `${scheme} dashboard`);
       await captureScreenshot(page, join(rawDir, `dashboard-${scheme}.png`));
       await context.close();
       log(`captured ${scheme} dashboard`);
@@ -528,8 +683,7 @@ async function main() {
       await guardHostActions(page);
       await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
       await page.waitForTimeout(2_500);
-      await page.getByRole("button", { name: "Next" }).first().click();
-      await page.waitForTimeout(3_000);
+      await showChosenTourMonth(page, "portrait dashboard");
       await captureScreenshot(page, join(rawDir, "dashboard-portrait.png"));
       await context.close();
       log("captured portrait dashboard");
@@ -543,7 +697,8 @@ async function main() {
       const restore = await context.request.post(`${baseUrl}/api/config`, {
         data: { applyDisplayRotation: false, orientation: "landscape" },
       });
-      if (!restore.ok()) throw new Error(`Could not restore landscape orientation: ${restore.status()}`);
+      if (!restore.ok())
+        throw new Error(`Could not restore landscape orientation: ${restore.status()}`);
       await context.close();
     }
 
@@ -554,10 +709,32 @@ async function main() {
         colorScheme: "light",
       });
       await login(context, baseUrl);
-      // Register a sample kiosk so the Screens page shows a connected display.
+      // Register the sample kiosk as a paired screen, so the Screens page
+      // shows a healthy connected display rather than the unpaired warning.
+      // An install code is the only way to pair an id no screen has claimed.
+      const kioskId = "Kitchen";
+      const minted = await context.request.post(`${baseUrl}/api/kiosks/install-codes`);
+      if (!minted.ok()) throw new Error(`Could not mint a kiosk install code: ${minted.status()}`);
+      const installCode = (await minted.json()).code;
+      const kioskSecret = `clv_kiosk_${randomBytes(32).toString("base64url")}`;
+      const paired = await context.request.post(`${baseUrl}/api/kiosks/${kioskId}/pair`, {
+        headers: { Authorization: `Bearer ${kioskSecret}` },
+        data: { installCode, hostname: kioskId },
+      });
+      if (!paired.ok() || (await paired.json()).state !== "paired") {
+        throw new Error(`Could not pair the sample kiosk: ${paired.status()}`);
+      }
+      // Open it once so it reports in and the row reads Online. The #pair=
+      // fragment is the screen's own secret: the app swaps it for the kiosk
+      // cookie, and a gated (paired) screen only records a poll it can prove
+      // is its own. Reload after the swap so the next poll carries the cookie.
       const kiosk = await context.newPage();
       await guardHostActions(kiosk);
-      await kiosk.goto(`${baseUrl}/?kiosk=Kitchen`, { waitUntil: "networkidle" });
+      await kiosk.goto(`${baseUrl}/?kiosk=${kioskId}#pair=${kioskSecret}`, {
+        waitUntil: "networkidle",
+      });
+      await kiosk.waitForTimeout(1_000);
+      await kiosk.reload({ waitUntil: "networkidle" });
       await kiosk.waitForTimeout(2_500);
       await kiosk.close();
 
@@ -569,7 +746,25 @@ async function main() {
       await page.waitForTimeout(1_500);
       await captureScreenshot(page, join(rawDir, "settings-content.png"));
       await page.locator(".category-rail__item", { hasText: "Screens" }).first().click();
-      await page.waitForTimeout(2_000);
+      // The Screens page renders lazily from the kiosks and config stores.
+      // Wait for both cards, and fail rather than save an empty pane.
+      const defaultCard = page.locator('[data-test="screen-default-card"]');
+      const kitchenCard = page.locator('[data-test="screen-card"]', { hasText: kioskId });
+      await defaultCard.waitFor();
+      await kitchenCard.waitFor();
+      const screensSummary = page.locator('[data-test="screens-count-line"]');
+      await screensSummary.waitFor();
+      const summaryText = await screensSummary.innerText();
+      const kitchenText = await kitchenCard.innerText();
+      if (
+        summaryText.includes("isn't paired") ||
+        !kitchenText.includes("Online") ||
+        !kitchenText.includes("Paired")
+      ) {
+        throw new Error(
+          `The sample kiosk did not render as a paired, online screen: ${kitchenText}`
+        );
+      }
       await captureScreenshot(page, join(rawDir, "settings-screens.png"));
       await context.close();
       log("captured settings pages");
@@ -590,7 +785,9 @@ async function main() {
       await guardHostActions(page);
       await page.goto(`${baseUrl}/settings`, { waitUntil: "networkidle" });
       await page.waitForTimeout(1_500);
-      await page.locator(".category-rail__item", { hasText: "Content" }).first().click();
+      await page.locator('[data-test="settings-phone-category-content"]').click();
+      await page.waitForTimeout(1_200);
+      await page.locator('[data-test="section-index-content-calendars"]').click();
       await page.waitForTimeout(1_200);
       await page.locator(".content-settings").scrollIntoViewIfNeeded();
       await page.waitForTimeout(800);
@@ -602,7 +799,10 @@ async function main() {
     toWebp("phone-content");
 
     const outputFiles = readdirSync(OUT_DIR).filter(name => /\.(webp|gif)$/.test(name));
-    const totalBytes = outputFiles.reduce((sum, name) => sum + statSync(join(OUT_DIR, name)).size, 0);
+    const totalBytes = outputFiles.reduce(
+      (sum, name) => sum + statSync(join(OUT_DIR, name)).size,
+      0
+    );
     log(`done → ${OUT_DIR}`);
     for (const name of outputFiles) {
       log(`  ${name} ${(statSync(join(OUT_DIR, name)).size / 1024).toFixed(0)} KB`);
@@ -617,7 +817,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error(`[tour] ${error.stack || error.message}`);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch(error => {
+    console.error(`[tour] ${error.stack || error.message}`);
+    process.exit(1);
+  });
+}
