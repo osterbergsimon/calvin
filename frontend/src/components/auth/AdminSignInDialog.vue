@@ -180,7 +180,13 @@ async function submit() {
 
   submitting.value = true;
   try {
-    await auth.login(password.value);
+    // The sign-in is only a success if the server can read the session back; a
+    // cookie the browser did not keep already has its one error on the rail.
+    const kept = await auth.login(password.value);
+    if (!kept) {
+      auth.closeSignIn();
+      return;
+    }
     // Never replay the request: close, restore focus and let the person choose again.
     notifications.notify({ severity: "success", message: action.value.toast });
     auth.closeSignIn();

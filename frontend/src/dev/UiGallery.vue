@@ -1157,7 +1157,6 @@ onMounted(syncGalleryColours);
    the chip's own focused rule (transform: none) win, as it does for a real
    hover, so the focused shot proves the ring is not scaled under the clip. */
 :where(.ui-gallery__chip-cell--hover) :deep(.event-item) {
-  opacity: 0.9;
   transform: scale(1.02);
 }
 

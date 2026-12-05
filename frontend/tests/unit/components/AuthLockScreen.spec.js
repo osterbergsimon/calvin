@@ -4,6 +4,7 @@ import { nextTick } from "vue";
 import api from "@/services/api";
 import { useAuthStore } from "@/stores/auth";
 import { useConfigStore } from "@/stores/config";
+import { useNotificationsStore } from "@/stores/notifications";
 import PhoneSetupCard from "@/components/ui/PhoneSetupCard.vue";
 import AuthLockScreen from "@/components/settings/auth/AuthLockScreen.vue";
 
@@ -157,6 +158,51 @@ describe("AuthLockScreen", () => {
       "Settings can't check whether you're signed in. Check that Calvin is running and this device is on the same network."
     );
   });
+
+  it.each([
+    ["sign-in", true, { "auth-signin-password": "correct horse" }],
+    [
+      "first-run setup",
+      false,
+      {
+        "auth-setup-code": "ABCD-EFGH",
+        "auth-setup-password": "correct horse",
+        "auth-setup-repeat": "correct horse",
+      },
+    ],
+  ])(
+    "stays signed out while %s is unconfirmed, then shows one error for a lost cookie (CLV-526)",
+    async (_name, configured, fields) => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+      auth.applyStatus({ configured, authenticated: false });
+      let answerStatus;
+      api.get.mockImplementation(url =>
+        url === "/auth/status"
+          ? new Promise(resolve => (answerStatus = resolve))
+          : Promise.resolve({ data: {} })
+      );
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      const wrapper = mountLock();
+
+      for (const [id, value] of Object.entries(fields)) await wrapper.get(`#${id}`).setValue(value);
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+
+      // Settings swaps the lock screen for its sections on this flag, and their
+      // admin reads would open the second sign-in prompt.
+      expect(auth.authenticated).toBe(false);
+
+      answerStatus({ data: { configured: true, authenticated: false } });
+      await flushPromises();
+
+      expect(auth.authenticated).toBe(false);
+      expect(auth.status).toBe("locked");
+      expect(auth.dialog.open).toBe(false);
+      expect(notifications.items.map(item => item.severity)).toEqual(["error"]);
+      api.get.mockReset();
+    }
+  );
 
   it("validates the setup fields on submit before sending a request", async () => {
     const auth = useAuthStore();

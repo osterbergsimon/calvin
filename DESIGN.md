@@ -47,7 +47,8 @@ Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e
 
 `--focus-ring: color-mix(in srgb, var(--focus) 75%, var(--ink))` in the light theme and `var(--focus)` in
 the dark one. Orange means action, selection or focus only. Calendar chips use the `--event-1` … `--event-8`
-palette and pick `--on-event-ink` or `--on-event-ink-dark` by the fill's luminance.
+palette and pick `--on-event-ink` (white) or `--on-event-ink-dark` (black) by the fill's luminance;
+the pair clears 4.5:1 on any fill, custom and saved colours included.
 
 ## Type
 
@@ -119,7 +120,9 @@ a clock bar gets no weights: it is a statusbar layout.
   and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
   `gallery-calendar-chip`; default, focused, selected, focused+selected, focused with a forced hover,
   long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
-  top-right edge.
+  top-right edge. Chip text stays at the full ink: neither the continuation text nor the hover
+  state (a lift only) fades it with opacity, so every shipped event colour keeps 4.5:1 at the
+  dense size.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
@@ -139,7 +142,9 @@ a clock bar gets no weights: it is a statusbar layout.
   fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
   click leaves it where it is, since touch cannot scroll a clipped list back. The list is
   corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
-  and move the scroll offset.
+  and move the scroll offset. The header picks segments or a pill for the view selector from its own
+  width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
+  `calendar-header-first-paint.spec.js` cover it).
 
 ### Screens settings
 
@@ -258,14 +263,39 @@ specs mock every API route.
   location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
   sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
   stage (400px for short content, 460px for long content).
+- 2026-12-04 — CLV-521: a sign-in that answers OK is confirmed with a server status read. If the
+  server cannot read the new session, the success toast is never shown and one persistent
+  error-toned rail message says so, in `--err` with no new token. A later admin 401 can still be an
+  expired or revoked session, so it opens the normal sign-in prompt, and a retry after the error
+  does too: an admin action is never answered with nothing. The person is told to open Calvin at
+  its own address and allow cookies for it.
+- 2026-12-04 — CLV-526: nothing shows as signed in until that status read has answered. The lock
+  screen, first-run setup and the sign-in dialog stay as they are, with the button busy ("Signing
+  in…", "Setting password…"), so no unlocked section mounts on an unconfirmed session and a lost
+  cookie never raises a second sign-in prompt. An unanswered status read is retried once with
+  longer to answer (20 s). If that fails too, nothing is shown as signed in: the lock screen or
+  dialog stays with the existing "Couldn't reach Calvin" note, and first-run setup moves on to the
+  sign-in card, because the password has been set.
 - 2026-12-04 — CLV-519: a focused week/day chip at the edge of a clipped day cell is scrolled fully
   into the list. The browser's focus scroll stops on a whole pixel and the list's rounded scroll
   height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of
   bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
   chip at the bottom of an overflowing cell.
+- 2026-12-04 — CLV-530: the calendar chip's continuation text no longer sits under an `opacity:
+  0.9`; that dimmed the chip ink to 4.11:1 on `--event-4` at 9.6px. The text now uses the full ink
+  on every shipped `--event-N` (the palette test pins each to 4.5:1), and the gallery a11y spec
+  audits the chip section with `color-contrast` enabled at 390 and 800×480 in both themes.
+- 2026-12-04 — CLV-530 review: hovering a chip no longer fades it (`opacity: 0.9` gave 3.92:1 on
+  `--event-4`); the lift alone shows hover. `--on-event-ink-dark` went from `#10151a` to `#000000`,
+  because "More colours" red and teal reached only 4.34 and 4.25 with either ink; changing the ink
+  rather than the two swatches also covers custom and already saved colours. `eventInk.spec.js` pins
+  every swatch, every `--event-N` and a sweep of the colour cube to 4.5:1.
 - 2026-12-04 — CLV-519 review: the scroll correction applies to `:focus-visible` chips only, so a tap
   or click moves nothing. With effects full, easing border width, padding and
   margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
   `CalendarView` corrects the scroll again on `transitionend`.
+- 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
+  widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
+  has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).
 - 2026-12-04 — CLV-529: the Screens category's inline editors are components under
   `settings/categories/screens/`, with no visual change; their gallery is `/ui-gallery.html?section=screens`.

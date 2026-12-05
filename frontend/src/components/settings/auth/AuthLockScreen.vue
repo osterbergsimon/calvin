@@ -464,9 +464,9 @@ async function submitSetup() {
 
   submitting.value = true;
   try {
-    await auth.setup(password.value, setupCode.value.trim());
+    const kept = await auth.setup(password.value, setupCode.value.trim());
     resetSetupFields();
-    notifications.notify({ severity: "success", message: "Admin password set." });
+    if (kept) notifications.notify({ severity: "success", message: "Admin password set." });
   } catch (err) {
     const code = authErrorCode(err);
     if (err?.response?.status === 429 || code === "rate_limited") {

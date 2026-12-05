@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import api from "@/services/api";
 import { actionForUrl, authErrorCode, retryAfterSeconds, useAuthStore } from "@/stores/auth";
+import { useNotificationsStore } from "@/stores/notifications";
 
 function httpError(status, detail, options = {}) {
   return {
@@ -186,6 +187,104 @@ describe("auth store", () => {
 
       expect(auth.dialog.open).toBe(false);
     });
+  });
+
+  describe("login-ok-then-401 (CLV-521)", () => {
+    async function signIn(auth, status) {
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      if (status) api.get.mockResolvedValueOnce({ data: status });
+      return auth.login("correct horse");
+    }
+
+    it("shows one error and no success when the server cannot read the new session", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+
+      const kept = await signIn(auth, { configured: true, authenticated: false });
+
+      expect(kept).toBe(false);
+      expect(auth.authenticated).toBe(false);
+      expect(auth.status).toBe("locked");
+      const errors = notifications.items.filter(item => item.severity === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+      expect(notifications.items.some(item => item.severity === "success")).toBe(false);
+    });
+
+    it("keeps a confirmed session and still prompts normally for a later 401", async () => {
+      const auth = useAuthStore();
+
+      const kept = await signIn(auth, {
+        configured: true,
+        authenticated: true,
+        session: "device",
+      });
+
+      expect(kept).toBe(true);
+      expect(auth.authenticated).toBe(true);
+
+      const error = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
+      expect(auth.handleUnauthorized(error)).toBe(true);
+
+      expect(auth.dialog.open).toBe(true);
+      // An expired or revoked session is not the cookie-loss error.
+      expect(auth.authenticated).toBe(true);
+    });
+
+    it("prompts normally on an explicit retry after the cookie-loss error", async () => {
+      const auth = useAuthStore();
+      await signIn(auth, { configured: true, authenticated: false });
+      expect(auth.dialog.open).toBe(false);
+
+      const retry = httpError(401, { code: "admin_required" }, { url: "/system/reboot" });
+      expect(auth.handleUnauthorized(retry)).toBe(true);
+
+      expect(auth.dialog.open).toBe(true);
+      expect(retry.adminRequired).toBe(true);
+    });
+
+    it("retries an unanswered status read once, with longer to answer (CLV-526)", async () => {
+      const auth = useAuthStore();
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValueOnce({ data: { configured: true, authenticated: true } });
+
+      expect(await auth.login("correct horse")).toBe(true);
+
+      expect(auth.authenticated).toBe(true);
+      expect(api.get).toHaveBeenCalledTimes(2);
+      // Longer than the shared client's 10 s default.
+      expect(api.get.mock.calls[1][1].timeout).toBeGreaterThan(10000);
+    });
+
+    it.each([
+      ["sign-in", true, auth => auth.login("correct horse")],
+      ["first-run setup", false, auth => auth.setup("correct horse", "ABCD-EFGH")],
+    ])(
+      "does not publish %s when the status read is never answered (CLV-526)",
+      async (_name, configured, signIn) => {
+        const auth = useAuthStore();
+        const notifications = useNotificationsStore();
+        auth.applyStatus({ configured, authenticated: false });
+        api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+        // A refusal that carries a response (a 5xx) is no answer either, and must
+        // not reach the forms as if the sign-in itself had been refused.
+        api.get
+          .mockRejectedValueOnce(new Error("offline"))
+          .mockRejectedValueOnce(httpError(503, {}));
+
+        const error = await signIn(auth).catch(err => err);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error.response).toBeUndefined();
+        expect(auth.authenticated).toBe(false);
+        // The password was accepted, so one exists now: the way on is to sign in.
+        expect(auth.status).toBe("locked");
+        expect(auth.dialog.open).toBe(false);
+        expect(notifications.items).toHaveLength(0);
+      }
+    );
   });
 
   describe("action map", () => {

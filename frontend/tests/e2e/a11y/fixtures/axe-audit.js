@@ -32,11 +32,16 @@ const collapse = nodes =>
 /**
  * Run axe and split the results by impact.
  *
+ * Set `colorContrast` for a region whose ink sits on a runtime colour (the
+ * calendar chip's event fill), where the theme token suite cannot measure the
+ * pair and axe has to.
+ *
  * @param {import('@playwright/test').Page} page
- * @param {{ include?: string[], exclude?: string[] }} [options]
+ * @param {{ include?: string[], exclude?: string[], colorContrast?: boolean }} [options]
  */
 export async function auditPage(page, options = {}) {
-  let builder = new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(AXE_EXCLUDE_RULES);
+  let builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+  if (!options.colorContrast) builder = builder.disableRules(AXE_EXCLUDE_RULES);
   for (const selector of options.include || []) builder = builder.include(selector);
   for (const selector of options.exclude || []) builder = builder.exclude(selector);
 
@@ -63,7 +68,7 @@ export async function auditPage(page, options = {}) {
  * @param {import('@playwright/test').Page} page
  * @param {import('@playwright/test').TestInfo} testInfo
  * @param {string} label  where the audit ran, e.g. "kiosk/dark: Dashboard"
- * @param {{ include?: string[], exclude?: string[] }} [options]
+ * @param {{ include?: string[], exclude?: string[], colorContrast?: boolean }} [options]
  */
 export async function expectAccessible(page, testInfo, label, options = {}) {
   const byImpact = await auditPage(page, options);
