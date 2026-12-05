@@ -264,18 +264,23 @@ const handleFocus = () => {
   padding-right: calc(var(--chip-pad-inline) - 1px);
 }
 
+/* The selection ring sits inside the chip too, for the same reason: a 2px
+   --on-event band, then the ring (focus is the reverse: ring, then band). The
+   ring is darkened so it keeps 3:1 against that band, white or black, in every
+   built-in theme. */
 .event-item.selected {
+  --select-ring: color-mix(in srgb, var(--focus) 76%, var(--on-event-ink-dark));
   border: 2px solid var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 80%, transparent);
+  box-shadow: inset 0 0 0 2px var(--select-ring);
 }
 
-/* Selection replaces the focus box-shadow; keep the inset --on-event separator
-   so a focused + selected chip still has a visible ring around its ink. */
+/* Focused and selected shows both: the focus ring, its --on-event separator and
+   a 1px selection line inside it. */
 .event-item:focus.selected,
 .event-item.focused.selected {
   box-shadow:
     inset 0 0 0 2px var(--on-event, var(--on-event-ink)),
-    0 0 0 3px color-mix(in srgb, var(--focus) 80%, transparent);
+    inset 0 0 0 3px var(--select-ring);
 }
 
 /* Responsive styles for smaller screens and portrait mode */
@@ -383,22 +388,31 @@ const handleFocus = () => {
   }
 }
 
-/* A focused chip keeps its whole box inside the cell: the endcap margins and
-   the hover lift would otherwise push it under the day-cell clip. This comes
-   after the responsive margins so it wins at every width. */
+/* A focused or selected chip keeps its whole box inside the cell: the endcap
+   margins and the hover lift would otherwise push it under the day-cell clip.
+   This comes after the responsive margins so it wins at every width. */
 .event-item:focus,
-.event-item.focused {
+.event-item.focused,
+.event-item.selected {
   margin-inline: 0;
   transform: none;
 }
 .event-item:focus:hover,
-.event-item.focused:hover {
+.event-item.focused:hover,
+.event-item.selected:hover {
   transform: none;
 }
 
 /* High Contrast thickens the outline and keeps it inside the cell, so focus
    changes thickness as well as colour and the day cell cannot clip it. */
 @media (forced-colors: active) {
+  /* Box shadows are dropped here, so selection is a Highlight line inside the
+     chip's border. The focus rule follows and wins on a chip that is both. */
+  .event-item.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+
   .event-item:focus,
   .event-item.focused {
     outline: 4px solid Highlight;

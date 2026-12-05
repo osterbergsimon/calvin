@@ -138,6 +138,75 @@ async function narrowChipCheck(page, expectedRestingHeight) {
   }
 }
 
+// CLV-531: a day cell clips everything outside the chip, so the selection mark
+// has to be painted inside it, and forced colours (which drops box shadows) has
+// to keep a selected chip apart from an unselected one.
+test.describe("ui gallery selected calendar chip", () => {
+  const read = (page, id) =>
+    page.locator(`[data-test="${id}"] .event-item`).evaluate(el => {
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      const list = el.parentElement.getBoundingClientRect();
+      return {
+        // Split between layers, not inside a colour function's commas.
+        shadows: style.boxShadow === "none" ? [] : style.boxShadow.split(/,(?![^(]*\))/),
+        gaps: [box.top - list.top, list.right - box.right, box.left - list.left],
+        paint: [
+          style.outlineStyle === "none" ? "none" : `${style.outlineWidth} ${style.outlineColor}`,
+          style.boxShadow,
+          style.borderTopColor,
+          style.borderRightStyle,
+          style.backgroundColor,
+        ].join(" | "),
+        outline: [style.outlineStyle, style.outlineWidth, style.outlineOffset],
+      };
+    });
+
+  for (const theme of THEMES) {
+    test(`${theme}: the selection mark is painted inside the cell`, async ({ page }) => {
+      await openGallery(page, theme);
+      for (const id of [
+        "gallery-chip-selected-edge",
+        "gallery-chip-selected-middle",
+        "gallery-chip-selected-hover",
+        "gallery-chip-selected-focused-middle",
+      ]) {
+        const { shadows, gaps } = await read(page, id);
+        expect(shadows.length, `${id}: no selection mark`).toBeGreaterThan(0);
+        for (const layer of shadows) {
+          expect(layer, `${id}: an outer shadow is clipped by the cell`).toContain("inset");
+        }
+        for (const gap of gaps) {
+          expect(gap, `${id}: chip box leaves its clipping cell`).toBeGreaterThanOrEqual(-0.5);
+        }
+      }
+      // The four states are told apart by what is painted.
+      const states = await Promise.all(
+        [
+          "gallery-chip-middle",
+          "gallery-chip-selected-middle",
+          "gallery-chip-focused-multiday",
+          "gallery-chip-selected-focused-middle",
+        ].map(async id => (await read(page, id)).paint)
+      );
+      expect(new Set(states).size, states.join("\n")).toBe(4);
+    });
+
+    test(`${theme}: forced colours marks a selected chip`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: "active" });
+      await openGallery(page, theme);
+      const rest = await read(page, "gallery-chip-middle");
+      const selected = await read(page, "gallery-chip-selected-middle");
+      expect(selected.paint).not.toBe(rest.paint);
+      expect(selected.outline).toEqual(["solid", "2px", "-4px"]);
+      // Focus stays the heavier band, on a selected chip too.
+      for (const id of ["gallery-chip-focused-multiday", "gallery-chip-selected-focused-middle"]) {
+        expect((await read(page, id)).outline).toEqual(["solid", "4px", "-4px"]);
+      }
+    });
+  }
+});
+
 test.describe("ui gallery palettes", () => {
   test("the switcher reaches every built-in theme in light and dark", async ({ page }) => {
     await page.goto("/ui-gallery.html?theme=calvin");
@@ -216,12 +285,14 @@ for (const viewport of VIEWPORTS) {
         // Follow-up calvin-4qdt: generate the baselines in CI, then delete
         // this addStyleTag. FieldTable (screen schedule) waits on the same
         // follow-up; its own unit spec covers the block meanwhile.
+        // CLV-531: so is the chip's selection block; "selected calendar chip"
+        // below and the a11y gallery audit cover it.
         // CLV-515: EventDetailPanel is newer than these baselines too; the
         // phone event-detail-panel spec and the a11y gallery audit cover it
         // until the same follow-up regenerates the full-page shots.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,

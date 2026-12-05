@@ -120,7 +120,11 @@ a clock bar gets no weights: it is a statusbar layout.
   and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
   `gallery-calendar-chip`; default, focused, selected, focused+selected, focused with a forced hover,
   long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
-  top-right edge. Chip text stays at the full ink: neither the continuation text nor the hover
+  top-right edge; selected on a multi-day chip, a long title, under a forced hover, with focus and
+  at that edge. Selection is painted inside the chip: a 2px `--on-event` band, then a 2px
+  `--select-ring` (`--focus` mixed 76% with `--on-event-ink-dark`, 3:1 against either ink); focus
+  and selection together keep the focus ring and band and add a 1px selection line. In forced
+  colours a selected chip gets a 2px `Highlight` line inside its border. Chip text stays at the full ink: neither the continuation text nor the hover
   state (a lift only) fades it with opacity, so every shipped event colour keeps 4.5:1 at the
   dense size.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
@@ -276,3 +280,8 @@ specs mock every API route.
 - 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
   widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
   has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).
+- 2026-12-05 — CLV-531: the selected calendar chip's 3px outer halo is gone, because the day cell
+  clipped it. Selection is now inside the chip, the reverse of focus (band outside, ring inside),
+  with a local `--select-ring` darkened from `--focus` so it keeps 3:1 against a white or black
+  band. A selected chip also drops its endcap margins and hover lift, and forced colours, which
+  drops box shadows, draws a `Highlight` line so selected differs from unselected.

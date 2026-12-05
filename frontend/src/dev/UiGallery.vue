@@ -157,7 +157,7 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected">
             <span class="ui-gallery__chip-label">Selected</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -169,7 +169,7 @@
               />
             </div>
           </div>
-          <div class="ui-gallery__chip-cell">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused-selected">
             <span class="ui-gallery__chip-label">Focused and selected</span>
             <div class="ui-gallery__chip-events">
               <CalendarEventItem
@@ -265,6 +265,89 @@
               :day-date="galleryChipDate"
               is-focused
             />
+          </div>
+        </div>
+
+        <!-- CLV-531: selection states. Newer than the full-page baselines, so
+             ui-gallery.spec.js hides this block from them (calvin-4qdt). -->
+        <div data-test="gallery-chip-selected-states">
+          <h3 class="ui-gallery__group">Selected, inside the cell</h3>
+          <div class="ui-gallery__chip-grid">
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, not selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-focused-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, focused and selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-focused
+                  is-selected
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-long">
+              <span class="ui-gallery__chip-label">Long title, selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.long"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+            <div
+              class="ui-gallery__chip-cell ui-gallery__chip-cell--hover"
+              data-test="gallery-chip-selected-hover"
+            >
+              <span class="ui-gallery__chip-label">Selected, forced hover</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.default"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+          </div>
+          <h3 class="ui-gallery__group">Selected at the cell's top-right edge</h3>
+          <div class="ui-gallery__chip-edge-cell" data-test="gallery-chip-selected-edge">
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-selected
+              />
+            </div>
           </div>
         </div>
 
