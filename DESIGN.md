@@ -124,9 +124,11 @@ a clock bar gets no weights: it is a statusbar layout.
   at that edge. Selection is painted inside the chip: a 2px `--on-event` band, then a 2px
   `--select-ring` (`--focus` mixed 76% with `--on-event-ink-dark`, 3:1 against either ink); focus
   and selection together keep the focus ring and band and add a 1px selection line. In forced
-  colours a selected chip gets a 2px `Highlight` line inside its border. Chip text stays at the full ink: neither the continuation text nor the hover
-  state (a lift only) fades it with opacity, so every shipped event colour keeps 4.5:1 at the
-  dense size.
+  colours focus is a solid 4px `Highlight` outline and selection a 2px dashed line (a `::after`,
+  not the outline) just inside the border: `Highlight` on a selected chip, `Canvas` over the focus
+  band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
+  at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
+  opacity, so every shipped event colour keeps 4.5:1 at the dense size.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
@@ -285,3 +287,7 @@ specs mock every API route.
   with a local `--select-ring` darkened from `--focus` so it keeps 3:1 against a white or black
   band. A selected chip also drops its endcap margins and hover lift, and forced colours, which
   drops box shadows, draws a `Highlight` line so selected differs from unselected.
+- 2026-12-05 — CLV-531 review: in forced colours selection can no longer share the outline with focus
+  (focus covered it, so the chip just opened showed no selection). It is a dashed `::after` line that
+  stays inside the 4px the text already clears, so nothing rewraps; on a focused chip its dashes are
+  `Canvas` over the `Highlight` band.

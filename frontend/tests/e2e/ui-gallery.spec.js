@@ -192,17 +192,52 @@ test.describe("ui gallery selected calendar chip", () => {
       expect(new Set(states).size, states.join("\n")).toBe(4);
     });
 
-    test(`${theme}: forced colours marks a selected chip`, async ({ page }) => {
+    test(`${theme}: forced colours tells selection and focus apart`, async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active" });
       await openGallery(page, theme);
-      const rest = await read(page, "gallery-chip-middle");
-      const selected = await read(page, "gallery-chip-selected-middle");
-      expect(selected.paint).not.toBe(rest.paint);
-      expect(selected.outline).toEqual(["solid", "2px", "-4px"]);
-      // Focus stays the heavier band, on a selected chip too.
-      for (const id of ["gallery-chip-focused-multiday", "gallery-chip-selected-focused-middle"]) {
-        expect((await read(page, id)).outline).toEqual(["solid", "4px", "-4px"]);
+      await page.addStyleTag({ content: ".event-item { transition: none !important; }" });
+      // One chip walked through the four states, so only the state differs.
+      const chip = page.locator('[data-test="gallery-chip-middle"] .event-item');
+      const states = {};
+      for (const [name, classes] of [
+        ["rest", []],
+        ["selected", ["selected"]],
+        ["focused", ["focused"]],
+        ["both", ["focused", "selected"]],
+      ]) {
+        await chip.evaluate((el, classes) => {
+          el.classList.toggle("focused", classes.includes("focused"));
+          el.classList.toggle("selected", classes.includes("selected"));
+        }, classes);
+        states[name] = {
+          ...(await chip.evaluate(el => {
+            const style = getComputedStyle(el);
+            const line = getComputedStyle(el, "::after");
+            return {
+              band:
+                style.outlineStyle === "none"
+                  ? "none"
+                  : `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset}`,
+              line: line.content === "none" ? "none" : line.borderTopStyle,
+            };
+          })),
+          pixels: (await chip.screenshot()).toString("base64"),
+        };
       }
+      // Focus is the solid 4px band and selection is a dashed line: two shapes,
+      // and a chip that is both carries both.
+      const marks = Object.fromEntries(
+        Object.entries(states).map(([name, { band, line }]) => [name, { band, line }])
+      );
+      expect(marks).toEqual({
+        rest: { band: "none", line: "none" },
+        selected: { band: "none", line: "dashed" },
+        focused: { band: "solid 4px -4px", line: "none" },
+        both: { band: "solid 4px -4px", line: "dashed" },
+      });
+      // The line has to reach the screen, over the focus band too.
+      const painted = new Set(Object.values(states).map(state => state.pixels));
+      expect(painted.size, "two states paint the same pixels").toBe(4);
     });
   }
 });

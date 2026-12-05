@@ -406,17 +406,29 @@ const handleFocus = () => {
 /* High Contrast thickens the outline and keeps it inside the cell, so focus
    changes thickness as well as colour and the day cell cannot clip it. */
 @media (forced-colors: active) {
-  /* Box shadows are dropped here, so selection is a Highlight line inside the
-     chip's border. The focus rule follows and wins on a chip that is both. */
-  .event-item.selected {
-    outline: 2px solid Highlight;
-    outline-offset: -4px;
-  }
-
   .event-item:focus,
   .event-item.focused {
     outline: 4px solid Highlight;
     outline-offset: -4px;
+  }
+
+  /* Box shadows are dropped here, and the outline belongs to focus, so
+     selection is a dashed line of its own just inside the 2px border. It takes
+     no layout room, and stays within the 4px that the text already clears. */
+  .event-item.selected::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dashed Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* On a focused chip that line lies over the Highlight band, so its dashes
+     turn Canvas to stay visible. */
+  .event-item:focus.selected::after,
+  .event-item.focused.selected::after {
+    border-color: Canvas;
   }
 }
 </style>
