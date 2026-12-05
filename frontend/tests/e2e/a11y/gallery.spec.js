@@ -7,7 +7,7 @@
  */
 import { expect } from "@playwright/test";
 import { expectAccessible, test } from "./fixtures/axe-audit.js";
-import { THEMES, VIEWPORTS } from "./fixtures/viewports.js";
+import { PHONE, THEMES, VIEWPORTS } from "./fixtures/viewports.js";
 
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
@@ -54,6 +54,57 @@ for (const viewport of VIEWPORTS) {
         await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery confirm`);
 
         expect(consoleErrors).toEqual([]);
+      });
+    });
+  }
+}
+
+/**
+ * Colour contrast is normally owned by the theme token suite. The calendar chip
+ * is the exception: its text is painted on the event's own runtime colour (and
+ * until CLV-530 dimmed itself with opacity), so the token suite cannot measure
+ * the pair and axe has to. Audit the chip section at the phone size and the
+ * 800×480 wall kiosk, in both themes.
+ */
+const CHIP_CONTRAST_VIEWPORTS = [
+  { name: "phone", size: PHONE },
+  { name: "kiosk 800x480", size: { width: 800, height: 480 } },
+];
+
+for (const viewport of CHIP_CONTRAST_VIEWPORTS) {
+  for (const theme of THEMES) {
+    test.describe(`${viewport.name} · ${theme}: ui gallery calendar chip contrast`, () => {
+      test.use({ viewport: viewport.size });
+
+      test("every calendar chip keeps its text readable", async ({ page }, testInfo) => {
+        await page.goto(`/ui-gallery.html?theme=${theme}`);
+        const section = page.locator('[data-test="gallery-calendar-chip"]');
+        await expect(section).toBeVisible();
+
+        // The continuation states put text on the event fill, which is where
+        // the dimmed ink used to fail; make sure axe sees one.
+        await expect(section.locator(".continuation-text").first()).toBeVisible();
+
+        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: calendar chip`, {
+          include: ['[data-test="gallery-calendar-chip"]'],
+          colorContrast: true,
+        });
+      });
+
+      test("a hovered continuation chip keeps its text readable", async ({ page }, testInfo) => {
+        await page.goto(`/ui-gallery.html?theme=${theme}`);
+        const section = page.locator('[data-test="gallery-calendar-chip"]');
+        const chip = section.locator(".event-item:has(.continuation-text)").first();
+
+        await chip.hover();
+        // Wait for the hover lift to finish, so axe measures the settled state.
+        await chip.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        expect(await chip.evaluate(el => el.matches(":hover"))).toBe(true);
+
+        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: hovered chip`, {
+          include: ['[data-test="gallery-calendar-chip"] .event-item:hover'],
+          colorContrast: true,
+        });
       });
     });
   }
