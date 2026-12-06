@@ -228,6 +228,12 @@ The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone
 Shots are 390 and 1280 px, light and dark. The clock bar's dashboard and editor need a login, so their e2e
 specs mock every API route.
 
+## Open questions
+
+- 2026-12-06 — How the Mealie card should look: three directions (plugin only; card-grid states, aligned
+  44px rows and a today mark; a "Tonight" hero layout) with mocks, waiting for the owner's pick
+  ([2026-12-06-mealie-card-directions.md](docs/design/2026-12-06-mealie-card-directions.md), calvin-glgq).
+
 ## Decisions
 
 - 2026-11-04 — Clock bar editor spec: one resolved design, real bar components in the preview.

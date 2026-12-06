@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mealie card: directions</title>
+<!--
+  Overview of the Mealie card mocks (CLV-537). Each frame is card.html at a real screen size,
+  scaled down here; open a frame's link to see it at full size. The write-up is
+  docs/design/2026-12-06-mealie-card-directions.md.
+-->
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../../../../frontend/src/styles/theme.css" />
+<style>
+  body { margin: 0; background: var(--bg-0); color: var(--ink); font-family: var(--font-ui); line-height: 1.5; }
+  main { max-width: 1320px; margin: 0 auto; padding: var(--gap-6) var(--gap-4); }
+  h1 { font-size: var(--text-display); font-weight: var(--weight-title); margin: 0 0 var(--gap-2); }
+  h2 { font-size: var(--text-title); font-weight: var(--weight-title); margin: var(--gap-8) 0 var(--gap-1); }
+  main > p, section > p { max-width: 72ch; margin: 0 0 var(--gap-3); color: var(--ink-2); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--gap-4); }
+  figure { margin: 0; }
+  figcaption { font-size: var(--text-meta); color: var(--ink-2); margin-top: var(--gap-1); }
+  figcaption a { color: var(--ink); }
+  a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  /* On a phone a wide frame is cropped to the column; its link opens it whole. */
+  figure { max-width: 100%; }
+  .frame { max-width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg-1); }
+  .frame iframe { border: 0; transform-origin: 0 0; display: block; }
+  .w800 { width: 400px; height: 240px; } .w800 iframe { width: 800px; height: 480px; transform: scale(.5); }
+  .w390 { width: 195px; height: 422px; } .w390 iframe { width: 390px; height: 844px; transform: scale(.5); }
+  .w1280 { width: 480px; height: 300px; } .w1280 iframe { width: 1280px; height: 800px; transform: scale(.375); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mealie card: three directions</h1>
+  <p>The same week in every frame: Sunday 6 December is today, Wednesday has nothing planned, Friday's pizza
+    night has no recipe. Frames are the real screen sizes scaled down; each link opens the frame at full size.
+    A is the plugin alone, B adds to the card renderer every card plugin uses, C is a new layout with tonight's
+    dinner first.</p>
+  <div id="sections"></div>
+</main>
+<script>
+  const SECTIONS = [
+    ["current", "Today (calvin-plugins PR #37)", "What the card draws now. The real-app shots of these states are in the lane's shots folder."],
+    ["a", "A: the plugin alone", "Every day of the week is listed and the failure is worded for the wall. The card renderer is unchanged."],
+    ["b", "B: the card renderer grows (recommended)", "Proper empty and failure states, rows that line up and are a full tap target, and today marked the way the calendar marks it."],
+    ["c", "C: tonight first", "Tonight's dinner with its photo, the rest of the week as a list. Needs a new built-in layout and a way to bring Mealie's photos to the screen."],
+  ];
+  const STATES = { current: ["week", "empty", "error"], a: ["week", "empty", "error"], b: ["week", "empty", "error", "stale"], c: ["week", "noimage", "empty", "error"] };
+  const NAMES = { week: "A normal week", empty: "Nothing planned", error: "Can't reach Mealie", stale: "Can't update, last week kept", noimage: "No recipe photo" };
+  const frame = (dir, state, size, theme, layout = "single") => {
+    const url = `card.html?dir=${dir}&state=${state}&theme=${theme}&layout=${layout}`;
+    const label = `${NAMES[state]}, ${size.replace("x", "×")}${layout === "split" ? " beside the calendar" : ""}, ${theme}`;
+    const cls = size.startsWith("800") ? "w800" : size.startsWith("390") ? "w390" : "w1280";
+    return `<figure><div class="frame ${cls}"><iframe src="${url}" title="${label}" tabindex="-1"></iframe></div><figcaption><a href="${url}">${label}</a></figcaption></figure>`;
+  };
+  document.getElementById("sections").innerHTML = SECTIONS.map(([dir, title, text]) => {
+    const frames = STATES[dir].map(s => frame(dir, s, "800x480", "light")).join("") +
+      frame(dir, "week", "800x480", "dark") + frame(dir, "week", "390x844", "light") +
+      frame(dir, "week", "1280x800", "light") + frame(dir, "week", "1280x800", "dark", "split");
+    return `<section><h2>${title}</h2><p>${text}</p><div class="row">${frames}</div></section>`;
+  }).join("");
+</script>
+</body>
+</html>
