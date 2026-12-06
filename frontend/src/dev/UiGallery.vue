@@ -1066,7 +1066,7 @@ const galleryRibbonStates = [
   },
   {
     id: "single-day",
-    label: "One day, focused",
+    label: "One day, narrow, focused",
     ribbons: [
       {
         ribbon: galleryRibbon("single-day", { span: 1 }, { title: "Bins" }),

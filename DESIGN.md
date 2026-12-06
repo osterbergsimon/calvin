@@ -131,7 +131,7 @@ a clock bar gets no weights: it is a statusbar layout.
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day; timed rows: default, focused,
+  long title, light event colour, one day (narrow); timed rows: default, focused,
   selected, focused+selected, long title). The week strip and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
   `--bg-1` band, selection a `--bg-1` band then the `--select-ring` (the chip's mix), and both keep the focus
