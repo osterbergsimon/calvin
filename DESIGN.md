@@ -314,3 +314,11 @@ specs mock every API route.
   (focus covered it, so the chip just opened showed no selection). It is a dashed `::after` line that
   stays inside the 4px the text already clears, so nothing rewraps; on a focused chip its dashes are
   `Canvas` over the `Highlight` band.
+- 2026-12-06 — CLV-535 (calvin-fk7q): sign-in polish, no new token or component. After any answer to a
+  sign-in (a lost cookie, an unanswered status read) the lock screen, first-run setup and the dashboard
+  dialog put keyboard focus back on the password, unless a handler already chose a field or the device is
+  touch (a keyboard would pop up unasked); the field is disabled while the request is out, which drops focus
+  to the page. The cookie-loss rail message is one message: a repeat replaces it and a confirmed sign-in
+  dismisses it. First-run setup whose status read goes unanswered says "Your admin password is set. Sign in
+  with it once Calvin answers." in the card's notice. During the slower retry of that read the button and
+  the polite live region say "Still waiting for Calvin…".

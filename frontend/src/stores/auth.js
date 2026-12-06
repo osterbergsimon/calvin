@@ -115,12 +115,17 @@ const SESSION_NOT_KEPT_MESSAGE =
 // the shared client's default to answer.
 const STATUS_RETRY_TIMEOUT = 20000;
 
-async function readNewSession() {
+async function readNewSession(onSlow) {
   try {
     return (await api.get("/auth/status"))?.data;
   } catch (err) {
     logError("[auth]", "status read after sign-in failed; retrying once", err);
-    return (await api.get("/auth/status", { timeout: STATUS_RETRY_TIMEOUT }))?.data;
+    onSlow?.(true);
+    try {
+      return (await api.get("/auth/status", { timeout: STATUS_RETRY_TIMEOUT }))?.data;
+    } finally {
+      onSlow?.(false);
+    }
   }
 }
 
@@ -145,7 +150,19 @@ export const useAuthStore = defineStore("auth", () => {
   // late Set-Cookie cannot bring a signed-out session back.
   let touchInFlight = null;
 
+  // The status read that confirms a sign-in is on its retry: the forms say Calvin
+  // is slow to answer instead of sitting on "Signing in…" for half a minute.
+  const confirmSlow = ref(false);
+  // The rail message for a cookie the browser did not keep: one at a time.
+  let cookieLossId = null;
+
   const checking = computed(() => status.value === "checking");
+
+  function dismissCookieLoss() {
+    if (cookieLossId === null) return;
+    useNotificationsStore().dismiss(cookieLossId);
+    cookieLossId = null;
+  }
 
   function applyStatus(data) {
     configured.value = Boolean(data?.configured);
@@ -184,7 +201,7 @@ export const useAuthStore = defineStore("auth", () => {
   async function confirmSignIn(signIn) {
     let read;
     try {
-      read = await readNewSession();
+      read = await readNewSession(slow => (confirmSlow.value = slow));
     } catch (err) {
       logError("[auth]", "could not confirm the new session", err);
       // The password was accepted, so one exists now: first-run setup is over.
@@ -192,7 +209,10 @@ export const useAuthStore = defineStore("auth", () => {
       if (status.value === "setup") status.value = "locked";
       // Not the request's own error: the forms would read a response on it as a
       // refused sign-in.
-      throw new Error("Sign-in unconfirmed: no status read answered", { cause: err });
+      const unconfirmed = new Error("Sign-in unconfirmed: no status read answered", { cause: err });
+      // The forms tell this apart from a refused password: the sign-in went through.
+      unconfirmed.signInUnconfirmed = true;
+      throw unconfirmed;
     }
     configured.value = true;
     signedOutReason.value = null;
@@ -202,7 +222,9 @@ export const useAuthStore = defineStore("auth", () => {
       sessionKind.value = null;
       idleSeconds.value = null;
       status.value = "locked";
-      useNotificationsStore().notify({
+      // A repeat replaces the message instead of stacking another under it.
+      dismissCookieLoss();
+      cookieLossId = useNotificationsStore().notify({
         severity: "error",
         eyebrow: "Sign-in",
         message: SESSION_NOT_KEPT_MESSAGE,
@@ -220,6 +242,8 @@ export const useAuthStore = defineStore("auth", () => {
     }
     authenticated.value = true;
     status.value = "authenticated";
+    // The cookie is kept after all: the earlier warning is no longer true.
+    dismissCookieLoss();
     return true;
   }
 
@@ -367,6 +391,7 @@ export const useAuthStore = defineStore("auth", () => {
     configured,
     authenticated,
     checking,
+    confirmSlow,
     dialog,
     signedOutReason,
     sessionKind,

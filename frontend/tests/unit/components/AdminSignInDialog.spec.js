@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { useAuthStore, actionForUrl } from "@/stores/auth";
 import { useNotificationsStore } from "@/stores/notifications";
 import api from "@/services/api";
@@ -98,6 +99,44 @@ describe("AdminSignInDialog", () => {
     const errors = notifications.items.filter(item => item.severity === "error");
     expect(errors).toHaveLength(1);
     expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+  });
+
+  it("puts focus back on the password when the status read goes unanswered (calvin-fk7q)", async () => {
+    const auth = useAuthStore();
+    auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
+    api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+    api.get.mockRejectedValue(new Error("timeout"));
+
+    wrapper = mountDialog();
+    await wrapper.get("#admin-signin-dialog-password").setValue("correct horse");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    api.get.mockReset();
+
+    expect(wrapper.text()).toContain("Couldn't reach Calvin.");
+    expect(document.activeElement).toBe(wrapper.get("#admin-signin-dialog-password").element);
+  });
+
+  it("says Calvin is slow to answer while the status read is retried (calvin-fk7q)", async () => {
+    const auth = useAuthStore();
+    auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
+    api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+    let answerRetry;
+    api.get
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockImplementationOnce(() => new Promise(resolve => (answerRetry = resolve)));
+
+    wrapper = mountDialog();
+    await wrapper.get("#admin-signin-dialog-password").setValue("correct horse");
+    await wrapper.get("form").trigger("submit");
+    await vi.waitFor(() => expect(auth.confirmSlow).toBe(true));
+    await nextTick();
+
+    expect(wrapper.text()).toContain("Still waiting for Calvin…");
+    expect(wrapper.get("button[type='submit']").text()).toContain("Still waiting for Calvin…");
+
+    answerRetry({ data: { configured: true, authenticated: true } });
+    await flushPromises();
   });
 
   it("offers a Show toggle that reveals the password (mock B1)", async () => {

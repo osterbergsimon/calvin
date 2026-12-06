@@ -54,7 +54,7 @@
             variant="primary"
             :disabled="rateLocked"
             :loading="submitting"
-            loading-label="Signing in…"
+            :loading-label="auth.confirmSlow ? SLOW_MESSAGE : 'Signing in…'"
           >
             Sign in
           </Button>
@@ -124,6 +124,16 @@ const {
   start: startCountdown,
 } = useRateLimitCountdown();
 const liveMessage = ref("");
+const SLOW_MESSAGE = "Still waiting for Calvin…";
+
+// The status read that confirms a sign-in is on its slow retry (up to ~30 s).
+watch(
+  () => auth.confirmSlow,
+  slow => {
+    if (slow) liveMessage.value = SLOW_MESSAGE;
+    else if (liveMessage.value === SLOW_MESSAGE) liveMessage.value = "";
+  }
+);
 
 watch(rateLocked, lockedNow => {
   if (lockedNow) {
@@ -209,7 +219,21 @@ async function submit() {
     }
   } finally {
     submitting.value = false;
+    restoreFocus();
   }
+}
+
+// The field is disabled while the sign-in is sent, and a disabled field gives up
+// focus. When the answer leaves focus on the page itself and the dialog is still
+// open, put it back, so the next Tab does not skip the password. Not on touch: a
+// keyboard would pop up unasked.
+function restoreFocus() {
+  if (isTouch.value) return;
+  nextTick(() => {
+    if (!auth.dialog.open || auth.dialog.mode !== "signin") return;
+    const active = document.activeElement;
+    if (!active || active === document.body) passwordField.value?.focus();
+  });
 }
 
 function openSettings() {
