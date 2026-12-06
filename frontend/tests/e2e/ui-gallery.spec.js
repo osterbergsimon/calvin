@@ -553,6 +553,8 @@ test.describe("ui gallery under forced colours", () => {
         canvasText: resolve("CanvasText"),
         highlight: resolve("Highlight"),
         highlightText: resolve("HighlightText"),
+        selectedItem: resolve("SelectedItem"),
+        selectedItemText: resolve("SelectedItemText"),
         buttonText: resolve("ButtonText"),
       };
     });
@@ -593,8 +595,10 @@ test.describe("ui gallery under forced colours", () => {
       const style = getComputedStyle(el);
       return { background: style.backgroundColor, colour: style.color };
     });
-    expect(fill.background).toBe(colours.highlight);
-    expect(fill.colour).toBe(colours.highlightText);
+    // The opaque pair: Highlight is translucent in Chromium, which plates the
+    // label (calvin-6apt; calendar-header-forced-colours.spec.js reads pixels).
+    expect(fill.background).toBe(colours.selectedItem);
+    expect(fill.colour).toBe(colours.selectedItemText);
 
     await selected.focus();
     const focus = await selected.evaluate(el => {
