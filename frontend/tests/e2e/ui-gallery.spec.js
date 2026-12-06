@@ -242,6 +242,190 @@ test.describe("ui gallery selected calendar chip", () => {
   }
 });
 
+// CLV-532: the month view's ribbons and timed rows sit in clipping boundaries
+// too (the week strip and the day's list), so focus and selection are painted
+// inside the row, the four states read apart, and forced colours keeps a
+// selected row apart from an unselected one.
+test.describe("ui gallery month view rows", () => {
+  const ROWS = {
+    ribbon: { selector: ".ribbon", text: ".ribbon-title", prefix: "gallery-ribbon" },
+    timed: { selector: ".timed-event", text: ".timed-title", prefix: "gallery-timed" },
+  };
+
+  const read = (page, kind, id) => {
+    const row = ROWS[kind];
+    return page.locator(`[data-test="${row.prefix}-${id}"] ${row.selector}`).evaluate(el => {
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      const cell = el.closest(".ui-gallery__month-strip, .ui-gallery__month-timed");
+      const clip = cell.getBoundingClientRect();
+      return {
+        // Split between layers, not inside a colour function's commas.
+        shadows: style.boxShadow === "none" ? [] : style.boxShadow.split(/,(?![^(]*\))/),
+        outline: [style.outlineStyle, style.outlineWidth, style.outlineOffset],
+        // The row may reach its clip's side edges, never pass them.
+        gaps: [box.left - clip.left, clip.right - box.right],
+        // Vertically the row may borrow the strip's own padding and gap, but
+        // not more than the clip's top and bottom edges.
+        paint: [
+          style.outlineStyle === "none" ? "none" : `${style.outlineWidth} ${style.outlineColor}`,
+          style.boxShadow,
+          style.borderTopColor,
+          style.borderTopWidth,
+        ].join(" | "),
+      };
+    });
+  };
+
+  // Where the title sits inside the clip, not inside its row: a focused ribbon
+  // grows past the lane it holds, and the text must stay where it was.
+  const textBox = (page, kind, id) => {
+    const row = ROWS[kind];
+    return page.locator(`[data-test="${row.prefix}-${id}"]`).evaluate(
+      (cell, [selector, textSelector]) => {
+        const el = cell.querySelector(selector);
+        const text = el.querySelector(textSelector).getBoundingClientRect();
+        const box = el
+          .closest(".ui-gallery__month-strip, .ui-gallery__month-timed")
+          .getBoundingClientRect();
+        return {
+          left: text.left - box.left,
+          right: box.right - text.right,
+          top: text.top - box.top,
+          bottom: box.bottom - text.bottom,
+        };
+      },
+      [row.selector, row.text]
+    );
+  };
+
+  for (const theme of THEMES) {
+    for (const [kind, ids] of Object.entries({
+      ribbon: [
+        "selected",
+        "focused-selected",
+        "continues-right-selected",
+        "continues-left-focused",
+      ],
+      timed: ["selected", "focused-selected", "focused"],
+    })) {
+      test(`${theme}: a ${kind} paints focus and selection inside its clip`, async ({ page }) => {
+        await openGallery(page, theme);
+        for (const id of ids) {
+          const { shadows, outline, gaps } = await read(page, kind, id);
+          expect(
+            shadows.length + (outline[0] === "none" ? 0 : 1),
+            `${kind} ${id}: no mark`
+          ).toBeGreaterThan(0);
+          for (const layer of shadows) {
+            expect(layer, `${kind} ${id}: an outer shadow is clipped`).toContain("inset");
+          }
+          if (outline[0] !== "none") {
+            expect(outline, `${kind} ${id}: the outline is not inside the box`).toEqual([
+              "solid",
+              "2px",
+              "-2px",
+            ]);
+          }
+          for (const gap of gaps) {
+            expect(gap, `${kind} ${id}: the row leaves its clip`).toBeGreaterThanOrEqual(-0.5);
+          }
+        }
+      });
+    }
+
+    for (const [kind, ids] of Object.entries({
+      ribbon: ["default", "focused", "selected", "focused-selected"],
+      timed: ["default", "focused", "selected", "focused-selected"],
+    })) {
+      test(`${theme}: a ${kind} tells rest, focus, selection and both apart`, async ({ page }) => {
+        await openGallery(page, theme);
+        const states = await Promise.all(ids.map(async id => (await read(page, kind, id)).paint));
+        expect(new Set(states).size, states.join("\n")).toBe(4);
+      });
+
+      test(`${theme}: a ${kind} keeps its text where it is through every state`, async ({
+        page,
+      }) => {
+        await openGallery(page, theme);
+        await page.addStyleTag({ content: "*, *::after { transition: none !important; }" });
+        const row = ROWS[kind];
+        // One row walked through the four states, so only the state differs.
+        const id = ids[0];
+        const el = page.locator(`[data-test="${row.prefix}-${id}"] ${row.selector}`);
+        const measured = {};
+        for (const [name, classes] of [
+          ["rest", []],
+          ["focused", ["focused"]],
+          ["selected", ["selected"]],
+          ["both", ["focused", "selected"]],
+        ]) {
+          await el.evaluate((node, classes) => {
+            node.classList.toggle("focused", classes.includes("focused"));
+            node.classList.toggle("selected", classes.includes("selected"));
+          }, classes);
+          measured[name] = await textBox(page, kind, id);
+        }
+        for (const name of ["focused", "selected", "both"]) {
+          for (const edge of ["left", "right", "top", "bottom"]) {
+            expect(measured[name][edge], `${name} moves the ${edge} of the text`).toBeCloseTo(
+              measured.rest[edge] + 0,
+              0
+            );
+          }
+        }
+      });
+    }
+
+    test(`${theme}: forced colours tells a selected row from a focused one`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: "active" });
+      await openGallery(page, theme);
+      await page.addStyleTag({ content: "*, *::after { transition: none !important; }" });
+      for (const kind of ["ribbon", "timed"]) {
+        const row = ROWS[kind];
+        const el = page.locator(`[data-test="${row.prefix}-default"] ${row.selector}`);
+        const states = {};
+        for (const [name, classes] of [
+          ["rest", []],
+          ["selected", ["selected"]],
+          ["focused", ["focused"]],
+          ["both", ["focused", "selected"]],
+        ]) {
+          await el.evaluate((node, classes) => {
+            node.classList.toggle("focused", classes.includes("focused"));
+            node.classList.toggle("selected", classes.includes("selected"));
+          }, classes);
+          states[name] = {
+            ...(await el.evaluate(node => {
+              const style = getComputedStyle(node);
+              const line = getComputedStyle(node, "::after");
+              return {
+                band:
+                  style.outlineStyle === "none"
+                    ? "none"
+                    : `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset}`,
+                line: line.content === "none" ? "none" : line.borderTopStyle,
+              };
+            })),
+            pixels: (await el.screenshot()).toString("base64"),
+          };
+        }
+        const marks = Object.fromEntries(
+          Object.entries(states).map(([name, { band, line }]) => [name, { band, line }])
+        );
+        expect(marks, kind).toEqual({
+          rest: { band: "none", line: "none" },
+          selected: { band: "none", line: "dashed" },
+          focused: { band: "solid 4px -4px", line: "none" },
+          both: { band: "solid 4px -4px", line: "dashed" },
+        });
+        const painted = new Set(Object.values(states).map(state => state.pixels));
+        expect(painted.size, `${kind}: two states paint the same pixels`).toBe(4);
+      }
+    });
+  }
+});
+
 test.describe("ui gallery palettes", () => {
   test("the switcher reaches every built-in theme in light and dark", async ({ page }) => {
     await page.goto("/ui-gallery.html?theme=calvin");
@@ -322,12 +506,14 @@ for (const viewport of VIEWPORTS) {
         // follow-up; its own unit spec covers the block meanwhile.
         // CLV-531: so is the chip's selection block; "selected calendar chip"
         // below and the a11y gallery audit cover it.
+        // CLV-532: so is the month view's ribbon and timed-row block; "month
+        // view rows" above and the a11y gallery audit cover it.
         // CLV-515: EventDetailPanel is newer than these baselines too; the
         // phone event-detail-panel spec and the a11y gallery audit cover it
         // until the same follow-up regenerates the full-page shots.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"], [data-test="gallery-month-events"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,

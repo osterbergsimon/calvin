@@ -129,7 +129,18 @@ a clock bar gets no weights: it is a statusbar layout.
   band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
   at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
-- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
+- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
+  `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
+  long title, light event colour, one day; timed rows: default, focused,
+  selected, focused+selected, long title). The week strip and the day's list clip, so every mark is painted
+  inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
+  `--bg-1` band, selection a `--bg-1` band then the `--select-ring` (the chip's mix), and both keep the focus
+  ring and band with a 1px selection line. In forced colours focus is a solid 4px `Highlight` outline and
+  selection a 2px dashed `::after` just inside the border (`Canvas` over the focus band). A ribbon is only
+  11.6px tall, so a focused or selected one borrows 3px above and below from the strip's gaps (padding with
+  an equal negative margin), drops its endcap margins and mask, and gives back border and margin in its
+  padding: nothing around it and none of its text moves. A timed row's 24px holds the marks itself; its
+  resting inline padding is 0.3rem, of which a transparent 2px border is the ring's place.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -314,3 +325,9 @@ specs mock every API route.
   (focus covered it, so the chip just opened showed no selection). It is a dashed `::after` line that
   stays inside the 4px the text already clears, so nothing rewraps; on a focused chip its dashes are
   `Canvas` over the `Highlight` band.
+- 2026-12-06 — CLV-532: month-view ribbons and timed rows take the chip's pattern: focus and selection are
+  painted inside the row (the week strip and the day's list clip), they read apart at rest, focused,
+  selected and both, and forced colours gets a 4px `Highlight` focus outline and a 2px dashed selection
+  line (dashes mean nothing else on a ribbon, whose "continues" is a chevron). A ribbon borrows 3px above
+  and below from the strip's gaps while focused or selected instead of growing its lane; a timed row's
+  inline padding is 0.3rem at rest.

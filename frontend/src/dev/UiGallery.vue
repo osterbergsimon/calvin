@@ -375,6 +375,57 @@
         </div>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-month-events">
+        <h2 class="ui-gallery__heading">CalendarRibbon and CalendarTimedEvent</h2>
+        <p class="ui-gallery__note">
+          The month view's all-day ribbons and timed rows. The week strip and the day's list are
+          clipping boundaries, so focus and selection are painted entirely inside the row: the cells
+          below are flush to the box, and every state stays whole at its edges, in light and dark.
+        </p>
+
+        <h3 class="ui-gallery__group">Ribbons</h3>
+        <div class="ui-gallery__chip-grid">
+          <div
+            v-for="state in galleryRibbonStates"
+            :key="state.id"
+            class="ui-gallery__month-cell"
+            :data-test="`gallery-ribbon-${state.id}`"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__month-strip">
+              <CalendarRibbon
+                v-for="item in state.ribbons"
+                :key="item.ribbon.event.id"
+                :ribbon="item.ribbon"
+                :date="galleryChipDate"
+                :is-focused="item.focused"
+                :is-selected="item.selected"
+              />
+            </div>
+          </div>
+        </div>
+
+        <h3 class="ui-gallery__group">Timed events</h3>
+        <div class="ui-gallery__chip-grid">
+          <div
+            v-for="state in galleryTimedStates"
+            :key="state.id"
+            class="ui-gallery__month-cell"
+            :data-test="`gallery-timed-${state.id}`"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__month-timed">
+              <CalendarTimedEvent
+                :event="state.event"
+                :date="galleryChipDate"
+                :is-focused="state.focused"
+                :is-selected="state.selected"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-progress-bar">
         <h2 class="ui-gallery__heading">ProgressBar</h2>
         <p class="ui-gallery__note">
@@ -790,6 +841,8 @@ import {
 import { GALLERY_MODE_OPTIONS, GALLERY_THEME_OPTIONS, galleryTheme } from "./galleryThemes.js";
 import Button from "../components/ui/Button.vue";
 import CalendarEventItem from "../components/CalendarEventItem.vue";
+import CalendarRibbon from "../components/CalendarRibbon.vue";
+import CalendarTimedEvent from "../components/CalendarTimedEvent.vue";
 import Card from "../components/ui/Card.vue";
 import ColourField from "../components/ui/ColourField.vue";
 import Dialog from "../components/ui/Dialog.vue";
@@ -913,6 +966,144 @@ const galleryChipEvents = {
     _isMiddle: false,
   },
 };
+// Month view stand-ins: a ribbon is placed by a week segment, a timed row by its
+// event. Fixed data, and the focused/selected props force each state.
+const galleryRibbonEvent = (id, over = {}) => ({
+  id: `gallery-ribbon-${id}`,
+  title: "School holiday",
+  color: "#26844e",
+  all_day: true,
+  start: "2026-11-22T00:00:00",
+  end: "2026-11-25T00:00:00",
+  ...over,
+});
+const galleryRibbon = (id, over = {}, eventOver = {}) => ({
+  event: galleryRibbonEvent(id, eventOver),
+  startCol: 0,
+  span: 3,
+  lane: 0,
+  continuesLeft: false,
+  continuesRight: false,
+  ...over,
+});
+const galleryRibbonStates = [
+  { id: "default", label: "Default", ribbons: [{ ribbon: galleryRibbon("default") }] },
+  {
+    id: "focused",
+    label: "Focused",
+    ribbons: [{ ribbon: galleryRibbon("focused"), focused: true }],
+  },
+  {
+    id: "selected",
+    label: "Selected",
+    ribbons: [{ ribbon: galleryRibbon("selected"), selected: true }],
+  },
+  {
+    id: "focused-selected",
+    label: "Focused and selected",
+    ribbons: [{ ribbon: galleryRibbon("focused-selected"), focused: true, selected: true }],
+  },
+  {
+    id: "continues-left",
+    label: "Continues from last week",
+    ribbons: [{ ribbon: galleryRibbon("continues-left", { continuesLeft: true }) }],
+  },
+  {
+    id: "continues-left-focused",
+    label: "Continues from last week, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-left-focused", { continuesLeft: true }),
+        focused: true,
+      },
+    ],
+  },
+  {
+    id: "continues-right-selected",
+    label: "Continues next week, selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-right-selected", { continuesRight: true }),
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "continues-both-focused-selected",
+    label: "Continues both ways, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-both", { continuesLeft: true, continuesRight: true }),
+        focused: true,
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "long",
+    label: "Long title, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon(
+          "long",
+          {},
+          { title: "School holiday with a deliberately long name" }
+        ),
+        focused: true,
+      },
+    ],
+  },
+  {
+    id: "light-hue",
+    label: "Light event colour, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("light-hue", {}, { color: "#d9a520" }),
+        focused: true,
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "single-day",
+    label: "One day, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("single-day", { span: 1 }, { title: "Bins" }),
+        focused: true,
+      },
+    ],
+  },
+];
+
+const galleryTimedEvent = (id, over = {}) => ({
+  id: `gallery-timed-${id}`,
+  title: "Dentist",
+  start: "2026-11-22T10:00:00",
+  end: "2026-11-22T11:00:00",
+  color: "#275f86",
+  ...over,
+});
+const galleryTimedStates = [
+  { id: "default", label: "Default", event: galleryTimedEvent("default") },
+  { id: "focused", label: "Focused", event: galleryTimedEvent("focused"), focused: true },
+  { id: "selected", label: "Selected", event: galleryTimedEvent("selected"), selected: true },
+  {
+    id: "focused-selected",
+    label: "Focused and selected",
+    event: galleryTimedEvent("focused-selected"),
+    focused: true,
+    selected: true,
+  },
+  {
+    id: "long",
+    label: "Long title, focused",
+    event: galleryTimedEvent("long", {
+      title: "Dentist appointment with a deliberately long name",
+    }),
+    focused: true,
+  },
+];
 // A day's list that overflows its cell, for the focused-at-the-bottom state.
 const galleryOverflowChipEvents = [
   { ...galleryChipEvents.default, id: "gallery-chip-overflow-1", title: "Standup" },
@@ -1223,6 +1414,36 @@ onMounted(syncGalleryColours);
      diameter, and the chip is 19.5px tall. */
   gap: 6px;
   padding-bottom: 2px;
+}
+/* Month view stand-ins for the calendar's own scoped containers: the week strip
+   (a grid whose ribbons place themselves) and the day's timed list. Both clip,
+   and the cell is flush to them on every side. */
+.ui-gallery__month-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: 0.2rem 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+.ui-gallery__month-cell > .ui-gallery__chip-label {
+  padding-inline: 0.3rem;
+}
+.ui-gallery__month-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  row-gap: 2px;
+  padding: 0.2rem 0 0.1rem;
+  min-width: 0;
+}
+.ui-gallery__month-timed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  overflow: hidden;
 }
 .ui-gallery__chip-label {
   font-family: var(--font-data);
