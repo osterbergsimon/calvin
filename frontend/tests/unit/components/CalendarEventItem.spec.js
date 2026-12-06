@@ -348,4 +348,67 @@ describe("CalendarEventItem", () => {
       expect(forced.body).toMatch(/outline-offset:\s*-4px/);
     });
   });
+
+  describe("Selection ring (CLV-531)", () => {
+    const read = path => readFileSync(resolve(__dirname, "../../../", path), "utf-8");
+    const source = read("src/components/CalendarEventItem.vue");
+    const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+      selector: selector.replace(/\/\*[\s\S]*?\*\//g, "").trim(),
+      body: body.replace(/\/\*[\s\S]*?\*\//g, ""),
+    }));
+    const selected = rules.filter(({ selector }) => selector.includes(".selected"));
+
+    it("paints every selection shadow inside the chip, where the cell cannot clip it", () => {
+      // Split between layers only: var() fallbacks nest commas in parentheses.
+      const layers = value => {
+        let depth = 0;
+        let flat = "";
+        for (const char of value) {
+          depth += char === "(" ? 1 : char === ")" ? -1 : 0;
+          flat += char === "," && depth === 0 ? ";" : char;
+        }
+        return flat.split(";");
+      };
+      const shadows = selected.flatMap(({ body }) => {
+        const value = body.match(/box-shadow:([^;]+);/)?.[1];
+        return value ? layers(value) : [];
+      });
+
+      expect(shadows.length).toBeGreaterThan(0);
+      for (const layer of shadows) expect(layer.trim()).toMatch(/^inset /);
+    });
+
+    it("keeps the selection ring colour at 3:1 against either chip ink", () => {
+      // The ring sits inside the 2px --on-event band, which is white or black.
+      const mix = source.match(
+        /--select-ring:\s*color-mix\(in srgb, var\(--focus\) (\d+)%, var\(--on-event-ink-dark\)\)/
+      );
+      expect(mix, "no --select-ring mixed from --focus").toBeTruthy();
+      const share = Number(mix[1]) / 100;
+
+      const themes = JSON.parse(read("../backend/data/themes/builtin.json"));
+      const focus = [
+        ...[...read("src/styles/theme.css").matchAll(/^\s*--focus:\s*(#[0-9a-f]{6});/gim)].map(
+          match => match[1]
+        ),
+        ...Object.values(themes).flatMap(theme =>
+          [theme.variables?.focus, theme.dark_mode?.focus].filter(Boolean)
+        ),
+      ];
+      expect(focus.length).toBeGreaterThanOrEqual(8);
+
+      const luminance = channels => {
+        const [r, g, b] = channels.map(c => {
+          const v = c / 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      for (const hex of focus) {
+        const ring = luminance([1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) * share));
+        expect(1.05 / (ring + 0.05), `${hex} on white`).toBeGreaterThanOrEqual(3);
+        expect((ring + 0.05) / 0.05, `${hex} on black`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  });
 });
