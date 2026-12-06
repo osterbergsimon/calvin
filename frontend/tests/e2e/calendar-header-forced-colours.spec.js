@@ -30,6 +30,9 @@ const contrast = (a, b) => {
 for (const colorScheme of ["light", "dark"]) {
   test.describe(`calendar view selector in forced colours, ${colorScheme}`, () => {
     test.use({ viewport: { width: 1280, height: 800 } });
+    // The plate is Chromium's forced-colours painting; WebKit's differs, and
+    // the gallery's forced-colours spec is Chromium-only for the same reason.
+    test.skip(({ browserName }) => browserName !== "chromium", "Chromium forced-colours painting");
 
     test("every selected segment keeps a readable label", async ({ page }) => {
       await page.emulateMedia({ forcedColors: "active", colorScheme });
