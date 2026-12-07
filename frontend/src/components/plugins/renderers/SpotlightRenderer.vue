@@ -11,7 +11,7 @@
          message stays in Settings, never on the wall. -->
     <div v-if="failed" class="spotlight__state spotlight__state--error" role="status">
       <p class="spotlight__state-title">
-        <span class="spotlight__lamp" aria-hidden="true"></span>{{ errorText }}
+        <span class="spotlight__lamp calvin-plugin-lamp" aria-hidden="true"></span>{{ errorText }}
       </p>
       <p class="spotlight__state-help">{{ ERROR_HELP }}</p>
     </div>
@@ -467,11 +467,8 @@ button.spotlight__hero {
   color: var(--err-text);
 }
 
+/* The shape is the plugin vocabulary's lamp; the tone is the error's. */
 .spotlight__lamp {
-  flex: none;
-  inline-size: 0.6em;
-  block-size: 0.6em;
-  border-radius: var(--radius-xs);
   background: var(--err);
 }
 
