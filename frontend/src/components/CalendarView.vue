@@ -1712,11 +1712,16 @@ onActivated(() => {
   font-weight: var(--weight-title);
   color: var(--ink);
   line-height: 1.2;
-  white-space: nowrap;
+  /* The title is the one thing that must never vanish. When even it alone is
+     too wide (a phone at the largest size, a 1.15 theme scale) it wraps between
+     words, balanced, to at most two lines, so "December 2026" never loses its
+     year to an ellipsis (calvin-dugi.1 review m2). */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  text-wrap: balance;
   overflow: hidden;
-  text-overflow: ellipsis;
-  /* The title is the one thing that must never vanish: it keeps the first line
-     and truncates with an ellipsis when even it alone is too wide. */
   flex: 1 1 auto;
   min-width: 0;
 }

@@ -98,11 +98,15 @@ describe("calendar header in a narrow region", () => {
     expect(header).toMatch(/overflow:\s*visible/);
   });
 
-  it("keeps the month title on the first line and truncates it", () => {
+  it("keeps the whole month title: it wraps between words, at most two lines (design m2)", () => {
     const label = rule(css, ".calendar-header__label");
     expect(label).toMatch(/flex:\s*1\s+1\s+auto/);
     expect(label).toMatch(/min-width:\s*0/);
-    expect(label).toMatch(/text-overflow:\s*ellipsis/);
+    // "December 2026" at the largest size and a 1.15 theme scale on a phone
+    // must not lose its year to an ellipsis.
+    expect(label).not.toMatch(/white-space:\s*nowrap/);
+    expect(label).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(label).toMatch(/text-wrap:\s*balance/);
   });
 
   it("keeps the controls right-aligned and lets the selector shrink", () => {
