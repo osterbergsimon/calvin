@@ -135,7 +135,19 @@ a clock bar gets no weights: it is a statusbar layout.
   opts out of the browser's adjustment (`forced-color-adjust: none`) and is drawn as the opaque
   `SelectedItem` / `SelectedItemText` pair, because the adjusted text sits on a Canvas plate that hides
   a label of the fill's own text colour; `calendar-header-forced-colours.spec.js` reads the pixels.
-- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
+- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
+  `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
+  long title, light event colour, one day (narrow); timed rows: default, focused,
+  selected, focused+selected, long title). `.calendar-weeks` and the day's list clip, so every mark is painted
+  inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
+  `--bg-1` band, selection a `--bg-1` band then the `--select-ring` (the chip's mix), and both keep the focus
+  ring and band with a 1px selection line. In forced colours focus is a solid 4px `Highlight` outline and
+  selection a 2px dashed `::after` just inside the border (`Canvas` over the focus band). A month lane is
+  0.95rem, so a focused or selected ribbon borrows 2px above and below, which is the strip's row gap and
+  bottom padding (padding with an equal negative margin, covering no other lane or day row), drops its
+  endcap margins and mask, and gives back border and margin in its padding: nothing around it and none of
+  its text moves. A timed row's 24px holds the marks itself; its resting inline padding is 0.3rem, of which
+  a transparent 2px border is the ring's place.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -320,6 +332,14 @@ specs mock every API route.
   (focus covered it, so the chip just opened showed no selection). It is a dashed `::after` line that
   stays inside the 4px the text already clears, so nothing rewraps; on a focused chip its dashes are
   `Canvas` over the `Highlight` band.
+- 2026-12-06 — CLV-532: month-view ribbons and timed rows take the chip's pattern: focus and selection are
+  painted inside the row (`.calendar-weeks` and the day's list clip), they read apart at rest, focused,
+  selected and both, and forced colours gets a 4px `Highlight` focus outline and a 2px dashed selection
+  line (dashes mean nothing else on a ribbon, whose "continues" is a chevron). A ribbon borrows 2px above
+  and below from the strip's gaps while focused or selected instead of growing its lane; a timed row's
+  inline padding is 0.3rem at rest.
+- 2026-12-07 — CLV-532 review: a ribbon borrows 2px, not 3px, and the strip's bottom padding is 2px. Rule:
+  a state that grows a row borrows no more than the room beside it.
 - 2026-12-06 — CLV-535 (calvin-fk7q): sign-in polish, no new token or component. After any answer to a
   sign-in (a lost cookie, an unanswered status read) the lock screen, first-run setup and the dashboard
   dialog put keyboard focus back on the password, unless a handler already chose a field or the device is
