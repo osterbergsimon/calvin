@@ -268,9 +268,10 @@
   /* Calendar chips are painted in a user-chosen calendar colour, so their
      ink and separators are fixed light-on-colour (see CalendarEventItem).
      Light chips (yellow, mint, …) take the dark ink instead: useEventHelpers
-     picks between the two by the colour's luminance. */
+     picks between the two by the colour's luminance. The dark ink is pure
+     black: only then does every possible fill clear 4.5:1 with one of the two. */
   --on-event-ink: #ffffff;
-  --on-event-ink-dark: #10151a;
+  --on-event-ink-dark: #000000;
   /* QR codes are read by cameras: always dark modules on a light quiet zone. */
   --qr-surface: #ffffff;
   /* mask-image needs a fully opaque stop; it is alpha, not colour. */
@@ -312,6 +313,14 @@
   --event-6: #2f6993;
   --event-7: #372f93;
   --event-8: #932f93;
+}
+
+/* The "today" mark (calendar cell, card-grid card). Declared on .dark too, so a
+   dark subtree derives it from its own accent. A theme may set either key. */
+:root,
+.dark {
+  --today-edge: var(--focus);
+  --today-tint: color-mix(in srgb, var(--focus) 12%, var(--bg-1));
 }
 
 /* Apply theme variables globally */

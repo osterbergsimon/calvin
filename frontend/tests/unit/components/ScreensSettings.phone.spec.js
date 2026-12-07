@@ -128,6 +128,28 @@ describe("ScreensSettings — phone page stack", () => {
     expect(wrapper.find("[data-test='screens-detail']").exists()).toBe(false);
   });
 
+  it("keeps the display stack on a phone's focused Software page (CLV-522)", async () => {
+    const { wrapper } = await mountPhone(
+      { category: "screens", screen: "kitchen", section: "screen-software" },
+      {},
+      {
+        kiosks: [
+          {
+            ...kiosk,
+            agentVersion: "a1b2c3d4e5f6a7b8",
+            displayStack: "cog",
+          },
+        ],
+      }
+    );
+    // The status header is hidden on a focused section page, so the Software
+    // row is the stack's only chance to appear.
+    expect(wrapper.find("[data-test='kiosk-display-stack']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='screen-software-state']").text()).toBe(
+      "cog · Kiosk software a1b2c3d"
+    );
+  });
+
   it("keeps the category in the URL when a ?setting= deep link opens a screen page", async () => {
     const { router } = await mountPhone(
       { setting: "dashboard-ui" },

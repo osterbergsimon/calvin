@@ -98,7 +98,8 @@ const handleFocus = () => {
 <style scoped>
 .event-item {
   font-size: var(--fs-2xs);
-  padding: 0.25rem 0.5rem;
+  --chip-pad-inline: 0.5rem;
+  padding: 0.25rem var(--chip-pad-inline);
   border-radius: var(--radius-xs);
   color: var(--on-event, var(--on-event-ink));
   white-space: normal;
@@ -179,7 +180,9 @@ const handleFocus = () => {
   gap: 0.25rem;
   width: 100%;
   font-size: inherit;
-  opacity: 0.9;
+  /* Full chip ink, never dimmed by opacity: at 0.9 the text fell to 4.11:1 on
+     --event-4 at 9.6px (CLV-530). The arrow below stays a quieter glyph and
+     clears the 3:1 non-text minimum on every shipped colour. */
   padding: 0;
   line-height: inherit;
 }
@@ -211,25 +214,26 @@ const handleFocus = () => {
   max-width: 100%;
 }
 
+/* Hover is the lift alone: fading the chip would drop its ink below 4.5:1. */
 .event-item:hover {
-  opacity: 0.9;
   transform: scale(1.02);
 }
 
-.event-item:focus {
-  outline: 2px solid var(--on-event, var(--on-event-ink));
-  outline-offset: -2px;
-  border-color: var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 2px var(--focus-ring);
-  z-index: var(--z-sticky);
-  position: relative;
-}
-
+/* The ring is painted inside the chip: `.day-events` clips the cell, so an
+   outer shadow lost its top and right edges. The outline covers the 2px
+   --on-event border; the inset shadow paints a second 2px --on-event band
+   inside it, so the ring never touches the event fill, where it would fall
+   below 3:1 for several event colours. */
+.event-item:focus,
 .event-item.focused {
-  outline: 2px solid var(--on-event, var(--on-event-ink));
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+  /* Endcaps keep a 2px dashed vertical edge; focus makes every side solid so
+     the separator stays a full 2px under the outline without a width shift. */
+  border-width: 2px;
+  border-style: solid;
   border-color: var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 2px var(--focus-ring);
+  box-shadow: inset 0 0 0 2px var(--on-event, var(--on-event-ink));
   z-index: var(--z-sticky);
   position: relative;
 }
@@ -240,16 +244,51 @@ const handleFocus = () => {
   z-index: var(--z-sticky);
 }
 
+/* The endcap side border grows from 1px to 2px on focus or selection; take
+   that 1px back from the inline padding on the same side, so the text box
+   keeps its resting width through rest, focus, selection and both. */
+.event-item.event-start:focus,
+.event-item.event-start.focused,
+.event-item.event-start.selected {
+  padding-right: calc(var(--chip-pad-inline) - 1px);
+}
+.event-item.event-end:focus,
+.event-item.event-end.focused,
+.event-item.event-end.selected {
+  padding-left: calc(var(--chip-pad-inline) - 1px);
+}
+.event-item.event-middle:focus,
+.event-item.event-middle.focused,
+.event-item.event-middle.selected {
+  padding-left: calc(var(--chip-pad-inline) - 1px);
+  padding-right: calc(var(--chip-pad-inline) - 1px);
+}
+
+/* The selection ring sits inside the chip too, for the same reason: a 2px
+   --on-event band, then the ring (focus is the reverse: ring, then band). The
+   ring is darkened so it keeps 3:1 against that band, white or black, in every
+   built-in theme. */
 .event-item.selected {
+  --select-ring: color-mix(in srgb, var(--focus) 76%, var(--on-event-ink-dark));
   border: 2px solid var(--on-event, var(--on-event-ink));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 80%, transparent);
+  box-shadow: inset 0 0 0 2px var(--select-ring);
+}
+
+/* Focused and selected shows both: the focus ring, its --on-event separator and
+   a 1px selection line inside it. */
+.event-item:focus.selected,
+.event-item.focused.selected {
+  box-shadow:
+    inset 0 0 0 2px var(--on-event, var(--on-event-ink)),
+    inset 0 0 0 3px var(--select-ring);
 }
 
 /* Responsive styles for smaller screens and portrait mode */
 @media (--bp-phone), (orientation: portrait) {
   .event-item {
+    --chip-pad-inline: clamp(0.2rem, 0.75vw, 0.5rem);
     font-size: clamp(var(--fs-3xs), 1.5vw, var(--fs-2xs));
-    padding: clamp(0.1rem, 0.5vw, 0.25rem) clamp(0.2rem, 0.75vw, 0.5rem);
+    padding-block: clamp(0.125rem, 0.5vw, 0.25rem);
     line-height: 1.2;
   }
 
@@ -274,8 +313,9 @@ const handleFocus = () => {
 /* Extra small screens - more aggressive scaling */
 @media (--bp-phone) {
   .event-item {
+    --chip-pad-inline: clamp(0.15rem, 0.75vw, 0.35rem);
     font-size: clamp(var(--fs-3xs), 1.8vw, var(--fs-micro));
-    padding: clamp(0.05rem, 0.5vw, 0.15rem) clamp(0.15rem, 0.75vw, 0.35rem);
+    padding-block: clamp(0.125rem, 0.5vw, 0.15rem);
   }
 
   .event-continuation {
@@ -299,8 +339,9 @@ const handleFocus = () => {
 /* Portrait mode with limited height - ensure everything fits */
 @media (orientation: portrait) and (max-height: 800px) {
   .event-item {
+    --chip-pad-inline: clamp(0.15rem, 0.75vh, 0.35rem);
     font-size: clamp(var(--fs-3xs), 1.8vh, var(--fs-micro));
-    padding: clamp(0.05rem, 0.5vh, 0.15rem) clamp(0.15rem, 0.75vh, 0.35rem);
+    padding-block: clamp(0.125rem, 0.5vh, 0.15rem);
   }
 
   .event-continuation {
@@ -324,8 +365,9 @@ const handleFocus = () => {
 /* Very small portrait screens - maximum compression */
 @media (orientation: portrait) and (max-height: 600px) {
   .event-item {
+    --chip-pad-inline: 0.15rem;
     font-size: var(--fs-3xs);
-    padding: 0.05rem 0.15rem;
+    padding-block: 0.125rem;
   }
 
   .event-continuation {
@@ -346,13 +388,46 @@ const handleFocus = () => {
   }
 }
 
-/* High Contrast drops the focus box-shadow; an outline keeps the focused chip
-   visible against its own event colour. */
+/* A focused or selected chip keeps its whole box inside the cell: the endcap
+   margins and the hover lift would otherwise push it under the day-cell clip.
+   This comes after the responsive margins so it wins at every width. */
+.event-item:focus,
+.event-item.focused,
+.event-item.selected {
+  margin-inline: 0;
+  transform: none;
+}
+.event-item:focus:hover,
+.event-item.focused:hover,
+.event-item.selected:hover {
+  transform: none;
+}
+
+/* High Contrast thickens the outline and keeps it inside the cell, so focus
+   changes thickness as well as colour and the day cell cannot clip it. */
 @media (forced-colors: active) {
   .event-item:focus,
   .event-item.focused {
-    outline: 2px solid Highlight;
-    outline-offset: 2px;
+    outline: 4px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  /* Box shadows are dropped here, and the outline belongs to focus, so
+     selection is a dashed line of its own just inside the 2px border. It takes
+     no layout room, and stays within the 4px that the text already clears. */
+  .event-item.selected::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dashed Highlight;
+    pointer-events: none;
+  }
+
+  /* On a focused chip that line lies over the Highlight band, so its dashes
+     turn Canvas to stay visible. */
+  .event-item:focus.selected::after,
+  .event-item.focused.selected::after {
+    border-color: Canvas;
   }
 }
 </style>

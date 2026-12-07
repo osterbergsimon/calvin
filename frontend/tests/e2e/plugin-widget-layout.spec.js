@@ -90,7 +90,10 @@ test.describe("plugin widgets in a region", () => {
           unit => Math.min(unit.bottom, m.body.bottom) >= m.body.bottom - slack
         );
         const reachesRight = m.units.some(unit => unit.right >= m.body.right - slack);
-        expect(reachesBottom, "content reaches the bottom of the region").toBe(true);
+        // card-grid never stretches its cards to the region (calvin-phkx).
+        if (key !== "mealie") {
+          expect(reachesBottom, "content reaches the bottom of the region").toBe(true);
+        }
         expect(reachesRight, "content reaches the right edge of the region").toBe(true);
 
         // 3. Nothing is cut off silently: a unit that leaves the body is
@@ -107,6 +110,15 @@ test.describe("plugin widgets in a region", () => {
       });
     }
   }
+});
+
+// WebKit's scroll snapping once latched onto a middle day while the cards were
+// still being laid out, so the week opened partway down (CLV-539).
+test("a card grid that scrolls opens at its first card", async ({ page }) => {
+  await openWidget(page, "mealie", "small");
+  const grid = page.locator(".card-grid__grid");
+  expect(await grid.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await grid.evaluate(el => el.scrollTop)).toBe(0);
 });
 
 test.describe("region view options reach the widget", () => {
@@ -322,28 +334,17 @@ test.describe("link behavior on a kiosk (links never leave Calvin)", () => {
 });
 
 test.describe("design review: nothing hugs the top of a tall surface", () => {
-  test("Mealie rows spread inside tall cards and line up across days", async ({ page }) => {
+  test("Mealie rows line up across days", async ({ page }) => {
     await openWidget(page, "mealie", "large");
-    const rows = await page.locator(".card-grid__card").evaluateAll(cards =>
-      cards.map(card => {
-        const items = [...card.querySelectorAll(".card-grid__item")].map(el =>
-          el.getBoundingClientRect()
+    const tops = await page.locator(".card-grid__card").evaluateAll(cards => {
+      const first = cards[0].getBoundingClientRect().top;
+      return cards
+        .filter(card => Math.abs(card.getBoundingClientRect().top - first) < 1)
+        .map(card =>
+          Math.round(card.querySelector(".card-grid__item").getBoundingClientRect().top)
         );
-        const box = card.getBoundingClientRect();
-        return {
-          top: items[0].top - box.top,
-          bottom: box.bottom - items.at(-1).bottom,
-          tops: items.map(r => Math.round(r.top - box.top)),
-        };
-      })
-    );
-    for (const row of rows) {
-      // The last row reaches the foot of the card, not mid-way down it.
-      expect(row.bottom, "last meal row reaches the card foot").toBeLessThan(60);
-    }
-    // Breakfast / Lunch rows share one baseline across days (Dinner may wrap).
-    expect(new Set(rows.map(r => r.tops[0])).size).toBe(1);
-    expect(new Set(rows.map(r => r.tops[1])).size).toBe(1);
+    });
+    expect(new Set(tops).size).toBe(1);
   });
 
   test("Yr at large: facts sit directly above the forecast, hero takes the spare height", async ({
@@ -405,9 +406,15 @@ test.describe("keyboard-only devices: the fit clamp releases when the region gro
       await page.waitForTimeout(700);
       const m = await measure(page, WIDGETS[key].unit);
       const bottom = Math.max(...m.units.map(u => Math.min(u.bottom, m.body.bottom)));
-      expect(bottom, "content reaches the grown region's bottom").toBeGreaterThanOrEqual(
-        m.body.bottom - 40
-      );
+      // A released clamp shows more of the cards; card-grid does not stretch them.
+      if (key !== "mealie") {
+        expect(bottom, "content reaches the grown region's bottom").toBeGreaterThanOrEqual(
+          m.body.bottom - 40
+        );
+      } else {
+        const inside = m.units.filter(u => u.bottom <= m.body.bottom + 1).length;
+        expect(inside, "every card shows in the grown region").toBe(m.units.length);
+      }
       const right = Math.max(...m.units.map(u => Math.min(u.right, m.body.right)));
       expect(right, "content reaches the grown region's right edge").toBeGreaterThanOrEqual(
         m.body.right - 40

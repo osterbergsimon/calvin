@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import api from "@/services/api";
 import { logError } from "@/utils/logger";
 import { getKioskId, isKioskDisplay } from "@/utils/kioskId";
+import { useNotificationsStore } from "./notifications";
 
 /**
  * Admin session state and the in-place sign-in dialog (CLV-9).
@@ -103,6 +104,31 @@ export function idleLabel(seconds) {
   return `${s} seconds`;
 }
 
+// The sign-in answered OK but the server's next status read has no session:
+// the browser did not keep the cookie (CLV-521). The same admin_required 401
+// also means an expired or revoked session, so only that status read can tell
+// the two apart; a 401 alone must keep opening the normal sign-in prompt.
+const SESSION_NOT_KEPT_MESSAGE =
+  "Calvin couldn't keep you signed in. This page and Calvin may be on different addresses, or your browser is blocking cookies. Open Calvin at its own address, allow cookies for it, and try again.";
+
+// The status read that confirms a sign-in gets one more try, with longer than
+// the shared client's default to answer.
+const STATUS_RETRY_TIMEOUT = 20000;
+
+async function readNewSession(onSlow) {
+  try {
+    return (await api.get("/auth/status"))?.data;
+  } catch (err) {
+    logError("[auth]", "status read after sign-in failed; retrying once", err);
+    onSlow?.(true);
+    try {
+      return (await api.get("/auth/status", { timeout: STATUS_RETRY_TIMEOUT }))?.data;
+    } finally {
+      onSlow?.(false);
+    }
+  }
+}
+
 const initialDialog = () => ({ open: false, mode: "signin", action: CONTINUE_ACTION });
 
 export const useAuthStore = defineStore("auth", () => {
@@ -124,7 +150,19 @@ export const useAuthStore = defineStore("auth", () => {
   // late Set-Cookie cannot bring a signed-out session back.
   let touchInFlight = null;
 
+  // The status read that confirms a sign-in is on its retry: the forms say Calvin
+  // is slow to answer instead of sitting on "Signing in…" for half a minute.
+  const confirmSlow = ref(false);
+  // The rail message for a cookie the browser did not keep: one at a time.
+  let cookieLossId = null;
+
   const checking = computed(() => status.value === "checking");
+
+  function dismissCookieLoss() {
+    if (cookieLossId === null) return;
+    useNotificationsStore().dismiss(cookieLossId);
+    cookieLossId = null;
+  }
 
   function applyStatus(data) {
     configured.value = Boolean(data?.configured);
@@ -150,32 +188,63 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   /**
-   * A sign-in succeeded. The answer says what kind of session it created (a kiosk
-   * session is idle-limited), which the kiosk guard needs right now: Settings only
-   * asks the server at mount, before the password was typed. An answer without it
-   * (an older server) is followed by a status check.
+   * A sign-in answered OK. Did this browser keep the cookie it set? Only the
+   * server can say: an admin_required 401 also means an expired or revoked
+   * session, so it must keep opening the normal prompt (CLV-521). A status read
+   * that is never answered proves nothing either way, so it throws and the forms
+   * say Calvin couldn't be reached.
+   *
+   * Nothing says "signed in" until that read has answered: Settings mounts its
+   * admin sections on ``authenticated``, and their 401s would open a second
+   * sign-in prompt over the cookie-loss error (CLV-526).
    */
-  async function adoptSignIn(data) {
-    configured.value = true;
-    authenticated.value = true;
-    signedOutReason.value = null;
-    status.value = "authenticated";
-    if (data?.session) {
-      sessionKind.value = data.session;
-      idleSeconds.value = data.idleSeconds ?? null;
-    } else {
-      // Only the kind is taken from the status; a sign-in that just worked is
-      // never undone by what a status check says.
-      try {
-        const { data: status2 } = await api.get("/auth/status");
-        if (status2?.authenticated && status2.session) {
-          sessionKind.value = status2.session;
-          idleSeconds.value = status2.idleSeconds ?? null;
-        }
-      } catch (err) {
-        logError("[auth]", "could not read the session kind", err);
-      }
+  async function confirmSignIn(signIn) {
+    let read;
+    try {
+      read = await readNewSession(slow => (confirmSlow.value = slow));
+    } catch (err) {
+      logError("[auth]", "could not confirm the new session", err);
+      // The password was accepted, so one exists now: first-run setup is over.
+      configured.value = true;
+      if (status.value === "setup") status.value = "locked";
+      // Not the request's own error: the forms would read a response on it as a
+      // refused sign-in.
+      const unconfirmed = new Error("Sign-in unconfirmed: no status read answered", { cause: err });
+      // The forms tell this apart from a refused password: the sign-in went through.
+      unconfirmed.signInUnconfirmed = true;
+      throw unconfirmed;
     }
+    configured.value = true;
+    signedOutReason.value = null;
+
+    if (read?.authenticated === false) {
+      authenticated.value = false;
+      sessionKind.value = null;
+      idleSeconds.value = null;
+      status.value = "locked";
+      // A repeat replaces the message instead of stacking another under it.
+      dismissCookieLoss();
+      cookieLossId = useNotificationsStore().notify({
+        severity: "error",
+        eyebrow: "Sign-in",
+        message: SESSION_NOT_KEPT_MESSAGE,
+      });
+      return false;
+    }
+
+    // The session kind (a kiosk session is idle-limited) is what the kiosk guard
+    // needs right now: Settings only asks the server at mount, before the
+    // password was typed. The sign-in answer fills in for a read that names none.
+    const session = read?.session ? read : signIn;
+    if (session?.session) {
+      sessionKind.value = session.session;
+      idleSeconds.value = session.idleSeconds ?? null;
+    }
+    authenticated.value = true;
+    status.value = "authenticated";
+    // The cookie is kept after all: the earlier warning is no longer true.
+    dismissCookieLoss();
+    return true;
   }
 
   async function setup(password, code) {
@@ -190,7 +259,7 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    await adoptSignIn(data);
+    return confirmSignIn(data);
   }
 
   /**
@@ -220,7 +289,7 @@ export const useAuthStore = defineStore("auth", () => {
       }
       throw err;
     }
-    await adoptSignIn(data);
+    return confirmSignIn(data);
   }
 
   async function logout() {
@@ -322,6 +391,7 @@ export const useAuthStore = defineStore("auth", () => {
     configured,
     authenticated,
     checking,
+    confirmSlow,
     dialog,
     signedOutReason,
     sessionKind,

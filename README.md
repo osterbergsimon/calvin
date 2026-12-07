@@ -7,7 +7,7 @@ network. One server holds the data; any number of screens show it. A plugin
 system adds calendar providers, photo sources and web services without touching
 the core.
 
-![Calvin's dashboard in light mode: a November calendar with multi-day events next to a photo frame](docs/images/tour/dashboard-light.webp)
+![Calvin's dashboard in light mode: a month of calendars with multi-day events next to a photo frame](docs/images/tour/dashboard-light.webp)
 
 ## A quick look
 

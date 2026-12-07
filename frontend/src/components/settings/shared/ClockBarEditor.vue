@@ -66,41 +66,76 @@
             dragState?.dragging ? 'is-dragging' : '',
             dropTarget?.zone ? `drop-${dropTarget.zone}` : '',
           ]"
+          :style="sheetCover ? { paddingBottom: `${sheetCover}px` } : null"
           @pointerdown="startDrag"
         >
+          <!-- What the previewed bar leaves out, named next to the bar so it is
+               in view without scrolling (CLV-514). -->
+          <div v-if="leftOut.length" class="cbe-unfit" data-test="clock-bar-unfit">
+            <span class="cbe-unfit-title">Left out of this bar:</span>
+            <button
+              v-for="entry in leftOut"
+              :key="entry.partId"
+              type="button"
+              class="cbe-unfit-chip"
+              :class="{ 'is-selected': selectedPart === entry.partId }"
+              :data-part-id="entry.partId"
+              :aria-label="`${labelFor(entry.partId)}. ${entry.why}`"
+              :aria-pressed="selectedPart === entry.partId ? 'true' : 'false'"
+              @click.stop="selectPart(entry.partId)"
+              @keydown.left.prevent="onMovePart({ partId: entry.partId, direction: 'left' })"
+              @keydown.right.prevent="onMovePart({ partId: entry.partId, direction: 'right' })"
+              @keydown.up.prevent="onMovePart({ partId: entry.partId, direction: 'up' })"
+              @keydown.down.prevent="onMovePart({ partId: entry.partId, direction: 'down' })"
+            >
+              <span class="cbe-unfit-name">{{ labelFor(entry.partId) }}</span>
+              <span class="cbe-unfit-why">{{ entry.why }}</span>
+            </button>
+          </div>
+
           <div class="cbe-legend" aria-hidden="true">
             <span v-for="zoneKey in zoneKeys" :key="zoneKey" class="cbe-legend-item">
               {{ zoneLabels[zoneKey] }}
             </span>
           </div>
 
-          <div class="cbe-device" :class="`is-${orientation}`" :style="deviceStyle">
-            <div class="cbe-page">
-              <ClockBarHorizontal
-                v-if="shape === 'horizontal'"
-                position="top"
-                :enabled="true"
-                :always-show="true"
-                :design="resolved.horizontal"
-                :sample="true"
-                :editable="true"
-                :selected-part="selectedPart"
-                @select-part="selectPart"
-                @move-part="onMovePart"
-              />
-              <ClockBarVertical
-                v-else
-                position="left"
-                :enabled="true"
-                :always-show="true"
-                :design="resolved.vertical"
-                :sample="true"
-                :editable="true"
-                :selected-part="selectedPart"
-                @select-part="selectPart"
-                @move-part="onMovePart"
-              />
-              <div class="cbe-page-body" aria-hidden="true" />
+          <div class="cbe-frame" :style="frameStyle">
+            <div
+              ref="deviceEl"
+              class="cbe-device"
+              :class="`is-${orientation}`"
+              :style="deviceStyle"
+            >
+              <div class="cbe-page">
+                <ClockBarHorizontal
+                  v-if="shape === 'horizontal'"
+                  position="top"
+                  :enabled="true"
+                  :always-show="true"
+                  :design="resolved.horizontal"
+                  :sample="true"
+                  :editable="true"
+                  :selected-part="selectedPart"
+                  :phone-preview="phonePreview"
+                  @select-part="selectPart"
+                  @move-part="onMovePart"
+                  @fit-change="onFitChange"
+                />
+                <ClockBarVertical
+                  v-else
+                  position="left"
+                  :enabled="true"
+                  :always-show="true"
+                  :design="resolved.vertical"
+                  :sample="true"
+                  :editable="true"
+                  :selected-part="selectedPart"
+                  @select-part="selectPart"
+                  @move-part="onMovePart"
+                  @fit-change="onFitChange"
+                />
+                <div class="cbe-page-body" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
@@ -155,6 +190,7 @@
         </div>
 
         <aside
+          ref="railEl"
           class="cbe-rail"
           :class="{
             'is-sheet': isPhone,
@@ -394,11 +430,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useKiosksStore } from "@/stores/kiosks";
 import { useWebServicesStore } from "@/stores/webServices";
 import { getKioskId } from "@/utils/kioskId";
+import { PHONE_MAX_WIDTH } from "@/styles/breakpoints.js";
 import { screenLabel } from "@/utils/screenLabel";
 import { useEditorLayout } from "@/composables/useEditorLayout";
 import Button from "@/components/ui/Button.vue";
@@ -473,7 +510,11 @@ const zoneLabels = computed(() => CLOCK_BAR_ZONE_LABELS[shape.value]);
 
 const services = computed(() => webServicesStore.services);
 const resolveOptions = () => ({ servicesLoaded: webServicesStore.loaded });
-const clonedShape = source => ({
+// `services` keeps the flags the draft opened with, so an explicitly shown
+// flag-off tile stays explicit at save even when the live list is briefly empty
+// or lacks it; live records override them by id (CLV-525). A re-clone keeps the
+// previous draft's records for ids the source no longer has.
+const clonedShape = (source, previous) => ({
   zones: Object.fromEntries(
     CLOCK_BAR_ZONE_KEYS[source.shape].map(key => [key, [...(source.zones[key] || [])]])
   ),
@@ -483,15 +524,20 @@ const clonedShape = source => ({
   tileSize: source.tileSize,
   tiles: [...(source.tiles || [])],
   tileIds: [...(source.tileIds || [])],
+  services: { ...(previous?.services || {}), ...(source.services || {}) },
 });
 const cloneDesign = design => ({
-  horizontal: clonedShape(design.horizontal),
-  vertical: clonedShape(design.vertical),
+  horizontal: clonedShape(design.horizontal, designState.value?.horizontal),
+  vertical: clonedShape(design.vertical, designState.value?.vertical),
 });
 
 const designState = ref(null);
+// A flag can change while the editor is open: build with the live list, which
+// overrides the draft's own records by id, so an explicitly shown flag-off tile
+// keeps its id instead of being swallowed by the tiles placeholder (CLV-525).
+const buildDraft = () => buildClockBarDesign(designState.value, services.value);
 const resolved = computed(() => {
-  const design = designState.value ? buildClockBarDesign(designState.value) : null;
+  const design = designState.value ? buildDraft() : null;
   return resolveClockBarDesign(
     { ...props.config, clockBarDesign: design },
     services.value,
@@ -500,8 +546,8 @@ const resolved = computed(() => {
 });
 const shapeDesign = computed(() => resolved.value[shape.value]);
 const hiddenParts = computed(() => shapeDesign.value.hidden || []);
-
 const resetDraft = () => {
+  hiddenFrom.clear();
   designState.value = cloneDesign(
     resolveClockBarDesign(props.config, services.value, resolveOptions())
   );
@@ -510,9 +556,18 @@ const resetDraft = () => {
   sheetOpen.value = false;
 };
 
+// A draft taken before the plugins had loaded holds the stored `tiles`
+// placeholder, which names no tile to move: take it again once they are here.
+watch(
+  () => webServicesStore.loaded,
+  loaded => {
+    if (loaded && designState.value) designState.value = cloneDesign(resolved.value);
+  }
+);
+
 const persist = () => {
   if (!designState.value) return;
-  emit("update:config", { clockBarDesign: buildClockBarDesign(designState.value) });
+  emit("update:config", { clockBarDesign: buildDraft() });
 };
 
 const labelFor = partId => partLabel(partId, services.value);
@@ -547,11 +602,45 @@ const orientationBadge = computed(() =>
 // the stage, so the zones lay out as they do on the screen (spec section 8).
 const PREVIEW_WIDTH = { landscape: 800, portrait: 480 };
 const previewWidth = computed(() => PREVIEW_WIDTH[orientation.value] || PREVIEW_WIDTH.landscape);
-const deviceStyle = computed(() => {
+// A top or bottom bar this narrow follows the live bar's phone rule.
+const phonePreview = computed(
+  () => shape.value === "horizontal" && previewWidth.value <= PHONE_MAX_WIDTH
+);
+// Scaled with a transform, which leaves the layout alone: the bar is laid out
+// and fitted at the screen's own size, whatever the editor is shown on (a CSS
+// zoom re-lays out the text, and fitted differently). The frame takes the
+// scaled box's place, since a transform keeps the unscaled one.
+const previewScale = computed(() => {
   const available = stageSize.value.width;
-  const scale = available > 0 ? Math.min(1, available / previewWidth.value) : 1;
-  return { width: `${previewWidth.value}px`, ...(scale < 1 ? { zoom: String(scale) } : {}) };
+  return available > 0 ? Math.min(1, available / previewWidth.value) : 1;
 });
+const deviceEl = ref(null);
+const deviceHeight = ref(0);
+let deviceObserver = null;
+watch(deviceEl, element => {
+  deviceObserver?.disconnect();
+  deviceObserver = null;
+  if (!element || typeof ResizeObserver === "undefined") return;
+  deviceObserver = new ResizeObserver(() => {
+    deviceHeight.value = element.offsetHeight;
+  });
+  deviceObserver.observe(element);
+});
+onBeforeUnmount(() => deviceObserver?.disconnect());
+const deviceStyle = computed(() => ({
+  width: `${previewWidth.value}px`,
+  ...(previewScale.value < 1
+    ? { transform: `scale(${previewScale.value})`, transformOrigin: "top left" }
+    : {}),
+}));
+const frameStyle = computed(() =>
+  previewScale.value < 1 && deviceHeight.value
+    ? {
+        width: `${previewWidth.value * previewScale.value}px`,
+        height: `${deviceHeight.value * previewScale.value}px`,
+      }
+    : {}
+);
 
 const setPreviewScreen = value => {
   previewScreenId.value = value;
@@ -561,6 +650,35 @@ const setShape = value => {
   selectedPart.value = null;
   sheetOpen.value = false;
 };
+
+/* --- left out ------------------------------------------------------------- */
+// The preview is the real bar, so it leaves out what the live bar leaves out.
+// Its fit pass reports the tiles not drawn whole; each report replaces the last.
+const fitTiles = ref([]);
+const onFitChange = tiles => {
+  fitTiles.value = tiles;
+};
+// The other shape is another bar, with a report of its own.
+watch(shape, () => {
+  fitTiles.value = [];
+});
+const PHONE_HIDDEN_PARTS = ["room", "pageDots"];
+const leftOut = computed(() => {
+  const byPart = new Map(
+    fitTiles.value.map(tile => [
+      `tile:${tile.id}`,
+      tile.shown ? `Shows ${tile.shown} of ${tile.total} at this size` : "Doesn't fit at this size",
+    ])
+  );
+  const onBar = zoneKeys.value.flatMap(key => shapeDesign.value.zones[key] || []);
+  const unfit = onBar
+    .filter(partId => byPart.has(partId))
+    .map(partId => ({ partId, why: byPart.get(partId) }));
+  const narrow = onBar
+    .filter(partId => phonePreview.value && PHONE_HIDDEN_PARTS.includes(partId))
+    .map(partId => ({ partId, why: "Hidden on screens this narrow" }));
+  return [...unfit, ...narrow];
+});
 
 /* --- state edits --------------------------------------------------------- */
 const currentShapeState = () => designState.value?.[shape.value];
@@ -592,10 +710,30 @@ const announceMove = partId => {
   announcement.value = `${label} moved to ${zoneLabels.value[zone]}, ${list.indexOf(partId) + 1} of ${list.length}.`;
 };
 
+// Where each hidden part sat: its zone and the parts before it. Showing it again
+// puts it back there; at the end of a zone it would be the first to be dropped
+// from a crowded bar.
+const hiddenFrom = new Map();
+const rememberPlace = (state, partId) => {
+  const zone = zoneKeys.value.find(key => state.zones[key].includes(partId));
+  if (!zone) return;
+  const list = state.zones[zone];
+  hiddenFrom.set(`${shape.value}:${partId}`, { zone, before: list.slice(0, list.indexOf(partId)) });
+};
+const rememberedPlace = partId => {
+  const place = hiddenFrom.get(`${shape.value}:${partId}`);
+  const list = place && currentShapeState()?.zones[place.zone];
+  if (!list) return null;
+  // After the nearest of its old predecessors still there.
+  const previous = [...place.before].reverse().find(id => list.includes(id));
+  return { zone: place.zone, index: previous ? list.indexOf(previous) + 1 : 0 };
+};
+
 const movePart = (partId, zone, index = null) => {
   const state = currentShapeState();
   if (!state) return;
   if (partId === "status" && zone === "hidden") return;
+  if (zone === "hidden") rememberPlace(state, partId);
   removeEverywhere(state, partId);
   if (zone === "hidden") {
     state.hidden.push(partId);
@@ -612,6 +750,30 @@ const selectPart = partId => {
   selectedPart.value = partId;
   if (isPhone.value) sheetOpen.value = true;
 };
+
+// The open sheet covers the bottom of the stage. Give the stage that much more
+// to scroll, and scroll until the bar (on the side bar, which is tall, the
+// selected part) is above it.
+const railEl = ref(null);
+const sheetCover = ref(0);
+const clearOfSheet = async () => {
+  await nextTick();
+  sheetCover.value = isPhone.value && sheetOpen.value ? railEl.value?.offsetHeight || 0 : 0;
+  if (!sheetCover.value) return;
+  await nextTick();
+  const stage = stageEl.value;
+  const target =
+    shape.value === "horizontal"
+      ? stage?.querySelector(".clock-bar-horizontal")
+      : stage?.querySelector(`.clock-bar-chip[data-part-id="${selectedPart.value}"]`);
+  if (!target) return;
+  const bottom = stage.getBoundingClientRect().bottom - sheetCover.value;
+  const past = target.getBoundingClientRect().bottom - bottom;
+  if (past > 0) stage.scrollTop += Math.ceil(past) + 4;
+};
+watch([sheetOpen, selectedPart, isPhone, () => leftOut.value.length], clearOfSheet, {
+  flush: "post",
+});
 
 const selectedZone = computed(() => {
   const state = currentShapeState();
@@ -697,6 +859,11 @@ const setShown = shown => {
 const showPart = partId => {
   const state = currentShapeState();
   if (!state) return;
+  const place = rememberedPlace(partId);
+  if (place) {
+    movePart(partId, place.zone, place.index);
+    return;
+  }
   const timeZone = zoneKeys.value.find(key => state.zones[key].includes(TIME));
   const zone = partId === DATE && timeZone ? timeZone : DEFAULT_ZONE.value;
   const list = state.zones[zone];
@@ -748,9 +915,15 @@ const moveLater = () => {
 
 // A keyboard move re-renders the bar; keep the keyboard on the chip it moved
 // so the next arrow key still lands on it.
+// A tile the bar leaves out has no box there, only its chip above the bar, and
+// which of the two it is settles a tick after the move.
 const focusChip = async partId => {
   await nextTick();
-  stageEl.value?.querySelector(`[data-part-id="${CSS.escape(partId)}"]`)?.focus();
+  await nextTick();
+  const chips = [
+    ...(stageEl.value?.querySelectorAll(`[data-part-id="${CSS.escape(partId)}"]`) || []),
+  ];
+  (chips.find(chip => chip.getClientRects().length) || chips[0])?.focus();
 };
 
 const onMovePart = ({ partId, direction }) => {
@@ -832,7 +1005,7 @@ const resetTileSize = () => {
 /* --- reset / undo -------------------------------------------------------- */
 let undoTimer = null;
 const resetToDefault = () => {
-  const previous = designState.value ? buildClockBarDesign(designState.value) : null;
+  const previous = designState.value ? buildDraft() : null;
   designState.value = cloneDesign(
     resolveClockBarDesign(
       { clockBarDesign: defaultClockBarDesign() },
@@ -914,12 +1087,14 @@ const updateDropTarget = event => {
     chip => chip.dataset.partId !== dragState.value?.partId
   );
   const point = horizontal ? event.clientX : event.clientY;
-  let index = 0;
-  for (const chip of chips) {
+  // A part the bar leaves out has no box: it keeps its place in the order but
+  // takes no part in where the pointer is.
+  const drawn = chips.filter(chip => chip.getClientRects().length);
+  const after = drawn.find(chip => {
     const rect = chip.getBoundingClientRect();
-    const middle = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
-    if (point > middle) index += 1;
-  }
+    return point <= (horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
+  });
+  const index = after ? chips.indexOf(after) : chips.length;
   dropTarget.value = { zone, index };
 
   const stageRect = stageEl.value?.getBoundingClientRect() || { left: 0, top: 0 };
@@ -927,7 +1102,7 @@ const updateDropTarget = event => {
     left: stageRect.left - (stageEl.value?.scrollLeft || 0),
     top: stageRect.top - (stageEl.value?.scrollTop || 0),
   };
-  const before = chips[index];
+  const before = after;
   if (before) {
     const rect = before.getBoundingClientRect();
     dropLine.value = horizontal
@@ -945,7 +1120,7 @@ const updateDropTarget = event => {
         };
     return;
   }
-  const last = chips[chips.length - 1];
+  const last = drawn[drawn.length - 1];
   if (last) {
     const rect = last.getBoundingClientRect();
     dropLine.value = horizontal
@@ -1107,6 +1282,9 @@ onMounted(() => {
 
 .cbe-stage {
   position: relative;
+  /* The bar inside is sticky-layered, as on the dashboard; keep that to the
+     stage so the phone's inspector sheet stays on top of it (CLV-514). */
+  isolation: isolate;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -1129,9 +1307,13 @@ onMounted(() => {
   flex: 1;
 }
 
+.cbe-frame {
+  flex: 0 0 auto;
+  margin: 0 auto;
+}
+
 .cbe-device {
   display: flex;
-  flex: 0 0 auto;
   align-items: flex-start;
   justify-content: center;
   min-height: 0;
@@ -1174,6 +1356,55 @@ onMounted(() => {
     linear-gradient(var(--line-soft), var(--line-soft)) padding-box,
     var(--bg-2);
   opacity: 0.5;
+}
+
+.cbe-unfit {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-2);
+}
+
+.cbe-unfit-title {
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+}
+
+.cbe-unfit-chip {
+  display: flex;
+  min-height: var(--touch-target);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--gap-1) var(--gap-3);
+  border: 1px dashed var(--ink-3);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cbe-unfit-name {
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+
+.cbe-unfit-why {
+  font-size: var(--text-meta);
+}
+
+.cbe-unfit-chip.is-selected {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 30%, transparent);
+}
+
+.cbe-unfit-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .cbe-shelf {
@@ -1371,6 +1602,24 @@ onMounted(() => {
 
 .size-phone .cbe-rail.is-sheet.no-motion {
   transition: none;
+}
+
+/* The left-out list is one line on a phone, so the bar stays above the sheet;
+   it scrolls sideways, and the tiles that do not fit come first. */
+.size-phone .cbe-unfit {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: var(--gap-1);
+  margin: calc(-1 * var(--gap-1));
+}
+
+.size-phone .cbe-unfit > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.size-phone .cbe-unfit-chip {
+  touch-action: pan-x;
 }
 
 /* Compact (a short wall panel): stage and inspector side by side, like Pages &

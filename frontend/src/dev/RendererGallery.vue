@@ -13,12 +13,30 @@
         />
       </div>
 
+      <!-- A crowded bar (CLV-514): at 260 px a tile below the four-character
+           floor drops with its divider, while the short whole "2°" stays. -->
+      <p class="gallery__caption">
+        Status bar at 260 px: an unreadable value drops its whole tile; a short whole value stays.
+      </p>
+      <GalleryNarrowBar>
+        <span class="gallery__clock">21:47</span>
+        <div class="gallery__tiles">
+          <SchemaRenderer
+            v-for="tile in fixtures.statusCrowded"
+            :key="tile.label"
+            :schema="tile.schema"
+            :data="tile.data"
+            context="statusbar"
+          />
+        </div>
+      </GalleryNarrowBar>
+
       <div class="gallery__grid">
         <section
           v-for="f in panels"
           :key="f.title"
           class="gallery__panel focus-panel-mock"
-          :style="{ gridColumn: f.wide ? 'span 2' : 'span 1' }"
+          :class="{ 'gallery__panel--wide': f.wide }"
         >
           <header class="gallery__panel-header">{{ f.title }}</header>
           <div class="gallery__panel-body">
@@ -26,6 +44,21 @@
           </div>
         </section>
       </div>
+
+      <!-- card-grid: every state it has (calvin-phkx). Open the page with forced
+           colours on to see the today border and lamps there. -->
+      <section
+        v-for="state in cardGridStates"
+        :key="state.id"
+        class="gallery__panel gallery__panel--cards"
+        :class="`gallery__panel--${state.id}`"
+        :data-test="`gallery-card-grid-${state.id}`"
+      >
+        <header class="gallery__panel-header">card-grid: {{ state.title }}</header>
+        <div class="gallery__panel-body">
+          <SchemaRenderer :schema="state.schema" :data="state.data" />
+        </div>
+      </section>
 
       <!-- switch-grid acts, so it gets a stub runner instead of the API:
            Lamp A/B switch, Fan C fails to reach the hub, Plug E is refused. -->
@@ -46,6 +79,7 @@
 <script setup>
 import SchemaRenderer from "../components/plugins/SchemaRenderer.vue";
 import SwitchGrid from "../components/plugins/renderers/SwitchGrid.vue";
+import GalleryNarrowBar from "./GalleryNarrowBar.vue";
 
 // ?theme=dark / ?theme=light renders a single theme (handy for screenshots)
 const themeParam = new URLSearchParams(window.location.search).get("theme");
@@ -130,7 +164,120 @@ const fixtures = {
       ],
     },
   },
+  statusCrowded: [
+    {
+      label: "departures",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: {
+        items: [{ label: "Departures from the central station", value: "Pendeltåg 41 · 3 min" }],
+      },
+    },
+    {
+      label: "yr",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: { items: [{ label: "Yr", value: "2", unit: "°" }] },
+    },
+    {
+      label: "energy",
+      schema: {
+        kind: "status",
+        data_path: "$.items",
+        item: { label_path: "$.label", value_path: "$.value", unit_path: "$.unit" },
+      },
+      data: { items: [{ label: "Elpris just nu", value: "148,2 öre/kWh" }] },
+    },
+  ],
 };
+
+const mealSchema = {
+  kind: "card-grid",
+  data_path: "$.days",
+  layout: { columns: "auto-fit-160" },
+  error_path: "$.error",
+  error_text: "Couldn't get the meal plan",
+  stale_text: "Couldn't update the meal plan",
+  empty_text: "Nothing planned for the next 7 days",
+  empty_help: "Meals you plan in Mealie show up here.",
+  poll_interval_ms: 900000,
+  card: {
+    title_path: "$.day",
+    date_path: "$.date",
+    items_path: "$.meals",
+    highlight_path: "$.today",
+    item: { label_path: "$.type", value_path: "$.name", click_url_path: "$.url" },
+  },
+};
+
+const meal = (type, name, url = `https://mealie.example/recipes/${type}`) => ({ type, name, url });
+const week = [
+  {
+    day: "Today",
+    date: "Sun 6 Dec",
+    today: true,
+    meals: [
+      meal("Breakfast", "Overnight oats with blueberries"),
+      meal("Lunch", "Tomato soup and grilled cheese"),
+      meal("Dinner", "Salmon with dill potatoes"),
+    ],
+  },
+  {
+    day: "Tomorrow",
+    date: "Mon 7 Dec",
+    meals: [meal("Dinner", "Slow-cooked beef stew with root vegetables")],
+  },
+  { day: "Tuesday", date: "8 Dec", meals: [] },
+  { day: "Wednesday", date: "9 Dec", meals: [meal("Dinner", "Pizza night", null)] },
+];
+
+const cardGridStates = [
+  { id: "week", title: "week with today and an empty day", data: { days: week } },
+  { id: "narrow", title: "narrow cards", data: { days: week.slice(0, 2) } },
+  { id: "focus", title: "focused row", data: { days: week.slice(0, 2) } },
+  {
+    id: "stale",
+    title: "stale",
+    data: { error: "x", as_of: "2026-01-05T11:45:00", days: week.slice(0, 3) },
+  },
+  { id: "error", title: "failure", data: { error: "x", days: [] } },
+  { id: "empty", title: "nothing in range", data: { days: [] } },
+  {
+    id: "all-empty",
+    title: "every day empty",
+    data: { days: week.map(day => ({ ...day, meals: [] })) },
+  },
+].map(state => ({ ...state, schema: mealSchema }));
+
+// A payload from before the new keys: no date, no today, lower-case types.
+cardGridStates.push({
+  id: "older",
+  title: "older schema",
+  schema: {
+    kind: "card-grid",
+    data_path: "$.days",
+    layout: { columns: 3 },
+    card: {
+      title_path: "$.day",
+      items_path: "$.meals",
+      item: { label_path: "$.type", value_path: "$.name" },
+    },
+    empty_text: "Nothing planned.",
+  },
+  data: {
+    days: [
+      { day: "Tuesday", meals: [meal("lunch", "Tomato soup with grilled cheese", null)] },
+      { day: "Wednesday", meals: [meal("dinner", "Pasta carbonara", null)] },
+      { day: "Thursday", meals: [] },
+    ],
+  },
+});
 
 const panels = [
   {
@@ -240,51 +387,6 @@ const panels = [
     },
   },
   {
-    title: "card-grid",
-    wide: true,
-    schema: {
-      kind: "card-grid",
-      data_path: "$.days",
-      layout: { columns: 3 },
-      card: {
-        title_path: "$.day",
-        items_path: "$.meals",
-        item: { label_path: "$.type", value_path: "$.name", click_url_path: "$.url" },
-      },
-      empty_text: "Nothing planned.",
-    },
-    data: {
-      days: [
-        {
-          day: "Tuesday",
-          meals: [
-            {
-              type: "Lunch",
-              name: "Tomato soup with grilled cheese",
-              url: "https://mealie.example/recipes/tomato-soup",
-            },
-            {
-              type: "Dinner",
-              name: "Chicken tikka masala",
-              url: "https://mealie.example/recipes/tikka-masala",
-            },
-          ],
-        },
-        {
-          day: "Wednesday",
-          meals: [
-            {
-              type: "Dinner",
-              name: "Pasta carbonara",
-              url: "https://mealie.example/recipes/carbonara",
-            },
-          ],
-        },
-        { day: "Thursday", meals: [] },
-      ],
-    },
-  },
-  {
     title: "item-list",
     schema: {
       kind: "item-list",
@@ -362,6 +464,7 @@ const panels = [
 
 .gallery__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1.25rem;
   background: var(--bg-1);
@@ -370,6 +473,28 @@ const panels = [
   padding: 0.4rem 1rem;
   margin-bottom: 1.5rem;
   width: fit-content;
+}
+
+:deep(.gallery__bar--narrow) {
+  width: 260px;
+  max-width: 100%;
+  overflow: hidden;
+  flex-wrap: nowrap;
+}
+
+.gallery__tiles {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.gallery__caption {
+  max-width: 40rem;
+  margin: 0 0 0.5rem;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
 }
 
 .gallery__clock {
@@ -395,6 +520,26 @@ const panels = [
   overflow: hidden;
 }
 
+.gallery__panel--wide {
+  grid-column: span 2;
+}
+
+.gallery__panel--cards {
+  max-width: 1400px;
+  margin-top: 1.5rem;
+  min-height: 0;
+}
+
+.gallery__panel--narrow {
+  max-width: 34rem;
+}
+
+/* A still shot cannot hold focus, so this entry draws the ring itself. */
+.gallery__panel--focus :deep(.card-grid__card:nth-child(2) button.card-grid__row) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 .gallery__panel-header {
   padding: 0.5rem 1rem;
   color: var(--ink);
@@ -414,5 +559,25 @@ const panels = [
   min-height: 0;
   padding: 1rem;
   overflow: hidden;
+}
+
+/* Doctrine §4.8: a phone gets one column with a 16px page gutter and never a
+   horizontal page scroll. The strip wraps its clock onto its own line, and on
+   the smallest phones its status cells wrap too. */
+@media (max-width: 600px) {
+  .gallery {
+    padding: var(--gap-4);
+  }
+  .gallery__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery__panel--wide {
+    grid-column: auto;
+  }
+  .gallery__bar:not(.gallery__bar--narrow) > :deep(.status) {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 </style>

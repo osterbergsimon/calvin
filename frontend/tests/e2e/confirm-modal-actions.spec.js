@@ -195,6 +195,145 @@ test.describe("admin sign-in over the dashboard", () => {
       consoleErrors.filter(text => !/401|Unauthorized|Failed to update config/.test(text))
     ).toEqual([]);
   });
+
+  test("shows one error, not a success toast, when the session cookie is not kept", async ({
+    page,
+    consoleErrors,
+  }) => {
+    const api = await installApiMock(page, {
+      // The sign-in answers OK, but the server never sees the cookie again:
+      // every status read and admin call stays signed out (CLV-521).
+      auth: { configured: true, authenticated: false },
+      overrides: [
+        [
+          /^\/api\/config$/,
+          (route, { method }) =>
+            method === "POST"
+              ? route.fulfill({
+                  status: 401,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    detail: { code: "admin_required", message: "Admin required." },
+                  }),
+                })
+              : false,
+        ],
+        // The password is right, but this browser does not keep the cookie:
+        // every admin call after the sign-in is still refused (CLV-521).
+        [
+          /^\/api\/auth\/login$/,
+          route =>
+            route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ ok: true, session: "device" }),
+            }),
+        ],
+      ],
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".clock-bar-horizontal")).toBeVisible();
+
+    const openLayout = async () => {
+      await page.getByRole("button", { name: "More controls" }).click();
+      await page.getByRole("menuitem", { name: /Lock layout|Unlock layout/ }).click();
+    };
+
+    await openLayout();
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toBeVisible();
+    await page.locator("#admin-signin-dialog-password").fill("correct horse");
+    await dialog.getByRole("button", { name: "Sign in" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".status-rail .annunciator--error")).toContainText(
+      "Calvin couldn't keep you signed in."
+    );
+    await expect(
+      page.locator(".status-rail").getByText("Signed in. Try again to continue.")
+    ).toHaveCount(0);
+
+    // An explicit retry is answered, never silently swallowed: the normal
+    // prompt opens again (an expired session must keep doing this too).
+    await openLayout();
+    await expect(dialog).toBeVisible();
+
+    expect(api.unmatched).toEqual([]);
+    expect(api.hostActions).toEqual([]);
+    expect(
+      consoleErrors.filter(text => !/401|Unauthorized|Failed to update config/.test(text))
+    ).toEqual([]);
+  });
+});
+
+test.describe("sign-in dialog when Calvin does not answer the status read", () => {
+  test("stays open on the password and says Calvin could not be reached (calvin-fk7q)", async ({
+    page,
+    consoleErrors,
+  }) => {
+    let signedIn = false;
+    const api = await installApiMock(page, {
+      auth: { configured: true, authenticated: false },
+      overrides: [
+        [
+          /^\/api\/config$/,
+          (route, { method }) =>
+            method === "POST"
+              ? route.fulfill({
+                  status: 401,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    detail: { code: "admin_required", message: "Admin required." },
+                  }),
+                })
+              : false,
+        ],
+        [
+          /^\/api\/auth\/login$/,
+          route => {
+            signedIn = true;
+            return route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ ok: true, session: "device" }),
+            });
+          },
+        ],
+        // After the sign-in, the status read that confirms it is never answered.
+        [/^\/api\/auth\/status$/, route => (signedIn ? route.abort("connectionrefused") : false)],
+      ],
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".clock-bar-horizontal")).toBeVisible();
+    await page.getByRole("button", { name: "More controls" }).click();
+    await page.getByRole("menuitem", { name: /Lock layout|Unlock layout/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toBeVisible();
+
+    const password = page.locator("#admin-signin-dialog-password");
+    await password.fill("correct horse");
+    await dialog.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(dialog.getByText("Couldn't reach Calvin.")).toBeVisible({ timeout: 30_000 });
+    await expect(dialog).toBeVisible();
+    await expect(password).toBeEnabled();
+    // Focus was lost when the field was disabled for the sign-in; it is back.
+    await expect(password).toBeFocused();
+    await expect(page.locator(".status-rail .annunciator--error")).toHaveCount(0);
+
+    expect(api.hostActions).toEqual([]);
+    expect(
+      consoleErrors.filter(
+        text =>
+          !/401|Unauthorized|Failed to update config|\[auth\] (status read after sign-in failed|could not confirm)|ERR_CONNECTION_REFUSED \(.*\/api\/auth\/status\)/.test(
+            text
+          )
+      )
+    ).toEqual([]);
+  });
 });
 
 test.describe("toasts over the pages editor", () => {
