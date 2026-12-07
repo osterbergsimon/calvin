@@ -78,8 +78,10 @@ export const useWebServicesStore = defineStore("webServices", () => {
           const instances = instancesResponse.data.instances || [];
           // Add plugin info and display_schema to each instance
           instances.forEach(instance => {
-            // Use plugin's display_schema (from plugin metadata) as it's the source of truth
-            const displaySchema = pluginDetails.display_schema || instance.display_schema;
+            // The instance's own schema first: a plugin with display variants
+            // draws each instance with the one its settings pick (calvin-ze3p).
+            // The plugin's schema is the fallback (its default variant).
+            const displaySchema = instance.display_schema || pluginDetails.display_schema;
             logDebug(`[WebServicesStore] Instance ${instance.id} display_schema:`, displaySchema);
             allInstances.push({
               ...instance,

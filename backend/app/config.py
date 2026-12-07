@@ -96,6 +96,12 @@ class Settings(BaseSettings):
     # width-bucketed copies so a kiosk never downloads a full original. Bounded
     # the same way (LRU by access time).
     image_variant_cache_max_mb: int = Field(default=512, ge=1)
+    # Images service plugins serve through Calvin (ServicePlugin.fetch_image,
+    # app.services.plugin_image_cache): cached at display size under
+    # image_cache_dir/plugin-images, refetched after the expiry.
+    plugin_image_cache_max_mb: int = Field(default=100, ge=1)
+    plugin_image_max_item_mb: int = Field(default=10, ge=1)
+    plugin_image_cache_ttl_hours: int = Field(default=24, ge=1)
 
     # Plugin Storage.
     # Deploy configs (docker compose, deploy/calvin.env.example) set the

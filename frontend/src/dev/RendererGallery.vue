@@ -45,6 +45,30 @@
         </section>
       </div>
 
+      <!-- spotlight reads its own size (a container query), so each state is
+           drawn in a stage of a fixed size: the wide region (two columns), the
+           800x480 wall's region (short: 2:1 photo, one line per day) and a
+           narrow region (stacked). -->
+      <section class="gallery__spotlight" data-test="gallery-spotlight">
+        <h2 class="gallery__section-title">spotlight</h2>
+        <div class="gallery__stages">
+          <figure
+            v-for="stage in spotlightStages"
+            :key="stage.id"
+            class="gallery__stage"
+            :class="`gallery__stage--${stage.size}`"
+            :data-test="`gallery-spotlight-${stage.id}`"
+          >
+            <figcaption class="gallery__caption">{{ stage.label }}</figcaption>
+            <div class="gallery__panel gallery__stage-panel focus-panel-mock">
+              <div class="gallery__stage-body">
+                <SchemaRenderer :schema="spotlight.schema" :data="stage.data" plugin-id="gallery" />
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
       <!-- card-grid: every state it has (calvin-phkx). Open the page with forced
            colours on to see the today border and lamps there. -->
       <section
@@ -114,6 +138,112 @@ const switchGrid = {
     ],
   },
 };
+
+// A drawn plate stands in for a recipe photo: no photo may be committed, and
+// the gallery takes no network.
+const platePhoto =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='400'><rect width='640' height='400' fill='#3b4a42'/><circle cx='320' cy='200' r='150' fill='#dcd6cc'/><circle cx='320' cy='200' r='132' fill='#f6f3ee'/><ellipse cx='285' cy='185' rx='70' ry='42' fill='#e48a66'/><circle cx='365' cy='235' r='30' fill='#e9d8a6'/><circle cx='330' cy='255' r='24' fill='#e9d8a6'/><circle cx='380' cy='160' r='16' fill='#6f8f4e'/></svg>`
+  );
+
+const spotlightWeek = {
+  hero: {
+    label: "Tonight",
+    name: "Salmon with dill potatoes",
+    meta: "Ready in 35 minutes, serves 4",
+    image: platePhoto,
+    url: "https://mealie.example/recipes/salmon",
+  },
+  days: [
+    {
+      day: "Tomorrow",
+      main: "Slow-cooked beef stew with root vegetables",
+      more: "Breakfast: Overnight oats. Lunch: Chicken caesar salad",
+      url: "https://mealie.example/recipes/stew",
+    },
+    {
+      day: "Tuesday",
+      main: "Pad thai with prawns",
+      more: "Lunch: Tomato soup",
+      url: "https://mealie.example/recipes/pad-thai",
+    },
+    { day: "Wednesday" },
+    {
+      day: "Thursday",
+      main: "Spaghetti carbonara",
+      url: "https://mealie.example/recipes/carbonara",
+    },
+    { day: "Friday", main: "Pizza night" },
+    {
+      day: "Saturday",
+      main: "Roast chicken",
+      more: "Breakfast: Pancakes with berries",
+      url: "https://mealie.example/recipes/roast-chicken",
+    },
+  ],
+};
+
+const spotlight = {
+  schema: {
+    kind: "spotlight",
+    error_path: "$.error",
+    error_text: "Couldn't get the meal plan",
+    empty_text: "Nothing planned for tonight",
+    empty_help: "Meals you plan in Mealie show up here.",
+    hero: {
+      path: "$.hero",
+      kicker_path: "$.label",
+      title_path: "$.name",
+      meta_path: "$.meta",
+      image_url_path: "$.image",
+      click_url_path: "$.url",
+    },
+    list: {
+      title: "This week",
+      items_path: "$.days",
+      item: {
+        day_path: "$.day",
+        main_path: "$.main",
+        more_path: "$.more",
+        click_url_path: "$.url",
+      },
+    },
+  },
+};
+
+const noImageWeek = { ...spotlightWeek, hero: { ...spotlightWeek.hero, image: "" } };
+const emptyWeek = { hero: null, days: spotlightWeek.days.map(d => ({ day: d.day })) };
+const failedWeek = { error: "Authentication failed: check the API token." };
+// A 110-character recipe name: the hero clamps it and keeps its meta line.
+const longWeek = {
+  ...spotlightWeek,
+  hero: {
+    ...spotlightWeek.hero,
+    name: "Grandmother's slow-roasted lamb shoulder with rosemary, garlic and lemon potatoes and a fresh minted pea purée",
+  },
+};
+// A photo that fails to load: the hero falls back to type only.
+const badPhotoWeek = {
+  ...spotlightWeek,
+  hero: { ...spotlightWeek.hero, image: "data:image/png;base64,AAAA" },
+};
+
+const spotlightStages = [
+  { id: "week-wide", size: "wide", label: "Week, a wide region", data: spotlightWeek },
+  { id: "week-wall", size: "wall", label: "Week, the 800×480 wall", data: spotlightWeek },
+  { id: "week-narrow", size: "narrow", label: "Week, a narrow region", data: spotlightWeek },
+  { id: "noimage-wall", size: "wall", label: "No photo: type-only hero", data: noImageWeek },
+  { id: "noimage-narrow", size: "narrow", label: "No photo, narrow", data: noImageWeek },
+  { id: "empty-wall", size: "wall", label: "Nothing planned this week", data: emptyWeek },
+  { id: "nothing-wall", size: "wall", label: "Empty payload", data: {} },
+  { id: "error-wall", size: "wall", label: "Couldn't get the plan", data: failedWeek },
+  { id: "week-panorama", size: "panorama", label: "Week, a 1920×720 region", data: spotlightWeek },
+  { id: "long-wall", size: "wall-low", label: "A long name, 800×480 single", data: longWeek },
+  { id: "week-pocket", size: "pocket", label: "Week, a short narrow split", data: spotlightWeek },
+  { id: "long-pocket", size: "pocket", label: "A long name, short and narrow", data: longWeek },
+  { id: "badphoto-wall", size: "wall", label: "The photo fails to load", data: badPhotoWeek },
+];
 
 const galleryFailure = (status, code) =>
   Object.assign(new Error(`Request failed with status code ${status}`), {
@@ -546,6 +676,78 @@ const panels = [
   font-family: var(--font-display);
   font-size: var(--fs-xl);
   font-weight: 700;
+}
+
+.gallery__spotlight {
+  max-width: 1920px;
+  margin-top: 1.5rem;
+}
+
+.gallery__section-title {
+  margin: 0 0 0.75rem;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.gallery__stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+.gallery__stage {
+  margin: 0;
+  max-inline-size: 100%;
+}
+
+/* Region sizes, not page sizes: the renderer reads its own box. */
+.gallery__stage--wide .gallery__stage-panel {
+  inline-size: 1200px;
+  block-size: 600px;
+}
+
+.gallery__stage--wall .gallery__stage-panel {
+  inline-size: 768px;
+  block-size: 400px;
+}
+
+.gallery__stage--narrow .gallery__stage-panel {
+  inline-size: 358px;
+  block-size: 640px;
+}
+
+/* The reviewers' regions (the renderer box is the panel less 2 x 16px): a
+   1920x720 single region, an 800x480 single region and a 292x321 split. */
+.gallery__stage--panorama .gallery__stage-panel {
+  inline-size: 1888px;
+  block-size: 625px;
+}
+
+.gallery__stage--wall-low .gallery__stage-panel {
+  inline-size: 768px;
+  block-size: 361px;
+}
+
+.gallery__stage--pocket .gallery__stage-panel {
+  inline-size: 324px;
+  block-size: 353px;
+}
+
+.gallery__stage-panel {
+  max-inline-size: 100%;
+  min-height: 0;
+}
+
+.gallery__stage-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--gap-4);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .gallery__panel--switch {

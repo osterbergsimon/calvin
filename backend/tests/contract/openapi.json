@@ -2587,6 +2587,18 @@
             "title": "Display Order",
             "type": "integer"
           },
+          "display_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Schema"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -7775,6 +7787,74 @@
           }
         },
         "summary": "Geocode Location",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/plugins/{plugin_id}/images/{image_id}": {
+      "get": {
+        "description": "Return a plugin's image at display size, from Calvin's disk cache when it can.",
+        "operationId": "get_plugin_image_api_plugins__plugin_id__images__image_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Display width in px; rounded up, capped at 1280",
+            "in": "query",
+            "name": "w",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Display width in px; rounded up, capped at 1280",
+              "title": "W"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plugin Image",
         "tags": [
           "plugins"
         ]

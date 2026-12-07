@@ -2122,6 +2122,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/plugins/{plugin_id}/images/{image_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Plugin Image
+     * @description Return a plugin's image at display size, from Calvin's disk cache when it can.
+     */
+    get: operations["get_plugin_image_api_plugins__plugin_id__images__image_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/plugins/{plugin_id}/instances": {
     parameters: {
       query?: never;
@@ -3482,6 +3502,10 @@ export interface components {
       };
       /** Display Order */
       display_order: number;
+      /** Display Schema */
+      display_schema?: {
+        [key: string]: unknown;
+      } | null;
       /** Enabled */
       enabled: boolean;
       /**
@@ -6979,6 +7003,41 @@ export interface operations {
         };
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_plugin_image_api_plugins__plugin_id__images__image_id__get: {
+    parameters: {
+      query?: {
+        /** @description Display width in px; rounded up, capped at 1280 */
+        w?: number | null;
+      };
+      header?: never;
+      path: {
+        plugin_id: string;
+        image_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {
