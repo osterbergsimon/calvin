@@ -23,15 +23,18 @@ const days = () => {
   return week;
 };
 
-async function open(page, { size = { width: 1280, height: 800 }, data = { days: days() } } = {}) {
+async function open(
+  page,
+  { size = { width: 1280, height: 800 }, data = { days: days() }, schema = SCHEMA, path = "/" } = {}
+) {
   const widget = widgetOverrides(
     "mealie",
     { data: 0 },
-    { display_schema: SCHEMA, data: () => data }
+    { display_schema: schema, data: () => data }
   );
   await page.setViewportSize(size);
   await installApiMock(page, { config: widget.config, overrides: widget.overrides });
-  await page.goto("/");
+  await page.goto(path);
   await page.waitForLoadState("networkidle");
   await expect(page.locator(".card-grid").first()).toBeVisible();
 }
@@ -141,3 +144,91 @@ test("forced colours draw the failure lamp in the system ink", async ({ page, br
     ]);
   expect(lamp).toBe(ink);
 });
+
+const family = locator => locator.evaluate(el => getComputedStyle(el).fontFamily);
+
+test("the state, stale and empty-day lines are set in the UI face", async ({ page }) => {
+  const week = days();
+  week[1] = { ...week[1], meals: [] };
+  await open(page, { data: { error: "x", as_of: "2026-01-05T11:45:00", days: week } });
+  for (const selector of [".card-grid__stale", ".card-grid__none"]) {
+    expect(await family(page.locator(selector).first())).toMatch(/^"?IBM Plex Sans"?,/);
+  }
+});
+
+test("the failure statement is set in the UI face", async ({ page }) => {
+  await open(page, { data: { error: "x", days: [] } });
+  for (const selector of [".card-grid__state-title", ".card-grid__state-help"]) {
+    expect(await family(page.locator(selector))).toMatch(/^"?IBM Plex Sans"?,/);
+  }
+});
+
+test("a day name stays whole in a 136px card", async ({ page }) => {
+  const week = days();
+  week[0] = { ...week[0], title: "Wednesday" };
+  await open(page, { size: { width: 390, height: 844 }, data: { days: week } });
+  await page.evaluate(() => document.fonts.ready);
+  const lines = await page
+    .locator(".card-grid__card")
+    .first()
+    .evaluate(card => {
+      card.style.width = "136px";
+      const range = document.createRange();
+      range.selectNodeContents(card.querySelector(".card-grid__name"));
+      return range.getClientRects().length;
+    });
+  expect(lines).toBe(1);
+});
+
+test("the stale lamp sits on the first line of a wrapped message", async ({ page }) => {
+  await open(page, {
+    size: { width: 390, height: 844 },
+    schema: { ...SCHEMA, stale_text: "Couldn't update the meal plan from the kitchen" },
+    data: { error: "x", as_of: "2026-01-05T11:45:00", days: days() },
+  });
+  const { offset, height, line } = await page.locator(".card-grid__stale").evaluate(el => {
+    const lamp = el.querySelector(".card-grid__lamp").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return {
+      offset: lamp.top + lamp.height / 2 - box.top,
+      height: box.height,
+      line: parseFloat(getComputedStyle(el).lineHeight),
+    };
+  });
+  expect(height).toBeGreaterThan(line * 1.5);
+  expect(Math.abs(offset - line / 2)).toBeLessThanOrEqual(2);
+});
+
+// 800x480 is the wall kiosk only with ?kiosk=; without it, it is a phone on its side.
+for (const [size, columns, path] of [
+  [{ width: 1280, height: 800 }, 7, "/"],
+  [{ width: 800, height: 480 }, 4, "/?kiosk=wall"],
+]) {
+  test(`the default card size keeps the plugin's columns at ${size.width}px`, async ({ page }) => {
+    await open(page, { size, path, schema: { ...SCHEMA, layout: { columns: "auto-fit-160" } } });
+    const lefts = await page
+      .locator(".card-grid__card")
+      .evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBe(columns);
+  });
+}
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`the month view's today cell wears the today tint (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await installApiMock(page, {});
+    await page.goto("/");
+    const cell = page.locator(".calendar-weeks .calendar-day.today");
+    await expect(cell).toBeVisible();
+    const [actual, tint] = await cell.evaluate(el => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--today-tint)";
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [getComputedStyle(el).backgroundColor, expected];
+    });
+    expect(actual).toBe(tint);
+  });
+}

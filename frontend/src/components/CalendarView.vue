@@ -2137,6 +2137,7 @@ onActivated(() => {
 .calendar-weeks .calendar-day.today {
   border: 1px solid var(--today-edge) !important;
   border-radius: var(--radius-control);
+  background: var(--today-tint) !important;
 }
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;

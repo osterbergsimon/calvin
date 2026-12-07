@@ -203,6 +203,7 @@ const mealSchema = {
   layout: { columns: "auto-fit-160" },
   error_path: "$.error",
   error_text: "Couldn't get the meal plan",
+  stale_text: "Couldn't update the meal plan",
   empty_text: "Nothing planned for the next 7 days",
   empty_help: "Meals you plan in Mealie show up here.",
   poll_interval_ms: 900000,
@@ -247,6 +248,11 @@ const cardGridStates = [
   },
   { id: "error", title: "failure", data: { error: "x", days: [] } },
   { id: "empty", title: "nothing in range", data: { days: [] } },
+  {
+    id: "all-empty",
+    title: "every day empty",
+    data: { days: week.map(day => ({ ...day, meals: [] })) },
+  },
 ].map(state => ({ ...state, schema: mealSchema }));
 
 // A payload from before the new keys: no date, no today, lower-case types.

@@ -181,7 +181,8 @@ const staleText = computed(() => {
   const day = sameDay
     ? ""
     : `${asOf.value.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, `;
-  return `${errorText.value.replace(/[.!]$/, "")}. This is from ${day}${time}.`;
+  const headline = props.schema.stale_text || "Couldn't update this";
+  return `${headline.replace(/[.!]$/, "")}. This is from ${day}${time}.`;
 });
 
 // With `empty_help`, `empty_text` words the whole range, so a single empty card
@@ -287,6 +288,14 @@ function itemKey(item, idx) {
   min-width: 0;
 }
 
+/* The statements outside a row: without this they inherit the region's system face. */
+.card-grid__none,
+.card-grid__state-title,
+.card-grid__state-help,
+.card-grid__stale {
+  font-family: var(--font-ui);
+}
+
 .card-grid__viewport {
   flex: 1 1 auto;
   min-height: 0;
@@ -323,6 +332,7 @@ function itemKey(item, idx) {
 
 /* The day is the headline; the date sits at the far end, or wraps below. */
 .card-grid__title {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -334,10 +344,14 @@ function itemKey(item, idx) {
 }
 
 .card-grid__name {
-  font-size: 1em;
+  /* Steps down in a narrow card so a day name stays on one line; a longer word
+     hyphenates before it is cut anywhere. */
+  font-size: max(var(--text-caption), min(1em, 18cqi));
   font-weight: var(--weight-title);
   color: var(--ink);
-  overflow-wrap: anywhere;
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: break-word;
 }
 
 .card-grid__date {
@@ -473,13 +487,16 @@ button.card-grid__row:focus-visible {
 /* The last good cards stay, with one line above them saying how old they are. */
 .card-grid__stale {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--gap-2);
   font-size: var(--text-body);
+  line-height: 1.4;
   color: var(--ink-2);
 }
 
+/* Centred on the first line, however many the message takes. */
 .card-grid__stale .card-grid__lamp {
+  margin-top: calc((1.4em - var(--plugin-lamp-size)) / 2);
   background: var(--warn);
 }
 

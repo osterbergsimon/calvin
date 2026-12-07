@@ -51,7 +51,8 @@ palette and pick `--on-event-ink` (white) or `--on-event-ink-dark` (black) by th
 the pair clears 4.5:1 on any fill, custom and saved colours included.
 
 "Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
-the calendar's today cell and card-grid's highlighted card; a theme may set either.
+the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
+theme may set either, and a transparent tint leaves the edge alone.
 
 ## Type
 
@@ -198,7 +199,10 @@ Hover and focus are the shared blocks' own, shown in the main UI gallery.
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
 today and an empty card, narrow cards (label over value), focused row, stale line, failure, nothing in range,
-older schema. A failure is one plain statement, never a stand-in card. Labels are sentence case here; other
+every day empty, older schema. A region's default card size (medium) sets no `--card-min`, so the plugin's
+`auto-fit-<px>` decides the columns; the other sizes replace it. The stale line is worded by `stale_text` and
+its lamp sits on the first line. A day name steps down in a narrow card rather than breaking. A failure is one
+plain statement, never a stand-in card. Labels are sentence case here; other
 renderers keep tracked capitals. Rows are one 44px target with an inset focus ring, and cards never stretch to
 fill the region.
 
@@ -369,3 +373,7 @@ specs mock every API route.
   day title with a date, and a today mark through the new `--today-edge` / `--today-tint` tokens, which the
   calendar uses too with no visual change. Container queries are written `max-width`, since range syntax needs
   a newer WebKit than the oldest kiosk's.
+- 2026-12-07 — CLV-539 review (owner): the month view's today cell takes `--today-tint` (a small calendar
+  visual change), and card size medium defers to the plugin's columns. Of the card-grid plugins, Mealie
+  (`auto-fit-220`) and system-monitor (2 columns) draw the same columns as before. All card-grid lines are set
+  in `--font-ui`.

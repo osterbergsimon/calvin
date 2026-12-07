@@ -81,8 +81,18 @@ describe("card-grid states", () => {
       });
       const note = wrapper.find("[data-test=card-grid-stale]");
       expect(note.attributes("role")).toBe("status");
-      expect(note.text()).toBe("Couldn't get the meal plan. This is from 11:45.");
+      expect(note.text()).toBe("Couldn't update this. This is from 11:45.");
       expect(wrapper.findAll(".card-grid__card")).toHaveLength(1);
+    });
+
+    it("words the line with stale_text, never the plugin's message", () => {
+      const wrapper = render(
+        { error: "Token expired", as_of: "2026-01-05T11:45:00", days: [day("Today")] },
+        { ...schema, stale_text: "Couldn't update the meal plan." }
+      );
+      const text = wrapper.find("[data-test=card-grid-stale]").text();
+      expect(text).toMatch(/^Couldn't update the meal plan\. This is from /);
+      expect(wrapper.text()).not.toContain("Token expired");
     });
 
     it("names the day when the copy is from an earlier day", () => {
