@@ -298,10 +298,8 @@ function itemKey(item, idx) {
 }
 
 /* The block owns the surface; the card only lays its own children out and
-   stays the fit-clamp's measuring unit. Each card picks its row layout from its
-   own width (the container query below). */
+   stays the fit-clamp's measuring unit. */
 .card-grid__card {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--gap-1);
@@ -352,8 +350,12 @@ function itemKey(item, idx) {
   color: var(--ink-2);
 }
 
-/* One subgrid per card, so every value in a card starts at the same x. */
+/* One subgrid per card, so every value in a card starts at the same x. Each list
+   picks its row layout from its own width (the container query below). The
+   container is the list, never the card: on the snapping card WebKit opens the
+   grid at a random day. */
 .card-grid__items {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: var(--gap-3);
@@ -414,11 +416,9 @@ button.card-grid__row:focus-visible {
    Written as max-width: range syntax needs a newer WebKit than the kiosk's
    oldest. */
 @container (max-width: 14.99rem) {
-  .card-grid__items {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .card-grid__item-label,
   .card-grid__item-value {
-    grid-column: 1;
+    grid-column: 1 / -1;
   }
 }
 

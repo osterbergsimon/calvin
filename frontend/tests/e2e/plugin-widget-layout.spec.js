@@ -112,6 +112,15 @@ test.describe("plugin widgets in a region", () => {
   }
 });
 
+// WebKit's scroll snapping once latched onto a middle day while the cards were
+// still being laid out, so the week opened partway down (CLV-539).
+test("a card grid that scrolls opens at its first card", async ({ page }) => {
+  await openWidget(page, "mealie", "small");
+  const grid = page.locator(".card-grid__grid");
+  expect(await grid.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await grid.evaluate(el => el.scrollTop)).toBe(0);
+});
+
 test.describe("region view options reach the widget", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
