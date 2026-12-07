@@ -150,3 +150,124 @@ test.describe("forced colours: spotlight", () => {
     });
   });
 });
+
+// Design review, fix round 1: the layout at the reviewers' own region sizes.
+// Each stage's renderer box is the reviewer's region (gallery stages
+// week-panorama 1856x593, long-wall 736x329, week-pocket and long-pocket
+// 292x321). The renderer box is what clips, so nothing may run past it.
+const rect = locator =>
+  locator.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, height: r.height };
+  });
+
+test.describe("spotlight fits its region at the reviewers' sizes", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  for (const id of ["week-panorama", "long-wall", "week-pocket", "long-pocket"]) {
+    test(`${id}: the whole hero, meta line included, stays inside the region`, async ({ page }) => {
+      await page.goto("/renderer-gallery.html?theme=light");
+      const box = await rect(stage(page, id).locator(".spotlight"));
+      const hero = await rect(stage(page, id).locator(".spotlight__hero"));
+      const meta = await rect(stage(page, id).locator(".spotlight__meta"));
+      expect(hero.bottom, `${id}: hero`).toBeLessThanOrEqual(box.bottom + 0.5);
+      expect(meta.height, `${id}: meta drawn`).toBeGreaterThan(0);
+      expect(meta.bottom, `${id}: meta`).toBeLessThanOrEqual(box.bottom + 0.5);
+    });
+  }
+
+  test("a 110-character name is clamped, not cut mid-line", async ({ page }) => {
+    await page.goto("/renderer-gallery.html?theme=light");
+    for (const id of ["long-wall", "long-pocket"]) {
+      const title = stage(page, id).locator(".spotlight__title");
+      const lines = await title.evaluate(el => {
+        const s = getComputedStyle(el);
+        return Math.round(el.clientHeight / parseFloat(s.lineHeight));
+      });
+      expect(lines, `${id}: whole lines`).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test("a short narrow split keeps whole rows of the week under the hero", async ({ page }) => {
+    await page.goto("/renderer-gallery.html?theme=light");
+    for (const id of ["week-pocket", "long-pocket"]) {
+      const rows = await rect(stage(page, id).locator(".spotlight__rows-box"));
+      expect(rows.height, `${id}: room for two rows`).toBeGreaterThanOrEqual(2 * TOUCH_TARGET);
+      await expect(stage(page, id).locator(".spotlight__more").first()).toBeHidden();
+    }
+  });
+});
+
+test.describe("a wall with no pointer: the list keeps whole rows", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("no row is sliced at the list's end", async ({ page }) => {
+    // Neither a mouse nor touch: the list clamps to whole rows instead of scrolling.
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = query =>
+        /pointer/.test(query)
+          ? { matches: false, media: query, addEventListener() {}, removeEventListener() {} }
+          : real(query);
+    });
+    await page.goto("/renderer-gallery.html?theme=light");
+    for (const id of ["week-wall", "week-narrow", "week-pocket", "long-wall", "noimage-wall"]) {
+      const list = stage(page, id).locator(".spotlight__rows");
+      await expect(list).toHaveCSS("overflow-y", "hidden");
+      const room = await rect(stage(page, id).locator(".spotlight__rows-box"));
+      const clip = await rect(list);
+      expect(clip.bottom, `${id}: the list ends inside its room`).toBeLessThanOrEqual(
+        room.bottom + 0.5
+      );
+      for (const item of await list.locator(".spotlight__item").all()) {
+        const r = await rect(item);
+        const whole = r.bottom <= clip.bottom + 0.5 || r.top >= clip.bottom - 0.5;
+        expect(whole, `${id}: a row is whole or hidden`).toBe(true);
+      }
+    }
+  });
+});
+
+test.describe("spotlight focus and whole-panel states", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const theme of THEMES) {
+    test(`${theme}: the hero's ring is inset, clear of the photo`, async ({ page }) => {
+      await page.goto(`/renderer-gallery.html?theme=${theme}`);
+      const hero = stage(page, "week-wall").locator("button.spotlight__hero");
+      await hero.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(hero).toBeFocused();
+      const ring = await hero.evaluate(el => {
+        const s = getComputedStyle(el);
+        return {
+          offset: parseFloat(s.outlineOffset),
+          width: parseFloat(s.outlineWidth),
+          gap: el.querySelector("img").getBoundingClientRect().top - el.getBoundingClientRect().top,
+        };
+      });
+      expect(ring.offset).toBeLessThan(0);
+      // The ring is drawn inside the box, and the photo starts below it.
+      expect(ring.gap).toBeGreaterThanOrEqual(-ring.offset + ring.width - 0.5);
+    });
+  }
+
+  test("the failure and empty-payload statements fill the region, centred", async ({ page }) => {
+    await page.goto("/renderer-gallery.html?theme=light");
+    for (const id of ["error-wall", "nothing-wall"]) {
+      const box = await rect(stage(page, id).locator(".spotlight"));
+      const state = await rect(stage(page, id).locator(".spotlight__state"));
+      expect(state.height, id).toBeGreaterThanOrEqual(box.height - 0.5);
+      await expect(stage(page, id).locator(".spotlight__state")).toHaveCSS("align-items", "center");
+    }
+  });
+
+  test("a photo that fails to load leaves a type-only hero", async ({ page }) => {
+    await page.goto("/renderer-gallery.html?theme=light");
+    await expect(stage(page, "badphoto-wall").locator("img")).toHaveCount(0);
+    await expect(stage(page, "badphoto-wall").locator(".spotlight")).toHaveClass(
+      /spotlight--noimage/
+    );
+  });
+});

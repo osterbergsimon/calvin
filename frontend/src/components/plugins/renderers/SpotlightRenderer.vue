@@ -54,32 +54,38 @@
 
       <section v-if="items.length" class="spotlight__list" :aria-label="listTitle || undefined">
         <h3 v-if="listTitle" class="spotlight__list-title">{{ listTitle }}</h3>
-        <!-- A list that scrolls is a tab stop, so the keyboard can scroll it
+        <!-- The rows' own box, under the heading: the fit measures the ul's
+             parent, so that parent must be exactly the rows' room.
+             A list that scrolls is a tab stop, so the keyboard can scroll it
              even when no row is a button. -->
-        <ul
-          ref="listEl"
-          class="spotlight__rows"
-          :class="shadeClass"
-          :style="clampStyle"
-          :tabindex="showShade ? 0 : undefined"
-        >
-          <li v-for="(item, idx) in items" :key="itemKey(item, idx)" class="spotlight__item">
-            <component
-              :is="isClickable(itemUrl(item), linkAction) ? 'button' : 'span'"
-              class="spotlight__row"
-              :class="{ 'spotlight__row--clickable': isClickable(itemUrl(item), linkAction) }"
-              :type="isClickable(itemUrl(item), linkAction) ? 'button' : undefined"
-              @click="isClickable(itemUrl(item), linkAction) && openLink(itemUrl(item), linkAction)"
-            >
-              <span class="spotlight__day">{{ itemDay(item) }}</span>
-              <span v-if="itemMain(item)" class="spotlight__main">
-                <span class="spotlight__name">{{ itemMain(item) }}</span>
-                <span v-if="itemMore(item)" class="spotlight__more">{{ itemMore(item) }}</span>
-              </span>
-              <span v-else class="spotlight__none">{{ noneText }}</span>
-            </component>
-          </li>
-        </ul>
+        <div class="spotlight__rows-box">
+          <ul
+            ref="listEl"
+            class="spotlight__rows"
+            :class="shadeClass"
+            :style="clampStyle"
+            :tabindex="showShade ? 0 : undefined"
+          >
+            <li v-for="(item, idx) in items" :key="itemKey(item, idx)" class="spotlight__item">
+              <component
+                :is="isClickable(itemUrl(item), linkAction) ? 'button' : 'span'"
+                class="spotlight__row"
+                :class="{ 'spotlight__row--clickable': isClickable(itemUrl(item), linkAction) }"
+                :type="isClickable(itemUrl(item), linkAction) ? 'button' : undefined"
+                @click="
+                  isClickable(itemUrl(item), linkAction) && openLink(itemUrl(item), linkAction)
+                "
+              >
+                <span class="spotlight__day">{{ itemDay(item) }}</span>
+                <span v-if="itemMain(item)" class="spotlight__main">
+                  <span class="spotlight__name">{{ itemMain(item) }}</span>
+                  <span v-if="itemMore(item)" class="spotlight__more">{{ itemMore(item) }}</span>
+                </span>
+                <span v-else class="spotlight__none">{{ noneText }}</span>
+              </component>
+            </li>
+          </ul>
+        </div>
       </section>
     </div>
 
@@ -166,7 +172,9 @@ const imageSrc = computed(() => {
   return text(at(hero.value, heroSpec.value.image_url_path));
 });
 const imageFailed = ref(false);
-watch(imageSrc, () => {
+// A failed load is retried with the next payload too: the URL is the same on
+// every poll, and one bad answer must not leave the wall type-only for good.
+watch([imageSrc, () => props.data], () => {
   imageFailed.value = false;
 });
 const showImage = computed(() => Boolean(imageSrc.value) && !imageFailed.value);
@@ -233,6 +241,11 @@ const { clampStyle, shadeClass, showShade } = useFitScroll(listEl, {
     grid-template-rows: minmax(0, 1fr);
     align-items: start;
   }
+  /* The hero never runs past the region: the photo gives way first, so the
+     kicker, the name and the meta line always fit. */
+  .spotlight__hero {
+    max-block-size: 100%;
+  }
 }
 
 /* ---- hero ---- */
@@ -241,7 +254,9 @@ const { clampStyle, shadeClass, showShade } = useFitScroll(listEl, {
   flex-direction: column;
   gap: var(--gap-3);
   min-inline-size: 0;
-  padding: 0;
+  min-block-size: 0;
+  /* Room for the inset focus ring, so the photo never paints over it. */
+  padding: var(--gap-1);
   font: inherit;
   color: inherit;
   text-align: start;
@@ -254,9 +269,11 @@ button.spotlight__hero {
   cursor: pointer;
 }
 
+/* Inset: the hero starts at the top of a panel body that clips, so a ring
+   outside it would lose its top edge. */
 .spotlight__hero:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* A fixed ratio reserves the photo's box before it loads, so nothing moves. In
@@ -267,6 +284,9 @@ button.spotlight__hero {
   inline-size: 100%;
   aspect-ratio: 16 / 10;
   max-block-size: 36cqb;
+  /* The photo is what gives way when the region is short. */
+  flex: 0 1 auto;
+  min-block-size: 0;
   object-fit: cover;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -280,6 +300,7 @@ button.spotlight__hero {
 }
 
 .spotlight__hero-text {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--gap-1);
@@ -301,6 +322,13 @@ button.spotlight__hero {
   line-height: 1.1;
   color: var(--ink);
   overflow-wrap: anywhere;
+  /* A long recipe name stops at three lines rather than pushing the meta line
+     out of the region. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 /* No photo: the name is the picture, so it grows. */
@@ -320,6 +348,13 @@ button.spotlight__hero {
   display: flex;
   flex-direction: column;
   align-self: stretch;
+  min-block-size: 0;
+}
+
+.spotlight__rows-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-block-size: 0;
 }
 
@@ -433,6 +468,31 @@ button.spotlight__hero {
   }
 }
 
+/* A short stacked region (a split on the 800x480 wall): a small, low photo,
+   a smaller name on two lines and one line per day, so whole rows still show.
+   Shorter still, the photo goes and the hero is type only. */
+@container spotlight (width < 44rem) and (height < 30rem) {
+  .spotlight__img {
+    aspect-ratio: 3 / 1;
+    max-block-size: 22cqb;
+  }
+  .spotlight__title,
+  .spotlight--noimage .spotlight__title {
+    font-size: 1.3em;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .spotlight__more {
+    display: none;
+  }
+}
+
+@container spotlight (width < 44rem) and (height < 22rem) {
+  .spotlight__img {
+    display: none;
+  }
+}
+
 /* ---- whole-panel and hero-slot states ---- */
 .spotlight__state {
   display: flex;
@@ -442,6 +502,14 @@ button.spotlight__hero {
   gap: var(--gap-2);
   padding: var(--gap-2);
   min-inline-size: 0;
+}
+
+/* A whole-panel statement takes the region and sits in its middle, as the
+   mock draws it. */
+.spotlight--state > .spotlight__state {
+  block-size: 100%;
+  align-items: center;
+  text-align: center;
 }
 
 .spotlight__state-title {

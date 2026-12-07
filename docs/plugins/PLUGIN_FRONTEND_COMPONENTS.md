@@ -183,18 +183,25 @@ display_schema={
 
 - **Layout** comes from the region's own size (a container query on the
   renderer): 44rem and wider puts the hero and the list side by side (5 : 6).
-  Narrower stacks the hero over the list. Under 26rem tall (the 800×480 wall),
-  the photo goes 2:1 and second lines are dropped, so a week fits. A region
-  under 22rem wide puts the day over its line.
+  Narrower stacks the hero over the list. Side by side and under 26rem tall
+  (the 800×480 wall), the photo goes 2:1 and second lines are dropped, so a
+  week fits; the photo also shrinks so the hero's name and meta line always
+  fit the region, and a long name stops at three lines. Stacked and under
+  30rem tall (a split on the wall), the photo goes small and 3:1, the name
+  drops to two lines at a smaller size and second lines are dropped; under
+  22rem tall the photo goes. A region under 22rem wide puts the day over its
+  line.
 - **No image** (none given, or it fails to load): the hero is type only, and
   the name grows.
 - **Text never sits on the photo**, so there is no scrim to lose in forced
   colours. The photo is decorative (`alt=""`); the name carries the meaning.
-- **States.** These keys are shared with card-grid. When `error_path`
+- **States.** These keys are spotlight's at this commit; card-grid adopts the
+  same names in CLV-539 (calvin-phkx, PR #443). When `error_path`
   resolves to anything truthy, the panel shows `error_text` in the error tone
   and a fixed host line pointing to Settings. The plugin's message is never
   drawn. With no hero, `empty_text` and `empty_help` take the hero's place;
-  with no hero and no rows, they are the whole panel.
+  with no hero and no rows, they fill the whole panel, centred. A photo that
+  fails to load is tried again with the next payload.
 - Rows and the hero are buttons only when they have a link, and they follow
   the same `link_action` rules as card-grid.
 

@@ -200,6 +200,19 @@ const spotlight = {
 const noImageWeek = { ...spotlightWeek, hero: { ...spotlightWeek.hero, image: "" } };
 const emptyWeek = { hero: null, days: spotlightWeek.days.map(d => ({ day: d.day })) };
 const failedWeek = { error: "Authentication failed: check the API token." };
+// A 110-character recipe name: the hero clamps it and keeps its meta line.
+const longWeek = {
+  ...spotlightWeek,
+  hero: {
+    ...spotlightWeek.hero,
+    name: "Grandmother's slow-roasted lamb shoulder with rosemary, garlic and lemon potatoes and a fresh minted pea purée",
+  },
+};
+// A photo that fails to load: the hero falls back to type only.
+const badPhotoWeek = {
+  ...spotlightWeek,
+  hero: { ...spotlightWeek.hero, image: "data:image/png;base64,AAAA" },
+};
 
 const spotlightStages = [
   { id: "week-wide", size: "wide", label: "Week, a wide region", data: spotlightWeek },
@@ -210,6 +223,11 @@ const spotlightStages = [
   { id: "empty-wall", size: "wall", label: "Nothing planned this week", data: emptyWeek },
   { id: "nothing-wall", size: "wall", label: "Empty payload", data: {} },
   { id: "error-wall", size: "wall", label: "Couldn't get the plan", data: failedWeek },
+  { id: "week-panorama", size: "panorama", label: "Week, a 1920×720 region", data: spotlightWeek },
+  { id: "long-wall", size: "wall-low", label: "A long name, 800×480 single", data: longWeek },
+  { id: "week-pocket", size: "pocket", label: "Week, a short narrow split", data: spotlightWeek },
+  { id: "long-pocket", size: "pocket", label: "A long name, short and narrow", data: longWeek },
+  { id: "badphoto-wall", size: "wall", label: "The photo fails to load", data: badPhotoWeek },
 ];
 
 const galleryFailure = (status, code) =>
@@ -593,7 +611,7 @@ const panels = [
 }
 
 .gallery__spotlight {
-  max-width: 1400px;
+  max-width: 1920px;
   margin-top: 1.5rem;
 }
 
@@ -631,6 +649,23 @@ const panels = [
 .gallery__stage--narrow .gallery__stage-panel {
   inline-size: 358px;
   block-size: 640px;
+}
+
+/* The reviewers' regions (the renderer box is the panel less 2 x 16px): a
+   1920x720 single region, an 800x480 single region and a 292x321 split. */
+.gallery__stage--panorama .gallery__stage-panel {
+  inline-size: 1888px;
+  block-size: 625px;
+}
+
+.gallery__stage--wall-low .gallery__stage-panel {
+  inline-size: 768px;
+  block-size: 361px;
+}
+
+.gallery__stage--pocket .gallery__stage-panel {
+  inline-size: 324px;
+  block-size: 353px;
 }
 
 .gallery__stage-panel {

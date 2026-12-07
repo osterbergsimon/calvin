@@ -85,6 +85,17 @@ describe("spotlight renderer", () => {
     v.unmount();
   });
 
+  it("tries the photo again when the next payload arrives, even with the same URL", async () => {
+    const w = mountIt(week);
+    await w.find('[data-test="spotlight-img"]').trigger("error");
+    expect(w.find('[data-test="spotlight-img"]').exists()).toBe(false);
+    // A poll brings a new payload with the very same hero and image id.
+    await w.setProps({ data: JSON.parse(JSON.stringify(week)) });
+    expect(w.find('[data-test="spotlight-img"]').exists()).toBe(true);
+    expect(w.classes()).not.toContain("spotlight--noimage");
+    w.unmount();
+  });
+
   it("uses image_url_path as is when the plugin gives a URL instead of an id", () => {
     const s = { ...schema, hero: { ...schema.hero, image_id_path: null, image_url_path: "$.src" } };
     const w = mount(SpotlightRenderer, {
