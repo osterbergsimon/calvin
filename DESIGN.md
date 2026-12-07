@@ -340,6 +340,15 @@ specs mock every API route.
   inline padding is 0.3rem at rest.
 - 2026-12-07 — CLV-532 review: a ribbon borrows 2px, not 3px, and the strip's bottom padding is 2px. Rule:
   a state that grows a row borrows no more than the room beside it.
+- 2026-12-06 — CLV-535 (calvin-fk7q): sign-in polish, no new token or component. After any answer to a
+  sign-in (a lost cookie, an unanswered status read) the lock screen, first-run setup and the dashboard
+  dialog put keyboard focus back on the password, unless a handler already chose a field or the device is
+  touch (a keyboard would pop up unasked); the field is disabled while the request is out, which drops focus
+  to the page. The cookie-loss rail message is one message: a repeat replaces it and a confirmed sign-in
+  dismisses it. First-run setup whose status read goes unanswered says "Your admin password is set. Sign in
+  with it once Calvin answers." in the card's notice. During the slower retry of that read the button and
+  the polite live region say "Still waiting for Calvin…"; the live region is visually hidden (lock screen and
+  dialog), so the button carries the visible state and nothing shifts.
 - 2026-12-06 — CLV-534: the selected calendar view segment showed no label in forced colours (Chromium
   paints a Canvas plate behind text on any non-Canvas fill, and `Highlight` is translucent there). The
   segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`

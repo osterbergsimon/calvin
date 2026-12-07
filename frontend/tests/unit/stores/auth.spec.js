@@ -211,6 +211,69 @@ describe("auth store", () => {
       expect(notifications.items.some(item => item.severity === "success")).toBe(false);
     });
 
+    it("replaces the cookie-loss error on a repeat instead of stacking it (calvin-fk7q)", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+
+      await signIn(auth, { configured: true, authenticated: false });
+      await signIn(auth, { configured: true, authenticated: false });
+
+      const errors = notifications.items.filter(item => item.severity === "error");
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toMatch(/couldn't keep you signed in/i);
+    });
+
+    it("dismisses the cookie-loss error once a sign-in is confirmed (calvin-fk7q)", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+      await signIn(auth, { configured: true, authenticated: false });
+      expect(notifications.items).toHaveLength(1);
+
+      const kept = await signIn(auth, { configured: true, authenticated: true, session: "device" });
+
+      expect(kept).toBe(true);
+      expect(notifications.items).toHaveLength(0);
+    });
+
+    it("leaves other rail messages alone when it dismisses the cookie-loss error", async () => {
+      const auth = useAuthStore();
+      const notifications = useNotificationsStore();
+      notifications.notify({ severity: "error", message: "Something else failed." });
+      await signIn(auth, { configured: true, authenticated: false });
+      await signIn(auth, { configured: true, authenticated: true, session: "device" });
+
+      expect(notifications.items.map(item => item.message)).toEqual(["Something else failed."]);
+    });
+
+    it("says it is still waiting while the status read is retried (calvin-fk7q)", async () => {
+      const auth = useAuthStore();
+      let answerRetry;
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockImplementationOnce(() => new Promise(resolve => (answerRetry = resolve)));
+
+      const pending = auth.login("correct horse");
+      await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      expect(auth.confirmSlow).toBe(true);
+
+      answerRetry({ data: { configured: true, authenticated: true } });
+      await pending;
+      expect(auth.confirmSlow).toBe(false);
+    });
+
+    it("clears the waiting flag when the retry fails too (calvin-fk7q)", async () => {
+      const auth = useAuthStore();
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockRejectedValueOnce(new Error("timeout"));
+
+      await expect(auth.login("correct horse")).rejects.toThrow(/unconfirmed/i);
+
+      expect(auth.confirmSlow).toBe(false);
+    });
+
     it("keeps a confirmed session and still prompts normally for a later 401", async () => {
       const auth = useAuthStore();
 
