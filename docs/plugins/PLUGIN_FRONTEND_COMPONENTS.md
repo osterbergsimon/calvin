@@ -148,7 +148,7 @@ display_schema={
 
 ### `spotlight` — one thing first, then the rest as a list
 
-[Spotlight.vue](https://github.com/osterbergsimon/calvin/blob/develop/frontend/src/components/plugins/renderers/Spotlight.vue)
+[SpotlightRenderer.vue](https://github.com/osterbergsimon/calvin/blob/develop/frontend/src/components/plugins/renderers/SpotlightRenderer.vue)
 
 A hero (an optional photo, a name in the display face, a meta line) and a list
 of what comes after (a day, a main line, an optional second line). Built for

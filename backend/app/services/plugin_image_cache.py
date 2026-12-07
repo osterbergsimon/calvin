@@ -185,9 +185,7 @@ class PluginImageCache(ImageVariantCache):
             ) from None
         except Exception as e:
             # A truncated or corrupt file that passed the magic-number check.
-            raise PluginImageError(
-                502, "plugin_image_invalid", "The plugin gave no image."
-            ) from e
+            raise PluginImageError(502, "plugin_image_invalid", "The plugin gave no image.") from e
         return content, ext
 
 

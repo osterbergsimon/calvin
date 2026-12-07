@@ -20,7 +20,7 @@ import ImageWithCaption from "./renderers/ImageWithCaption.vue";
 import MetricDashboard from "./renderers/MetricDashboard.vue";
 import WeatherForecast from "./renderers/WeatherForecast.vue";
 import SwitchGrid from "./renderers/SwitchGrid.vue";
-import Spotlight from "./renderers/Spotlight.vue";
+import SpotlightRenderer from "./renderers/SpotlightRenderer.vue";
 import WebComponentHost from "./WebComponentHost.vue";
 
 export const renderers = {
@@ -33,7 +33,7 @@ export const renderers = {
   "weather-forecast": WeatherForecast,
   "web-component": WebComponentHost,
   "switch-grid": SwitchGrid,
-  spotlight: Spotlight,
+  spotlight: SpotlightRenderer,
 };
 
 export const SUPPORTED_DISPLAY_KINDS = Object.freeze(Object.keys(renderers));

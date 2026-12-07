@@ -158,6 +158,25 @@ a clock bar gets no weights: it is a statusbar layout.
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
 
+### Plugin renderers
+
+| Renderer | Gallery | States |
+| --- | --- | --- |
+| `SpotlightRenderer` (`spotlight`) | `renderer-gallery.html`, section `gallery-spotlight`; stages of a fixed region size (wide 1200×600, the 800×480 wall's region 768×400, narrow 358×640) | week (photo), no photo (type-only hero), nothing planned (hero slot statement + list), empty payload, failure; light and dark; forced colours in `renderer-gallery-spotlight.spec.js` |
+
+`spotlight` (Mealie direction C, `docs/design/2026-12-06-mealie-card-directions.md` §5) is a hero plus a
+list. The renderer's own box is a size container, so the region decides the layout: at least 44rem
+wide gives hero 5 : list 6. Narrower stacks them, with the photo held to about a third of the height.
+Under 26rem tall, the photo goes 2:1 and second lines drop. Under 22rem wide, the day goes above its
+line. The hero name is the one `--font-display` use inside a plugin body, at 1.7em (2.125em when there
+is no photo). The rest is IBM Plex Sans: the day at 0.9em semibold in `--ink`, the main line at 1em,
+the second line at 0.8em in `--ink-2`, and "Nothing planned" at 0.9em in `--ink-3`. A row is one 44px
+target with an inset `--focus-ring` (`outline-offset: -2px`, since the list clips). Hover is 4% ink.
+Text never sits on the photo. A failure is a `--err` lamp and one `--err-text` sentence, and the
+plugin's own message is never drawn. The empty and failure keys (`empty_text`, `empty_help`,
+`error_path`, `error_text`) are card-grid's. The photo comes through Calvin's cached plugin image
+route (`ServicePlugin.fetch_image`), never from the plugin's own server.
+
 ### Screens settings
 
 [ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
@@ -190,6 +209,13 @@ Hover and focus are the shared blocks' own, shown in the main UI gallery.
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
 
 ## Principles
+
+### Plugin renderers
+
+1. **The region decides.** A renderer reads its own box (a container query), never the viewport.
+2. **One bold move.** In spotlight it is the hero's name in the display face; everything else is quiet.
+3. **No text on photos.** Nothing to lose under a scrim or in forced colours.
+4. **A failure is one plain sentence.** The reason lives in Settings, never on the wall.
 
 ### Everywhere
 
@@ -325,3 +351,8 @@ specs mock every API route.
   segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`
   focus outline. Rule: a forced-colours fill that carries text is drawn as an opaque system pair with
   the adjustment off, never `Highlight` with auto adjustment.
+- 2026-12-07 — CLV-540: a new built-in kind `spotlight` (a hero plus a list), laid out by a size
+  container on the renderer itself (≥ 44rem two columns 5 : 6; < 26rem tall drops second lines and
+  makes the photo 2:1; < 22rem wide stacks the day over its line). Its empty and failure keys are
+  card-grid's (CLV-539). A plugin can offer it beside card-grid as a display variant chosen per
+  instance, and its photo goes through Calvin's cached image route.

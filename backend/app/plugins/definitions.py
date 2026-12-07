@@ -96,9 +96,7 @@ def _validate_display_variants(value: dict[str, Any]) -> dict[str, Any]:
     checked with the whole metadata (see ``validate_display_variant_key``).
     """
     if "kind" in value:
-        raise ValueError(
-            "display_schema declares either a kind or variants, not both"
-        )
+        raise ValueError("display_schema declares either a kind or variants, not both")
     unknown = sorted(set(value) - _VARIANT_KEYS)
     if unknown:
         raise ValueError(f"display_schema with variants has unknown key(s): {unknown}")
@@ -382,21 +380,25 @@ class PluginMetadata(BaseModel):
     # Display variants (calvin-ze3p)
     # ------------------------------------------------------------------
 
-    def _is_variant_schema(self) -> bool:
-        return isinstance(self.display_schema, dict) and "variants" in self.display_schema
+    def _variant_set(self) -> dict[str, Any] | None:
+        """The display schema when it is a variant set, else None."""
+        schema = self.display_schema
+        if isinstance(schema, dict) and "variants" in schema:
+            return schema
+        return None
 
     def display_variant_names(self) -> list[str]:
         """Names of the declared display variants, in declaration order ([] if none)."""
-        if not self._is_variant_schema():
-            return []
-        return list(self.display_schema["variants"])
+        schema = self._variant_set()
+        return list(schema["variants"]) if schema else []
 
     def default_display_schema(self) -> dict[str, Any] | None:
         """The schema shown where no instance is known: the default variant, or the plain one."""
-        if not self._is_variant_schema():
+        schema = self._variant_set()
+        if schema is None:
             return copy.deepcopy(self.display_schema)
-        schema = self.display_schema
-        return copy.deepcopy(schema["variants"][schema["default_variant"]])
+        variant: dict[str, Any] = schema["variants"][schema["default_variant"]]
+        return copy.deepcopy(variant)
 
     def display_schema_for(self, config: dict[str, Any] | None) -> dict[str, Any] | None:
         """The display schema one instance is drawn with, picked by its config.
@@ -404,24 +406,25 @@ class PluginMetadata(BaseModel):
         A missing, empty or unknown value gets the default variant, so a saved
         instance from before the setting existed still renders.
         """
-        if not self._is_variant_schema():
+        schema = self._variant_set()
+        if schema is None:
             return copy.deepcopy(self.display_schema)
         from app.plugins.utils.config import normalize_config_value
 
-        schema = self.display_schema
         raw = (config or {}).get(schema["variant_key"])
         choice = normalize_config_value(raw) if isinstance(raw, dict) else raw
         if not isinstance(choice, str) or choice not in schema["variants"]:
             choice = schema["default_variant"]
-        return copy.deepcopy(schema["variants"][choice])
+        variant: dict[str, Any] = schema["variants"][choice]
+        return copy.deepcopy(variant)
 
     @model_validator(mode="after")
     def validate_display_variant_key(self) -> "PluginMetadata":
         """A variant set's ``variant_key`` must be an instance setting whose
         options (if it declares any) each name a variant."""
-        if not self._is_variant_schema():
+        schema = self._variant_set()
+        if schema is None:
             return self
-        schema = self.display_schema
         key = schema["variant_key"]
         field = self.instance_config_schema.get(key)
         if field is None:

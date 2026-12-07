@@ -50,7 +50,8 @@ def test_default_dir_is_under_the_data_dirs_image_cache():
 
 
 @pytest.mark.parametrize(
-    ("asked", "bucket"), [(None, 1280), (1, 640), (640, 640), (641, 960), (1280, 1280), (9999, 1280)]
+    ("asked", "bucket"),
+    [(None, 1280), (1, 640), (640, 640), (641, 960), (1280, 1280), (9999, 1280)],
 )
 def test_widths_round_up_to_a_display_bucket(asked, bucket):
     assert display_width(asked) == bucket

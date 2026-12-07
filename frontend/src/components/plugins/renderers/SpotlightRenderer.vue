@@ -21,7 +21,7 @@
       <p v-if="emptyHelp" class="spotlight__state-help">{{ emptyHelp }}</p>
     </div>
 
-    <template v-else>
+    <div v-else class="spotlight__layout">
       <component
         :is="heroUrl && isClickable(heroUrl, linkAction) ? 'button' : 'div'"
         v-if="hero"
@@ -73,7 +73,7 @@
           </li>
         </ul>
       </section>
-    </template>
+    </div>
 
     <HandoffOverlay
       v-if="overlay?.kind === 'handoff'"
@@ -204,20 +204,23 @@ const { clampStyle, shadeClass } = useFitScroll(listEl, {
   min-inline-size: 0;
 }
 
-.spotlight > * {
-  min-inline-size: 0;
-}
-
-/* Stacked: hero over list; the list takes what is left and scrolls or clamps. */
-.spotlight:not(.spotlight--state) {
+/* A container query styles descendants only, so the grid is one level in.
+   Stacked: hero over list; the list takes what is left and scrolls or clamps. */
+.spotlight__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--gap-4);
+  block-size: 100%;
+  min-inline-size: 0;
+}
+
+.spotlight__layout > * {
+  min-inline-size: 0;
 }
 
 @container spotlight (width >= 44rem) {
-  .spotlight:not(.spotlight--state) {
+  .spotlight__layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     grid-template-rows: minmax(0, 1fr);
     align-items: start;
@@ -304,11 +307,12 @@ button.spotlight__hero {
 }
 
 /* ---- list ---- */
+/* The list fills its grid cell, so its rows clamp or scroll inside it. */
 .spotlight__list {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   min-block-size: 0;
-  max-block-size: 100%;
 }
 
 .spotlight__list-title {

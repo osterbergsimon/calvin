@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
-import Spotlight from "@/components/plugins/renderers/Spotlight.vue";
+import SpotlightRenderer from "@/components/plugins/renderers/SpotlightRenderer.vue";
 import SchemaRenderer from "@/components/plugins/SchemaRenderer.vue";
 import HandoffOverlay from "@/components/plugins/overlays/HandoffOverlay.vue";
 import { SUPPORTED_DISPLAY_KINDS } from "@/components/plugins/rendererRegistry.js";
@@ -43,12 +43,12 @@ const week = {
 };
 
 const mountIt = (data, extra = {}) =>
-  mount(Spotlight, {
+  mount(SpotlightRenderer, {
     props: { schema, data, pluginId: "mealie-1", ...extra },
     attachTo: document.body,
   });
 
-describe("Spotlight renderer", () => {
+describe("spotlight renderer", () => {
   it("is a registered display kind", () => {
     expect(SUPPORTED_DISPLAY_KINDS).toContain("spotlight");
   });
@@ -87,7 +87,7 @@ describe("Spotlight renderer", () => {
 
   it("uses image_url_path as is when the plugin gives a URL instead of an id", () => {
     const s = { ...schema, hero: { ...schema.hero, image_id_path: null, image_url_path: "$.src" } };
-    const w = mount(Spotlight, {
+    const w = mount(SpotlightRenderer, {
       props: { schema: s, data: { hero: { name: "A", src: "data:image/png;base64,AA" } } },
     });
     expect(w.find("img").attributes("src")).toBe("data:image/png;base64,AA");
@@ -161,7 +161,7 @@ describe("Spotlight renderer", () => {
   });
 
   it("falls back to host wording when the schema sets no state text", () => {
-    const w = mount(Spotlight, {
+    const w = mount(SpotlightRenderer, {
       props: { schema: { kind: "spotlight", error_path: "$.error" }, data: { error: "x" } },
     });
     expect(w.text()).toContain("Couldn't get this");
@@ -172,7 +172,7 @@ describe("Spotlight renderer", () => {
     const w = mount(SchemaRenderer, {
       props: { schema, data: week, pluginId: "mealie-2" },
     });
-    expect(w.findComponent(Spotlight).exists()).toBe(true);
+    expect(w.findComponent(SpotlightRenderer).exists()).toBe(true);
     expect(w.find("img").attributes("src")).toContain("/plugins/mealie-2/images/");
     w.unmount();
   });
