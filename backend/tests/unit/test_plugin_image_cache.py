@@ -201,3 +201,86 @@ async def test_the_cache_stays_under_its_cap(tmp_path):
     await cache.get(plugin, "inst", "two", 640)
     # Only the newest survives a 1-byte cap.
     assert len(list(cache.cache_dir.rglob("*.jpg"))) == 1
+
+
+def _png_header_only(width: int, height: int, mode_bytes: bytes = b"\x08\x06") -> bytes:
+    """A PNG whose IHDR claims ``width`` x ``height`` RGBA, with no real pixels.
+
+    Enough for a header read; a decoder that tried to load it would allocate the
+    whole raster (width * height * 4 bytes) before failing on the empty data.
+    """
+    import struct
+    import zlib
+
+    ihdr = struct.pack(">II", width, height) + mode_bytes + b"\x00\x00\x00"
+    chunk = b"IHDR" + ihdr
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", len(ihdr))
+        + chunk
+        + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
+        + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+
+async def test_a_huge_raster_is_refused_before_any_decode(cache, monkeypatch):
+    """Review M1: 10,000 x 5,999 RGBA is under the slideshow's 60 MP cutoff but
+    would expand to about 240 MB on a 1 GB Pi; the plugin budget refuses it from
+    the header, and the decoder never runs."""
+    from app.services import image_variant_cache
+
+    decodes: list[int] = []
+    real = image_variant_cache._encode_variant
+    monkeypatch.setattr(
+        image_variant_cache,
+        "_encode_variant",
+        lambda data, width: decodes.append(width) or real(data, width),
+    )
+    with pytest.raises(PluginImageError) as err:
+        await cache.get(FakePlugin(_png_header_only(10_000, 5_999)), "inst", "huge", 640)
+    assert err.value.code == "plugin_image_too_large"
+    assert err.value.status == 502
+    assert decodes == []
+
+
+async def test_a_long_thin_raster_is_refused_by_its_side(cache):
+    with pytest.raises(PluginImageError) as err:
+        await cache.get(FakePlugin(_png_header_only(20_000, 10)), "inst", "thin", 640)
+    assert err.value.code == "plugin_image_too_large"
+
+
+async def test_plugin_image_decodes_run_one_at_a_time(cache, monkeypatch):
+    """Review M1: plugin decodes are serialised, not two at once beside the slideshow's."""
+    import threading
+
+    from app.services import image_variant_cache
+
+    real = image_variant_cache._encode_variant
+    state = {"now": 0, "most": 0}
+    guard = threading.Lock()
+
+    def counting(data, width):
+        with guard:
+            state["now"] += 1
+            state["most"] = max(state["most"], state["now"])
+        try:
+            time.sleep(0.05)
+            return real(data, width)
+        finally:
+            with guard:
+                state["now"] -= 1
+
+    monkeypatch.setattr(image_variant_cache, "_encode_variant", counting)
+    plugin = FakePlugin(_image((800, 400)))
+    await asyncio.gather(*(cache.get(plugin, "inst", f"id{n}", 640) for n in range(3)))
+    assert state["most"] == 1
+
+
+async def test_concurrent_requests_for_one_image_fetch_it_once(cache):
+    """Review M2: a cold image asked for twice at once is fetched from the plugin once."""
+    plugin = FakePlugin(_image(), delay=0.05)
+    first, second = await asyncio.gather(
+        cache.get(plugin, "inst", "same", 640), cache.get(plugin, "inst", "same", 640)
+    )
+    assert first == second
+    assert plugin.calls == ["same"]

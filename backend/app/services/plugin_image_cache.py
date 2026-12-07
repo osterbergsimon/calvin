@@ -15,12 +15,21 @@ cached image expires after ``plugin_image_cache_ttl_hours`` and is then fetched
 again; the cache is capped by ``plugin_image_cache_max_mb`` (least recently
 used first). Storage, encoding and eviction are the slideshow's
 :class:`ImageVariantCache`.
+
+Two guards are this cache's own. Decoding has a far smaller budget than the
+slideshow's (:data:`MAX_PLUGIN_IMAGE_PIXELS`, checked from the header before any
+raster is loaded) and runs one image at a time, so a large upload on a recipe
+server cannot exhaust a 1 GB Pi. A cold image asked for by several screens at
+once is fetched from the plugin once: the others wait and read the cache.
 """
 
 import asyncio
 import re
 import time
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from app.config import settings
 from app.services.image_variant_cache import (
@@ -36,6 +45,10 @@ MAX_PLUGIN_IMAGE_WIDTH = PLUGIN_IMAGE_WIDTHS[-1]
 # only keeps URLs and logs sane: no slashes, no spaces, no control characters.
 IMAGE_ID_PATTERN = re.compile(r"^[A-Za-z0-9._~:-]{1,200}$")
 FETCH_TIMEOUT_S = 20.0
+# Decode budget: 16 MP is 64 MB as RGBA, and no side over 8192 px. A recipe
+# photo never needs more; the slideshow's 60 MP limit is for whole albums.
+MAX_PLUGIN_IMAGE_PIXELS = 16_000_000
+MAX_PLUGIN_IMAGE_SIDE = 8192
 _FINGERPRINT = "plugin-image:v1"
 _MB = 1024 * 1024
 
@@ -79,6 +92,26 @@ def sniff_image_type(data: bytes) -> str | None:
     return None
 
 
+def _within_decode_budget(data: bytes) -> bool:
+    """True when the header's size fits the plugin decode budget.
+
+    ``Image.open`` reads only the header; no raster is allocated here.
+    """
+    try:
+        with Image.open(BytesIO(data)) as opened:
+            width, height = (int(side) for side in opened.size)
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+        return False
+    except Exception:
+        # Not readable at all: the encoder reports it as an invalid image.
+        return True
+    return (
+        width <= MAX_PLUGIN_IMAGE_SIDE
+        and height <= MAX_PLUGIN_IMAGE_SIDE
+        and width * height <= MAX_PLUGIN_IMAGE_PIXELS
+    )
+
+
 class PluginImageCache(ImageVariantCache):
     """The variant cache with its own directory, cap and an expiry by write time."""
 
@@ -90,6 +123,9 @@ class PluginImageCache(ImageVariantCache):
     ):
         super().__init__(cache_dir=cache_dir, max_bytes=max_bytes)
         self._ttl_seconds = ttl_seconds
+        self._fetch_locks: dict[str, asyncio.Lock] = {}
+        self._fetch_waiters: dict[str, int] = {}
+        self._decode_locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
 
     @property
     def cache_dir(self) -> Path:
@@ -132,6 +168,15 @@ class PluginImageCache(ImageVariantCache):
             return None
         return path if age < self.ttl_seconds else None
 
+    async def render(self, data: bytes, width: int) -> tuple[bytes, str]:
+        """One plugin decode at a time, inside the shared render limit too."""
+        loop = asyncio.get_running_loop()
+        lock = self._decode_locks.get(loop)
+        if lock is None:
+            lock = self._decode_locks[loop] = asyncio.Lock()
+        async with lock:
+            return await super().render(data, width)
+
     @staticmethod
     def key(instance_id: str, image_id: str) -> str:
         """Ids are per instance: two instances never share an image."""
@@ -157,6 +202,25 @@ class PluginImageCache(ImageVariantCache):
         if cached is not None:
             return cached
 
+        # Single flight: the first request fetches; the rest wait, then find it
+        # cached. The lock lives only while someone holds or waits for it.
+        lock = self._fetch_locks.setdefault(key, asyncio.Lock())
+        self._fetch_waiters[key] = self._fetch_waiters.get(key, 0) + 1
+        try:
+            async with lock:
+                cached = await self.read_cached(key, _FINGERPRINT, bucket)
+                if cached is not None:
+                    return cached
+                return await self._fetch_and_store(plugin, key, image_id, bucket)
+        finally:
+            self._fetch_waiters[key] -= 1
+            if not self._fetch_waiters[key]:
+                del self._fetch_waiters[key]
+                del self._fetch_locks[key]
+
+    async def _fetch_and_store(
+        self, plugin, key: str, image_id: str, bucket: int
+    ) -> tuple[bytes, str]:
         try:
             data = await asyncio.wait_for(plugin.fetch_image(image_id), FETCH_TIMEOUT_S)
         except TimeoutError:
@@ -176,6 +240,8 @@ class PluginImageCache(ImageVariantCache):
             raise PluginImageError(502, "plugin_image_too_large", "The image is too large.")
         if sniff_image_type(data) is None:
             raise PluginImageError(502, "plugin_image_invalid", "The plugin gave no image.")
+        if not await asyncio.to_thread(_within_decode_budget, data):
+            raise PluginImageError(502, "plugin_image_too_large", "The image is too large.")
 
         try:
             content, ext, _etag = await self.get_or_create(key, _FINGERPRINT, bucket, data)

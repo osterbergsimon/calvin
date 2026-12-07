@@ -50,6 +50,10 @@ Validation at class definition (so errors surface at import, not render):
   `status`, `card-grid`, `item-list`, `iframe`, `image-with-caption`,
   `metric-dashboard`, `weather-forecast`, `web-component`, `switch-grid`,
   `spotlight`.
+  `spotlight`'s state keys (`error_path`, `error_text`, `empty_text`,
+  `empty_help`) are spotlight's own at this commit; card-grid adopts the same
+  names in CLV-539 (calvin-phkx, PR #443), so one plugin payload serves both
+  [display variants](#display-variants).
 - A `display_schema` with `variants` must follow the rules in
   [Display variants](#display-variants); each variant is checked like a plain
   `display_schema`.
@@ -434,6 +438,13 @@ What the host does:
   `PLUGIN_IMAGE_MAX_ITEM_MB` (10 MB by default) is accepted. A plugin that
   takes longer than 20 seconds gets `504`. Any exception is `502`, and only its
   type is logged.
+- **Decode budget.** The size in the image's header is checked before any
+  pixel is decoded: more than 16 megapixels, or a side over 8192 px, is `502`
+  `plugin_image_too_large`. Plugin images are decoded one at a time, so a wall
+  of large photos cannot exhaust a 1 GB Pi.
+- **One fetch per image.** When several screens ask for the same uncached image
+  at once, the plugin is called once; the other requests wait and read the
+  cache.
 - **Display size.** `w` is rounded up to 640, 960 or 1280 (the default, and the
   cap); a non-positive width is `400`. The image is fitted into that box and
   never upscaled. It is re-encoded as JPEG, or as PNG when it has alpha, and
