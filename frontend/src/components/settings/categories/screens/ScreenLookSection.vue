@@ -7,7 +7,7 @@
         :id="rowAnchorId(descriptor.key)"
         :value="values[descriptor.key]"
         :overridden="Boolean(overridden[descriptor.key])"
-        :note="rowNote.key === descriptor.key ? rowNote.text : ''"
+        :note="noteFor(descriptor.key)"
         @set="value => set(descriptor.key, value)"
         @reset="() => reset(descriptor.key)"
       />
@@ -33,6 +33,8 @@ import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
 import ScreenSettingRow from "@/components/settings/shared/ScreenSettingRow.vue";
 import { descriptorsForSection, rowAnchorId } from "@/utils/screenOverrides";
 import { useDescriptorRows } from "./useDescriptorRows";
+import { computed } from "vue";
+import { useThemeFontNote } from "@/composables/useThemeFontNote";
 
 const props = defineProps({
   config: { type: Object, required: true },
@@ -49,4 +51,16 @@ const { overridden, values, visible, set, reset } = useDescriptorRows(
   descriptorsForSection("look"),
   props
 );
+
+// A theme with a font wins over the household Font but not over this screen's
+// own, so the Font row says so when it is not what the screen shows.
+const fontNote = useThemeFontNote(
+  computed(() => values.value.selectedTheme),
+  { scope: "screen", overridden: computed(() => Boolean(overridden.value.typeTheme)) }
+);
+
+const noteFor = key => {
+  if (props.rowNote.key === key) return props.rowNote.text;
+  return key === "typeTheme" ? fontNote.value : "";
+};
 </script>

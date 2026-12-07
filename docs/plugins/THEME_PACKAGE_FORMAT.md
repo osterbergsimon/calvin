@@ -124,6 +124,12 @@ padding); `cornerPresets.spec.js` pins them.
 **Font precedence on a screen:** the screen's own Font (a screen override) wins;
 then the theme's `font`; then the household Font (the Default screen's). So a
 theme with a font changes the font on every screen that has not chosen its own.
+A screen's config (`GET /api/kiosks/{id}/config`) names the keys the screen sets
+itself in `overrideKeys`, so a screen Font equal to the household Font still
+counts as the screen's own. Leaving a theme with a font brings back the
+household Font, or the default when none is set. In Settings, the Font row says
+when the screen's theme sets the font: on the Default screen, that its Font is
+for themes without one.
 
 ### Migrating from theme_api 2
 

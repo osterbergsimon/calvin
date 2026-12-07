@@ -57,6 +57,24 @@ def test_effective_config_merges_overrides_and_records(test_client: TestClient):
 
 
 @pytest.mark.integration
+def test_effective_config_names_the_screens_own_keys(test_client: TestClient):
+    """A screen value equal to the household value still reads as the screen's
+    own (calvin-dugi.1): a theme's font sits between the two layers."""
+    household = test_client.get("/api/config").json()["typeTheme"]
+    before = test_client.get("/api/kiosks/hall-own-keys/config").json()["overrideKeys"]
+    assert "typeTheme" not in before
+
+    test_client.put(
+        "/api/kiosks/hall-own-keys/overrides",
+        json={"overrides": {"typeTheme": household or "instrument", "orientation": "portrait"}},
+    )
+    body = test_client.get("/api/kiosks/hall-own-keys/config").json()
+    assert {"orientation", "typeTheme"} <= set(body["overrideKeys"])
+    assert body["overrideKeys"] == sorted(body["overrideKeys"])
+    assert not any(key.startswith("_") for key in body["overrideKeys"])
+
+
+@pytest.mark.integration
 def test_camel_override_wins_for_both_spellings(test_client: TestClient):
     """CLV-101: the Settings UI writes camelCase; the household config and the
     agent's snake-first lookup must see the override, not the household value."""

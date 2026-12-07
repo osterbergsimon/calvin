@@ -8,6 +8,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { reactive } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import { useKiosksStore } from "@/stores/kiosks";
+import { useThemesStore } from "@/stores/themes";
 import BrightnessGroup from "@/components/settings/shared/BrightnessGroup.vue";
 import DisplayCheckDialog from "@/components/settings/shared/DisplayCheckDialog.vue";
 import ScreenBehaviourSection from "@/components/settings/categories/screens/ScreenBehaviourSection.vue";
@@ -151,6 +152,33 @@ describe("ScreenLookSection", () => {
     });
     await button(wrapper, "Reset to default").trigger("click");
     expect(save).toHaveBeenCalledWith({}, "themeMode");
+  });
+
+  it("says under Font when the screen's theme sets the font (design M3)", async () => {
+    const themes = useThemesStore();
+    themes.getTheme = vi.fn(async () => ({
+      id: "plum",
+      name: "Plum",
+      theme_api: 3,
+      font: "marquee",
+    }));
+    const props = {
+      config,
+      overrides: { selectedTheme: "plum" },
+      note: noNote,
+      rowNote: { key: "", text: "" },
+      save: vi.fn(),
+    };
+    const wrapper = render(ScreenLookSection, props);
+    await flushPromises();
+    expect(wrapper.find('[data-test="typeTheme-note"]').text()).toBe(
+      "Plum sets its own font, Marquee. Pick a Font here to use another on this screen."
+    );
+
+    // This screen's own Font wins over the theme: the row is then what it shows.
+    await wrapper.setProps({ overrides: { selectedTheme: "plum", typeTheme: "station" } });
+    await flushPromises();
+    expect(wrapper.find('[data-test="typeTheme-note"]').exists()).toBe(false);
   });
 });
 

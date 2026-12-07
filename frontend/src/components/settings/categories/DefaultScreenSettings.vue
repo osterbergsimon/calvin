@@ -60,6 +60,7 @@
         <ScreenSettingRow
           :descriptor="descriptor"
           :value="look[descriptor.key]"
+          :note="descriptor.key === 'typeTheme' ? fontNote : ''"
           :show-scope="false"
           @set="v => emitChange({ [descriptor.key]: v })"
         />
@@ -459,6 +460,7 @@ import {
 } from "@/utils/screenOverrides";
 import { screenLabel } from "@/utils/screenLabel";
 import { getKioskId } from "@/utils/kioskId";
+import { useThemeFontNote } from "@/composables/useThemeFontNote";
 import {
   HOME_AUTOMATION_GUIDE_URL,
   SCREEN_POWER_HINTS,
@@ -734,6 +736,12 @@ const look = computed(() =>
   )
 );
 const visibleLookDescriptors = computed(() => visibleDescriptors(lookDescriptors, look.value));
+// A theme with a font wins over the household Font, so the Font row says when
+// its choice is not the one on screen (calvin-dugi.1).
+const fontNote = useThemeFontNote(
+  computed(() => look.value.selectedTheme),
+  { scope: "default" }
+);
 
 // Display sizes moved in from Dashboard (§7 item 6). The other Display rows
 // are older hand-written rows above; these two are descriptor-driven.

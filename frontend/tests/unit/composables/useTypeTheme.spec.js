@@ -30,6 +30,7 @@ describe("useTypeTheme", () => {
     themes = reactive({ activeShape: { font: null, textScale: null, corners: null } });
     config = reactive({
       typeTheme: null,
+      screenOverrideKeys: null,
       hydrated: true,
       stale: false,
       updateConfig: vi.fn(async payload => {
@@ -169,19 +170,18 @@ describe("useTypeTheme", () => {
     it("on a kiosk the screen's own font override still wins", async () => {
       kioskId = "kitchen";
       config.typeTheme = "station"; // merged: the kiosk's override
-      fetchOverrides.mockResolvedValue({ typeTheme: "station" });
+      config.screenOverrideKeys = ["typeTheme"];
       themes.activeShape = { font: "marquee", textScale: null, corners: null };
       const { syncWithConfig, current } = useTypeTheme();
       syncWithConfig();
       await flush();
-      expect(fetchOverrides).toHaveBeenCalledWith("kitchen");
       expect(current.value).toBe("station");
     });
 
     it("on a kiosk without its own font the theme's font wins over the household font", async () => {
       kioskId = "kitchen";
       config.typeTheme = "instrument"; // merged: the household value
-      fetchOverrides.mockResolvedValue({ selectedTheme: "plum" });
+      config.screenOverrideKeys = ["selectedTheme"];
       themes.activeShape = { font: "marquee", textScale: null, corners: null };
       const { syncWithConfig, current } = useTypeTheme();
       syncWithConfig();
@@ -189,15 +189,74 @@ describe("useTypeTheme", () => {
       expect(current.value).toBe("marquee");
     });
 
-    it("on a kiosk keeps the merged font until its own layer has answered", async () => {
+    it("on a kiosk keeps the merged font while the config does not say what is its own", async () => {
       kioskId = "kitchen";
       config.typeTheme = "station";
-      fetchOverrides.mockRejectedValue(new Error("offline"));
+      config.screenOverrideKeys = null; // an older server, or not loaded yet
       themes.activeShape = { font: "marquee", textScale: null, corners: null };
       const { syncWithConfig, current } = useTypeTheme();
       syncWithConfig();
       await flush();
       expect(current.value).toBe("station");
+    });
+
+    it("on a kiosk a Font set equal to the household Font takes over from the theme (M2)", async () => {
+      kioskId = "kitchen";
+      config.typeTheme = "instrument"; // household Instrument, no screen Font yet
+      config.screenOverrideKeys = [];
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("marquee");
+
+      // The screen's Font is set to Instrument: the merged value does not move,
+      // only the list of the screen's own keys does.
+      config.screenOverrideKeys = ["typeTheme"];
+      await flush();
+      expect(current.value).toBe("instrument");
+      expect(fontDisplay()).toContain("Plex Sans Condensed");
+      expect(fetchOverrides).not.toHaveBeenCalled();
+    });
+
+    it("leaving a theme with a font restores the default when nothing is configured (M1)", async () => {
+      config.typeTheme = null; // a fresh install: no household Font
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("instrument");
+
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      await flush();
+      expect(current.value).toBe("marquee");
+
+      themes.activeShape = { font: null, textScale: null, corners: null };
+      await flush();
+      expect(current.value).toBe("instrument");
+      expect(fontDisplay()).toContain("Plex Sans Condensed");
+      // The default is not a browser choice and nothing is saved.
+      expect(localStorage.getItem("calvin-type-theme")).toBeNull();
+      expect(config.updateConfig).not.toHaveBeenCalled();
+    });
+
+    it("leaving a theme with a font restores this browser's cached font when nothing is configured (M1)", async () => {
+      localStorage.setItem("calvin-type-theme", "station");
+      config.typeTheme = null;
+      config.updateConfig = vi.fn(async () => {
+        throw new Error("offline");
+      });
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("station");
+
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      await flush();
+      themes.activeShape = { font: null, textScale: null, corners: null };
+      await flush();
+      expect(current.value).toBe("station");
+      // The one-time migration is not tried again.
+      expect(config.updateConfig).toHaveBeenCalledTimes(1);
     });
   });
 });
