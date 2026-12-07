@@ -284,3 +284,44 @@ async def test_concurrent_requests_for_one_image_fetch_it_once(cache):
     )
     assert first == second
     assert plugin.calls == ["same"]
+
+
+@pytest.mark.parametrize("widths", [(640, 640, 640), (640, 960, 1280)])
+async def test_concurrent_callers_share_one_failed_fetch(cache, widths):
+    """calvin-4b2f: waiters get the in-flight failure; they do not ask the plugin again."""
+    plugin = FakePlugin(error=RuntimeError("upstream down"), delay=0.05)
+    outcomes = await asyncio.gather(
+        *(cache.get(plugin, "inst", "same", w) for w in widths), return_exceptions=True
+    )
+    assert [o.code for o in outcomes] == ["plugin_image_failed"] * 3
+    assert plugin.calls == ["same"]
+
+
+async def test_a_failed_fetch_is_not_remembered(cache):
+    plugin = FakePlugin(error=RuntimeError("upstream down"))
+    with pytest.raises(PluginImageError):
+        await cache.get(plugin, "inst", "same", 640)
+    plugin.error, plugin.result = None, _image()
+    content, _ext = await cache.get(plugin, "inst", "same", 640)
+    assert content
+    assert plugin.calls == ["same", "same"]
+
+
+async def test_concurrent_widths_share_one_fetch(cache):
+    plugin = FakePlugin(_image(), delay=0.05)
+    small, large = await asyncio.gather(
+        cache.get(plugin, "inst", "same", 640), cache.get(plugin, "inst", "same", 1280)
+    )
+    assert plugin.calls == ["same"]
+    assert [Image.open(BytesIO(c)).width for c, _ in (small, large)] == [640, 1280]
+
+
+async def test_a_caller_that_leaves_does_not_cancel_the_others_fetch(cache):
+    plugin = FakePlugin(_image(), delay=0.05)
+    leaving = asyncio.create_task(cache.get(plugin, "inst", "same", 640))
+    staying = asyncio.create_task(cache.get(plugin, "inst", "same", 640))
+    await asyncio.sleep(0.02)
+    leaving.cancel()
+    content, _ext = await staying
+    assert content
+    assert plugin.calls == ["same"]

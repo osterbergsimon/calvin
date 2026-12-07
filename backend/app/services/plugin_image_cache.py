@@ -20,7 +20,8 @@ Two guards are this cache's own. Decoding has a far smaller budget than the
 slideshow's (:data:`MAX_PLUGIN_IMAGE_PIXELS`, checked from the header before any
 raster is loaded) and runs one image at a time, so a large upload on a recipe
 server cannot exhaust a 1 GB Pi. A cold image asked for by several screens at
-once is fetched from the plugin once: the others wait and read the cache.
+once is fetched from the plugin once: they all share that fetch, its failure
+included, and each encodes its own width.
 """
 
 import asyncio
@@ -123,7 +124,7 @@ class PluginImageCache(ImageVariantCache):
     ):
         super().__init__(cache_dir=cache_dir, max_bytes=max_bytes)
         self._ttl_seconds = ttl_seconds
-        self._fetch_locks: dict[str, asyncio.Lock] = {}
+        self._fetches: dict[str, asyncio.Task[bytes]] = {}
         self._fetch_waiters: dict[str, int] = {}
         self._decode_locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
 
@@ -202,25 +203,26 @@ class PluginImageCache(ImageVariantCache):
         if cached is not None:
             return cached
 
-        # Single flight: the first request fetches; the rest wait, then find it
-        # cached. The lock lives only while someone holds or waits for it.
-        lock = self._fetch_locks.setdefault(key, asyncio.Lock())
+        # Single flight: the first request starts the fetch and the rest await
+        # the same task, so a failure is shared too and nobody waits past one
+        # timeout. The task lives only while someone waits for it.
+        fetch = self._fetches.get(key)
+        if fetch is None:
+            fetch = self._fetches[key] = asyncio.create_task(self._fetch(plugin, image_id))
         self._fetch_waiters[key] = self._fetch_waiters.get(key, 0) + 1
         try:
-            async with lock:
-                cached = await self.read_cached(key, _FINGERPRINT, bucket)
-                if cached is not None:
-                    return cached
-                return await self._fetch_and_store(plugin, key, image_id, bucket)
+            # Shielded: one caller going away must not cancel the others' fetch.
+            data = await asyncio.shield(fetch)
+            return await self._encode_and_store(key, bucket, data)
         finally:
             self._fetch_waiters[key] -= 1
             if not self._fetch_waiters[key]:
                 del self._fetch_waiters[key]
-                del self._fetch_locks[key]
+                del self._fetches[key]
+                fetch.cancel()  # a no-op unless every caller left early
 
-    async def _fetch_and_store(
-        self, plugin, key: str, image_id: str, bucket: int
-    ) -> tuple[bytes, str]:
+    async def _fetch(self, plugin, image_id: str) -> bytes:
+        """The plugin's image, checked against every limit but not yet decoded."""
         try:
             data = await asyncio.wait_for(plugin.fetch_image(image_id), FETCH_TIMEOUT_S)
         except TimeoutError:
@@ -242,7 +244,9 @@ class PluginImageCache(ImageVariantCache):
             raise PluginImageError(502, "plugin_image_invalid", "The plugin gave no image.")
         if not await asyncio.to_thread(_within_decode_budget, data):
             raise PluginImageError(502, "plugin_image_too_large", "The image is too large.")
+        return data
 
+    async def _encode_and_store(self, key: str, bucket: int, data: bytes) -> tuple[bytes, str]:
         try:
             content, ext, _etag = await self.get_or_create(key, _FINGERPRINT, bucket, data)
         except VariantTooLargeError:
