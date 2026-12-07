@@ -54,7 +54,15 @@
 
       <section v-if="items.length" class="spotlight__list" :aria-label="listTitle || undefined">
         <h3 v-if="listTitle" class="spotlight__list-title">{{ listTitle }}</h3>
-        <ul ref="listEl" class="spotlight__rows" :class="shadeClass" :style="clampStyle">
+        <!-- A list that scrolls is a tab stop, so the keyboard can scroll it
+             even when no row is a button. -->
+        <ul
+          ref="listEl"
+          class="spotlight__rows"
+          :class="shadeClass"
+          :style="clampStyle"
+          :tabindex="showShade ? 0 : undefined"
+        >
           <li v-for="(item, idx) in items" :key="itemKey(item, idx)" class="spotlight__item">
             <component
               :is="isClickable(itemUrl(item), linkAction) ? 'button' : 'span'"
@@ -185,7 +193,7 @@ const nothing = computed(() => !failed.value && !hero.value && items.value.lengt
 // The list keeps whole rows on a touch wall and scrolls under a pointer, the
 // same fit rule card-grid uses.
 const listEl = ref(null);
-const { clampStyle, shadeClass } = useFitScroll(listEl, {
+const { clampStyle, shadeClass, showShade } = useFitScroll(listEl, {
   axis: "block",
   itemSelector: ".spotlight__item",
   data: () => props.data,
@@ -330,6 +338,11 @@ button.spotlight__hero {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.spotlight__rows:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .spotlight__item + .spotlight__item {

@@ -57,7 +57,11 @@ test.describe("kiosk: spotlight layout follows its region, not the viewport", ()
       stage(page, id).locator(`.spotlight__${part}`).first().boundingBox();
 
     for (const id of ["week-wide", "week-wall", "noimage-wall", "empty-wall"]) {
-      const hero = (await box(id, "hero")) || (await box(id, "state"));
+      // The hero, or the statement that stands in its place.
+      const hero = await stage(page, id)
+        .locator(".spotlight__hero, .spotlight__layout > .spotlight__state")
+        .first()
+        .boundingBox();
       const list = await box(id, "list");
       expect(list.x, `${id}: the list sits right of the hero`).toBeGreaterThan(hero.x + hero.width);
     }
