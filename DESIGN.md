@@ -1,327 +1,51 @@
 # Design
 
-The project's design memory. Read it before a frontend change; update the relevant section and add a dated
-line under Decisions in the same PR when a token, a component or a rule changes. Tokens live in
-[theme.css](frontend/src/styles/theme.css); this file names the ones that carry the product, not every
-variable. The doctrine is [frontend-doctrine.md](docs/design/frontend-doctrine.md).
+The project's design memory: every frontend lane reads it first and updates it in the same PR when it changes a
+token, a component or a rule. The rules in full are in `docs/design/frontend-doctrine.md`; this file points there.
 
 ## Subject
-
-Calvin is a self-hosted Raspberry Pi dashboard for a household: calendars, photos and web services on a
-wall panel (kiosk browser), a phone or a desktop browser. Its primary job is to be read at a glance from
-across the room, then operated by touch or a remote without a pointer. A crowded clock bar must not become
-decorative noise.
+A self-hosted wall dashboard (calendar, photos, services) for a household, read from across a room on a Raspberry
+Pi kiosk, and set up from a phone or desktop. The main screen's job: show the day at a glance.
 
 ## Where it lives
-
-Vue 3 + Vite under `frontend/src/`; FastAPI serves the built app. The dev-only galleries are the component
-gallery `/ui-gallery.html` (`frontend/src/dev/UiGallery.vue`, entry `ui-gallery-main.js`) and the plugin
-renderer gallery `/renderer-gallery.html` (with a statusbar strip, both themes). `gallery.pages` at the repo
-root lists them for design-shots.
-
-The clock bar is
-[ClockBarHorizontal](frontend/src/components/ClockBarHorizontal.vue) /
-[ClockBarVertical](frontend/src/components/ClockBarVertical.vue) composed from
-[ClockBarPart](frontend/src/components/ClockBarPart.vue) and
-[ClockBarChip](frontend/src/components/ClockBarChip.vue); plugin values render through
-[PluginStatusbarItems](frontend/src/components/PluginStatusbarItems.vue) and
-[StatusRenderer](frontend/src/components/plugins/renderers/StatusRenderer.vue). The editor is
-[ClockBarEditor](frontend/src/components/settings/shared/ClockBarEditor.vue), opened from Dashboard › Clock bar.
+Vue 3, Vite and Pinia in `frontend/src`. Dev-only galleries: `ui-gallery.html` and `renderer-gallery.html`, listed
+in `gallery.pages`.
 
 ## Tokens
-
-| Role | Light | Dark |
-| --- | --- | --- |
-| Surface `--bg-1` | `#ffffff` | `#151c21` |
-| Recessed surface `--bg-2` | `#ffffff` | `#1d262d` |
-| Ink `--ink` | `#1b242b` | `#eaf0f3` |
-| Quiet ink `--ink-3` | `#636e77` | `#818d96` |
-| Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
-| Focus `--focus` | `#e08a1e` | `#f3b052` |
-
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
-theme contrast spec pins AA in every theme and mode.
-
-Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
-`#5d6b75` / `#9aa7b0`.
-
-`--focus-ring: color-mix(in srgb, var(--focus) 75%, var(--ink))` in the light theme and `var(--focus)` in
-the dark one. Orange means action, selection or focus only. Calendar chips use the `--event-1` … `--event-8`
-palette and pick `--on-event-ink` (white) or `--on-event-ink-dark` (black) by the fill's luminance;
-the pair clears 4.5:1 on any fill, custom and saved colours included.
+`frontend/src/styles/theme.css` (Calvin, light and dark) and `backend/data/themes/builtin.json` (Ocean, Forest,
+Sunset). Core: `--bg-1` #ffffff / #151c21, `--ink` #1b242b / #eaf0f3, `--ink-2` #5d6b75 / #9aa7b0,
+`--focus` #e08a1e / #f3b052, `--err` #c0392b / #ef6b5e. Today mark: `--today-edge` (the accent) and
+`--today-tint` (12% accent over `--bg-1`).
 
 ## Type
-
-IBM Plex Sans Condensed for display roles, IBM Plex Sans for UI and body, IBM Plex Mono for data. The
-semantic scale: `--text-dense` 0.6rem (calendar chrome), `--text-caption` 0.75, `--text-meta` 0.8,
-`--text-body` 0.9, `--text-label` 1, `--text-title` 1.15, `--text-display` 1.7rem. Weights are 400/500/600
-only.
-
-- `--font-display` IBM Plex Sans Condensed: time, room, titles.
-- `--font-ui` IBM Plex Sans: labels, controls, body.
-- `--font-data` IBM Plex Mono: values and small data readouts, tabular numerals.
+IBM Plex Sans (`--font-ui`), IBM Plex Sans Condensed (`--font-display`, titles), IBM Plex Mono (`--font-data`,
+data). Type roles `--text-dense` to `--text-display` in `theme.css`. The type theme setting may swap the families.
 
 ## Spacing and layout
-
-A 4px grid in role tokens (`--gap-1` … `--gap-8`, `--gap-inline`, `--gap-stack`, `--gap-group`,
-`--gap-section`), panel insets `--panel-pad-x/y`. Radii: `--radius-control` 8px, `--radius-card` 12px,
-`--radius-panel` 16px, `--radius-round` 999px. Elevation only `--elev-1` and `--elev-2`. Breakpoints:
-phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×480 kiosk), wide is ≥ 1024px.
-
-```
-┌ clock bar ──────────────────────────────────────────────┐
-│ CAL·VIN              clock                    status   │
-├ region (calendar) ─────────────┬ region (photos) ───────┤
-│ month / week grid, day cells    │ slideshow             │
-│ event chips inside day cells    │                      │
-├ region (services) ─────────────┴───────────────────────┤
-│ plugin cards / list rows                               │
-└────────────────────────────────────────────────────────┘
-```
-
-Shadows are reserved for raised or selected states; a resting surface earns a hairline, not a shadow. The
-phone rule is written `@media (--bp-phone)`.
-
-The clock bar is one row at the top or bottom (or a column on the side):
-```
-[logo] [room] [dots]        [time] [date]        [tiles…] [status & menu]
-```
-The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row directly above
-the scaled preview (only when something is left out), then the preview, then the "Not shown" shelf. The
-preview is laid out at the screen's own size and scaled with a transform, never CSS `zoom`, which would lay
-it out differently. On a phone the left-out row is one sideways-scrolling line with the tiles that do not
-fit first, and the inspector sheet stacks over the stage, which scrolls the selection above it. A part
-shown again returns to the place it was hidden from.
-
-## The clock bar's fit rule
-
-One pass per bar ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
-[useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
-starts with every tile restored, so what is drawn never depends on load order or earlier sizes.
-
-1. Names give way first, across all tiles. A value of up to four characters is never cut.
-2. A cut value must show four characters and the ellipsis after them. If one would not, cells are
-   dropped in a fixed order: longer values from the end of the bar
-   first, short ones only when no longer one is left.
-3. Each dropped cell then gets one chance back: short ones from the start of the bar, then longer ones in
-   the reverse of the order they went.
-4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
-
-A pass runs when a tile changes, a part is added or removed, or a box in the bar changes size, never for a
-clock tick that keeps its width. It reads each natural size once and costs one layout per trial. The side
-bar is never wider than the room it is in; past that its rows give way the same way. A status `row` outside
-a clock bar gets no weights: it is a statusbar layout.
+`--gap-1` to `--gap-8` (4px grid), radius roles `--radius-control|card|panel|round`, shadows only `--elev-1|2`.
+Breakpoints `--bp-phone` and `--bp-wide` (`src/styles/breakpoints.js`). Touch target `--touch-target` (44px).
 
 ## Components
-
-### Calendar and shared blocks
-
-- `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in the week/agenda
-  and day views' day cells (month view uses the ribbon and timed-event components instead); gallery entry
-  `gallery-calendar-chip`; default, focused, selected, focused+selected, focused with a forced hover,
-  long title, multi-day start/middle/end, a focused multi-day state, and focused at the cell's
-  top-right edge; selected on a multi-day chip, a long title, under a forced hover, with focus and
-  at that edge. Selection is painted inside the chip: a 2px `--on-event` band, then a 2px
-  `--select-ring` (`--focus` mixed 76% with `--on-event-ink-dark`, 3:1 against either ink); focus
-  and selection together keep the focus ring and band and add a 1px selection line. In forced
-  colours focus is a solid 4px `Highlight` outline and selection a 2px dashed line (a `::after`,
-  not the outline) just inside the border: `Highlight` on a selected chip, `Canvas` over the focus
-  band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
-  at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
-  opacity, so every shipped event colour keeps 4.5:1 at the dense size.
-- `SegmentedControl` (`frontend/src/components/ui/SegmentedControl.vue`) — the view, theme and mode
-  selector; the calendar header uses it when its own width fits three segments, a pill otherwise.
-  Gallery: the Theme and Mode controls at the top of the page. In forced colours the selected segment
-  opts out of the browser's adjustment (`forced-color-adjust: none`) and is drawn as the opaque
-  `SelectedItem` / `SelectedItemText` pair, because the adjusted text sits on a Canvas plate that hides
-  a label of the fill's own text colour; `calendar-header-forced-colours.spec.js` reads the pixels.
-- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows. Not in the gallery.
-- `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
-  opens, with the event colour on the spine, the timetable as the hero, the location, the
-  description and the day's other events; long links and words wrap inside it. Gallery entry
-  `gallery-event-detail-panel`: single day (nothing else scheduled), all day, multi-day range and
-  long title/link/description in a 390px stage (358px panel), plus single day and long in a
-  full-row stage on screens wider than 600px.
-- `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
-  InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
-  ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
-  tests. Use these before a one-off.
-- `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
-  stack; the stack has a gallery section.
-- `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. A chip
-  focused in a clipped day cell is scrolled fully inside the list, including the bottom of its inset
-  ring: the list keeps 2px of bottom slack because whole-pixel scroll offsets cannot reach a
-  fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
-  click leaves it where it is, since touch cannot scroll a clipped list back. The list is
-  corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
-  and move the scroll offset. The header picks segments or a pill for the view selector from its own
-  width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
-  `calendar-header-first-paint.spec.js` cover it).
-
-### Screens settings
-
-[ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
-under `frontend/src/components/settings/categories/screens/`: it owns which screen is open, the override
-writes, the messages and the one confirm dialog; each editor takes props and writes through the `save` it is
-given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
-
-| Component | States in the gallery |
-| --- | --- |
-| `ScreenList` | screens, empty, long name with the removed note |
-| `ScreenPairingForm` | default, only paired screens |
-| `ScreenNameSection`, `ScreenPagesSection` | default; long name with an error; changed with a refusal |
-| `ScreenLookSection`, `ScreenDisplaySection`, `ScreenEffectsSection`, `ScreenControlsSection` | default, changed (saved or error) |
-| `ScreenPowerSection` | schedule; external, unpaired and offline; turning off; always on, sign-in needed |
-| `ScreenTouchSection`, `ScreenRemoteSection`, `ScreenBehaviourSection` | default, changed or saved |
-| `ScreenPairingSection` | paired, unpairing, not paired while required, needs update |
-| `ScreenSoftwareSection` | update available, update failed, browser only |
-| `ScreenRemoveSection`, `ScreenOverrideFooter` | default, blocked or saved |
-
-Hover and focus are the shared blocks' own, shown in the main UI gallery.
-
-### Clock bar
-
-| Component | Gallery | States |
-| --- | --- | --- |
-| `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
-| `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
-| `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
-| `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
-| `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
+- Shared blocks: `frontend/src/components/ui/`, gallery `ui-gallery.html`.
+- Plugin renderers: `frontend/src/components/plugins/renderers/`, gallery `renderer-gallery.html`.
+- card-grid: `renderers/CardGrid.vue`; states: week (today, empty card), narrow, focus, stale, failure, empty,
+  older schema.
 
 ## Principles
-
-### Everywhere
-
-1. Roles, not sizes: components use semantic tokens; raw scales live in `theme.css`.
-2. One component per job; extend `components/ui/` rather than restyling a control in feature code.
-3. Orange means "act here", "selected" or "focused"; never decoration.
-4. The wall is read from across the room: dense calendar chrome, but every focus state must remain visible.
-5. The goal is every rule checked by a test, not by memory.
-
-### Clock bar
-
-1. **Read from the wall.** A value is data only if it can be read; a fragment or a lone ellipsis is noise.
-2. **Give way in order.** Names truncate before values; a value that would fall below about four characters
-   takes its whole tile and divider with it.
-3. **A short whole value wins.** "Yr 2°" keeps its value whole in a crowded bar and is the last to go.
-4. **The editor tells the truth.** The preview is the real bar with the real bar's room: chip frames are
-   outlines that take no width, and a preview of a narrow screen applies the phone rule. What it leaves out
-   is named directly above it, never left as an empty chip.
-5. **One bold move per surface.** The clock bar's data is the event; chrome stays quiet.
+- A failure is one plain sentence in the error tone, never stand-in content; the reason is in Settings.
+- Today wears the same mark everywhere, and nothing else is marked.
+- Everything with a date range keeps a place for each day.
+- A row that opens something is one 44px target, end to end.
 
 ## Quality floor, added
-
-Works at 390px with no horizontal scroll, at 1280px, and on the 800×480 kiosk. Visible keyboard focus on
-every control; focus rings stay inside clipping boundaries. Reduced motion honoured; forced-colors mode
-keeps a visible outline. Contrast ≥ 4.5:1 for text and ≥ 3:1 for UI parts, in light and dark. Touch targets
-are 44 px in the clock bar editor's left-out chips, shelf chips and rail; chips inside its preview bar are as
-small as the scaled bar draws them.
+800x480 wall panel and WPE WebKit (2.38 or later: no range syntax in container queries); forced colours.
 
 ## Seeing it run
-
-Open the gallery directly with the dev server:
-
-```
-cd frontend && npm run dev -- --host 127.0.0.1 --port 5179
-# then open http://127.0.0.1:5179/ui-gallery.html
-```
-
-For scripted before/after shots, `design-shots` is optional external tooling (not in this repo); it
-starts the server itself:
-
-```
-design-shots shoot http://127.0.0.1:5179 --pages gallery.pages \
-  --out "$(git rev-parse --git-dir)/design-shots/after" \
-  --serve "npm --prefix frontend run dev -- --host 127.0.0.1 --port 5179 --strictPort"
-```
-
-The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone/fixtures/api-mock.js`).
-Shots are 390 and 1280 px, light and dark. The clock bar's dashboard and editor need a login, so their e2e
-specs mock every API route.
+`cd frontend && npx vite --host 127.0.0.1 --port <port> --strictPort`, then
+`~/.agents/bin/design-shots shoot http://127.0.0.1:<port> --pages ../gallery.pages --out "$(git rev-parse --git-dir)/design-shots/after"`.
+The galleries need no backend.
 
 ## Decisions
-
-- 2026-11-04 — Clock bar editor spec: one resolved design, real bar components in the preview.
-- 2026-11-08 — Names truncate before values across tiles (calvin-r7lb).
-- 2026-11-30 — CLV-512: the calendar event chip's focus ring is an inset `--focus-ring` outline at
-  `outline-offset: -2px` over a 2px inset `--on-event` separator, so the ring never sits directly on the
-  event fill (where several colours are below 3:1) and the day cell's clipping boundary cannot cut it.
-- 2026-11-30 — The UI gallery follows `prefers-color-scheme` when no `?theme`/`?mode` query is given, so
-  design-shots' light and dark passes show both modes.
-- 2026-12-01 — A value cut below ~4 characters drops its whole tile and divider; a short whole value is
-  protected; the editor lists dropped tiles as dimmed "Doesn't fit at this size" chips (CLV-514).
-- 2026-12-01 — One fit pass per bar with a fixed drop order replaces per-tile drops. The editor's list moved
-  above the preview and also names partly shown tiles and parts hidden on narrow screens. In-preview chip
-  frames became outlines, and portrait previews apply the live phone rule (CLV-514).
-- 2026-12-01 — The floor counts four characters before the ellipsis. The preview scales by transform. The
-  side bar is capped at its container's width. The phone left-out list is one line under the sheet's stack,
-  and a re-shown part returns to its old place (CLV-514).
-- 2026-12-01 — CLV-512 review: a focused chip clears its endcap margins and hover transform so the ring
-  stays inside the cell at every width; forced colours thicken the outline (4px) instead of recolouring
-  only; gallery fixtures include the real single-day start+end flags and a focused multi-day state.
-- 2026-12-01 — CLV-512 review 2: endcaps stay 1px dashed at rest; focus or selection makes every side
-  2px solid and takes 1px back from the inline padding on the sides that grew, so rest, selected and
-  focused + selected keep the same text box and none rewrap. Phone chips keep develop's inline padding
-  and get a 2px block-padding floor to clear the 4px forced-colours band at 390 and 800×480. That floor
-  is an intentional exception at rare portrait sizes (320×568, 360×590: about +2.4px height per chip);
-  at 390×844 it is within 0.12px of develop with no wrap change.
-- 2026-12-03 — The renderer gallery follows the phone rule (one column, 16px page gutter); its statusbar
-  strip wraps (clock first, then its status cells) and stays inside both gutters down to 320px, while the
-  260px crowded-bar fixture stays one line (CLV-517).
-- 2026-12-03 — CLV-515: the event panel fits its room. `min-width`/`max-width` are
-  `min(400px|460px, calc(100% - 2 * var(--gap-4)))`, so a 390px phone keeps a 16px inset on both
-  sides (the close button stays on screen) and the 400–460px range holds on wider screens. Title,
-  location and description use `overflow-wrap: anywhere`, so a meeting link cannot push the body
-  sideways. The gallery draws the real panel in a 390px stage and, above 600px, in a full-row
-  stage (400px for short content, 460px for long content).
-- 2026-12-04 — CLV-521: a sign-in that answers OK is confirmed with a server status read. If the
-  server cannot read the new session, the success toast is never shown and one persistent
-  error-toned rail message says so, in `--err` with no new token. A later admin 401 can still be an
-  expired or revoked session, so it opens the normal sign-in prompt, and a retry after the error
-  does too: an admin action is never answered with nothing. The person is told to open Calvin at
-  its own address and allow cookies for it.
-- 2026-12-04 — CLV-526: nothing shows as signed in until that status read has answered. The lock
-  screen, first-run setup and the sign-in dialog stay as they are, with the button busy ("Signing
-  in…", "Setting password…"), so no unlocked section mounts on an unconfirmed session and a lost
-  cookie never raises a second sign-in prompt. An unanswered status read is retried once with
-  longer to answer (20 s). If that fails too, nothing is shown as signed in: the lock screen or
-  dialog stays with the existing "Couldn't reach Calvin" note, and first-run setup moves on to the
-  sign-in card, because the password has been set.
-- 2026-12-04 — CLV-519: a focused week/day chip at the edge of a clipped day cell is scrolled fully
-  into the list. The browser's focus scroll stops on a whole pixel and the list's rounded scroll
-  height leaves up to 2px of the chip (and its inset ring) under the clip, so the list keeps 2px of
-  bottom slack and `CalendarView` corrects the residual after focus. The gallery adds a focused last
-  chip at the bottom of an overflowing cell.
-- 2026-12-04 — CLV-530: the calendar chip's continuation text no longer sits under an `opacity:
-  0.9`; that dimmed the chip ink to 4.11:1 on `--event-4` at 9.6px. The text now uses the full ink
-  on every shipped `--event-N` (the palette test pins each to 4.5:1), and the gallery a11y spec
-  audits the chip section with `color-contrast` enabled at 390 and 800×480 in both themes.
-- 2026-12-04 — CLV-530 review: hovering a chip no longer fades it (`opacity: 0.9` gave 3.92:1 on
-  `--event-4`); the lift alone shows hover. `--on-event-ink-dark` went from `#10151a` to `#000000`,
-  because "More colours" red and teal reached only 4.34 and 4.25 with either ink; changing the ink
-  rather than the two swatches also covers custom and already saved colours. `eventInk.spec.js` pins
-  every swatch, every `--event-N` and a sweep of the colour cube to 4.5:1.
-- 2026-12-04 — CLV-519 review: the scroll correction applies to `:focus-visible` chips only, so a tap
-  or click moves nothing. With effects full, easing border width, padding and
-  margin rewraps long titles mid-transition and pushed the focused chip back under the clip, so
-  `CalendarView` corrects the scroll again on `transitionend`.
-- 2026-12-04 — The calendar header measures its width once at mount, before the first paint, and later
-  widths from its `ResizeObserver` apply on the next frame. The view selector is held only while the header
-  has no width, so no frame shows a header without it or with the wrong one (CLV-524, calvin-4cwc).
-- 2026-12-04 — CLV-529: the Screens category's inline editors are components under
-  `settings/categories/screens/`, with no visual change; their gallery is `/ui-gallery.html?section=screens`.
-- 2026-12-05 — CLV-531: the selected calendar chip's 3px outer halo is gone, because the day cell
-  clipped it. Selection is now inside the chip, the reverse of focus (band outside, ring inside),
-  with a local `--select-ring` darkened from `--focus` so it keeps 3:1 against a white or black
-  band. A selected chip also drops its endcap margins and hover lift, and forced colours, which
-  drops box shadows, draws a `Highlight` line so selected differs from unselected.
-- 2026-12-05 — CLV-531 review: in forced colours selection can no longer share the outline with focus
-  (focus covered it, so the chip just opened showed no selection). It is a dashed `::after` line that
-  stays inside the 4px the text already clears, so nothing rewraps; on a focused chip its dashes are
-  `Canvas` over the `Highlight` band.
-- 2026-12-06 — CLV-534: the selected calendar view segment showed no label in forced colours (Chromium
-  paints a Canvas plate behind text on any non-Canvas fill, and `Highlight` is translucent there). The
-  segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`
-  focus outline. Rule: a forced-colours fill that carries text is drawn as an opaque system pair with
-  the adjustment off, never `Highlight` with auto adjustment.
+- 2026-12-07: card-grid gained failure, stale and empty states, 44px aligned rows, and a day title with a date.
+- 2026-12-07: card-grid labels are sentence case; other renderers keep tracked capitals.
+- 2026-12-07: "today" is a token pair (`--today-edge`, `--today-tint`) shared by the calendar and card-grid.

@@ -94,13 +94,38 @@ display_schema={
     "layout": {"columns": "auto-fit-220"},       # int | "auto-square" | "auto-fit-<minpx>"
     "card": {
         "title_path": "$.title",                 # + title / title_format
+        "date_path": "$.date",                   # optional, + date_format
+        "highlight_path": "$.today",             # optional: truthy marks today
         "items_path": "$.meals",                 # array of rows within the card
         "item": {"label_path": "$.type", "value_path": "$.name",
                  "click_url_path": "$.url"},     # click opens in a new tab
     },
-    "empty_text": "Nothing planned.",
+    "error_path": "$.error",                     # optional: truthy means the fetch failed
+    "error_text": "Couldn't get the meal plan",  # optional headline for that
+    "empty_text": "Nothing planned for the next 7 days",
+    "empty_help": "Meals you plan in Mealie show up here.",  # optional
 }
 ```
+
+All keys marked optional are additive: a Calvin without them ignores them, and a
+schema without them keeps working.
+
+| State | When | What is drawn |
+|---|---|---|
+| Failure | `error_path` resolves truthy | One statement in place of the cards: `error_text` (default "Couldn't get this") and when Calvin tries again, taken from `poll_interval_ms`. The resolved error value is never drawn. |
+| Stale | failure, cards present, and the payload has `as_of` (ISO 8601 time, at the payload root) | The cards stay, under one line: `error_text` and "This is from 11:45." |
+| Nothing at all | no cards (with `empty_text` or `empty_help`), or no card has a row and `empty_help` is set | `empty_text` and `empty_help` as one statement. |
+| Empty card | a card with no rows | A dashed card. It reads `empty_text`, or "Nothing planned" when `empty_help` is set (`empty_text` then words the whole range). |
+
+`card.date_path` is drawn at the far end of the card title. `card.highlight_path`
+(resolved per card) gives the first matching card the theme's today mark
+(`today-edge`, `today-tint`); put the word "Today" in its title too, so the mark
+does not rest on colour.
+
+Rows are at least 44px tall and their values line up within a card. A card
+narrower than 15rem puts each label above its value, a phone gets one card per
+row, and cards are never stretched to fill the region. Labels are shown in
+sentence case.
 
 `item.click_url_path` makes rows clickable. **`item.link_action`** (optional,
 `"handoff"` | `"embed"`) — hints how a clickable item's link should open on the
