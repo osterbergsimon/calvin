@@ -50,6 +50,9 @@ class PluginInstanceResponse(BaseModel):
     # Secret keys -> whether a value is stored; their config values are always "".
     has_value: dict[str, bool] = {}
     display_order: int
+    # The display schema this instance is drawn with: the plugin's own, or the
+    # display variant its config picks (calvin-ze3p). None for no panel.
+    display_schema: dict[str, Any] | None = None
 
 
 class PluginInstanceListResponse(BaseModel):
@@ -127,8 +130,17 @@ def _serialize_instance_config(config: dict[str, Any]) -> dict[str, Any]:
     return serialize_value(config) or {}
 
 
+def _instance_display_schema(type_id: str, config: dict[str, Any]) -> dict[str, Any] | None:
+    plugin_class = plugin_loader.get_plugin_class(type_id)
+    metadata = getattr(plugin_class, "metadata", None) if plugin_class else None
+    if metadata is None:
+        return None
+    return metadata.display_schema_for(config)
+
+
 def _build_instance_response(db_plugin: PluginDB, running: bool) -> PluginInstanceResponse:
     serialized_config = _serialize_instance_config(db_plugin.config or {})
+    display_schema = _instance_display_schema(db_plugin.type_id, serialized_config)
     config, has_value = redact_secrets(
         serialized_config, secret_keys_for_type(db_plugin.type_id, serialized_config)
     )
@@ -140,6 +152,7 @@ def _build_instance_response(db_plugin: PluginDB, running: bool) -> PluginInstan
         config=config,
         has_value=has_value,
         display_order=db_plugin.display_order or 0,
+        display_schema=display_schema,
     )
 
 
