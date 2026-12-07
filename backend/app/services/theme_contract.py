@@ -5,7 +5,7 @@ theme_api 3 adds three optional fields from fixed lists, never free values: a
 font pairing, a relative text scale and a corner preset. This module is the
 single place that decides whether a theme is usable:
 
-* the colour allowlist (22 semantic colours + optional ``event-1``…``event-8``);
+* the colour allowlist (22 semantic colours + optional ``today-*`` and ``event-1``…``event-8``);
 * strict colour value syntax (no ``url()``, ``var()`` or expressions);
 * the 14 required base colours in both modes;
 * the eight ``-ink``/``-text`` pairs, derived from the base colours when a
@@ -64,7 +64,10 @@ TONE_KEYS = ("focus", "ok", "warn", "err")
 PAIR_KEYS = tuple(f"{tone}{suffix}" for tone in TONE_KEYS for suffix in ("-ink", "-text"))
 EVENT_KEYS = tuple(f"event-{i}" for i in range(1, 9))
 
-ALLOWED_COLOUR_KEYS = frozenset(BASE_COLOUR_KEYS + PAIR_KEYS + EVENT_KEYS)
+# The "today" mark; theme.css derives both from the accent when a theme omits them.
+TODAY_KEYS = ("today-edge", "today-tint")
+
+ALLOWED_COLOUR_KEYS = frozenset(BASE_COLOUR_KEYS + PAIR_KEYS + TODAY_KEYS + EVENT_KEYS)
 
 # Minimum hue distance, in degrees, between a pair of status tones. The accent
 # (focus) must stay clear of ok/err and of warning; warn and err must be

@@ -54,6 +54,7 @@ the page.
 | Accent | `focus` |
 | Status | `ok`, `warn`, `err` |
 | Text on a tone | `focus-ink`, `focus-text`, `ok-ink`, `ok-text`, `warn-ink`, `warn-text`, `err-ink`, `err-text` |
+| Today mark (optional) | `today-edge`, `today-tint` |
 | Elevation | `shadow`, `shadow-hover` |
 | Calendar (optional) | `event-1` … `event-8` |
 
@@ -70,6 +71,8 @@ host derives them at install and stores them:
 Ship the pairs yourself if you prefer; they are checked the same way.
 
 `event-1…8` fall back to Calvin's palette when omitted.
+`today-edge` and `today-tint` (the border and background of today's calendar day and
+highlighted card) default to `focus` and a 12% tint of it over `bg-1`.
 
 ## Value syntax
 

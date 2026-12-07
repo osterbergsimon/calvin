@@ -40,6 +40,8 @@ const THEME_VARIABLE_KEYS = [
   "err",
   "err-ink",
   "err-text",
+  "today-edge",
+  "today-tint",
   ...Array.from({ length: 8 }, (_, i) => `event-${i + 1}`),
 ];
 

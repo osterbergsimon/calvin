@@ -216,6 +216,11 @@ button.calvin-plugin-clickable {
   background: color-mix(in srgb, var(--focus) 7%, transparent);
 }
 
+/* Rows that fill a card hover quietly: the accent stays for focus and today. */
+.calvin-plugin-clickable--quiet:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
 .calvin-plugin-clickable:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;

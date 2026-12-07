@@ -7,9 +7,8 @@ describe("cardSizeScale", () => {
     expect(DEFAULT_CARD_SIZE).toBe("medium");
   });
 
-  it("medium is the current-default no-op (220px / 1rem)", () => {
+  it("medium leaves the column width to the plugin", () => {
     expect(cardSizeVars("medium")).toEqual({
-      "--card-min": "220px",
       "--card-pad": "1rem",
       "--card-fs": "1em",
     });
