@@ -143,6 +143,7 @@ from app.api.routes import (  # noqa: E402
     security,
     share,
     system,
+    themes,
 )
 from app.mcp_server.gateway import mcp_gateway  # noqa: E402
 from app.security.install import apply_startup_admin_password, install_security  # noqa: E402
@@ -728,6 +729,7 @@ app.include_router(calendar.router, prefix="/api", tags=["calendar"])
 app.include_router(keyboard.router, prefix="/api", tags=["keyboard"])
 app.include_router(images.router, prefix="/api", tags=["images"])
 app.include_router(plugins.router, prefix="/api", tags=["plugins"])
+app.include_router(themes.router, prefix="/api", tags=["themes"])
 app.include_router(system.router, prefix="/api/system", tags=["system"])
 app.include_router(security.router, prefix="/api", tags=["security"])
 app.include_router(backup.router, prefix="/api", tags=["backup"])

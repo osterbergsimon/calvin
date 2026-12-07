@@ -322,6 +322,7 @@ def test_client(
         security,
         share,
         system,
+        themes,
     )
 
     test_app = FastAPI(
@@ -343,6 +344,7 @@ def test_client(
     test_app.include_router(keyboard.router, prefix="/api", tags=["keyboard"])
     test_app.include_router(images.router, prefix="/api", tags=["images"])
     test_app.include_router(plugins.router, prefix="/api", tags=["plugins"])
+    test_app.include_router(themes.router, prefix="/api", tags=["themes"])
     test_app.include_router(system.router, prefix="/api/system", tags=["system"])
     test_app.include_router(security.router, prefix="/api", tags=["security"])
     test_app.include_router(backup.router, prefix="/api", tags=["backup"])

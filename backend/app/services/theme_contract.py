@@ -1,7 +1,9 @@
-"""Theme palette contract (theme_api 2).
+"""Theme contract (theme_api 3: the theme_api 2 palette plus three shape fields).
 
-A theme is a palette family: colours only, both modes, and no say over layout.
-This module is the single place that decides whether a palette is usable:
+A theme is a palette family: colours in both modes, and no say over layout.
+theme_api 3 adds three optional fields from fixed lists, never free values: a
+font pairing, a relative text scale and a corner preset. This module is the
+single place that decides whether a theme is usable:
 
 * the colour allowlist (22 semantic colours + optional ``event-1``…``event-8``);
 * strict colour value syntax (no ``url()``, ``var()`` or expressions);
@@ -9,7 +11,9 @@ This module is the single place that decides whether a palette is usable:
 * the eight ``-ink``/``-text`` pairs, derived from the base colours when a
   theme leaves them out;
 * the WCAG AA checks on text pairs;
-* the status hue-distance rule (a warning for third-party themes).
+* the status hue-distance rule (a warning for third-party themes);
+* the theme_api 3 shape fields (``font``, ``text_scale``, ``corners``), read
+  only when the package declares theme_api 3 or later.
 
 The installer runs ``check_theme`` and rejects a theme that fails; the load path
 runs it again for every installed and bundled theme, so a theme edited on disk
@@ -19,13 +23,25 @@ after install cannot bypass the contract.
 from __future__ import annotations
 
 import colorsys
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from loguru import logger
 
-THEME_API_VERSION = 2
+THEME_API_VERSION = 3
+# The first theme_api that carries the shape fields below.
+SHAPE_API_VERSION = 3
+
+# theme_api 3 shape fields. Font pairings are the app's curated pairings
+# (frontend/src/styles/typeThemes.js) and corner presets the sets in
+# frontend/src/styles/cornerPresets.js; tests keep both lists in step.
+FONT_PAIRINGS = ("instrument", "marquee", "station")
+CORNER_PRESETS = ("sharp", "soft", "round")
+TEXT_SCALE_MIN = 0.9
+TEXT_SCALE_MAX = 1.15
+SHAPE_KEYS = ("font", "text_scale", "corners")
 
 BASE_COLOUR_KEYS = (
     "bg-0",
@@ -83,6 +99,8 @@ class ThemeCheck:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     ignored_keys: list[str] = field(default_factory=list)
+    # The theme_api 3 shape fields the theme sets, checked; empty for theme_api 2.
+    shape: dict[str, Any] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -295,8 +313,60 @@ def _check_hues(check: ThemeCheck, mode_key: str, palette: dict[str, str]) -> No
             )
 
 
+def declared_api(manifest: dict[str, Any]) -> int:
+    """The theme_api a manifest declares; a missing or malformed one reads as 2."""
+    api = manifest.get("theme_api")
+    if isinstance(api, bool) or not isinstance(api, int):
+        return 2
+    return api
+
+
+def _check_shape(manifest: dict[str, Any], check: ThemeCheck) -> None:
+    """theme_api 3: font pairing, text scale and corner preset, each optional.
+
+    A package that declares an older theme_api keeps working unchanged: the
+    fields are ignored (and logged), exactly as any other unknown key was.
+    """
+    present = [key for key in SHAPE_KEYS if key in manifest]
+    if declared_api(manifest) < SHAPE_API_VERSION:
+        for key in present:
+            if key not in check.ignored_keys:
+                check.ignored_keys.append(key)
+        return
+
+    shape: dict[str, Any] = {}
+    errors: list[str] = []
+    if "font" in manifest:
+        font = manifest["font"]
+        if isinstance(font, str) and font in FONT_PAIRINGS:
+            shape["font"] = font
+        else:
+            errors.append(f"font must be one of {', '.join(FONT_PAIRINGS)}")
+    if "text_scale" in manifest:
+        scale = manifest["text_scale"]
+        if (
+            not isinstance(scale, bool)
+            and isinstance(scale, int | float)
+            and math.isfinite(scale)
+            and TEXT_SCALE_MIN <= scale <= TEXT_SCALE_MAX
+        ):
+            shape["text_scale"] = scale
+        else:
+            errors.append(f"text_scale must be a number from {TEXT_SCALE_MIN} to {TEXT_SCALE_MAX}")
+    if "corners" in manifest:
+        corners = manifest["corners"]
+        if isinstance(corners, str) and corners in CORNER_PRESETS:
+            shape["corners"] = corners
+        else:
+            errors.append(f"corners must be one of {', '.join(CORNER_PRESETS)}")
+
+    check.errors.extend(errors)
+    if not errors:
+        check.shape = shape
+
+
 def check_theme(manifest: dict[str, Any]) -> ThemeCheck:
-    """Check a theme manifest against theme_api 2 and normalise its palettes."""
+    """Check a theme manifest against theme_api 3 and normalise its palettes."""
     check = ThemeCheck()
     if not isinstance(manifest, dict):
         check.errors.append("theme.json must be an object")
@@ -319,6 +389,8 @@ def check_theme(manifest: dict[str, Any]) -> ThemeCheck:
         else:
             check.dark_mode = palette
 
+    _check_shape(manifest, check)
+
     if check.warnings:
         check.warnings = [HUE_WARNING, *check.warnings]
 
@@ -336,7 +408,8 @@ def log_ignored_keys(manifest: dict[str, Any], check: ThemeCheck) -> None:
         return
     name = manifest.get("name") or manifest.get("id") or "theme"
     logger.warning(
-        f"Ignoring non-colour keys in theme {name}: {', '.join(sorted(check.ignored_keys))}"
+        f"Ignoring keys this theme_api does not allow in theme {name}: "
+        f"{', '.join(sorted(check.ignored_keys))}"
     )
 
 
@@ -348,6 +421,11 @@ def decorate_theme(manifest: dict[str, Any]) -> dict[str, Any]:
     """
     check = check_theme(manifest)
     decorated = dict(manifest)
+    # Only shape fields that passed reach the page: a theme_api 2 package that
+    # happens to carry a ``font`` key keeps today's font, scale and corners.
+    for key in SHAPE_KEYS:
+        decorated.pop(key, None)
+    decorated.update(check.shape)
     decorated["selectable"] = check.ok
     decorated["validation_errors"] = check.errors
     decorated["validation_warnings"] = check.warnings

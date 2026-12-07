@@ -1,10 +1,11 @@
-# Theme package format (theme_api 2)
+# Theme package format (theme_api 3)
 
-A Calvin theme is a **palette family**, not a skin. It changes colours and
-nothing else: layout, spacing, radii, typography and z-index stay the host's,
-and light/dark remains the **mode** setting. A theme therefore ships one light
-palette and one dark palette, and never fights "Follow device" or "On a
-schedule".
+A Calvin theme is a **palette family**, not a skin. It ships one light palette
+and one dark palette, and light/dark remains the **mode** setting, so a theme
+never fights "Follow device" or "On a schedule". Under theme_api 3 it may also
+pick three things from fixed lists (see [Shape](#shape-theme_api-3)): one of the
+app's font pairings, a relative text scale and a corner preset. Layout, spacing,
+z-index and any free size stay the host's.
 
 The installer validates a package at install; the host validates every bundled
 and installed theme again on every startup. Both use the same rules in
@@ -25,21 +26,24 @@ and installed theme again on every startup. Both use the same rules in
   "id": "midnight",
   "name": "Midnight",
   "version": "2.0.0",
-  "theme_api": 2,
+  "theme_api": 3,
   "description": "Violet on night blue.",
   "variables": { "...light palette..." },
-  "dark_mode": { "...dark palette..." }
+  "dark_mode": { "...dark palette..." },
+  "font": "marquee",
+  "text_scale": 1.05,
+  "corners": "soft"
 }
 ```
 
 `id` must be a lowercase slug (it names the directory under `themes/`).
-`theme_api` is optional but recommended: a package without it is checked by the
-same rules. A package declaring a newer `theme_api` than this Calvin supports is
-rejected.
+`theme_api` is optional but recommended: a package without it is read as
+theme_api 2. A package declaring a newer `theme_api` than this Calvin supports
+is rejected.
 
-## Colours only
+## Colours
 
-A theme may set **only** these keys. Any other key (`gap-4`, `radius-lg`,
+A palette may set **only** these keys. Any other key (`gap-4`, `radius-lg`,
 `z-modal`, `font-ui`, or the retired `bg-primary` / `accent-primary` /
 `calendar-*` / `text-*` names) is **ignored and logged**; it is never written to
 the page.
@@ -97,9 +101,79 @@ installs and the picker adds "Status colours may be hard to tell apart in this
 theme." Themes in the official catalog must pass every rule in that repository's
 CI.
 
+## Shape (theme_api 3)
+
+Three optional top-level fields. Each is read **only** when the package declares
+`"theme_api": 3` (or later); in a theme_api 2 package they are ignored and logged
+like any other unknown key, so a v2 theme keeps today's font, scale 1 and
+today's corners even if it happens to carry them.
+
+| Field | Values | What it does |
+|---|---|---|
+| `font` | `instrument`, `marquee`, `station` | One of the app's font pairings (`frontend/src/styles/typeThemes.js`): display, UI and data faces together. |
+| `text_scale` | a number from `0.9` to `1.15` | Multiplies every screen's own text size; it never replaces it. A screen whose size setting is Large shows a 1.1 theme at Large × 1.1. |
+| `corners` | `sharp`, `soft`, `round` | A set of the radius roles `--radius-control`, `--radius-card` and `--radius-panel` (`frontend/src/styles/cornerPresets.js`). `soft` is today's 8/12/16 px. |
+
+A value outside these lists rejects the package at install (`corners must be one
+of sharp, soft, round`) and makes an installed one unselectable at load. Each
+corner preset stays within the limits the 800×480 layout and the clock bar fit
+rule assume (a control's radius at most half the smallest region header control,
+a card's at most a list row's inline padding, a panel's at most a dialog's
+padding); `cornerPresets.spec.js` pins them.
+
+**Font precedence on a screen:** the screen's own Font (a screen override) wins;
+then the theme's `font`; then the household Font (the Default screen's). So a
+theme with a font changes the font on every screen that has not chosen its own.
+
+### Migrating from theme_api 2
+
+Nothing to do: a theme_api 2 package installs and loads exactly as before. To use
+a shape field, set `"theme_api": 3` and add the field. A theme_api 3 package is
+rejected by a Calvin that reads only theme_api 2, so leave `theme_api` at 2 when
+a theme sets no shape field; themes made in Calvin do exactly that.
+
+## Themes made in Calvin
+
+A theme made in Calvin's editor **is** a theme package, stored like an installed
+one under `{themes_dir}/{id}/theme.json`, with both palettes written out in full
+(every derived pair) and one extra key, `made_here`, holding the editor's recipe
+(`{"from": "calvin", ...}`, at most 4 KB). Only a theme with `made_here` can be
+changed in place; an installed theme never is. Older Calvins ignore the key.
+
+| Route (admin unless noted) | What it does |
+|---|---|
+| `POST /api/themes/custom` | Make a theme: `name`, `variables`, `dark_mode`, optional `description`, `font`, `text_scale`, `corners`, `made_here`. The id comes from the name (`plum`, then `plum-2` on a clash; built-in, installed and plugin ids are taken). Version 1.0.0. |
+| `PUT /api/themes/custom/{id}` | Change a theme made here (same body). The id stays; the patch version goes up. 409 `theme_not_made_here` for an installed theme. |
+| `DELETE /api/plugins/installed/{id}` | Delete, through the existing uninstall. |
+| `GET /api/themes/{id}/export` (public, like `GET /api/plugins/{id}`) | `{id}.zip` holding `{id}/theme.json` byte for byte, and a `preview.*` image if there is one. Nothing else in the directory. |
+| `POST /api/themes/install` | Add a theme from a zip (multipart `file`, optional `on_clash`). |
+
+Adding from a file accepts a zip of at most 2 MB holding only `theme.json` and a
+`preview.png|jpg|webp`, at the root or in one folder. Its answers:
+
+- `201` with the installed theme;
+- `400 theme_unreadable`: not a zip, a member other than those two, a path
+  outside the folder, or a `theme.json` without `id`, `name`, `version` and
+  `variables`;
+- `422 theme_refused`: the contract refused it; `errors` lists why and `theme`
+  carries its name and palettes, so the editor can open it to be fixed;
+- `409 theme_exists`: the id is taken. The answer names `suggested_id` and
+  `suggested_name` ("Plum 2") and `can_replace` (only over an installed theme,
+  never a built-in one or a plugin). Send the file again with `on_clash=add`
+  ("Add Plum 2") or `on_clash=replace` ("Replace my Plum").
+
+Every save writes a new `version`. The config (`GET /api/config` and a screen's
+config) carries `themeVersions`, `{id: version}` for the installed themes, so a
+screen showing a theme re-reads it when its version changes.
+
 ## Applying
 
 `useTheme` writes the allowlisted keys of the palette for the current mode onto
 `:root`, and removes them when Calvin is selected. It also re-checks the value
 syntax as a last line of defence, so a hand-edited `theme.json` cannot inject a
 `var()` or `url()`.
+
+For a theme_api 3 theme it also sets `--theme-text-scale` (from `text_scale`)
+and the three radius roles (from `corners`) on `:root`, and hands `font` to the
+font precedence above. It reads them from the load-time verdict, which only
+carries values that passed, and checks them against the same lists again.

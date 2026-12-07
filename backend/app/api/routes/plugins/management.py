@@ -272,6 +272,8 @@ async def get_plugins(
                     "supports_multiple_instances": False,
                     "is_builtin": True,
                     "version": theme_manifest.get("version", "1.0.0"),
+                    "theme_api": theme_manifest.get("theme_api", 2),
+                    "made_here": False,
                     "selectable": theme_manifest.get("selectable", True),
                     "validation_errors": theme_manifest.get("validation_errors", []),
                     "validation_warnings": theme_manifest.get("validation_warnings", []),
@@ -302,6 +304,9 @@ async def get_plugins(
                     "supports_multiple_instances": False,
                     "is_builtin": False,
                     "version": theme_manifest.get("version", "1.0.0"),
+                    "theme_api": theme_manifest.get("theme_api", 2),
+                    # Made in Calvin: can be changed here (calvin-dugi.1).
+                    "made_here": isinstance(theme_manifest.get("made_here"), dict),
                     "selectable": theme_manifest.get("selectable", True),
                     "validation_errors": theme_manifest.get("validation_errors", []),
                     "validation_warnings": theme_manifest.get("validation_warnings", []),

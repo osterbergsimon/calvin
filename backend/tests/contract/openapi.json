@@ -320,6 +320,31 @@
         "title": "Body_install_plugin_api_plugins_install_post",
         "type": "object"
       },
+      "Body_install_theme_file_api_themes_install_post": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "on_clash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Clash"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_install_theme_file_api_themes_install_post",
+        "type": "object"
+      },
       "Body_preview_api_backup_preview_post": {
         "properties": {
           "file": {
@@ -2040,6 +2065,65 @@
           "folder"
         ],
         "title": "CreateLinkBody",
+        "type": "object"
+      },
+      "CustomThemeBody": {
+        "additionalProperties": false,
+        "description": "The editor's fields. The contract, not this model, judges the values.",
+        "properties": {
+          "corners": {
+            "title": "Corners"
+          },
+          "dark_mode": {
+            "additionalProperties": true,
+            "title": "Dark Mode",
+            "type": "object"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "font": {
+            "title": "Font"
+          },
+          "made_here": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made Here"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text_scale": {
+            "title": "Text Scale"
+          },
+          "variables": {
+            "additionalProperties": true,
+            "title": "Variables",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "variables",
+          "dark_mode"
+        ],
+        "title": "CustomThemeBody",
         "type": "object"
       },
       "FaultIncident": {
@@ -8747,6 +8831,190 @@
         "summary": "Stream Update Log",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/themes/custom": {
+      "post": {
+        "description": "Make a theme. Its id comes from the name (``plum``, ``plum-2`` on a clash).",
+        "operationId": "create_custom_theme_api_themes_custom_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomThemeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Custom Theme Api Themes Custom Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Custom Theme",
+        "tags": [
+          "themes"
+        ]
+      }
+    },
+    "/api/themes/custom/{theme_id}": {
+      "put": {
+        "description": "Change a theme made here; the id stays and the patch version goes up.",
+        "operationId": "update_custom_theme_api_themes_custom__theme_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme_id",
+            "required": true,
+            "schema": {
+              "title": "Theme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomThemeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Custom Theme Api Themes Custom  Theme Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Custom Theme",
+        "tags": [
+          "themes"
+        ]
+      }
+    },
+    "/api/themes/install": {
+      "post": {
+        "description": "Add a theme from a file.\n\nA refused file answers 422 with the reasons and the theme's colours, so the\neditor can open it to be fixed. A taken id answers 409 with both ways\nforward; send the file again with ``on_clash`` ``add`` (under the suggested\nid and name) or ``replace`` (only over an installed theme).",
+        "operationId": "install_theme_file_api_themes_install_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_install_theme_file_api_themes_install_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Install Theme File Api Themes Install Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Theme File",
+        "tags": [
+          "themes"
+        ]
+      }
+    },
+    "/api/themes/{theme_id}/export": {
+      "get": {
+        "description": "The stored package as ``{id}.zip`` holding ``{id}/theme.json``.",
+        "operationId": "export_theme_api_themes__theme_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "theme_id",
+            "required": true,
+            "schema": {
+              "title": "Theme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Theme",
+        "tags": [
+          "themes"
         ]
       }
     }
