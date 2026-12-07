@@ -149,9 +149,13 @@ changed in place; an installed theme never is. Older Calvins ignore the key.
 | `POST /api/themes/install` | Add a theme from a zip (multipart `file`, optional `on_clash`). |
 
 Adding from a file accepts a zip of at most 2 MB holding only `theme.json` and a
-`preview.png|jpg|webp`, at the root or in one folder. Its answers:
+`preview.png|jpg|webp`, at the root or in one folder. The request needs a
+`Content-Length` and the session is checked before the body is read; the body
+is parsed only then, with at most one file. Its answers:
 
 - `201` with the installed theme;
+- `401` without an admin session, `411` without a length, `413` over the size
+  limit: all before anything is read;
 - `400 theme_unreadable`: not a zip, a member other than those two, a path
   outside the folder, or a `theme.json` without `id`, `name`, `version` and
   `variables`;
@@ -160,7 +164,10 @@ Adding from a file accepts a zip of at most 2 MB holding only `theme.json` and a
 - `409 theme_exists`: the id is taken. The answer names `suggested_id` and
   `suggested_name` ("Plum 2") and `can_replace` (only over an installed theme,
   never a built-in one or a plugin). Send the file again with `on_clash=add`
-  ("Add Plum 2") or `on_clash=replace` ("Replace my Plum").
+  ("Add Plum 2") or `on_clash=replace` ("Replace my Plum"). A replacement
+  is unpacked and checked beside the installed theme and swapped in only when
+  complete, so a file that fails to unpack (a corrupt preview, say) leaves the
+  installed theme as it was.
 
 Every save writes a new `version`. The config (`GET /api/config` and a screen's
 config) carries `themeVersions`, `{id: version}` for the installed themes, so a

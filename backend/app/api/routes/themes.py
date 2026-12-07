@@ -20,10 +20,11 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
+from starlette.datastructures import FormData, UploadFile
 
 from app.api.routes.plugins.themes import BUILTIN_THEMES, _register_theme_in_db
 from app.models.db_models import PluginTypeDB
@@ -40,6 +41,10 @@ router = APIRouter()
 
 # A theme package is one small JSON file and perhaps a preview image.
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+# The whole request: the file plus the multipart framing and on_clash. It is
+# checked from Content-Length before the body is read, so no upload larger
+# than this is ever spooled.
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 MAX_UNPACKED_BYTES = 4 * 1024 * 1024
 MAX_MEMBERS = 8
 _ALLOWED_MEMBERS = frozenset(("theme.json", *PREVIEW_FILES))
@@ -162,7 +167,16 @@ async def update_custom_theme(theme_id: str, body: CustomThemeBody) -> dict[str,
     return {"theme": manifest, "warnings": check.warnings}
 
 
-@router.get("/themes/{theme_id}/export")
+@router.get(
+    "/themes/{theme_id}/export",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "The theme package as a zip",
+        }
+    },
+)
 async def export_theme(theme_id: str) -> Response:
     """The stored package as ``{id}.zip`` holding ``{id}/theme.json``."""
     try:
@@ -219,11 +233,65 @@ def _check_archive(zip_path: Path) -> None:
                 raise unreadable
 
 
-@router.post("/themes/install", status_code=201)
-async def install_theme_file(
-    file: UploadFile = File(...),
-    on_clash: str | None = Form(None),
-) -> dict[str, Any]:
+def _check_length(request: Request) -> None:
+    """Refuse a body that is missing its length or is too big, before reading it."""
+    length = request.headers.get("content-length")
+    if length is None:
+        raise HTTPException(
+            status_code=411,
+            detail={"code": "length_required", "message": "Send the theme as a normal upload."},
+        )
+    try:
+        size = int(length)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad Content-Length") from None
+    if size > MAX_REQUEST_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail={"code": "theme_too_large", "message": "This file is too big to be a theme."},
+        )
+
+
+def _form_parts(form: FormData) -> tuple[UploadFile, str | None]:
+    """The upload's one file and on_clash."""
+    file = form.get("file")
+    on_clash = form.get("on_clash")
+    if not isinstance(file, UploadFile):
+        raise HTTPException(status_code=400, detail="Send the theme as the file field")
+    if on_clash is not None and not isinstance(on_clash, str):
+        raise HTTPException(status_code=400, detail="on_clash must be add or replace")
+    return file, on_clash
+
+
+# The body is read in the handler, not declared as File()/Form() parameters:
+# FastAPI parses declared form parameters before the app's route-policy
+# dependency runs, so a request without a session could make Calvin spool a
+# large upload before the 401. This keeps the documented contract the same.
+_INSTALL_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {
+                        "file": {"type": "string", "format": "binary", "title": "File"},
+                        "on_clash": {
+                            "type": "string",
+                            "enum": ["add", "replace"],
+                            "title": "On Clash",
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
+
+
+@router.post("/themes/install", status_code=201, openapi_extra=_INSTALL_BODY)
+async def install_theme_file(request: Request) -> dict[str, Any]:
     """Add a theme from a file.
 
     A refused file answers 422 with the reasons and the theme's colours, so the
@@ -231,6 +299,17 @@ async def install_theme_file(
     forward; send the file again with ``on_clash`` ``add`` (under the suggested
     id and name) or ``replace`` (only over an installed theme).
     """
+    _check_length(request)
+    # One file and one field at most: Starlette's default would spool up to
+    # 1000 file parts. Parsed here, so it is closed here.
+    form = await request.form(max_files=1, max_fields=1)
+    try:
+        return await _install_upload(*_form_parts(form))
+    finally:
+        await form.close()
+
+
+async def _install_upload(file: UploadFile, on_clash: str | None) -> dict[str, Any]:
     if on_clash not in (None, "", "add", "replace"):
         raise HTTPException(status_code=400, detail="on_clash must be add or replace")
     temp_dir = Path(tempfile.mkdtemp(prefix="calvin-theme-"))

@@ -320,31 +320,6 @@
         "title": "Body_install_plugin_api_plugins_install_post",
         "type": "object"
       },
-      "Body_install_theme_file_api_themes_install_post": {
-        "properties": {
-          "file": {
-            "format": "binary",
-            "title": "File",
-            "type": "string"
-          },
-          "on_clash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "On Clash"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_install_theme_file_api_themes_install_post",
-        "type": "object"
-      },
       "Body_preview_api_backup_preview_post": {
         "properties": {
           "file": {
@@ -8941,7 +8916,25 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_install_theme_file_api_themes_install_post"
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "on_clash": {
+                    "enum": [
+                      "add",
+                      "replace"
+                    ],
+                    "title": "On Clash",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
               }
             }
           },
@@ -8959,16 +8952,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
         "summary": "Install Theme File",
@@ -8995,11 +8978,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "The theme package as a zip"
           },
           "422": {
             "content": {

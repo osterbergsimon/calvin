@@ -421,6 +421,33 @@ class TestThemeInstaller:
         installed_manifest = theme_installer.get_theme_manifest("test_theme")
         assert installed_manifest["name"] == "Modified Test Theme"
 
+    def test_a_failed_force_install_keeps_the_installed_theme(
+        self, theme_installer, valid_theme_directory, tmp_path
+    ):
+        """The replacement is staged and checked before the old directory goes."""
+        theme_installer.install_theme(valid_theme_directory, "test_theme")
+        theme_path = theme_installer.get_theme_path("test_theme")
+        (theme_path / "preview.png").write_bytes(b"old preview")
+        before = (theme_path / "theme.json").read_bytes()
+
+        zip_path = tmp_path / "broken.zip"
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_STORED) as archive:
+            archive.writestr("test_theme/theme.json", json.dumps(build_manifest(version="2.0.0")))
+            archive.writestr("test_theme/preview.png", b"\x89PNG" * 64)
+        with zipfile.ZipFile(zip_path) as archive:
+            info = archive.getinfo("test_theme/preview.png")
+        raw = bytearray(zip_path.read_bytes())
+        raw[info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)] ^= 0xFF
+        zip_path.write_bytes(bytes(raw))
+
+        with pytest.raises(ValueError):
+            theme_installer.install_theme(zip_path, "test_theme", force=True)
+
+        assert (theme_path / "theme.json").read_bytes() == before
+        assert (theme_path / "preview.png").read_bytes() == b"old preview"
+        # Nothing staged is left beside the themes.
+        assert sorted(p.name for p in theme_installer.themes_dir.iterdir()) == ["test_theme"]
+
     def test_validate_theme_directory_invalid_variables(self, theme_installer, tmp_path):
         """Test validating theme directory with invalid variables structure."""
         theme_dir = tmp_path / "invalid_theme"

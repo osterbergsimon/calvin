@@ -5,6 +5,7 @@ import json
 import zipfile
 
 import pytest
+from starlette.formparsers import MultiPartParser
 
 from app.services.theme_installer import theme_installer
 
@@ -59,6 +60,26 @@ def zip_of(manifest, folder="plum", extra=None):
         prefix = f"{folder}/" if folder else ""
         archive.writestr(f"{prefix}theme.json", json.dumps(manifest))
         for name, data in (extra or {}).items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def corrupt_member(data, name):
+    """Flip a byte of one stored member, so its CRC no longer matches."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        info = archive.getinfo(name)
+    raw = bytearray(data)
+    # Local header: 30 bytes, then the name and the extra field, then the data.
+    start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+    raw[start] ^= 0xFF
+    return bytes(raw)
+
+
+def stored_zip_of(manifest, extra):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr("plum/theme.json", json.dumps(manifest))
+        for name, data in extra.items():
             archive.writestr(name, data)
     return buffer.getvalue()
 
@@ -325,6 +346,57 @@ class TestAddFromFile:
         response = upload(test_client, b"0" * (2 * 1024 * 1024 + 1))
         assert response.status_code == 413
 
+    def test_a_failed_replace_keeps_the_old_theme(self, test_client):
+        """A valid theme.json with a corrupt preview must not cost the installed theme."""
+        assert upload(test_client, zip_of(self.manifest())).status_code == 201
+        before = theme_installer.read_stored_manifest("plum")
+
+        bad = corrupt_member(
+            stored_zip_of(self.manifest(version="1.1.0"), {"plum/preview.png": b"\x89PNG" * 64}),
+            "plum/preview.png",
+        )
+        response = upload(test_client, bad, on_clash="replace")
+        assert response.status_code == 400
+        assert theme_installer.read_stored_manifest("plum") == before
+        assert test_client.get("/api/plugins/plum").status_code == 200
+
+    def test_an_oversized_upload_is_refused_before_the_body_is_parsed(
+        self, test_client, monkeypatch
+    ):
+        parsed = []
+        monkeypatch.setattr(MultiPartParser, "parse", _record_parse(parsed))
+        response = upload(test_client, b"0" * (3 * 1024 * 1024))
+        assert response.status_code == 413
+        assert parsed == []
+
+    def test_an_upload_of_many_files_is_refused(self, test_client):
+        data = zip_of(self.manifest())
+        response = test_client.post(
+            "/api/themes/install",
+            files=[("file", (f"plum-{n}.zip", data, "application/zip")) for n in range(3)],
+        )
+        assert response.status_code == 400
+        assert theme_installer.read_stored_manifest("plum") is None
+
+    def test_an_upload_without_a_length_is_refused(self, test_client):
+        def chunks():
+            yield zip_of(self.manifest())
+
+        response = test_client.post(
+            "/api/themes/install",
+            content=chunks(),
+            headers={"Content-Type": "multipart/form-data; boundary=x"},
+        )
+        assert response.status_code == 411
+
+
+def _record_parse(parsed):
+    async def parse(self):
+        parsed.append(True)
+        raise AssertionError("the multipart body was parsed")
+
+    return parse
+
 
 @pytest.mark.integration
 def test_round_trip_create_export_install_as_a_new_id_compare(test_client):
@@ -359,6 +431,16 @@ class TestAdminOnly:
         assert upload(test_client, zip_of(manifest)).status_code == 401
         assert theme_installer.read_stored_manifest("plum") is None
 
+    def test_an_upload_without_a_session_is_refused_before_the_body_is_parsed(
+        self, test_client, monkeypatch
+    ):
+        parsed = []
+        monkeypatch.setattr(MultiPartParser, "parse", _record_parse(parsed))
+        assert upload(test_client, b"0" * (3 * 1024 * 1024)).status_code == 401
+        manifest = {"id": "plum", "name": "Plum", "version": "1", "variables": LIGHT}
+        assert upload(test_client, zip_of(manifest)).status_code == 401
+        assert parsed == []
+
     def test_export_and_versions_are_public_reads(self, test_client):
         theme_installer.write_manifest(
             "plum",
@@ -370,5 +452,16 @@ class TestAdminOnly:
                 "dark_mode": DARK,
             },
         )
-        assert test_client.get("/api/themes/plum/export").status_code == 200
+        exported = test_client.get("/api/themes/plum/export")
+        assert exported.status_code == 200
+        assert exported.headers["content-type"] == "application/zip"
         assert test_client.get("/api/config").json()["themeVersions"] == {"plum": "1.0.0"}
+
+
+def test_the_api_contract_says_export_is_a_zip(test_client):
+    spec = test_client.get("/openapi.json").json()
+    content = spec["paths"]["/api/themes/{theme_id}/export"]["get"]["responses"]["200"]["content"]
+    assert list(content) == ["application/zip"]
+    assert content["application/zip"]["schema"] == {"type": "string", "format": "binary"}
+    body = spec["paths"]["/api/themes/install"]["post"]["requestBody"]
+    assert "multipart/form-data" in body["content"]

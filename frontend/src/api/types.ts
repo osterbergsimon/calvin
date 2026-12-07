@@ -2869,16 +2869,6 @@ export interface components {
        */
       file: string;
     };
-    /** Body_install_theme_file_api_themes_install_post */
-    Body_install_theme_file_api_themes_install_post: {
-      /**
-       * File
-       * Format: binary
-       */
-      file: string;
-      /** On Clash */
-      on_clash?: string | null;
-    };
     /** Body_preview_api_backup_preview_post */
     Body_preview_api_backup_preview_post: {
       /**
@@ -7985,7 +7975,18 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "multipart/form-data": components["schemas"]["Body_install_theme_file_api_themes_install_post"];
+        "multipart/form-data": {
+          /**
+           * File
+           * Format: binary
+           */
+          file: string;
+          /**
+           * On Clash
+           * @enum {string}
+           */
+          on_clash?: "add" | "replace";
+        };
       };
     };
     responses: {
@@ -7998,15 +7999,6 @@ export interface operations {
           "application/json": {
             [key: string]: unknown;
           };
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -8022,13 +8014,13 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Successful Response */
+      /** @description The theme package as a zip */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": unknown;
+          "application/zip": string;
         };
       };
       /** @description Validation Error */

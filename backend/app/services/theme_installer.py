@@ -225,9 +225,9 @@ class ThemeInstaller:
         theme_path = self.get_theme_path(install_id)
         if theme_path.exists():
             if force:
-                # Uninstall existing theme
-                logger.info(f"Force installing theme {install_id}, removing existing installation")
-                self.uninstall_theme(install_id)
+                # The old directory goes only once the new one is complete
+                # (below), so a package that fails to unpack costs nothing.
+                logger.info(f"Force installing theme {install_id}, replacing existing installation")
             else:
                 # Check version if requested
                 if check_version:
@@ -266,8 +266,12 @@ class ThemeInstaller:
                     "Uninstall the existing theme first or use force=True to override."
                 )
 
-        # Create theme directory
-        theme_path.mkdir(parents=True, exist_ok=True)
+        # Unpack into a staging directory beside the themes and swap it in only
+        # once every file is read (CRC-checked) and written, so a failed
+        # replace leaves the installed theme as it was.
+        self.themes_dir.mkdir(parents=True, exist_ok=True)
+        final_path = theme_path
+        theme_path = Path(tempfile.mkdtemp(dir=self.themes_dir, prefix=f".staging-{install_id}-"))
 
         try:
             # If source is a zip file, extract it
@@ -334,13 +338,35 @@ class ThemeInstaller:
             with open(manifest_path, "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=2)
 
+            self._swap_in(theme_path, final_path)
             return manifest
 
         except Exception as e:
-            # Cleanup on error
-            if theme_path.exists():
-                shutil.rmtree(theme_path)
+            # Cleanup on error: only the staged copy; the installed theme stays.
+            shutil.rmtree(theme_path, ignore_errors=True)
             raise ValueError(f"Failed to install theme: {e}") from e
+
+    def _swap_in(self, staged: Path, final_path: Path) -> None:
+        """Put a complete staged theme in place, moving any old one aside first.
+
+        Both renames stay inside themes_dir, so each is atomic; if the second
+        fails the old directory is moved back.
+        """
+        retired: Path | None = None
+        if final_path.exists():
+            retired = Path(
+                tempfile.mkdtemp(dir=self.themes_dir, prefix=f".retired-{final_path.name}-")
+            )
+            retired.rmdir()
+            os.replace(final_path, retired)
+        try:
+            os.replace(staged, final_path)
+        except BaseException:
+            if retired is not None:
+                os.replace(retired, final_path)
+            raise
+        if retired is not None:
+            shutil.rmtree(retired, ignore_errors=True)
 
     def uninstall_theme(self, theme_id: str) -> None:
         """
@@ -406,7 +432,7 @@ class ThemeInstaller:
         if not self.themes_dir.exists():
             return versions
         for theme_dir in sorted(self.themes_dir.iterdir()):
-            if not theme_dir.is_dir():
+            if not theme_dir.is_dir() or theme_dir.name.startswith("."):
                 continue
             manifest = self.read_stored_manifest(theme_dir.name)
             if manifest is None or manifest.get("id") != theme_dir.name:
@@ -448,7 +474,8 @@ class ThemeInstaller:
             return themes
 
         for theme_dir in self.themes_dir.iterdir():
-            if not theme_dir.is_dir():
+            # .staging-* / .retired-* are an install in progress (or one cut short).
+            if not theme_dir.is_dir() or theme_dir.name.startswith("."):
                 continue
 
             manifest_path = theme_dir / "theme.json"
