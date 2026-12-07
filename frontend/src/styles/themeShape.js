@@ -54,3 +54,12 @@ export function scaleTextSize(size, themeScale = DEFAULT_TEXT_SCALE) {
   const value = Math.round(Number(match[1]) * scale * 10000) / 10000;
   return `${value}${match[2]}`;
 }
+
+/**
+ * A px size from a screen's own setting (the clock bar's time, date, room and
+ * logo sizes), times the theme's text scale. `--theme-text-scale` is 1 without
+ * a theme, so the size is the screen's own.
+ */
+export function scaledFontPx(px) {
+  return `calc(${px}px * var(--theme-text-scale, 1))`;
+}

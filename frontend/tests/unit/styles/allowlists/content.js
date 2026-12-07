@@ -12,7 +12,6 @@ export const roleLint = {
     "components/CalendarRibbon.vue",
     "components/CalendarTimedEvent.vue",
     "components/EventDetailPanel.vue",
-    "components/WebServiceViewer.vue",
     "components/service/IframeViewer.vue",
   ],
   baseline: [

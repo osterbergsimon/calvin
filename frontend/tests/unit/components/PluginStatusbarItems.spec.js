@@ -37,6 +37,18 @@ describe("PluginStatusbarItems lazy renderer", () => {
     vi.spyOn(store, "fetchServices").mockResolvedValue();
   });
 
+  it("a tile size is the bar's px times the theme's text scale (design M5)", async () => {
+    const wrapper = mount(PluginStatusbarItems, {
+      props: { size: 18 },
+      global: { plugins: [pinia] },
+    });
+    await settle();
+    expect(wrapper.get(".plugin-statusbar-items").attributes("style")).toContain(
+      "--plugin-value-size-sm: calc(18px * var(--theme-text-scale, 1))"
+    );
+    wrapper.unmount();
+  });
+
   it("renders nothing when no service declares a statusbar schema", async () => {
     const store = useWebServicesStore();
     store.services = [{ id: "plain", name: "Plain", statusbar_schema: null }];

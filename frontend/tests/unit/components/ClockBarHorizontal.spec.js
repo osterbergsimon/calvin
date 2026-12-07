@@ -227,7 +227,9 @@ describe("ClockBarHorizontal", () => {
 
     const timeElement = wrapper.find(".clock-time");
     expect(timeElement.exists()).toBe(true);
-    expect(timeElement.attributes("style")).toContain("font-size: 24px");
+    expect(timeElement.attributes("style")).toContain(
+      "font-size: calc(24px * var(--theme-text-scale, 1))"
+    );
   });
 
   it("shows a screen's own name in its clock bar", async () => {

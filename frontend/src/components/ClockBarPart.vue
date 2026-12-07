@@ -32,7 +32,7 @@
       v-else-if="partId === 'time'"
       class="clock-time"
       :class="{ 'compact-time': isStackedTime, 'is-vertical': orientation === 'vertical' }"
-      :style="{ fontSize: `${part.sizePx ?? 16}px` }"
+      :style="{ fontSize: scaledFontPx(part.sizePx ?? 16) }"
     >
       <template v-if="isStackedTime">
         <span>{{ timeData.compactTimeParts?.hour }}</span>
@@ -53,7 +53,7 @@
         'compact-date-stacked': isStackedDate,
         'is-vertical': orientation === 'vertical',
       }"
-      :style="{ fontSize: `${part.sizePx ?? 14}px` }"
+      :style="{ fontSize: scaledFontPx(part.sizePx ?? 14) }"
     >
       <template v-if="isStackedDate">
         <span v-if="timeData.compactDateParts?.weekday">{{
@@ -89,6 +89,7 @@ import ClockBarChip from "./ClockBarChip.vue";
 import PluginStatusbarItems from "./PluginStatusbarItems.vue";
 import ScreenDots from "./ui/ScreenDots.vue";
 import { isTilePart, tileInstanceId } from "../utils/clockBarDesign";
+import { scaledFontPx } from "../styles/themeShape";
 
 // One part of the bar, shared by both shapes and by the editor (the same
 // renderer is the claim of the design). The bar supplies the live time values
@@ -137,7 +138,7 @@ const renderedSizePx = computed(() =>
   props.part.size && props.part.size !== "m" ? props.part.sizePx : null
 );
 const roomStyle = computed(() =>
-  props.part.size && props.part.size !== "m" ? { fontSize: `${props.part.sizePx}px` } : null
+  props.part.size && props.part.size !== "m" ? { fontSize: scaledFontPx(props.part.sizePx) } : null
 );
 
 const SAMPLE_SCREENS = [

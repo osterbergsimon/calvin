@@ -19,10 +19,8 @@ export const roleLint = {
     "components/settings/shell/SettingsSection.vue",
     "components/settings/shell/SettingsTopBar.vue",
     "components/settings/specialized/ThemeSelector.vue",
-    "components/settings/tabs/layout/keyboard/KeyBindingBoard.vue",
     "components/settings/tabs/layout/keyboard/KeyBindingTile.vue",
     "components/settings/tabs/layout/keyboard/RebootCombo.vue",
-    "views/Settings.vue",
   ],
   baseline: [
     "components/PerimeterProgress.vue",

@@ -8,14 +8,12 @@
 export const roleLint = {
   allowlist: [
     "components/ui/ChipMultiSelect.vue",
-    "components/ui/FocusPanel.vue",
     "components/ui/IconButton.vue",
     "components/ui/NumberStepper.vue",
     "components/ui/OnScreenKeyboard.vue",
     "components/ui/PasswordField.vue",
     "components/ui/PhoneSetupCard.vue",
     "components/ui/RangeSlider.vue",
-    "components/ui/ScreenDots.vue",
     "components/ui/SegmentedControl.vue",
     "components/ui/SelectPill.vue",
     "components/ui/Tag.vue",
