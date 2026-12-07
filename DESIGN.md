@@ -240,6 +240,12 @@ The gallery needs no API mock; the dashboard does (see `frontend/tests/e2e/phone
 Shots are 390 and 1280 px, light and dark. The clock bar's dashboard and editor need a login, so their e2e
 specs mock every API route.
 
+## Open questions
+
+- Custom theme editor (CLV-538, calvin-dugi): three directions and six questions for the owner in
+  [2026-12-07-custom-theme-editor-directions.md](docs/design/2026-12-07-custom-theme-editor-directions.md).
+  Nothing is decided until the owner picks one.
+
 ## Decisions
 
 - 2026-11-04 — Clock bar editor spec: one resolved design, real bar components in the preview.
