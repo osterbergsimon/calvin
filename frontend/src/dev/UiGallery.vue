@@ -148,7 +148,7 @@
           </div>
         </div>
 
-        <div class="ui-gallery__stack">
+        <div class="ui-gallery__stack ui-gallery__scales">
           <p
             v-for="scale in galleryTextScales"
             :key="scale.value"
@@ -1560,6 +1560,10 @@ onMounted(syncGalleryColours);
 /* Theme shape: each frame takes its preset's radius roles from its inline vars. */
 .ui-gallery__shape {
   min-width: 0;
+}
+
+.ui-gallery__scales {
+  margin-block-start: var(--gap-group);
 }
 
 .ui-gallery__scale {
