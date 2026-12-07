@@ -1915,15 +1915,15 @@ onActivated(() => {
 }
 
 .calendar-day.today {
-  border: 2px solid var(--focus);
-  background: color-mix(in srgb, var(--focus) 12%, var(--bg-1)) !important;
+  border: 2px solid var(--today-edge);
+  background: var(--today-tint) !important;
   opacity: 1 !important;
 }
 
 /* Ensure today's day doesn't have other-month styling */
 .calendar-day.today.other-month {
   opacity: 1 !important;
-  background: color-mix(in srgb, var(--focus) 12%, var(--bg-1)) !important;
+  background: var(--today-tint) !important;
 }
 
 /* Ensure current month days don't have grey background */
@@ -2135,8 +2135,9 @@ onActivated(() => {
   border-right: 0 !important;
 }
 .calendar-weeks .calendar-day.today {
-  border: 1px solid var(--focus) !important;
+  border: 1px solid var(--today-edge) !important;
   border-radius: var(--radius-control);
+  background: var(--today-tint) !important;
 }
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;

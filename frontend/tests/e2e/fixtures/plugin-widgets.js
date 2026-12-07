@@ -227,8 +227,8 @@ function screensFor(instanceId) {
  * Mock overrides serving `widget` as the only service plugin, with an instance
  * `inst-<key>` and a data endpoint whose hits are counted in `hits.data`.
  */
-export function widgetOverrides(key, hits) {
-  const widget = WIDGETS[key];
+export function widgetOverrides(key, hits, patch = {}) {
+  const widget = { ...WIDGETS[key], ...patch };
   const instanceId = `inst-${key}`;
   const plugin = {
     id: widget.pluginId,

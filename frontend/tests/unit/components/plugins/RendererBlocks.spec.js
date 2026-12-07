@@ -14,7 +14,7 @@ import WeatherForecast from "@/components/plugins/renderers/WeatherForecast.vue"
 import IframeRenderer from "@/components/plugins/renderers/IframeRenderer.vue";
 import WebComponentHost from "@/components/plugins/WebComponentHost.vue";
 
-describe("card-grid uses Card and EmptyState", () => {
+describe("card-grid uses Card", () => {
   const schema = {
     kind: "card-grid",
     data_path: "$.days",
@@ -41,16 +41,14 @@ describe("card-grid uses Card and EmptyState", () => {
     expect(cards[0].text()).toContain("Soup");
   });
 
-  it("draws an empty card through EmptyState with the schema text", () => {
+  it("draws an empty card's schema text", () => {
     const wrapper = mount(CardGrid, {
       props: {
         schema: { ...schema, empty_text: "Nothing planned." },
         data: { days: [{ date: "Tue", meals: [] }] },
       },
     });
-    const empty = wrapper.findComponent(EmptyState);
-    expect(empty.exists()).toBe(true);
-    expect(empty.text()).toContain("Nothing planned.");
+    expect(wrapper.findComponent(Card).text()).toContain("Nothing planned.");
   });
 });
 

@@ -50,6 +50,10 @@ the dark one. Orange means action, selection or focus only. Calendar chips use t
 palette and pick `--on-event-ink` (white) or `--on-event-ink-dark` (black) by the fill's luminance;
 the pair clears 4.5:1 on any fill, custom and saved colours included.
 
+"Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
+the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
+theme may set either, and a transparent tint leaves the edge alone.
+
 ## Type
 
 IBM Plex Sans Condensed for display roles, IBM Plex Sans for UI and body, IBM Plex Mono for data. The
@@ -217,6 +221,17 @@ given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
 | `ScreenRemoveSection`, `ScreenOverrideFooter` | default, blocked or saved |
 
 Hover and focus are the shared blocks' own, shown in the main UI gallery.
+
+### card-grid
+
+[CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
+today and an empty card, narrow cards (label over value), focused row, stale line, failure, nothing in range,
+every day empty, older schema. A region's default card size (medium) sets no `--card-min`, so the plugin's
+`auto-fit-<px>` decides the columns; the other sizes replace it. The stale line is worded by `stale_text` and
+its lamp sits on the first line. A day name steps down in a narrow card rather than breaking. A failure is one
+plain statement, never a stand-in card. Labels are sentence case here; other
+renderers keep tracked capitals. Rows are one 44px target with an inset focus ring, and cards never stretch to
+fill the region.
 
 ### Clock bar
 
@@ -398,3 +413,11 @@ specs mock every API route.
   two-line name and no second lines, and loses the photo under 22rem; the hero's ring is inset with
   `--gap-1` of room; the rows sit in their own box so the no-pointer clamp keeps whole rows. Rule: a
   renderer that clips must bound every block by the region's height, not only the list.
+- 2026-12-07 — CLV-539 (calvin-phkx): card-grid gained failure, stale and empty states, aligned 44px rows, a
+  day title with a date, and a today mark through the new `--today-edge` / `--today-tint` tokens, which the
+  calendar uses too with no visual change. Container queries are written `max-width`, since range syntax needs
+  a newer WebKit than the oldest kiosk's.
+- 2026-12-07 — CLV-539 review (owner): the month view's today cell takes `--today-tint` (a small calendar
+  visual change), and card size medium defers to the plugin's columns. Of the card-grid plugins, Mealie
+  (`auto-fit-220`) and system-monitor (2 columns) draw the same columns as before. All card-grid lines are set
+  in `--font-ui`.
