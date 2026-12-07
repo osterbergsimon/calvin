@@ -129,6 +129,12 @@ a clock bar gets no weights: it is a statusbar layout.
   band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
   at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
+- `SegmentedControl` (`frontend/src/components/ui/SegmentedControl.vue`) — the view, theme and mode
+  selector; the calendar header uses it when its own width fits three segments, a pill otherwise.
+  Gallery: the Theme and Mode controls at the top of the page. In forced colours the selected segment
+  opts out of the browser's adjustment (`forced-color-adjust: none`) and is drawn as the opaque
+  `SelectedItem` / `SelectedItemText` pair, because the adjusted text sits on a Canvas plate that hides
+  a label of the fill's own text colour; `calendar-header-forced-colours.spec.js` reads the pixels.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
   long title, light event colour, one day (narrow); timed rows: default, focused,
@@ -331,3 +337,8 @@ specs mock every API route.
   line (dashes mean nothing else on a ribbon, whose "continues" is a chevron). A ribbon borrows 3px above
   and below from the strip's gaps while focused or selected instead of growing its lane; a timed row's
   inline padding is 0.3rem at rest.
+- 2026-12-06 — CLV-534: the selected calendar view segment showed no label in forced colours (Chromium
+  paints a Canvas plate behind text on any non-Canvas fill, and `Highlight` is translucent there). The
+  segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`
+  focus outline. Rule: a forced-colours fill that carries text is drawn as an opaque system pair with
+  the adjustment off, never `Highlight` with auto adjustment.

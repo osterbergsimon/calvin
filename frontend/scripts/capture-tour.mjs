@@ -169,44 +169,84 @@ const localAt = (day, hour, minute = 0) => {
   return utcStamp(value);
 };
 
-// The multi-day events the demo seed puts on the dashboard's calendar
-// (backend/app/demo/ics.py), as days after the run day and length in days.
-// They are the bars the README hero is meant to show.
-const DEMO_MULTI_DAY_EVENTS = [
-  { offset: 3, days: 3 }, // Conference (Berlin)
-  { offset: 7, days: 2 }, // Overnight flight to NYC
-  { offset: 10, days: 1 }, // Public holiday
-  { offset: 14, days: 1 }, // Product launch day
-  { offset: 20, days: 8 }, // Vacation
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+// The events the demo seed puts on the dashboard's calendar that the month grid
+// draws as ribbons (backend/app/demo/ics.py), as days after the run day.
+// All-day events carry their length in days. The overnight flight is a timed
+// event written as UTC instants, so whether it is a ribbon depends on the zone.
+const DEMO_RIBBON_EVENTS = [
+  { offset: 3, allDayDays: 3 }, // Conference (Berlin)
+  { offset: 10, allDayDays: 1 }, // Public holiday
+  { offset: 14, allDayDays: 1 }, // Product launch day
+  { offset: 20, allDayDays: 8 }, // Vacation
+  { offset: 7, utcStartHour: 22, hours: 8 }, // Overnight flight to NYC
 ];
 
-/** A month is only a usable hero if this many seeded bars can be on screen. */
-export const TOUR_MIN_MONTH_BARS = 3;
+/**
+ * A month is only a usable hero if this many ribbons can be on screen. Two is
+ * all the seed can guarantee: with the flight a timed row in UTC+2, the
+ * Stockholm run date 2026-05-18 has no month that draws three.
+ */
+export const TOUR_MIN_MONTH_BARS = 2;
 
-const monthIndex = date => date.getFullYear() * 12 + date.getMonth();
+const startOfLocalDay = date => {
+  const value = new Date(date);
+  value.setHours(0, 0, 0, 0);
+  return value;
+};
 
 /**
- * Pick the month whose dashboard shows the most seeded multi-day events.
- * Early in a month they are in the current month; late in it they have moved
- * into the next one, so clicking Next every time loses the showcase.
+ * The local days an event is drawn on, first to last, or null when the month
+ * grid does not draw it as a ribbon. This is CalendarView's own rule on the
+ * events the API serves: an all-day event starts at UTC midnight and its end
+ * day is the start plus its whole days, both read in local time; a timed event
+ * is a ribbon only when its local start and end days differ.
+ */
+function ribbonDays(today, event) {
+  const utcDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + event.offset);
+  if (event.allDayDays) {
+    const first = startOfLocalDay(new Date(utcDay));
+    const lastInstant = new Date(utcDay + event.allDayDays * DAY_MS - 1);
+    const last = new Date(first);
+    last.setDate(first.getDate() + Math.floor((lastInstant - utcDay) / DAY_MS));
+    return { first, last };
+  }
+  const start = new Date(utcDay + event.utcStartHour * HOUR_MS);
+  const first = startOfLocalDay(start);
+  const last = startOfLocalDay(new Date(start.getTime() + event.hours * HOUR_MS));
+  return first.getTime() === last.getTime() ? null : { first, last };
+}
+
+/**
+ * The days the month grid draws for a month: whole Monday-first weeks from the
+ * one holding the 1st to the one holding the last day, as CalendarView lays it
+ * out by default. Ribbons on the adjacent-month cells count as drawn.
+ */
+function monthGridDays(monthStart) {
+  const first = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
+  const gridFirst = addLocalDays(first, -((first.getDay() + 6) % 7));
+  const lastOfMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+  const weeks = Math.ceil((Math.round((lastOfMonth - gridFirst) / DAY_MS) + 1) / 7);
+  return { first: gridFirst, last: addLocalDays(gridFirst, weeks * 7 - 1) };
+}
+
+/**
+ * Pick the month whose grid draws the most seeded ribbons. Early in a month
+ * they are in the current month; late in it they have moved into the next one,
+ * so clicking Next every time loses the showcase. The counts are what the grid
+ * draws in this timezone, not what the seed dates alone suggest.
  */
 export function chooseTourMonth(today = new Date()) {
-  const base = new Date(today);
-  base.setHours(0, 0, 0, 0);
-  const currentMonth = monthIndex(base);
-  const events = DEMO_MULTI_DAY_EVENTS.map(event => ({
-    days: event.days,
-    start: addLocalDays(base, event.offset),
-  }));
-  const countIn = month =>
-    events.filter(event => {
-      for (let dayIndex = 0; dayIndex < event.days; dayIndex += 1) {
-        if (monthIndex(addLocalDays(event.start, dayIndex)) === month) return true;
-      }
-      return false;
-    }).length;
-  const current = countIn(currentMonth);
-  const next = countIn(currentMonth + 1);
+  const base = startOfLocalDay(today);
+  const spans = DEMO_RIBBON_EVENTS.map(event => ribbonDays(base, event)).filter(Boolean);
+  const countIn = monthOffset => {
+    const grid = monthGridDays(new Date(base.getFullYear(), base.getMonth() + monthOffset, 1));
+    return spans.filter(span => span.first <= grid.last && span.last >= grid.first).length;
+  };
+  const current = countIn(0);
+  const next = countIn(1);
   return { offset: next > current ? 1 : 0, current, next, count: Math.max(current, next) };
 }
 
@@ -359,11 +399,11 @@ async function countMonthBars(page) {
   return new Set(titles.map(title => title.trim()).filter(Boolean)).size;
 }
 
-/** Show the month with the most seeded bars, and fail if it has too few. */
+/** Show the month whose grid draws the most seeded ribbons, and fail if it draws too few. */
 async function showChosenTourMonth(page, label) {
   const choice = chooseTourMonth();
   log(
-    `${label}: seeded bars current=${choice.current} next=${choice.next}; ` +
+    `${label}: ribbons expected current=${choice.current} next=${choice.next}; ` +
       `capturing ${choice.offset === 1 ? "next" : "current"} month`
   );
   if (choice.offset === 1) {
