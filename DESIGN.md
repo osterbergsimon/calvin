@@ -421,3 +421,6 @@ specs mock every API route.
   visual change), and card size medium defers to the plugin's columns. Of the card-grid plugins, Mealie
   (`auto-fit-220`) and system-monitor (2 columns) draw the same columns as before. All card-grid lines are set
   in `--font-ui`.
+- 2026-12-07 — CLV-542: a spotlight photo that fails to load is tried again after every successful
+  poll, and the hero stays type only until the retried photo has loaded, so nothing jumps while it
+  tries. No visual state is new.

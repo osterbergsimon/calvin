@@ -230,7 +230,8 @@ display_schema={
   and a fixed host line pointing to Settings. The plugin's message is never
   drawn. With no hero, `empty_text` and `empty_help` take the hero's place;
   with no hero and no rows, they fill the whole panel, centred. A photo that
-  fails to load is tried again with the next payload.
+  fails to load is tried again after every successful poll, changed payload or
+  not; the hero stays type only until the photo has loaded.
 - Rows and the hero are buttons only when they have a link, and they follow
   the same `link_action` rules as card-grid.
 

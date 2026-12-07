@@ -32,14 +32,19 @@
       >
         <!-- The name below carries the meaning, so the photo is decorative.
              No text sits on it: nothing to lose in forced colours. -->
+        <!-- Out of sight once it has failed; a retry loads unseen, so the hero
+             stays type only until the photo is really there. -->
         <img
-          v-if="showImage"
+          v-if="imageSrc"
+          v-show="showImage"
+          :key="attempt"
           :src="imageSrc"
           alt=""
           class="spotlight__img"
           decoding="async"
           data-test="spotlight-img"
-          @error="imageFailed = true"
+          @load="onImageLoad"
+          @error="onImageError"
         />
         <span class="spotlight__hero-text">
           <span v-if="heroKicker" class="spotlight__kicker">{{ heroKicker }}</span>
@@ -128,6 +133,9 @@ const props = defineProps({
   // Calvin's cached image route for this instance.
   pluginId: { type: String, default: "" },
   linkAction: { type: String, default: null },
+  // Moves on every successful poll; `data` does not when the payload is the
+  // same, because the query keeps the old object.
+  dataUpdatedAt: { type: Number, default: 0 },
 });
 
 // Host copy, shared in spirit with card-grid's failure state (CLV-539): the
@@ -172,10 +180,24 @@ const imageSrc = computed(() => {
   return text(at(hero.value, heroSpec.value.image_url_path));
 });
 const imageFailed = ref(false);
-// A failed load is retried with the next payload too: the URL is the same on
-// every poll, and one bad answer must not leave the wall type-only for good.
-watch([imageSrc, () => props.data], () => {
+const retrying = ref(false);
+// Each value is a new <img>, and so a new request for the same URL.
+const attempt = ref(0);
+function onImageLoad() {
   imageFailed.value = false;
+  retrying.value = false;
+}
+function onImageError() {
+  imageFailed.value = true;
+  retrying.value = false;
+}
+watch(imageSrc, onImageLoad);
+// A failed photo is tried again after each poll: one bad answer must not leave
+// the wall type-only for good. A retry still loading is left to finish.
+watch([() => props.data, () => props.dataUpdatedAt], () => {
+  if (!imageFailed.value || retrying.value) return;
+  retrying.value = true;
+  attempt.value += 1;
 });
 const showImage = computed(() => Boolean(imageSrc.value) && !imageFailed.value);
 

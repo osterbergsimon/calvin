@@ -265,7 +265,7 @@ test.describe("spotlight focus and whole-panel states", () => {
 
   test("a photo that fails to load leaves a type-only hero", async ({ page }) => {
     await page.goto("/renderer-gallery.html?theme=light");
-    await expect(stage(page, "badphoto-wall").locator("img")).toHaveCount(0);
+    await expect(stage(page, "badphoto-wall").locator("img")).toBeHidden();
     await expect(stage(page, "badphoto-wall").locator(".spotlight")).toHaveClass(
       /spotlight--noimage/
     );
