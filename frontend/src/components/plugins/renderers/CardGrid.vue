@@ -346,7 +346,7 @@ function itemKey(item, idx) {
 .card-grid__name {
   /* Steps down in a narrow card so a day name stays on one line; a longer word
      hyphenates before it is cut anywhere. */
-  font-size: max(var(--text-caption), min(1em, 18cqi));
+  font-size: max(var(--text-caption), min(1em, 17cqi));
   font-weight: var(--weight-title);
   color: var(--ink);
   min-width: 0;

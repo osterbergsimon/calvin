@@ -163,20 +163,33 @@ test("the failure statement is set in the UI face", async ({ page }) => {
   }
 });
 
-test("a day name stays whole in a 136px card", async ({ page }) => {
+test("a day name stays whole in a side card beside the calendar", async ({ page }) => {
   const week = days();
   week[0] = { ...week[0], title: "Wednesday" };
-  await open(page, { size: { width: 390, height: 844 }, data: { days: week } });
+  const widget = widgetOverrides(
+    "mealie",
+    { data: 0 },
+    { display_schema: SCHEMA, data: () => ({ days: week }) }
+  );
+  const { layout } = widget.config.dashboardScreens.screens[0];
+  layout.preset = "split";
+  layout.regions = [
+    { id: "region-0", kind: "calendar", size: 60 },
+    { ...layout.regions[0], size: 40 },
+  ];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installApiMock(page, { config: widget.config, overrides: widget.overrides });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const card = page.locator(".card-grid__card").first();
+  await expect(card).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const lines = await page
-    .locator(".card-grid__card")
-    .first()
-    .evaluate(card => {
-      card.style.width = "136px";
-      const range = document.createRange();
-      range.selectNodeContents(card.querySelector(".card-grid__name"));
-      return range.getClientRects().length;
-    });
+  expect((await card.boundingBox()).width).toBeLessThan(140);
+  const lines = await card.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector(".card-grid__name"));
+    return range.getClientRects().length;
+  });
   expect(lines).toBe(1);
 });
 
