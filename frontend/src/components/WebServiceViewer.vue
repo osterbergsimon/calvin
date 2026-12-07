@@ -323,7 +323,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background: var(--bg-1);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   overflow: visible; /* let the focused panel glow bloom out */
 }
 

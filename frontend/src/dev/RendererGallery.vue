@@ -417,7 +417,7 @@ const panels = [
   gap: 1.25rem;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   padding: 0.4rem 1rem;
   margin-bottom: 1.5rem;
   width: fit-content;
@@ -461,7 +461,7 @@ const panels = [
 .gallery__panel {
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   display: flex;
   flex-direction: column;
   min-height: 320px;

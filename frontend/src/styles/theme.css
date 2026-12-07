@@ -192,8 +192,14 @@
   --radius-card: var(--radius-xl); /* 12px */
   --radius-panel: var(--radius-2xl); /* 16px */
   --radius-round: var(--radius-pill);
+  /* Derived from --radius-control, so a theme's corner preset (which sets the
+   * three roles above, calvin-dugi.1) moves them too. At soft they are the
+   * primitive values they replace, to the pixel. */
+  --radius-inset: calc(var(--radius-control) * 0.75); /* 6px: small inner surfaces */
+  --radius-field: calc(var(--radius-control) * 1.375); /* 11px: steppers, chips, pills */
+  --radius-field-inset: calc(var(--radius-control) * 1.25); /* 10px: inside a field, keys */
   /* A dashboard region's frame (FocusPanel), traced by the loading light */
-  --radius-frame: var(--radius-xs); /* 6px */
+  --radius-frame: var(--radius-inset); /* 6px */
 
   /* Elevation roles */
   --elev-1: 0 6px 18px -8px var(--shadow-hover);
@@ -226,7 +232,7 @@
   --tag-height: 1.25rem; /* 20px */
   --tag-pad-x: var(--space-xs);
   --tag-gap: var(--space-2xs);
-  --tag-radius: var(--radius-sm);
+  --tag-radius: var(--radius-control);
   --tag-fs: var(--fs-2xs);
   --tag-weight: 500;
   --tag-icon: 0.75rem; /* 12px */

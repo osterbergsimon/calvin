@@ -71,7 +71,7 @@ const alone = computed(() => focus?.value === props.id);
 .settings-section__panel {
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-panel);
   overflow: hidden;
 }
 .settings-section__intro {

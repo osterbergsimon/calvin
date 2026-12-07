@@ -172,7 +172,7 @@ const dotClass = computed(() => {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-panel);
   background: var(--bg-0);
   border: 1px solid var(--line);
 }

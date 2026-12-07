@@ -119,7 +119,7 @@ const onDuration = secs => {
   padding: 10px 8px;
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 .rc-key:hover {

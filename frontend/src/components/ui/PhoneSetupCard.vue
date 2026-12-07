@@ -80,7 +80,7 @@ onMounted(async () => {
   color: var(--ink);
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
 }
 .phone-setup--compact {
   gap: var(--space-lg);
@@ -90,7 +90,7 @@ onMounted(async () => {
   flex: none;
   width: 200px;
   height: 200px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: var(--qr-surface); /* QR codes need a light quiet zone in dark themes too */
 }
 .phone-setup--compact .phone-setup__qr {

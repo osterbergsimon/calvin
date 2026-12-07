@@ -2,8 +2,8 @@
 // every preset stays inside the limits the 800x480 layout and the clock bar
 // fit rule assume. The limits are read from the code, not restated.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import {
   CORNER_LIMITS_PX,
   CORNER_PRESETS,
@@ -80,5 +80,80 @@ describe("corner presets", () => {
     });
     expect(cornerVars("pill")).toEqual({});
     expect(cornerVars(null)).toEqual({});
+  });
+});
+
+// Design review M4: a preset sets three roles, so every surface must take its
+// radius from a role (or a role derived from one), never from the primitive
+// scale, or Sharp and Round come out mixed.
+const PRIMITIVE = /var\(--radius-(?:xs|sm|md|lg|xl|2xl)\)/;
+const BASE_ROLES = ["--radius-control", "--radius-card", "--radius-panel"];
+const DERIVED_ROLES = ["--radius-inset", "--radius-field", "--radius-field-inset"];
+
+const walk = dir =>
+  readdirSync(dir).flatMap(name => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return walk(path);
+    return /\.(vue|css)$/.test(name) ? [relative(SRC, path)] : [];
+  });
+
+// "calc(var(--radius-control) * 0.75)" -> 0.75
+const factor = name => {
+  const match = new RegExp(
+    `\\s${name}:\\s*calc\\(var\\(--radius-control\\) \\* ([\\d.]+)\\);`
+  ).exec(themeCss);
+  if (!match) throw new Error(`${name} is not derived from --radius-control in theme.css`);
+  return Number(match[1]);
+};
+
+describe("every surface follows the corner preset (design M4)", () => {
+  it("no component or stylesheet uses the primitive radius scale", () => {
+    const offenders = [];
+    for (const file of walk(SRC)) {
+      if (file === "styles/theme.css") continue;
+      readFileSync(resolve(SRC, file), "utf-8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (PRIMITIVE.test(line)) offenders.push(`${file}:${i + 1}: ${line.trim()}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("in theme.css only the three preset roles alias a primitive", () => {
+    const aliases = themeCss
+      .split("\n")
+      .filter(line => PRIMITIVE.test(line))
+      .map(line => /^\s*(--[\w-]+):/.exec(line)?.[1]);
+    expect(aliases.sort()).toEqual([...BASE_ROLES].sort());
+  });
+
+  it("the derived roles keep soft pixel-identical: 6, 11 and 10px", () => {
+    const control = token("--radius-control");
+    expect(control * factor("--radius-inset")).toBe(token("--radius-xs"));
+    expect(control * factor("--radius-field")).toBe(token("--radius-lg"));
+    expect(control * factor("--radius-field-inset")).toBe(token("--radius-md"));
+  });
+
+  it.each(DERIVED_ROLES)("%s is sharper under sharp and rounder under round", role => {
+    const at = id => toPx(CORNER_PRESETS[id].control) * factor(role);
+    expect(at("sharp")).toBeLessThan(at("soft"));
+    expect(at("round")).toBeGreaterThan(at("soft"));
+  });
+
+  it.each(Object.keys(CORNER_PRESETS))(
+    "%s nests: a field's inner corner is inside the field",
+    id => {
+      const control = toPx(CORNER_PRESETS[id].control);
+      expect(control * factor("--radius-field-inset")).toBeLessThan(
+        control * factor("--radius-field")
+      );
+      expect(control * factor("--radius-inset")).toBeLessThan(control);
+    }
+  );
+
+  it("the tag and the region frame follow the roles", () => {
+    expect(themeCss).toMatch(/\s--tag-radius:\s*var\(--radius-control\);/);
+    expect(themeCss).toMatch(/\s--radius-frame:\s*var\(--radius-inset\);/);
   });
 });

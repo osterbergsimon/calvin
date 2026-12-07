@@ -215,7 +215,7 @@ onUnmounted(() => {
   color: var(--ink);
   background: var(--bg-2);
   padding: 0.5rem;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   margin: 1rem 0;
 }
 

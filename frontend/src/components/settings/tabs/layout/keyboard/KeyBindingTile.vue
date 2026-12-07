@@ -80,7 +80,7 @@ const conflictHint = computed(() => {
   padding: 10px 8px;
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   min-height: var(--touch-target);
 }
 .kbt--empty {
@@ -141,7 +141,7 @@ const conflictHint = computed(() => {
   font-size: var(--fs-micro);
   line-height: 1.3;
   text-align: center;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 34%, transparent);
   opacity: 0;
   visibility: hidden;

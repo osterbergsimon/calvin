@@ -108,7 +108,7 @@ onUnmounted(() => {
   gap: var(--space-2, 8px);
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius, var(--radius-xs));
+  border-radius: var(--radius, var(--radius-inset));
   padding: 0 var(--space-3, 12px);
 }
 
@@ -163,7 +163,7 @@ onUnmounted(() => {
   color: var(--ink-3);
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   padding: 1px 5px;
   line-height: 1.4;
 }
@@ -190,7 +190,7 @@ onUnmounted(() => {
   z-index: var(--z-sticky);
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius, var(--radius-xs));
+  border-radius: var(--radius, var(--radius-inset));
   list-style: none;
   margin: 0;
   padding: var(--space-1, 4px);
@@ -212,7 +212,7 @@ onUnmounted(() => {
   padding: var(--space-2, 8px) var(--space-3, 12px);
   background: transparent;
   border: none;
-  border-radius: calc(var(--radius, var(--radius-xs)) - 2px);
+  border-radius: calc(var(--radius, var(--radius-inset)) - 2px);
   cursor: pointer;
   text-align: left;
   font-family: inherit;

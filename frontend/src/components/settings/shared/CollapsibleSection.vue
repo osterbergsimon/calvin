@@ -68,7 +68,7 @@ const toggle = () => {
 .settings-section {
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   margin-bottom: 1.5rem;
   overflow: hidden;
   transition: all var(--dur) ease;
@@ -127,7 +127,7 @@ const toggle = () => {
 }
 
 .settings-section.is-drawer {
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-panel);
   margin-bottom: 0;
 }
 </style>

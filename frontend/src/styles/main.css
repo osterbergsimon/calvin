@@ -111,7 +111,7 @@ body {
 .calvin-plugin-lamp {
   width: var(--plugin-lamp-size);
   height: var(--plugin-lamp-size);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   background: currentcolor;
   flex-shrink: 0;
 }
@@ -178,7 +178,7 @@ body {
 .calvin-plugin-surface {
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   min-width: 0;
   padding: 1rem;
 }

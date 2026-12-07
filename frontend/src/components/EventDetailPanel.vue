@@ -269,7 +269,7 @@ watch(
   overflow: hidden;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   box-shadow: 0 18px 50px var(--shadow);
   /* a11y-allow-no-outline: the dialog panel is a programmatic focus target */
   outline: none;
@@ -465,7 +465,7 @@ watch(
   width: 100%;
   padding: 0.32rem 0.4rem;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   background: transparent;
   color: var(--ink-2);
   font-size: var(--fs-sm);

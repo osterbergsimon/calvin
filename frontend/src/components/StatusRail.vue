@@ -136,7 +136,7 @@ onUnmounted(() => {
   padding: 0.7rem 0.7rem 0.7rem 0.9rem;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-field-inset);
   box-shadow: 0 6px 22px color-mix(in srgb, var(--ink) 16%, transparent);
   overflow: hidden;
   cursor: pointer;
@@ -211,7 +211,7 @@ onUnmounted(() => {
   border: none;
   background: transparent;
   color: var(--ink-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   cursor: pointer;
   transition:
     background var(--dur),
