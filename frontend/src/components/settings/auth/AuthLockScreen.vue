@@ -257,7 +257,10 @@ const codePrefillHint = computed(() =>
   prefilledFromLink.value ? "Filled in from the Calvin screen." : "Filled in from this screen."
 );
 
+const SLOW_MESSAGE = "Still waiting for Calvin…";
+
 const submitLabel = computed(() => {
+  if (submitting.value && auth.confirmSlow) return SLOW_MESSAGE;
   if (mode.value === "setup") return submitting.value ? "Setting password…" : "Set password";
   return submitting.value ? "Signing in…" : "Sign in";
 });
@@ -276,6 +279,15 @@ const rateMessage = computed(() =>
   mode.value === "setup"
     ? `Too many wrong tries. Try again in ${rateRemaining.value}.`
     : `Too many wrong passwords. Try again in ${rateRemaining.value}.`
+);
+
+// The status read that confirms a sign-in is on its slow retry (up to ~30 s).
+watch(
+  () => auth.confirmSlow,
+  slow => {
+    if (slow) liveMessage.value = SLOW_MESSAGE;
+    else if (liveMessage.value === SLOW_MESSAGE) liveMessage.value = "";
+  }
 );
 
 watch(rateLocked, lockedNow => {
@@ -325,6 +337,17 @@ function focusField() {
   nextTick(() => {
     if (mode.value === "setup") codeField.value?.focus();
     else firstField.value?.focus();
+  });
+}
+
+// The fields are disabled while a sign-in is sent, and a disabled field gives up
+// focus. When the answer leaves focus on the page itself, put it back, so the next
+// Tab does not skip the password. A field a handler already chose keeps it.
+function restoreFocus() {
+  if (isTouch.value) return;
+  nextTick(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) focusField();
   });
 }
 
@@ -484,13 +507,18 @@ async function submitSetup() {
       error1.value =
         (typeof detail === "string" ? detail : detail?.message) || "Use at least 8 characters.";
       nextTick(() => firstField.value?.focus());
-    } else if (!err?.response) {
+    } else if (err?.signInUnconfirmed) {
+      // The password was set; only the check that it kept never got an answer. The
+      // card is on "Sign in to Settings" now, so say why before it asks.
+      notice.value = "Your admin password is set. Sign in with it once Calvin answers.";
+      resetSetupFields();
       networkError.value = true;
     } else {
       networkError.value = true;
     }
   } finally {
     submitting.value = false;
+    restoreFocus();
   }
 }
 
@@ -517,13 +545,12 @@ async function submitLogin() {
         firstField.value?.focus();
         firstField.value?.select();
       });
-    } else if (!err?.response) {
-      networkError.value = true;
     } else {
       networkError.value = true;
     }
   } finally {
     submitting.value = false;
+    restoreFocus();
   }
 }
 </script>

@@ -123,6 +123,15 @@ test.describe("sign-in with a lost session cookie", () => {
           await expect(read.mock.statusAborted ? railError : cardError).toHaveCount(0);
           // The server took the password, so the way on is to sign in.
           await expect(page.locator("#auth-signin-password")).toBeEnabled();
+          // ... and focus is on it, not left on the page, so Tab does not skip it
+          // (calvin-fk7q).
+          await expect(page.locator("#auth-signin-password")).toBeFocused();
+          if (!signIn.configured && read.mock.statusAborted) {
+            // The card changed to "Sign in to Settings": it says why.
+            await expect(page.locator(".auth-card__notice").first()).toHaveText(
+              "Your admin password is set. Sign in with it once Calvin answers."
+            );
+          }
           // Nothing behind the lock screen was ever mounted to ask for admin data.
           expect(seen.adminCalls).toEqual([]);
         });

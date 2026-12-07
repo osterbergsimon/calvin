@@ -267,6 +267,75 @@ test.describe("admin sign-in over the dashboard", () => {
   });
 });
 
+test.describe("sign-in dialog when Calvin does not answer the status read", () => {
+  test("stays open on the password and says Calvin could not be reached (calvin-fk7q)", async ({
+    page,
+    consoleErrors,
+  }) => {
+    let signedIn = false;
+    const api = await installApiMock(page, {
+      auth: { configured: true, authenticated: false },
+      overrides: [
+        [
+          /^\/api\/config$/,
+          (route, { method }) =>
+            method === "POST"
+              ? route.fulfill({
+                  status: 401,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    detail: { code: "admin_required", message: "Admin required." },
+                  }),
+                })
+              : false,
+        ],
+        [
+          /^\/api\/auth\/login$/,
+          route => {
+            signedIn = true;
+            return route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify({ ok: true, session: "device" }),
+            });
+          },
+        ],
+        // After the sign-in, the status read that confirms it is never answered.
+        [/^\/api\/auth\/status$/, route => (signedIn ? route.abort("connectionrefused") : false)],
+      ],
+    });
+
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".clock-bar-horizontal")).toBeVisible();
+    await page.getByRole("button", { name: "More controls" }).click();
+    await page.getByRole("menuitem", { name: /Lock layout|Unlock layout/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toBeVisible();
+
+    const password = page.locator("#admin-signin-dialog-password");
+    await password.fill("correct horse");
+    await dialog.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(dialog.getByText("Couldn't reach Calvin.")).toBeVisible({ timeout: 30_000 });
+    await expect(dialog).toBeVisible();
+    await expect(password).toBeEnabled();
+    // Focus was lost when the field was disabled for the sign-in; it is back.
+    await expect(password).toBeFocused();
+    await expect(page.locator(".status-rail .annunciator--error")).toHaveCount(0);
+
+    expect(api.hostActions).toEqual([]);
+    expect(
+      consoleErrors.filter(
+        text =>
+          !/401|Unauthorized|Failed to update config|\[auth\] (status read after sign-in failed|could not confirm)|ERR_CONNECTION_REFUSED \(.*\/api\/auth\/status\)/.test(
+            text
+          )
+      )
+    ).toEqual([]);
+  });
+});
+
 test.describe("toasts over the pages editor", () => {
   test.use({ viewport: { width: 1024, height: 600 } });
 
