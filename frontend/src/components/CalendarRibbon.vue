@@ -20,6 +20,9 @@
   >
     <span v-if="ribbon.continuesLeft" class="ribbon-chevron" aria-hidden="true">‹</span>
     <span class="ribbon-title">{{ ribbon.event.title }}</span>
+    <!-- A flex row drops this space; it keeps the visible text "title 3 days" for
+         label-in-name checks that read the DOM without the layout. -->
+    <template v-if="durationLabel">{{ " " }}</template>
     <span v-if="durationLabel" class="ribbon-duration">{{ durationLabel }}</span>
     <span v-if="ribbon.continuesRight" class="ribbon-chevron ribbon-chevron--end" aria-hidden="true"
       >›</span
@@ -82,8 +85,9 @@ const durationLabel = computed(() => {
 });
 
 const ariaLabel = computed(() => {
-  const parts = [props.ribbon.event.title];
-  if (durationLabel.value) parts.push(durationLabel.value);
+  // The title and the duration tag are one run of visible text, so the name
+  // carries them as they read: a comma between them fails label-in-name.
+  const parts = [[props.ribbon.event.title, durationLabel.value].filter(Boolean).join(" ")];
   if (props.ribbon.continuesLeft) parts.push("continues from earlier");
   if (props.ribbon.continuesRight) parts.push("continues");
   return parts.join(", ");
@@ -100,7 +104,16 @@ const handleFocus = () => emit("focus", props.ribbon);
   gap: 0.28rem;
   height: 100%;
   min-width: 0;
-  padding: 0 0.45rem;
+  /* The box's resting side geometry, named so a focused or selected ribbon can
+     take back exactly what its thicker border and zero margin change. */
+  --ribbon-pad-l: 0.45rem;
+  --ribbon-pad-r: 0.45rem;
+  --ribbon-bw-l: 2px;
+  --ribbon-bw-r: 1px;
+  --ribbon-mx-l: 0px;
+  --ribbon-mx-r: 0px;
+  padding: 0 var(--ribbon-pad-r) 0 var(--ribbon-pad-l);
+  position: relative;
   font-family: var(--font-display);
   font-size: var(--fs-3xs);
   font-weight: var(--weight-strong);
@@ -130,20 +143,23 @@ const handleFocus = () => emit("focus", props.ribbon);
 /* Endcaps carry the story: a squared, edge-bleeding end means the event runs
    past what you can see; a rounded end means it truly starts/ends here. */
 .ribbon.continues-left {
+  --ribbon-pad-l: 0.35rem;
+  --ribbon-bw-l: 0px;
+  --ribbon-mx-l: -1px;
   border-left: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  margin-left: -1px;
-  padding-left: 0.35rem;
+  margin-left: var(--ribbon-mx-l);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, var(--mask-opaque) 10px);
   mask-image: linear-gradient(90deg, transparent 0, var(--mask-opaque) 10px);
 }
 
 .ribbon.continues-right {
+  --ribbon-pad-r: 0.35rem;
+  --ribbon-mx-r: -1px;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  margin-right: -1px;
-  padding-right: 0.35rem;
+  margin-right: var(--ribbon-mx-r);
 }
 
 .ribbon-title {
@@ -178,27 +194,76 @@ const handleFocus = () => emit("focus", props.ribbon);
   background: color-mix(in srgb, var(--ribbon-hue) 34%, var(--bg-1));
 }
 
+/* `.calendar-weeks` clips the ribbons, so every mark is painted inside the
+   ribbon. A focused or selected one borrows 2px above and below with an equal
+   negative margin, the room the strip has (its row gap and bottom padding): it
+   grows to hold the marks (1px border + 3px padding, 4px in all), covers no
+   other lane or day row, and nothing around it moves. Its sides take the same
+   1px border, the endcap margins go (they would put the ring under the clip),
+   and each side's padding gives back what that costs, so the text stays put. */
+.ribbon:focus,
+.ribbon.focused,
+.ribbon.selected {
+  --select-ring: color-mix(in srgb, var(--focus) 76%, var(--on-event-ink-dark));
+  height: calc(100% + 4px);
+  margin-block: -2px;
+  margin-inline: 0;
+  padding-block: 3px;
+  padding-left: calc(var(--ribbon-mx-l) + var(--ribbon-bw-l) + var(--ribbon-pad-l) - 1px);
+  padding-right: calc(var(--ribbon-pad-r) + var(--ribbon-bw-r) + var(--ribbon-mx-r) - 1px);
+  border: 1px solid var(--bg-1);
+  -webkit-mask-image: none;
+  mask-image: none;
+  z-index: var(--z-raised);
+}
+
+/* Focus is the ring outermost, then a 1px --bg-1 band; selection is the reverse,
+   a 2px --bg-1 band (the border and a shadow) outermost and then the ring,
+   darkened so it keeps 3:1 against it. */
 .ribbon:focus,
 .ribbon.focused {
-  box-shadow:
-    inset 0 0 0 1px var(--bg-1),
-    0 0 0 2px var(--focus-ring);
-  z-index: var(--z-raised);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--bg-1);
 }
 
 .ribbon.selected {
   box-shadow:
     inset 0 0 0 1px var(--bg-1),
-    0 0 0 2px var(--focus-ring);
+    inset 0 0 0 3px var(--select-ring);
 }
 
-/* High Contrast drops the focus box-shadow; an outline keeps the focused
-   ribbon visible. */
+/* Both: the focus ring and its band, with a 1px selection line inside them. */
+.ribbon:focus.selected,
+.ribbon.focused.selected {
+  box-shadow:
+    inset 0 0 0 2px var(--bg-1),
+    inset 0 0 0 3px var(--select-ring);
+}
+
+/* High Contrast drops box shadows and recolours the rest. Focus is a solid 4px
+   Highlight outline inside the ribbon, and selection a dashed line of its own
+   just inside the border (an ::after, since the outline belongs to focus), so
+   focused, selected and both look different. On a focused ribbon the line lies
+   over the Highlight band, so its dashes turn Canvas. */
 @media (forced-colors: active) {
   .ribbon:focus,
   .ribbon.focused {
-    outline: 2px solid Highlight;
-    outline-offset: 2px;
+    outline: 4px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  .ribbon.selected::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dashed Highlight;
+    pointer-events: none;
+  }
+
+  .ribbon:focus.selected::after,
+  .ribbon.focused.selected::after {
+    border-color: Canvas;
   }
 }
 </style>
