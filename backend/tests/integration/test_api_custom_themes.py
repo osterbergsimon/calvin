@@ -362,7 +362,13 @@ class TestAdminOnly:
     def test_export_and_versions_are_public_reads(self, test_client):
         theme_installer.write_manifest(
             "plum",
-            {"id": "plum", "name": "Plum", "version": "1.0.0", "variables": LIGHT, "dark_mode": DARK},
+            {
+                "id": "plum",
+                "name": "Plum",
+                "version": "1.0.0",
+                "variables": LIGHT,
+                "dark_mode": DARK,
+            },
         )
         assert test_client.get("/api/themes/plum/export").status_code == 200
         assert test_client.get("/api/config").json()["themeVersions"] == {"plum": "1.0.0"}
