@@ -2179,8 +2179,10 @@ onActivated(() => {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 1fr;
   align-content: center;
+  /* A focused or selected ribbon borrows 2px above and below (CalendarRibbon):
+     keep the row gap and the bottom padding at least that. */
   row-gap: 2px;
-  padding: 0.2rem 0 0.1rem;
+  padding: 0.2rem 0 2px;
   min-width: 0;
 }
 .mv-strip.has-spine {

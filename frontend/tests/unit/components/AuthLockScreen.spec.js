@@ -204,6 +204,147 @@ describe("AuthLockScreen", () => {
     }
   );
 
+  describe("after a sign-in that cannot be confirmed (calvin-fk7q)", () => {
+    const setupFields = {
+      "auth-setup-code": "ABCD-EFGH",
+      "auth-setup-password": "correct horse",
+      "auth-setup-repeat": "correct horse",
+    };
+
+    async function submitWith(wrapper, fields) {
+      for (const [id, value] of Object.entries(fields)) await wrapper.get(`#${id}`).setValue(value);
+      // The person is typing in the last field when they press Enter.
+      wrapper.get(`#${Object.keys(fields).at(-1)}`).element.focus();
+      const sent = wrapper.get("form").trigger("submit");
+      dropFocus();
+      await sent;
+      await flushPromises();
+    }
+
+    // A browser drops focus to the page when the focused field is disabled for
+    // the request; jsdom does not, so do it while the request is out.
+    function dropFocus() {
+      document.activeElement.blur();
+      expect(document.activeElement).toBe(document.body);
+    }
+
+    afterEach(() => {
+      api.get.mockReset();
+      document.body.innerHTML = "";
+    });
+
+    it("puts focus back on the password after a lost cookie", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, { "auth-signin-password": "correct horse" });
+
+      expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
+    });
+
+    it("puts focus back on the password when the status read goes unanswered", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, { "auth-signin-password": "correct horse" });
+
+      expect(wrapper.text()).toContain("Couldn't reach Calvin.");
+      expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
+    });
+
+    it("focuses the sign-in password once first-run setup moves on to sign-in", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: false, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, setupFields);
+
+      expect(wrapper.text()).toContain("Sign in to Settings");
+      expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
+    });
+
+    it("leaves the password unfocused on touch, so no keyboard pops up", async () => {
+      useConfigStore().touchControls = "on";
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, { "auth-signin-password": "correct horse" });
+
+      expect(wrapper.text()).toContain("Couldn't reach Calvin.");
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("keeps the field a failed validation or wrong code asked for", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: false, authenticated: false });
+      api.post.mockRejectedValueOnce(httpError(403, { code: "bad_setup_code" }));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, setupFields);
+
+      expect(document.activeElement).toBe(wrapper.get("#auth-setup-code").element);
+    });
+
+    it("tells first-run setup that the password is set", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: false, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, setupFields);
+
+      expect(wrapper.get(".auth-card__notice").text()).toBe(
+        "Your admin password is set. Sign in with it once Calvin answers."
+      );
+    });
+
+    it("does not say the password is set when a plain sign-in goes unanswered", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, { "auth-signin-password": "correct horse" });
+
+      expect(wrapper.text()).not.toContain("Your admin password is set.");
+    });
+
+    it("says Calvin is slow to answer while the status read is retried", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      let answerRetry;
+      api.get
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockImplementationOnce(() => new Promise(resolve => (answerRetry = resolve)));
+      const wrapper = mountLock();
+
+      await wrapper.get("#auth-signin-password").setValue("correct horse");
+      await wrapper.get("form").trigger("submit");
+      await vi.waitFor(() => expect(auth.confirmSlow).toBe(true));
+      await nextTick();
+
+      expect(wrapper.get(".auth-card__live").text()).toBe("Still waiting for Calvin…");
+      expect(wrapper.get("button[type='submit']").text()).toContain("Still waiting for Calvin…");
+
+      answerRetry({ data: { configured: true, authenticated: true } });
+      await flushPromises();
+    });
+  });
+
   it("validates the setup fields on submit before sending a request", async () => {
     const auth = useAuthStore();
     auth.applyStatus({ configured: false, authenticated: false });
