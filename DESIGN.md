@@ -61,11 +61,23 @@ only.
 - `--font-ui` IBM Plex Sans: labels, controls, body.
 - `--font-data` IBM Plex Mono: values and small data readouts, tabular numerals.
 
+A theme_api 3 theme may carry a font pairing, a text scale and a corner preset
+([THEME_PACKAGE_FORMAT.md](docs/plugins/THEME_PACKAGE_FORMAT.md)). The font a screen shows is its own
+Font override first, then the theme's font, then the household Font. The text scale (0.9–1.15) is
+`--theme-text-scale` on `<html>`: every `--fs-*` size multiplies by it in `theme.css`, and the dashboard's
+region label, sublabel and content sizes take it on top of the screen's Touch target size
+(`regionChromeVars(size, scale)`), so it scales each screen's own size and never replaces it. Control
+heights and glyphs keep the screen's size.
+
 ## Spacing and layout
 
 A 4px grid in role tokens (`--gap-1` … `--gap-8`, `--gap-inline`, `--gap-stack`, `--gap-group`,
 `--gap-section`), panel insets `--panel-pad-x/y`. Radii: `--radius-control` 8px, `--radius-card` 12px,
-`--radius-panel` 16px, `--radius-round` 999px. Elevation only `--elev-1` and `--elev-2`. Breakpoints:
+`--radius-panel` 16px, `--radius-round` 999px. A theme's corner preset
+([cornerPresets.js](frontend/src/styles/cornerPresets.js)) sets the three roles: Sharp 2/4/6px, Soft
+8/12/16px (the defaults above), Round 10/16/20px. Each stays at or under half the smallest control it
+rounds (the 22px region rail), a list row's inline padding (16px) and a dialog's padding (20px), so
+no text runs into a curve at 800×480 and the clock bar's fit pass sees the same room. Elevation only `--elev-1` and `--elev-2`. Breakpoints:
 phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×480 kiosk), wide is ≥ 1024px.
 
 ```
@@ -169,6 +181,13 @@ a clock bar gets no weights: it is a statusbar layout.
   and move the scroll offset. The header picks segments or a pill for the view selector from its own
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
+
+### Theme shape
+
+Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: a `Card` with a `ListRow` and a `Button` under
+each corner preset (Sharp, Soft, Round), and the dashboard region label at the medium size times text
+scale 0.9, 1 and 1.15, light and dark. It shows the tokens a theme sets; the editor that sets them is a
+later lane.
 
 ### Screens settings
 
@@ -354,3 +373,9 @@ specs mock every API route.
   segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`
   focus outline. Rule: a forced-colours fill that carries text is drawn as an opaque system pair with
   the adjustment off, never `Highlight` with auto adjustment.
+- 2026-12-07 — calvin-dugi.1 (CLV-541): theme_api 3 lets a theme pick a font pairing, a text scale
+  (0.9–1.15) and a corner preset (Sharp, Soft, Round). Rule: the scale multiplies every screen's own
+  text size through `--theme-text-scale` and never replaces it; control heights stay the screen's.
+  Corners are a set of the three radius roles, each within the 800×480 and clock bar fit limits
+  (`cornerPresets.spec.js`). Font precedence: the screen's own Font, then the theme's, then the
+  household's. A theme_api 2 theme keeps today's font, scale 1 and today's corners.

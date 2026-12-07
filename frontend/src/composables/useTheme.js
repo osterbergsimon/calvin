@@ -2,6 +2,8 @@ import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useConfigStore } from "../stores/config";
 import { useThemesStore } from "../stores/themes";
 import { kioskOverridesQueue } from "../utils/kioskOverridesQueue";
+import { cornerVars, DEFAULT_CORNERS } from "../styles/cornerPresets";
+import { themeShape } from "../styles/themeShape";
 
 /**
  * Normalize a selected-theme id to `null` when there is no custom theme.
@@ -57,6 +59,34 @@ const HOUSEHOLD_THEME_TARGET = Object.freeze({ scope: "household" });
 
 const appliedCustomThemeKeys = new Set();
 
+// theme_api 3 shape (calvin-dugi.1): the text scale and the radius roles a
+// theme may set on <html>. The font goes through useTypeTheme's precedence.
+const SHAPE_PROPERTIES = ["--theme-text-scale", ...Object.keys(cornerVars(DEFAULT_CORNERS))];
+
+function clearThemeShape() {
+  if (typeof window === "undefined") return;
+  const root = document.documentElement;
+  for (const property of SHAPE_PROPERTIES) root.style.removeProperty(property);
+}
+
+/**
+ * Set a theme's text scale and corners on <html>; clear what it leaves out so
+ * theme.css's values (scale 1, today's corners) apply. Returns the shape.
+ */
+export function applyThemeShape(theme) {
+  const shape = themeShape(theme);
+  if (typeof window === "undefined") return shape;
+  clearThemeShape();
+  const root = document.documentElement;
+  if (shape.textScale !== null) {
+    root.style.setProperty("--theme-text-scale", String(shape.textScale));
+  }
+  for (const [property, value] of Object.entries(cornerVars(shape.corners))) {
+    root.style.setProperty(property, value);
+  }
+  return shape;
+}
+
 function clearCustomThemeVariables() {
   if (typeof window === "undefined") return;
   const root = document.documentElement;
@@ -64,6 +94,7 @@ function clearCustomThemeVariables() {
     root.style.removeProperty(`--${key}`);
   }
   appliedCustomThemeKeys.clear();
+  clearThemeShape();
 }
 
 /**
@@ -132,6 +163,7 @@ export function useTheme() {
       // kept installed but is not selectable: fall back to Calvin's palette.
       if (!theme || theme.selectable === false) {
         clearCustomThemeVariables();
+        themesStore.setActiveTheme(null);
         return;
       }
 
@@ -149,8 +181,11 @@ export function useTheme() {
         root.style.setProperty(`--${key}`, value.trim());
         appliedCustomThemeKeys.add(key);
       }
+      applyThemeShape(theme);
+      themesStore.setActiveTheme(theme);
     } catch (err) {
       clearCustomThemeVariables();
+      themesStore.setActiveTheme(null);
       console.error(`Failed to apply custom theme ${themeId}:`, err);
     }
   };
@@ -173,6 +208,7 @@ export function useTheme() {
       // No custom theme: clear inline custom variables so the .light/.dark
       // defaults in theme.css can take over again.
       clearCustomThemeVariables();
+      themesStore.setActiveTheme(null);
     }
   };
 
@@ -321,6 +357,24 @@ export function useTheme() {
       await applyTheme(isDark.value);
     }
   });
+
+  // A theme made here keeps its id when it is saved again; its version moves.
+  // The config carries each installed theme's version, so a screen showing the
+  // theme re-reads it on the next config poll (calvin-dugi.1).
+  // A change of selected theme is applied by its own watch above; this one
+  // only acts when the same theme's version moves.
+  watch(
+    () => {
+      const id = selectedThemeId.value;
+      return [id, id ? configStore.themeVersions?.[id] : undefined];
+    },
+    async ([id, version], [previousId, previousVersion]) => {
+      if (!id || id !== previousId) return;
+      if (version === undefined || previousVersion === undefined) return;
+      if (version === previousVersion) return;
+      await applyCustomTheme(id);
+    }
+  );
 
   watch([darkModeStart, darkModeEnd], async () => {
     if (themeMode.value === "time") {

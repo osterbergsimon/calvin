@@ -1,6 +1,10 @@
 import { ref, watch } from "vue";
 import { TYPE_THEMES, DEFAULT_TYPE_THEME, isTypeTheme } from "@/styles/typeThemes";
 import { useConfigStore } from "@/stores/config";
+import { useKiosksStore } from "@/stores/kiosks";
+import { useThemesStore } from "@/stores/themes";
+import { resolveFont } from "@/styles/themeShape";
+import { getKioskId } from "@/utils/kioskId";
 import { logError } from "@/utils/logger";
 
 // First-paint cache only. The household config is the source of truth (H4);
@@ -61,14 +65,51 @@ export function useTypeTheme() {
     applyFont(cached ?? DEFAULT_TYPE_THEME, { cache: cached !== null });
   };
 
-  // Live sync: the household config wins. When it has no font yet, migrate a
-  // browser's old localStorage choice exactly once (only after the config has
-  // loaded, and never from a stale offline copy).
+  // Live sync: the config wins. When it has no font yet, migrate a browser's
+  // old localStorage choice exactly once (only after the config has loaded,
+  // and never from a stale offline copy).
+  //
+  // A theme with a font (theme_api 3, calvin-dugi.1) sits between the two
+  // layers: the screen's own Font override wins, then the theme's font, then
+  // the household Font. Only a kiosk has a screen layer, and its config arrives
+  // merged, so it reads its own override layer to tell the two apart; until
+  // that answer is in, it keeps the merged value it already shows.
   const syncWithConfig = () => {
     const configStore = useConfigStore();
+    const themesStore = useThemesStore();
+    const kioskId = getKioskId();
+    let screenFont = null;
+    let screenFontKnown = !kioskId;
+    let overridesRequest = 0;
+
+    const readScreenFont = async () => {
+      const request = ++overridesRequest;
+      try {
+        const overrides = await useKiosksStore().fetchOverrides(kioskId);
+        if (request !== overridesRequest) return;
+        screenFont = isTypeTheme(overrides?.typeTheme) ? overrides.typeTheme : null;
+        screenFontKnown = true;
+        sync();
+      } catch (err) {
+        logError("[useTypeTheme]", "Failed to read this screen's font:", err);
+      }
+    };
 
     const sync = () => {
       const configured = isTypeTheme(configStore.typeTheme) ? configStore.typeTheme : null;
+      const themeFont = themesStore.activeShape.font;
+
+      if (themeFont && screenFontKnown) {
+        const chosen = resolveFont({
+          screenFont,
+          themeFont,
+          householdFont: kioskId ? null : configured,
+        });
+        // The theme's font is not this browser's choice: it is not cached, so
+        // it can never become a household value through the migration below.
+        if (chosen !== current.value) applyFont(chosen, { cache: chosen !== themeFont });
+        return;
+      }
 
       if (configured) {
         if (configured !== current.value) applyFont(configured);
@@ -91,6 +132,17 @@ export function useTypeTheme() {
     watch(
       [() => configStore.typeTheme, () => configStore.hydrated, () => configStore.stale],
       sync,
+      { immediate: true }
+    );
+
+    // A kiosk re-reads its own layer whenever its merged font or the theme's
+    // font changes; nothing is read while no theme sets a font.
+    watch(
+      [() => configStore.typeTheme, () => themesStore.activeShape.font],
+      ([, themeFont]) => {
+        if (themeFont && kioskId) readScreenFont();
+        else sync();
+      },
       { immediate: true }
     );
   };

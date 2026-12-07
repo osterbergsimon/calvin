@@ -1,10 +1,15 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { themeShape } from "../styles/themeShape";
 import api from "../services/api";
 import { logError } from "../utils/logger";
 
 export const useThemesStore = defineStore("themes", () => {
   const selectedTheme = ref(null); // Currently selected theme ID
+  // The shape fields (theme_api 3) of the theme shown on this screen: font,
+  // textScale and corners, each null when the theme leaves it to the screen.
+  // useTheme sets it when it applies a theme; font and size readers use it.
+  const activeShape = ref(themeShape(null));
 
   /**
    * Get a specific theme by ID
@@ -36,9 +41,16 @@ export const useThemesStore = defineStore("themes", () => {
     selectedTheme.value = themeId;
   };
 
+  /** Record the shape of the applied theme (null: Calvin or no theme). */
+  const setActiveTheme = theme => {
+    activeShape.value = themeShape(theme);
+  };
+
   return {
     selectedTheme,
+    activeShape,
     getTheme,
     setSelectedTheme,
+    setActiveTheme,
   };
 });

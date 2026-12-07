@@ -86,6 +86,7 @@ export const useConfigStore = defineStore("config", () => {
   const maxVisibleEvents = ref(4); // Maximum visible events per day before showing overflow (default 4)
   const themeMode = ref("auto"); // Theme mode: 'light' | 'dark' | 'auto' | 'time'
   const selectedTheme = ref(null); // Selected custom theme ID (null = use themeMode)
+  const themeVersions = ref({}); // Installed theme id -> version (computed by the server)
   const darkModeStart = ref(18); // Dark mode start hour (0-23, default 18 = 6 PM)
   const darkModeEnd = ref(6); // Dark mode end hour (0-23, default 6 = 6 AM)
   const typeTheme = ref(null); // Household font id (H4); null = no household choice yet
@@ -194,6 +195,7 @@ export const useConfigStore = defineStore("config", () => {
     maxVisibleEvents,
     themeMode,
     selectedTheme,
+    themeVersions,
     darkModeStart,
     darkModeEnd,
     typeTheme,
@@ -820,6 +822,7 @@ export const useConfigStore = defineStore("config", () => {
     maxVisibleEvents,
     themeMode,
     selectedTheme,
+    themeVersions,
     darkModeStart,
     darkModeEnd,
     typeTheme,

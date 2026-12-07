@@ -16,12 +16,14 @@
 // raises it to the touch target, never lowers it.
 import { computed } from "vue";
 import { useConfigStore } from "@/stores/config";
+import { useThemesStore } from "@/stores/themes";
 import { regionChromeVars } from "@/styles/regionChromeScale";
 
 const configStore = useConfigStore();
+const themesStore = useThemesStore();
 
 const chromeStyle = computed(() => ({
-  ...regionChromeVars(configStore.touchControlSize),
+  ...regionChromeVars(configStore.touchControlSize, themesStore.activeShape.textScale ?? 1),
   // IconButton size="custom" reads these; reference the shared rail so the
   // coarse-pointer minimum below also applies to the icon box.
   "--icon-size": "var(--region-control-h)",

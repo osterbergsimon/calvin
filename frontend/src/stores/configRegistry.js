@@ -117,6 +117,14 @@ export const CONFIG_FIELD_DEFINITIONS = [
   },
   { name: "themeMode", keys: ["themeMode", "theme_mode"], defaultValue: "auto" },
   { name: "selectedTheme", keys: ["selectedTheme", "selected_theme"], defaultValue: null },
+  {
+    // Computed by the server: each installed theme's version, so a screen
+    // re-reads the theme it shows when it is saved again (calvin-dugi.1).
+    name: "themeVersions",
+    keys: ["themeVersions"],
+    defaultValue: () => ({}),
+    parse: value => (value && typeof value === "object" && !Array.isArray(value) ? value : {}),
+  },
   { name: "darkModeStart", keys: ["darkModeStart", "dark_mode_start"], defaultValue: 18 },
   { name: "darkModeEnd", keys: ["darkModeEnd", "dark_mode_end"], defaultValue: 6 },
   {

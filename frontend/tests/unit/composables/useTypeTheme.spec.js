@@ -2,8 +2,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { reactive } from "vue";
 
 let config;
+let themes;
+let kioskId;
+const fetchOverrides = vi.fn();
 
 vi.mock("@/stores/config", () => ({ useConfigStore: () => config }));
+vi.mock("@/stores/themes", () => ({ useThemesStore: () => themes }));
+vi.mock("@/stores/kiosks", () => ({ useKiosksStore: () => ({ fetchOverrides }) }));
+vi.mock("@/utils/kioskId", () => ({ getKioskId: () => kioskId }));
 
 import { useTypeTheme } from "@/composables/useTypeTheme";
 
@@ -19,6 +25,9 @@ describe("useTypeTheme", () => {
   beforeEach(() => {
     document.documentElement.removeAttribute("style");
     localStorage.clear();
+    kioskId = null;
+    fetchOverrides.mockReset();
+    themes = reactive({ activeShape: { font: null, textScale: null, corners: null } });
     config = reactive({
       typeTheme: null,
       hydrated: true,
@@ -133,5 +142,62 @@ describe("useTypeTheme", () => {
 
     expect(current.value).toBe("marquee");
     expect(config.updateConfig).not.toHaveBeenCalled();
+  });
+
+  describe("a theme's font (theme_api 3, calvin-dugi.1)", () => {
+    it("on a browser the theme's font replaces the household font, and goes when the theme does", async () => {
+      config.typeTheme = "instrument";
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("instrument");
+
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      await flush();
+      expect(current.value).toBe("marquee");
+      expect(fontDisplay()).toContain("Space Grotesk");
+      // Not cached: the theme's font must never migrate into the household.
+      expect(localStorage.getItem("calvin-type-theme")).toBe("instrument");
+      expect(fetchOverrides).not.toHaveBeenCalled();
+
+      themes.activeShape = { font: null, textScale: null, corners: null };
+      await flush();
+      expect(current.value).toBe("instrument");
+      expect(config.updateConfig).not.toHaveBeenCalled();
+    });
+
+    it("on a kiosk the screen's own font override still wins", async () => {
+      kioskId = "kitchen";
+      config.typeTheme = "station"; // merged: the kiosk's override
+      fetchOverrides.mockResolvedValue({ typeTheme: "station" });
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(fetchOverrides).toHaveBeenCalledWith("kitchen");
+      expect(current.value).toBe("station");
+    });
+
+    it("on a kiosk without its own font the theme's font wins over the household font", async () => {
+      kioskId = "kitchen";
+      config.typeTheme = "instrument"; // merged: the household value
+      fetchOverrides.mockResolvedValue({ selectedTheme: "plum" });
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("marquee");
+    });
+
+    it("on a kiosk keeps the merged font until its own layer has answered", async () => {
+      kioskId = "kitchen";
+      config.typeTheme = "station";
+      fetchOverrides.mockRejectedValue(new Error("offline"));
+      themes.activeShape = { font: "marquee", textScale: null, corners: null };
+      const { syncWithConfig, current } = useTypeTheme();
+      syncWithConfig();
+      await flush();
+      expect(current.value).toBe("station");
+    });
   });
 });

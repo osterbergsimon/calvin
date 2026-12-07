@@ -125,6 +125,42 @@
         </div>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-theme-shape">
+        <h2 class="ui-gallery__heading">Theme shape</h2>
+        <p class="ui-gallery__note">
+          What a theme_api 3 theme may set besides colours. Corners: Sharp, Soft (Calvin's own) and
+          Round, each a set of the radius roles on a card, a list row and a button. Text scale: the
+          dashboard's region label at this screen's size, times 0.9, 1 and 1.15.
+        </p>
+
+        <div class="ui-gallery__grid">
+          <div
+            v-for="corners in galleryCornerPresets"
+            :key="corners.id"
+            class="ui-gallery__shape"
+            :style="corners.vars"
+            :data-corners="corners.id"
+          >
+            <Card :title="corners.label">
+              <template #action><Button size="sm">Change</Button></template>
+              <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk']" />
+            </Card>
+          </div>
+        </div>
+
+        <div class="ui-gallery__stack">
+          <p
+            v-for="scale in galleryTextScales"
+            :key="scale.value"
+            class="ui-gallery__scale"
+            :style="regionChromeVars('medium', scale.value)"
+          >
+            <span class="ui-gallery__scale-label">Family calendar</span>
+            <span class="ui-gallery__scale-note">{{ scale.label }}</span>
+          </p>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-calendar-chip">
         <h2 class="ui-gallery__heading">CalendarEventItem</h2>
         <p class="ui-gallery__note">
@@ -865,6 +901,8 @@ import Tabs from "../components/ui/Tabs.vue";
 import TextField from "../components/ui/TextField.vue";
 import ToggleSwitch from "../components/ui/ToggleSwitch.vue";
 import { eventSwatches } from "../utils/themePalettes";
+import { CORNER_PRESETS, cornerVars } from "../styles/cornerPresets";
+import { regionChromeVars } from "../styles/regionChromeScale";
 import SettingRow from "../components/settings/shell/SettingRow.vue";
 import SettingRowStack from "../components/settings/shell/SettingRowStack.vue";
 import SettingsSection from "../components/settings/shell/SettingsSection.vue";
@@ -907,6 +945,18 @@ watch(
   },
   { immediate: true }
 );
+// Theme shape (theme_api 3): fixed presets, no theme needed.
+const galleryCornerPresets = Object.keys(CORNER_PRESETS).map(id => ({
+  id,
+  label: id.charAt(0).toUpperCase() + id.slice(1),
+  vars: cornerVars(id),
+}));
+const galleryTextScales = [
+  { value: 0.9, label: "Text scale 0.9" },
+  { value: 1, label: "Text scale 1 (the screen's own size)" },
+  { value: 1.15, label: "Text scale 1.15" },
+];
+
 const galleryChipDate = new Date(2026, 10, 22);
 const galleryChipEvents = {
   default: {
@@ -1505,5 +1555,30 @@ onMounted(syncGalleryColours);
   .ui-gallery__panel-wide {
     display: none;
   }
+}
+
+/* Theme shape: each frame takes its preset's radius roles from its inline vars. */
+.ui-gallery__shape {
+  min-width: 0;
+}
+
+.ui-gallery__scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-inline);
+  margin: 0;
+}
+
+.ui-gallery__scale-label {
+  font-family: var(--font-display);
+  font-size: var(--region-label-fs);
+  font-weight: var(--weight-title);
+  color: var(--ink);
+}
+
+.ui-gallery__scale-note {
+  font-size: var(--text-meta);
+  color: var(--ink-2);
 }
 </style>
