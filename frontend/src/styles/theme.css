@@ -192,14 +192,8 @@
   --radius-card: var(--radius-xl); /* 12px */
   --radius-panel: var(--radius-2xl); /* 16px */
   --radius-round: var(--radius-pill);
-  /* Derived from --radius-control, so a theme's corner preset (which sets the
-   * three roles above, calvin-dugi.1) moves them too. At soft they are the
-   * primitive values they replace, to the pixel. */
-  --radius-inset: calc(var(--radius-control) * 0.75); /* 6px: small inner surfaces */
-  --radius-field: calc(var(--radius-control) * 1.375); /* 11px: steppers, chips, pills */
-  --radius-field-inset: calc(var(--radius-control) * 1.25); /* 10px: inside a field, keys */
-  /* A dashboard region's frame (FocusPanel), traced by the loading light */
-  --radius-frame: var(--radius-inset); /* 6px */
+  /* --radius-inset, --radius-field, --radius-field-inset and --radius-frame:
+   * see "Radii derived from a corner preset" below. */
 
   /* Elevation roles */
   --elev-1: 0 6px 18px -8px var(--shadow-hover);
@@ -232,7 +226,7 @@
   --tag-height: 1.25rem; /* 20px */
   --tag-pad-x: var(--space-xs);
   --tag-gap: var(--space-2xs);
-  --tag-radius: var(--radius-control);
+  /* --tag-radius: see "Radii derived from a corner preset" below. */
   --tag-fs: var(--fs-2xs);
   --tag-weight: 500;
   --tag-icon: 0.75rem; /* 12px */
@@ -366,4 +360,22 @@ body {
 
 .shadow-theme-hover:hover {
   box-shadow: 0 4px 8px var(--shadow-hover);
+}
+
+/* ------------------------------------------------------------------ *
+ * Radii derived from a corner preset (calvin-dugi.1). A theme's corner
+ * preset sets --radius-control/-card/-panel; everything else derives from
+ * them, so every surface follows the preset. At soft (theme.css's own
+ * values) each is the primitive it replaced, to the pixel. Declared on any
+ * element that carries a preset ([data-corners], as the gallery's frames
+ * do) as well as :root: a var() resolves where it is declared.
+ * ------------------------------------------------------------------ */
+:root,
+[data-corners] {
+  --radius-inset: calc(var(--radius-control) * 0.75); /* 6px: small inner surfaces */
+  --radius-field: calc(var(--radius-control) * 1.375); /* 11px: steppers, chips, pills */
+  --radius-field-inset: calc(var(--radius-control) * 1.25); /* 10px: inside a field, keys */
+  /* A dashboard region's frame (FocusPanel), traced by the loading light */
+  --radius-frame: var(--radius-inset); /* 6px */
+  --tag-radius: var(--radius-control);
 }

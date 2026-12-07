@@ -63,19 +63,28 @@ only.
 
 A theme_api 3 theme may carry a font pairing, a text scale and a corner preset
 ([THEME_PACKAGE_FORMAT.md](docs/plugins/THEME_PACKAGE_FORMAT.md)). The font a screen shows is its own
-Font override first, then the theme's font, then the household Font. The text scale (0.9–1.15) is
+Font override first, then the theme's font, then the household Font; a kiosk's config names its own keys
+(`overrideKeys`), so a screen Font equal to the household Font still wins. Leaving a theme with a font
+restores the household Font (or the default). In Settings the Font row says when the screen's theme sets
+the font. The text scale (0.9–1.15) is
 `--theme-text-scale` on `<html>`: every `--fs-*` size multiplies by it in `theme.css`, and the dashboard's
 region label, sublabel and content sizes take it on top of the screen's Touch target size
-(`regionChromeVars(size, scale)`), so it scales each screen's own size and never replaces it. Control
-heights and glyphs keep the screen's size.
+(`regionChromeVars(size, scale)`), so it scales each screen's own size and never replaces it. The clock
+bar's time, date, room, logo and tile sizes are px settings and take it the same way
+(`scaledFontPx(px)`); the bar's fit pass then makes room. Control heights and glyphs keep the screen's
+size.
 
 ## Spacing and layout
 
 A 4px grid in role tokens (`--gap-1` … `--gap-8`, `--gap-inline`, `--gap-stack`, `--gap-group`,
 `--gap-section`), panel insets `--panel-pad-x/y`. Radii: `--radius-control` 8px, `--radius-card` 12px,
-`--radius-panel` 16px, `--radius-round` 999px. A theme's corner preset
+`--radius-panel` 16px, `--radius-round` 999px, and three derived from `--radius-control`:
+`--radius-inset` (×0.75, 6px: small inner surfaces), `--radius-field` (×1.375, 11px: steppers, chips,
+pills) and `--radius-field-inset` (×1.25, 10px: inside a field, keys); `--tag-radius` and
+`--radius-frame` alias roles. Components never use the primitive `--radius-xs…2xl` scale
+(`cornerPresets.spec.js`). A theme's corner preset
 ([cornerPresets.js](frontend/src/styles/cornerPresets.js)) sets the three roles: Sharp 2/4/6px, Soft
-8/12/16px (the defaults above), Round 10/16/20px. Each stays at or under half the smallest control it
+8/12/16px (the defaults above), Round 10/16/20px; the derived radii follow. Each stays at or under half the smallest control it
 rounds (the 22px region rail), a list row's inline padding (16px) and a dialog's padding (20px), so
 no text runs into a curve at 800×480 and the clock bar's fit pass sees the same room. Elevation only `--elev-1` and `--elev-2`. Breakpoints:
 phone is width ≤ 600px or a landscape screen ≤ 500px tall (never the 800×480 kiosk), wide is ≥ 1024px.
@@ -184,9 +193,11 @@ a clock bar gets no weights: it is a statusbar layout.
 
 ### Theme shape
 
-Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: a `Card` with a `ListRow` and a `Button` under
-each corner preset (Sharp, Soft, Round), and the dashboard region label at the medium size times text
-scale 0.9, 1 and 1.15, light and dark. It shows the tokens a theme sets; the editor that sets them is a
+Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: under each corner preset (Sharp, Soft, Round)
+a `Card` with a `ListRow` and a `Button`, and a `SettingsSection` with a `NumberStepper`, a
+`SegmentedControl`, a `Tag` and a square `IconButton`; the dashboard region label and the clock bar's time
+and date at text scale 0.9, 1 and 1.15; and the Font row with no theme font, on the Default screen and on a
+screen that follows Default, when the theme sets the font. Light and dark. It shows the tokens a theme sets; the editor that sets them is a
 later lane.
 
 ### Screens settings
@@ -379,3 +390,9 @@ specs mock every API route.
   Corners are a set of the three radius roles, each within the 800×480 and clock bar fit limits
   (`cornerPresets.spec.js`). Font precedence: the screen's own Font, then the theme's, then the
   household's. A theme_api 2 theme keeps today's font, scale 1 and today's corners.
+- 2026-12-07 — calvin-dugi.1 review: corner presets reach every surface (new derived roles
+  `--radius-inset/-field/-field-inset`, no primitive radius in components); the clock bar's sizes take
+  the text scale (owner: it multiplies each screen's own size settings, the clock bar's included); a
+  screen's own Font wins even when it equals the household's; the Font row notes a theme's font; the
+  calendar title wraps between words (at most two lines) instead of losing its year. Rule: a size or
+  radius a theme may change is read through a role or `--theme-text-scale`, never a fixed primitive.

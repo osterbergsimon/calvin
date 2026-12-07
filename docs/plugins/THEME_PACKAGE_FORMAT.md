@@ -111,8 +111,8 @@ today's corners even if it happens to carry them.
 | Field | Values | What it does |
 |---|---|---|
 | `font` | `instrument`, `marquee`, `station` | One of the app's font pairings (`frontend/src/styles/typeThemes.js`): display, UI and data faces together. |
-| `text_scale` | a number from `0.9` to `1.15` | Multiplies every screen's own text size; it never replaces it. A screen whose size setting is Large shows a 1.1 theme at Large × 1.1. |
-| `corners` | `sharp`, `soft`, `round` | A set of the radius roles `--radius-control`, `--radius-card` and `--radius-panel` (`frontend/src/styles/cornerPresets.js`). `soft` is today's 8/12/16 px. |
+| `text_scale` | a number from `0.9` to `1.15` | Multiplies every screen's own text size; it never replaces it. A screen whose size setting is Large shows a 1.1 theme at Large × 1.1. The clock bar's own sizes (time, date, room, logo, tiles) are multiplied too. |
+| `corners` | `sharp`, `soft`, `round` | A set of the radius roles `--radius-control`, `--radius-card` and `--radius-panel` (`frontend/src/styles/cornerPresets.js`). `soft` is today's 8/12/16 px. Every other radius in the app derives from these roles, so a preset reaches all of it. |
 
 A value outside these lists rejects the package at install (`corners must be one
 of sharp, soft, round`) and makes an installed one unselectable at load. Each
