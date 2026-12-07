@@ -7,6 +7,7 @@ instantiation, config normalization, config-update handling — is derived from
 this model. There are no registration hooks.
 """
 
+import copy
 import re
 from typing import Any, Literal
 
@@ -33,6 +34,7 @@ SUPPORTED_DISPLAY_KINDS = {
     "weather-forecast",
     "web-component",
     "switch-grid",
+    "spotlight",
 }
 # Statusbar kinds — a statusbar item is a compact strip, not a full panel, so
 # it has its own (smaller) namespace. Mirrors SUPPORTED_STATUSBAR_KINDS in
@@ -79,6 +81,60 @@ def _validate_schema_kind(
             allowed = ", ".join(sorted(DISPLAY_PANEL_VARIANTS))
             raise ValueError(f"{field_name}.panel_variant must be one of: {allowed}")
     return value
+
+
+_VARIANT_KEYS = {"variant_key", "default_variant", "variants"}
+
+
+def _validate_display_variants(value: dict[str, Any]) -> dict[str, Any]:
+    """Validate a variant-set display schema (calvin-ze3p).
+
+    ``{"variant_key": <instance config key>, "default_variant": <name>,
+    "variants": {<name>: <display schema>, ...}}``: an instance setting picks
+    which schema that instance is drawn with. Each variant is checked exactly
+    like a plain ``display_schema``. That ``variant_key`` names a real setting is
+    checked with the whole metadata (see ``validate_display_variant_key``).
+    """
+    if "kind" in value:
+        raise ValueError("display_schema declares either a kind or variants, not both")
+    unknown = sorted(set(value) - _VARIANT_KEYS)
+    if unknown:
+        raise ValueError(f"display_schema with variants has unknown key(s): {unknown}")
+    variant_key = value.get("variant_key")
+    if not isinstance(variant_key, str) or not variant_key:
+        raise ValueError("display_schema.variant_key must name an instance setting")
+    variants = value.get("variants")
+    if not isinstance(variants, dict) or not variants:
+        raise ValueError("display_schema.variants must declare at least one variant")
+    for name, variant in variants.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("display_schema.variants: variant names must be non-empty strings")
+        if not isinstance(variant, dict):
+            raise ValueError(f"display_schema.variants[{name!r}] must be an object")
+        _validate_schema_kind(
+            variant,
+            field_name=f"display_schema.variants[{name!r}]",
+            allowed_kinds=SUPPORTED_DISPLAY_KINDS,
+            check_panel_variant=True,
+        )
+    default_variant = value.get("default_variant")
+    if default_variant not in variants:
+        raise ValueError(
+            f"display_schema.default_variant must name one of the variants "
+            f"{sorted(variants)} (got {default_variant!r})"
+        )
+    return value
+
+
+def _option_values(field: Any) -> list[Any]:
+    """The values a config field offers, from ``ui.options`` or ``options``."""
+    if not isinstance(field, dict):
+        return []
+    options = (field.get("ui") or {}).get("options") or field.get("options") or []
+    values = []
+    for option in options:
+        values.append(option.get("value") if isinstance(option, dict) else option)
+    return values
 
 
 class ConfigFieldDefinition(BaseModel):
@@ -238,6 +294,8 @@ class PluginMetadata(BaseModel):
     @classmethod
     def validate_display_schema(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate known display schema shell fields while allowing renderer-specific keys."""
+        if value is not None and "variants" in value:
+            return _validate_display_variants(value)
         return _validate_schema_kind(
             value,
             field_name="display_schema",
@@ -317,6 +375,70 @@ class PluginMetadata(BaseModel):
             if spec.name == name:
                 return spec
         return None
+
+    # ------------------------------------------------------------------
+    # Display variants (calvin-ze3p)
+    # ------------------------------------------------------------------
+
+    def _variant_set(self) -> dict[str, Any] | None:
+        """The display schema when it is a variant set, else None."""
+        schema = self.display_schema
+        if isinstance(schema, dict) and "variants" in schema:
+            return schema
+        return None
+
+    def display_variant_names(self) -> list[str]:
+        """Names of the declared display variants, in declaration order ([] if none)."""
+        schema = self._variant_set()
+        return list(schema["variants"]) if schema else []
+
+    def default_display_schema(self) -> dict[str, Any] | None:
+        """The schema shown where no instance is known: the default variant, or the plain one."""
+        schema = self._variant_set()
+        if schema is None:
+            return copy.deepcopy(self.display_schema)
+        variant: dict[str, Any] = schema["variants"][schema["default_variant"]]
+        return copy.deepcopy(variant)
+
+    def display_schema_for(self, config: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The display schema one instance is drawn with, picked by its config.
+
+        A missing, empty or unknown value gets the default variant, so a saved
+        instance from before the setting existed still renders.
+        """
+        schema = self._variant_set()
+        if schema is None:
+            return copy.deepcopy(self.display_schema)
+        from app.plugins.utils.config import normalize_config_value
+
+        raw = (config or {}).get(schema["variant_key"])
+        choice = normalize_config_value(raw) if isinstance(raw, dict) else raw
+        if not isinstance(choice, str) or choice not in schema["variants"]:
+            choice = schema["default_variant"]
+        variant: dict[str, Any] = schema["variants"][choice]
+        return copy.deepcopy(variant)
+
+    @model_validator(mode="after")
+    def validate_display_variant_key(self) -> "PluginMetadata":
+        """A variant set's ``variant_key`` must be an instance setting whose
+        options (if it declares any) each name a variant."""
+        schema = self._variant_set()
+        if schema is None:
+            return self
+        key = schema["variant_key"]
+        field = self.instance_config_schema.get(key)
+        if field is None:
+            raise ValueError(
+                f"display_schema.variant_key {key!r} is not an instance setting; "
+                f"valid keys: {sorted(self.instance_config_schema)}"
+            )
+        missing = [v for v in _option_values(field) if v not in schema["variants"]]
+        if missing:
+            raise ValueError(
+                f"instance setting {key!r} offers {missing!r}, which name no display "
+                f"variant; variants: {sorted(schema['variants'])}"
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_instance_identity(self) -> "PluginMetadata":

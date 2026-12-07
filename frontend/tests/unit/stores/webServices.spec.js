@@ -96,6 +96,44 @@ describe("Web Services Store", () => {
       expect(store.error).toBe(null);
     });
 
+    it("draws each instance with its own display variant (calvin-ze3p)", async () => {
+      api.get
+        .mockResolvedValueOnce({
+          data: { plugins: [{ id: "mealie", name: "Mealie", type: "service", enabled: true }] },
+        })
+        .mockResolvedValueOnce({
+          data: { id: "mealie", name: "Mealie", display_schema: { kind: "card-grid" } },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            instances: [
+              {
+                id: "m1",
+                name: "Cards",
+                enabled: true,
+                config: { layout: "cards" },
+                display_schema: { kind: "card-grid" },
+              },
+              {
+                id: "m2",
+                name: "Tonight",
+                enabled: true,
+                config: { layout: "spotlight" },
+                display_schema: { kind: "spotlight" },
+              },
+              // An older server sends no instance schema: the plugin's stands.
+              { id: "m3", name: "Old", enabled: true, config: {} },
+            ],
+          },
+        });
+
+      const store = useWebServicesStore();
+      await store.fetchServices();
+
+      const kinds = Object.fromEntries(store.services.map(s => [s.id, s.display_schema?.kind]));
+      expect(kinds).toEqual({ m1: "card-grid", m2: "spotlight", m3: "card-grid" });
+    });
+
     it("should filter to enabled services only", async () => {
       const mockPlugins = {
         plugins: [
