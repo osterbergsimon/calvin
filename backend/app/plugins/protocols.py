@@ -201,6 +201,29 @@ class ServicePlugin(BasePlugin):
         """
         return None
 
+    async def fetch_image(self, image_id: str) -> bytes | None:
+        """Return the bytes of an image this plugin named in its payload.
+
+        Optional (calvin-ze3p). Put an opaque ``image_id`` in the ``fetch()``
+        payload (for example a spotlight hero's ``image_id_path``); the kiosk
+        asks Calvin for ``GET /api/plugins/{instance_id}/images/{image_id}``,
+        and Calvin calls this, so the screen never needs to reach (or sign in
+        to) the plugin's own server.
+
+        The id comes from the URL, so anyone at a screen can ask for any id:
+        serve only images your payload could name, and never build a URL or a
+        path from the id without checking it. Calvin limits ids to
+        ``[A-Za-z0-9._~:-]``, at most 200 characters.
+
+        Return raw JPEG, PNG, WebP or GIF bytes (at most
+        ``plugin_image_max_item_mb``, 10 MB by default; prefer a small rendition
+        when your server offers one), or ``None`` for an unknown id. Calvin
+        checks the bytes, scales the image to display size, caches it on disk
+        and refetches it after a day. Calvin waits 20 seconds at most. An
+        exception becomes a 502 and its text is never shown.
+        """
+        return None
+
     async def perform_action(self, name: str, params: dict[str, Any]) -> dict[str, Any]:
         """Run one of the actions declared in ``metadata.actions``.
 
