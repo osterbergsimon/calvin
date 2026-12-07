@@ -174,6 +174,33 @@ a clock bar gets no weights: it is a statusbar layout.
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
 
+### Plugin renderers
+
+| Renderer | Gallery | States |
+| --- | --- | --- |
+| `SpotlightRenderer` (`spotlight`) | `renderer-gallery.html`, section `gallery-spotlight`; stages of a fixed region size (wide 1200×600, the 800×480 wall's region 768×400, narrow 358×640, and the reviewers' regions: 1920×720 single 1888×625, 800×480 single 768×361, a 292×321 split 324×353) | week (photo), no photo (type-only hero), nothing planned (hero slot statement + list), empty payload, failure, a 110-character name, a short narrow split, a photo that fails to load; light and dark; forced colours in `renderer-gallery-spotlight.spec.js` |
+
+`spotlight` (Mealie direction C, `docs/design/2026-12-06-mealie-card-directions.md` §5) is a hero plus a
+list. The renderer's own box is a size container, so the region decides the layout: at least 44rem
+wide gives hero 5 : list 6, and there, under 26rem tall, the photo goes 2:1 and second lines drop.
+Side by side the hero never runs past the region: the photo shrinks first, so the kicker, the name
+and the meta line always fit, and the name stops at three lines. Narrower stacks them, with the photo
+held to about a third of the height; stacked and under 30rem tall (a split on the 800×480 wall) the
+photo goes 3:1 at most 22% of the height, the name drops to 1.3em on two lines and second lines drop,
+so whole rows of the week show; under 22rem tall the photo goes. Under 22rem wide, the day goes above
+its line. The list's rows sit in their own box under the heading, so a wall with no pointer clamps to
+whole rows. The hero's focus ring is inset (`outline-offset: -2px`) with `--gap-1` of padding, so
+the clipping panel body never cuts its top and the photo never covers it. A whole-panel statement
+(failure, empty payload) fills the region and sits centred. The hero name is the one `--font-display` use inside a plugin body, at 1.7em (2.125em when there
+is no photo). The rest is IBM Plex Sans: the day at 0.9em semibold in `--ink`, the main line at 1em,
+the second line at 0.8em in `--ink-2`, and "Nothing planned" at 0.9em in `--ink-3`. A row is one 44px
+target with an inset `--focus-ring` (`outline-offset: -2px`, since the list clips). Hover is 4% ink.
+Text never sits on the photo. A failure is a `--err` lamp and one `--err-text` sentence, and the
+plugin's own message is never drawn. The empty and failure keys (`empty_text`, `empty_help`,
+`error_path`, `error_text`) are spotlight's at this commit; card-grid adopts the same names in CLV-539
+(calvin-phkx, PR #443). The photo comes through Calvin's cached plugin image
+route (`ServicePlugin.fetch_image`), never from the plugin's own server.
+
 ### Screens settings
 
 [ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
@@ -217,6 +244,13 @@ fill the region.
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
 
 ## Principles
+
+### Plugin renderers
+
+1. **The region decides.** A renderer reads its own box (a container query), never the viewport.
+2. **One bold move.** In spotlight it is the hero's name in the display face; everything else is quiet.
+3. **No text on photos.** Nothing to lose under a scrim or in forced colours.
+4. **A failure is one plain sentence.** The reason lives in Settings, never on the wall.
 
 ### Everywhere
 
@@ -369,6 +403,16 @@ specs mock every API route.
   segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`
   focus outline. Rule: a forced-colours fill that carries text is drawn as an opaque system pair with
   the adjustment off, never `Highlight` with auto adjustment.
+- 2026-12-07 — CLV-540: a new built-in kind `spotlight` (a hero plus a list), laid out by a size
+  container on the renderer itself (≥ 44rem two columns 5 : 6; < 26rem tall drops second lines and
+  makes the photo 2:1; < 22rem wide stacks the day over its line). Its empty and failure keys are
+  its own at this commit; card-grid adopts the same names in CLV-539 (PR #443). A plugin can offer it beside card-grid as a display variant chosen per
+  instance, and its photo goes through Calvin's cached image route.
+- 2026-12-07 — CLV-540 review: spotlight's hero is bounded by its region (the photo shrinks first,
+  the name clamps to three lines); a short stacked region (< 30rem) gets a small 3:1 photo, a 1.3em
+  two-line name and no second lines, and loses the photo under 22rem; the hero's ring is inset with
+  `--gap-1` of room; the rows sit in their own box so the no-pointer clamp keeps whole rows. Rule: a
+  renderer that clips must bound every block by the region's height, not only the list.
 - 2026-12-07 — CLV-539 (calvin-phkx): card-grid gained failure, stale and empty states, aligned 44px rows, a
   day title with a date, and a today mark through the new `--today-edge` / `--today-tint` tokens, which the
   calendar uses too with no visual change. Container queries are written `max-width`, since range syntax needs
@@ -377,3 +421,6 @@ specs mock every API route.
   visual change), and card size medium defers to the plugin's columns. Of the card-grid plugins, Mealie
   (`auto-fit-220`) and system-monitor (2 columns) draw the same columns as before. All card-grid lines are set
   in `--font-ui`.
+- 2026-12-07 — CLV-542: a spotlight photo that fails to load is tried again after every successful
+  poll, and the hero stays type only until the retried photo has loaded, so nothing jumps while it
+  tries. No visual state is new.

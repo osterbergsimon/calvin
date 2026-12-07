@@ -240,8 +240,10 @@ async def get_plugins(
                 # Human-readable label for a single instance (e.g. "Location", "Device")
                 "instance_label": type_info.instance_label,
                 # Display metadata, so the settings UI can tell a web page from a
-                # card/clock-bar plugin without a request per plugin.
-                "display_schema": type_info.display_schema,
+                # card/clock-bar plugin without a request per plugin. A plugin
+                # with display variants reports its default one here; each
+                # instance's own is on GET /plugins/{id}/instances.
+                "display_schema": type_info.default_display_schema(),
                 "statusbar_schema": type_info.statusbar_schema,
             }
 
@@ -696,7 +698,7 @@ async def get_plugin(plugin_id: str):
         else str(type_info.plugin_type),
         "description": type_info.description or "",
         "config_schema": merged_schema,
-        "display_schema": type_info.display_schema,
+        "display_schema": type_info.default_display_schema(),
         "statusbar_schema": type_info.statusbar_schema,
         "enabled": enabled,
     }

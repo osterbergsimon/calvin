@@ -38,7 +38,7 @@ Declared as a class attribute; validated by Pydantic at class-definition time
 | `instance_config_schema` | `dict = {}` | Per-instance settings schema — **the single config declaration** (drives the form, normalization, validation, and `self.config`). |
 | `ui_actions` | `list[dict] = []` | Settings buttons: `{id, type, label, style, scope}`. `type: "test"` wires the Test Connection button to `test_connection`; `type: "geocode"` enables the geocode helper. |
 | `ui_sections` | `list[dict] = []` | Structured settings sections (e.g. upload). |
-| `display_schema` | `dict \| None` | Panel declaration; `kind` required, must be in `SUPPORTED_DISPLAY_KINDS`. |
+| `display_schema` | `dict \| None` | Panel declaration; `kind` required, must be in `SUPPORTED_DISPLAY_KINDS`. Or a set of named variants that an instance setting picks from (see [Display variants](#display-variants)). |
 | `statusbar_schema` | `dict \| None` | Statusbar item; `kind` must be in `SUPPORTED_STATUSBAR_KINDS` (`status` only). |
 | `browser_origins` | `list[str]` (default `[]`) | Origins **intrinsic to the plugin** that the kiosk browser may reach (CSP host-sources). Extends the kiosk CSP's `frame-src`, `img-src`, `connect-src` for enabled plugins. Empty by default — see below. |
 | `actions` | `list[PluginActionSpec] = []` | Actions a screen can run through the public route `POST /api/plugins/{instance_id}/actions/{name}` (see [Declared actions](#declared-actions)). Service plugins only. Each entry: `{name, label?, params: {key: {type: "string" \| "boolean", required: true}}}`. Optional addition to contract 1.0 — plugins that never set it load unchanged. Not to be confused with `ui_actions`. |
@@ -48,7 +48,15 @@ Validation at class definition (so errors surface at import, not render):
 
 - `display_schema.kind` must be one of `SUPPORTED_DISPLAY_KINDS`:
   `status`, `card-grid`, `item-list`, `iframe`, `image-with-caption`,
-  `metric-dashboard`, `weather-forecast`, `web-component`, `switch-grid`.
+  `metric-dashboard`, `weather-forecast`, `web-component`, `switch-grid`,
+  `spotlight`.
+  `spotlight`'s state keys (`error_path`, `error_text`, `empty_text`,
+  `empty_help`) are spotlight's own at this commit; card-grid adopts the same
+  names in CLV-539 (calvin-phkx, PR #443), so one plugin payload serves both
+  [display variants](#display-variants).
+- A `display_schema` with `variants` must follow the rules in
+  [Display variants](#display-variants); each variant is checked like a plain
+  `display_schema`.
 - `statusbar_schema.kind` must be in `SUPPORTED_STATUSBAR_KINDS` (`status`).
 - `display_schema.panel_variant`, if present, must be one of
   `default`, `dense`, `media`, `iframe`.
@@ -89,6 +97,74 @@ to an external origin as best-effort — the plugin's frontend should stay usabl
 or fail visibly rather than silently, when its declared origins are blocked.
 
 Renderer schema fields per kind: [PLUGIN_FRONTEND_COMPONENTS.md](PLUGIN_FRONTEND_COMPONENTS.md).
+
+### Display variants
+
+A plugin can let each instance choose how it is drawn, for example as a
+card grid or as a spotlight, through a setting in the instance's own settings
+form. Declare the schemas as named variants and name the setting that picks
+one:
+
+```python
+from app.plugins.sdk.schema import select_field
+
+class MealPlanPlugin(ServicePlugin):
+    metadata = PluginMetadata(
+        ...,
+        instance_config_schema={
+            "layout": select_field(
+                "How the plan is shown",
+                [("cards", "A card per day"), ("spotlight", "Tonight first")],
+                default="cards",
+            ),
+            ...
+        },
+        display_schema={
+            "variant_key": "layout",
+            "default_variant": "cards",
+            "variants": {
+                "cards": {"kind": "card-grid", ...},
+                "spotlight": {"kind": "spotlight", ...},
+            },
+        },
+    )
+
+    async def fetch(self, start_date=None, end_date=None):
+        if self.config.get("layout") == "spotlight":
+            return self._spotlight_payload()
+        return self._cards_payload()
+```
+
+Rules, checked when the plugin loads (a broken set fails the load, like a bad
+`kind`):
+
+- A variant set has exactly the keys `variant_key`, `default_variant` and
+  `variants`; it has no `kind` of its own.
+- `variants` declares at least one variant; each name is a non-empty string,
+  and each value is a complete `display_schema` (a `kind`, no retired keys, a
+  valid `panel_variant`).
+- `default_variant` names one of the variants.
+- `variant_key` is a key of `instance_config_schema`. If that setting declares
+  options (`ui.options` or `options`), every option value names a variant. A
+  variant need not be offered as an option.
+
+How the host resolves it:
+
+- `GET /api/plugins/{type_id}/instances` gives each instance a `display_schema`:
+  the variant its saved setting names. A missing, empty or unknown value (an
+  instance saved before the setting existed) gets `default_variant`.
+- `GET /api/plugins` and `GET /api/plugins/{type_id}` report the default
+  variant as the plugin's `display_schema`. A caller that knows no instance
+  always sees one plain schema with a `kind`.
+- The dashboard draws each instance with its own schema. The plugin reads the
+  same setting in `fetch()` and shapes the payload for that variant.
+- `PluginMetadata.display_schema_for(config)` and `default_display_schema()`
+  return these. `display_variant_names()` lists the variants.
+
+Optional addition to contract 1.0 (`api_version` stays 1). A plugin without
+variants is unchanged. An older Calvin rejects a variant set at load (`kind` is
+required there), so a plugin that uses one should declare the minimum Calvin
+version in `plugin.json` `requirements`.
 
 ### Config field shape
 
@@ -243,7 +319,7 @@ Every plugin subclasses exactly one family protocol; the loader derives
 
 | Family | Base class | MUST implement | CAN implement |
 |---|---|---|---|
-| `service` | `ServicePlugin` | — | `fetch(start_date=None, end_date=None)` → the JSON payload the display/statusbar schema binds to; served at `GET /api/plugins/{instance_id}/data`. `perform_action(name, params)` → dict, only together with `metadata.actions` (see [Declared actions](#declared-actions)). |
+| `service` | `ServicePlugin` | — | `fetch(start_date=None, end_date=None)` → the JSON payload the display/statusbar schema binds to; served at `GET /api/plugins/{instance_id}/data`. `perform_action(name, params)` → dict, only together with `metadata.actions` (see [Declared actions](#declared-actions)). `fetch_image(image_id)` → image bytes or `None` (see [Plugin images](#plugin-images)). |
 | `calendar` | `CalendarPlugin` | `fetch_events(start_date, end_date)` → `list[CalendarEvent]` | — |
 | `image` | `ImagePlugin` | `get_images()`, `get_image(id)`, `get_image_data(id)`, `scan_images()` | `upload_image(data, filename)`, `delete_image(id)`, `get_thumbnail_path(id)` |
 | `backend` | `BackendPlugin` | — | `fetch()` (on-demand "check now"), `get_schedule_config()` / `run_scheduled_task()`, `start_worker()` / `stop_worker()`, `provide_service()` / `get_provided_services()`, `handle_event()` / `get_subscribed_events()` |
@@ -321,6 +397,71 @@ bad param, and `invalid_action_body` lists the unknown top-level keys (at most
 rejected by request validation with the app's generic `422` shape,
 `{"detail": [...], "body": "Validation error"}`.
 
+### Plugin images
+
+A service plugin can show images from its own server, such as a recipe photo,
+without the screen ever reaching that server. The server may need a sign-in,
+sit behind an auth proxy, or be plain `http` under an `https` Calvin. Put an
+opaque image id in the `fetch()` payload, and implement
+`async fetch_image(self, image_id) -> bytes | None`:
+
+```python
+class MealPlanPlugin(ServicePlugin):
+    async def fetch(self, start_date=None, end_date=None):
+        return {"hero": {"name": "Salmon", "image_id": recipe_id, ...}, ...}
+
+    async def fetch_image(self, image_id):
+        if image_id not in self._recipe_ids_in_the_plan():
+            return None  # serve only what the payload could name
+        return await self._client.get_bytes(f"/api/media/recipes/{image_id}/images/min-original.webp")
+```
+
+The screen asks Calvin for
+`GET /api/plugins/{instance_id}/images/{image_id}?w=<width>`. A renderer builds
+this URL for you: `spotlight`'s `hero.image_id_path`, for example.
+
+What the host does:
+
+- **Access.** The route is a public read, like `/data`: it takes no login,
+  and the guest gate and Host checks still apply. It adds no auth bypass:
+  it answers only for an instance that exists and is an enabled, running
+  service plugin. An unknown instance or a plugin without `fetch_image` gets
+  `404`. A disabled or stopped instance gets `409`, and the route never starts
+  an instance.
+- **Ids.** An id must match `^[A-Za-z0-9._~:-]{1,200}$` (else `400`; the plugin
+  is not called). The id comes from the URL, so anyone at a screen can ask for
+  any id. Serve only images your payload could name, and never build a path
+  or a URL from an id without checking it.
+- **Bytes.** `None` is `404`. The bytes must sniff as JPEG, PNG, WebP or GIF by
+  their magic number; anything else (SVG and HTML included) is `502`. The
+  `Content-Type` the plugin's server sent is never trusted. At most
+  `PLUGIN_IMAGE_MAX_ITEM_MB` (10 MB by default) is accepted. A plugin that
+  takes longer than 20 seconds gets `504`. Any exception is `502`, and only its
+  type is logged.
+- **Decode budget.** The size in the image's header is checked before any
+  pixel is decoded: more than 16 megapixels, or a side over 8192 px, is `502`
+  `plugin_image_too_large`. Plugin images are decoded one at a time, so a wall
+  of large photos cannot exhaust a 1 GB Pi.
+- **One fetch per image.** When several screens ask for the same uncached image
+  at once, the plugin is called once; the other requests wait and read the
+  cache.
+- **Display size.** `w` is rounded up to 640, 960 or 1280 (the default, and the
+  cap); a non-positive width is `400`. The image is fitted into that box and
+  never upscaled. It is re-encoded as JPEG, or as PNG when it has alpha, and
+  served with `Cache-Control: public, max-age=3600`.
+- **Cache.** On disk under `<data dir>/image_cache/plugin-images`
+  (`settings.image_cache_dir`), keyed by instance and id, so two instances never
+  share an image. An entry expires `PLUGIN_IMAGE_CACHE_TTL_HOURS` (24 by
+  default) after it was fetched; the next request fetches it again. The cache
+  is capped at `PLUGIN_IMAGE_CACHE_MAX_MB` (100 by default) and evicts the least
+  recently used entries.
+
+Error bodies are `{"detail": {"code", "message"}}`, with these codes:
+`plugin_not_found`, `no_images`, `plugin_disabled`, `plugin_not_running`,
+`invalid_image_id`, `invalid_width`, `image_not_found`, `plugin_image_invalid`,
+`plugin_image_too_large`, `plugin_image_failed` and `plugin_image_timeout`.
+Optional addition to contract 1.0.
+
 `fetch()` is the one data verb for service and backend plugins. It replaces
 the retired per-plugin fetch variants and the deprecated fetch hooks; there is
 no other data path.
@@ -361,6 +502,7 @@ does all of this from the class:
 | Endpoint | Dispatches to |
 |---|---|
 | `GET /api/plugins/{instance_id}/data` | `instance.fetch(start_date, end_date)` (service plugins); `409` when the instance is disabled or was stopped on purpose (never restarted by this route); an enabled instance that failed to start (e.g. at boot) is retried, and `503` is returned if that retry fails |
+| `GET /api/plugins/{instance_id}/images/{image_id}?w=` | `instance.fetch_image(image_id)` through the display-size disk cache (see [Plugin images](#plugin-images)); public read |
 | `POST /api/plugins/{type_id}/fetch` | `instance.fetch()` on each enabled instance of the type |
 | `POST /api/plugins/{instance_id}/actions/{name}` | `instance.perform_action(name, params)` after the checks in [Declared actions](#declared-actions); public (no login), body `{"params": {...}}` |
 | `POST /api/plugins/{type_id}/test` | `cls.test_connection(config)` |
