@@ -492,6 +492,41 @@ test.describe("ui gallery event detail panel rooms", () => {
   }
 });
 
+// calvin-vm3n: the theme shape block shows a section the way Settings draws
+// one, controls inset from the panel's border, and its intro names what it shows.
+test.describe("ui gallery theme shape", () => {
+  for (const viewport of VIEWPORTS) {
+    test(`section controls keep the panel inset at ${viewport.name}`, async ({ page }) => {
+      await page.setViewportSize(viewport.size);
+      await openGallery(page, "light");
+      const block = page.locator('[data-test="gallery-theme-shape"]');
+      const short = await block.evaluate(el =>
+        [...el.querySelectorAll(".settings-section__panel")].flatMap(panel => {
+          const frame = panel.getBoundingClientRect();
+          const probe = panel.appendChild(document.createElement("div"));
+          probe.style.padding = "var(--panel-pad-y) var(--panel-pad-x)";
+          const { paddingLeft, paddingTop } = getComputedStyle(probe);
+          probe.remove();
+          return [...panel.firstElementChild.children]
+            .map(control => control.getBoundingClientRect())
+            .map(box => ({
+              inline:
+                Math.min(box.left - frame.left, frame.right - box.right) - parseFloat(paddingLeft),
+              block:
+                Math.min(box.top - frame.top, frame.bottom - box.bottom) - parseFloat(paddingTop),
+            }))
+            .filter(gap => gap.inline < 0 || gap.block < 0);
+        })
+      );
+      expect(short).toEqual([]);
+      const intro = block.locator(".ui-gallery__note").first();
+      for (const shown of ["section", "stepper", "clock bar's time and date", "Font row"]) {
+        await expect(intro).toContainText(shown);
+      }
+    });
+  }
+});
+
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
     test.describe(`ui gallery ${viewport.name} · ${theme}`, () => {

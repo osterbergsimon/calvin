@@ -129,8 +129,11 @@
         <h2 class="ui-gallery__heading">Theme shape</h2>
         <p class="ui-gallery__note">
           What a theme_api 3 theme may set besides colours. Corners: Sharp, Soft (Calvin's own) and
-          Round, each a set of the radius roles on a card, a list row and a button. Text scale: the
-          dashboard's region label at this screen's size, times 0.9, 1 and 1.15.
+          Round, each a set of the radius roles on a card with a list row and a button, and on a
+          settings section with a stepper, a segmented control, a tag and an icon button. Text
+          scale: the dashboard's region label at this screen's size and the clock bar's time and
+          date, times 0.9, 1 and 1.15. Font: the Font row with no theme font, then on the Default
+          screen and on a screen that follows Default when the theme sets the font.
         </p>
 
         <div class="ui-gallery__grid">
@@ -1669,6 +1672,7 @@ onMounted(syncGalleryColours);
 }
 
 .ui-gallery__shape-controls {
+  padding: var(--panel-pad-y) var(--panel-pad-x);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

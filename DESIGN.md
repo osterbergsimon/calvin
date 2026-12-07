@@ -199,7 +199,7 @@ a clock bar gets no weights: it is a statusbar layout.
 
 Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: under each corner preset (Sharp, Soft, Round)
 a `Card` with a `ListRow` and a `Button`, and a `SettingsSection` with a `NumberStepper`, a
-`SegmentedControl`, a `Tag` and a square `IconButton`; the dashboard region label and the clock bar's time
+`SegmentedControl`, a `Tag` and a square `IconButton`, inset like a section's rows (`--panel-pad-y/x`); the dashboard region label and the clock bar's time
 and date at text scale 0.9, 1 and 1.15; and the Font row with no theme font, on the Default screen and on a
 screen that follows Default, when the theme sets the font. Light and dark. It shows the tokens a theme sets; the editor that sets them is a
 later lane.
@@ -419,3 +419,6 @@ specs mock every API route.
   screen's own Font wins even when it equals the household's; the Font row notes a theme's font; the
   calendar title wraps between words (at most two lines) instead of losing its year. Rule: a size or
   radius a theme may change is read through a role or `--theme-text-scale`, never a fixed primitive.
+- 2026-12-07 — CLV-543 (calvin-uodz, calvin-vm3n): the Settings Font row shows the saved household Font on the
+  Default screen and on a screen that follows it. The gallery's theme-shape section controls take the panel
+  inset. Rule: loose controls in a settings panel are inset by `--panel-pad-y/x`, never flush with its border.
