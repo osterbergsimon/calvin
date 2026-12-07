@@ -327,7 +327,8 @@ specs mock every API route.
   to the page. The cookie-loss rail message is one message: a repeat replaces it and a confirmed sign-in
   dismisses it. First-run setup whose status read goes unanswered says "Your admin password is set. Sign in
   with it once Calvin answers." in the card's notice. During the slower retry of that read the button and
-  the polite live region say "Still waiting for Calvin…".
+  the polite live region say "Still waiting for Calvin…"; the live region is visually hidden (lock screen and
+  dialog), so the button carries the visible state and nothing shifts.
 - 2026-12-06 — CLV-534: the selected calendar view segment showed no label in forced colours (Chromium
   paints a Canvas plate behind text on any non-Canvas fill, and `Highlight` is translucent there). The
   segment is now `forced-color-adjust: none` with `SelectedItem` / `SelectedItemText` and a `Highlight`

@@ -30,7 +30,7 @@
         <InlineNote v-if="rateLocked" tone="err" role="status" aria-live="off">
           Too many wrong passwords. Try again in {{ rateRemaining }}.
         </InlineNote>
-        <InlineNote aria-live="polite">{{ liveMessage }}</InlineNote>
+        <p class="admin-signin__live" aria-live="polite">{{ liveMessage }}</p>
 
         <PasswordField
           ref="passwordField"
@@ -282,6 +282,15 @@ function openSettings() {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+.admin-signin__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .admin-signin__actions {

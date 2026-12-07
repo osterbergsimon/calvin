@@ -215,8 +215,17 @@ describe("AuthLockScreen", () => {
       for (const [id, value] of Object.entries(fields)) await wrapper.get(`#${id}`).setValue(value);
       // The person is typing in the last field when they press Enter.
       wrapper.get(`#${Object.keys(fields).at(-1)}`).element.focus();
-      await wrapper.get("form").trigger("submit");
+      const sent = wrapper.get("form").trigger("submit");
+      dropFocus();
+      await sent;
       await flushPromises();
+    }
+
+    // A browser drops focus to the page when the focused field is disabled for
+    // the request; jsdom does not, so do it while the request is out.
+    function dropFocus() {
+      document.activeElement.blur();
+      expect(document.activeElement).toBe(document.body);
     }
 
     afterEach(() => {
@@ -260,6 +269,20 @@ describe("AuthLockScreen", () => {
 
       expect(wrapper.text()).toContain("Sign in to Settings");
       expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
+    });
+
+    it("leaves the password unfocused on touch, so no keyboard pops up", async () => {
+      useConfigStore().touchControls = "on";
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, { "auth-signin-password": "correct horse" });
+
+      expect(wrapper.text()).toContain("Couldn't reach Calvin.");
+      expect(document.activeElement).toBe(document.body);
     });
 
     it("keeps the field a failed validation or wrong code asked for", async () => {
