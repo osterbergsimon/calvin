@@ -315,6 +315,14 @@
   --event-8: #932f93;
 }
 
+/* The "today" mark (calendar cell, card-grid card). Declared on .dark too, so a
+   dark subtree derives it from its own accent. A theme may set either key. */
+:root,
+.dark {
+  --today-edge: var(--focus);
+  --today-tint: color-mix(in srgb, var(--focus) 12%, var(--bg-1));
+}
+
 /* Apply theme variables globally */
 body {
   background-color: var(--bg-0);

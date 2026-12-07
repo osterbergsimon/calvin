@@ -289,7 +289,7 @@ describe("CardGrid", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
     const cards = wrapper.findAll(".card-grid__card");
     expect(cards).toHaveLength(2);
-    expect(wrapper.classes()).toContain("calvin-plugin-grid");
+    expect(wrapper.find(".card-grid__grid").classes()).toContain("calvin-plugin-grid");
     // The cards are the shared block; the class is the fit-clamp's hook.
     expect(cards[0].classes()).toContain("card");
     expect(cards[0].text()).toContain("dinner");
@@ -299,7 +299,7 @@ describe("CardGrid", () => {
 
   it("applies fixed column count", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
-    expect(wrapper.attributes("style") || "").toContain("repeat(2, 1fr)");
+    expect(wrapper.find(".card-grid__grid").attributes("style") || "").toContain("repeat(2, 1fr)");
   });
 
   it("auto-square columns scale with item count", () => {
@@ -309,7 +309,7 @@ describe("CardGrid", () => {
         data: { days: new Array(9).fill({ date: "x", meals: [] }) },
       },
     });
-    expect(wrapper.attributes("style") || "").toContain("repeat(3, 1fr)");
+    expect(wrapper.find(".card-grid__grid").attributes("style") || "").toContain("repeat(3, 1fr)");
   });
 
   it("puts a clickable row's content in a real button, and keeps a plain row plain", () => {
@@ -328,7 +328,7 @@ describe("CardGrid", () => {
 
   it("marks the grid as a fit-scroll container", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
-    expect(wrapper.find(".card-grid").classes()).toContain("calvin-plugin-scroll-shade");
+    expect(wrapper.find(".card-grid__grid").classes()).toContain("calvin-plugin-scroll-shade");
   });
 });
 
@@ -600,19 +600,16 @@ describe("CardGrid — footprint vars (calvin-fub)", () => {
 
   it("drives the auto-fit min-width from --card-min (fallback = schema min)", () => {
     const wrapper = mount(CardGrid, { props: { schema, data } });
-    const grid = wrapper.find(".card-grid");
+    const grid = wrapper.find(".card-grid__grid");
     // The grid-template-columns must reference the CSS var so a region can override it.
     expect(grid.attributes("style")).toContain("var(--card-min");
     expect(grid.attributes("style")).toContain("220px"); // schema fallback preserved
   });
 
-  it("rows never shrink below the card's height and share spare space (guards row-collapse and short content)", () => {
+  it("sizes each row to its tallest card and never stretches to fill the region", () => {
     const wrapper = mount(CardGrid, { props: { schema, data } });
-    // The max-content floor stops the grid from squishing rows to title height
-    // under space pressure (the fit-clamp then sees overflow); the 1fr ceiling
-    // stretches the rows to fill a region taller than its cards.
-    expect(wrapper.find(".card-grid").attributes("style")).toContain(
-      "grid-auto-rows: minmax(max-content, 1fr)"
+    expect(wrapper.find(".card-grid__grid").attributes("style")).toContain(
+      "grid-auto-rows: max-content"
     );
   });
 });
