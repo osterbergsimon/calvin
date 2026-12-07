@@ -515,9 +515,12 @@ for (const viewport of VIEWPORTS) {
         // CLV-515: EventDetailPanel is newer than these baselines too; the
         // phone event-detail-panel spec and the a11y gallery audit cover it
         // until the same follow-up regenerates the full-page shots.
+        // calvin-dugi.1: so is the theme shape block (corner presets, text
+        // scale); cornerPresets.spec.js, themeShape.spec.js and the a11y
+        // gallery audit cover it.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"], [data-test="gallery-month-events"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"], [data-test="gallery-month-events"], [data-test="gallery-theme-shape"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,
