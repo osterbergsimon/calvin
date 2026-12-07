@@ -64,7 +64,12 @@ const handleFocus = () => emit("focus", props.event, props.date);
   gap: 0.35rem;
   min-width: 0;
   min-height: 24px;
-  padding: 0.05rem 0.1rem;
+  /* A transparent 2px border and the padding that makes it up to 0.3rem, so
+     the 4px a focused or selected row paints inside itself (ring, band, line)
+     sits clear of the dot and the text. */
+  border: 2px solid transparent;
+  padding: 0.05rem calc(0.3rem - 2px);
+  position: relative;
   font-family: var(--font-display);
   font-size: var(--fs-micro);
   line-height: 1.25;
@@ -102,10 +107,66 @@ const handleFocus = () => emit("focus", props.event, props.date);
   background: var(--bg-2);
 }
 
+/* The day's list is a clipping boundary, so every mark is painted inside the
+   row. Focus is the ring outermost over the transparent border, then a 1px
+   --bg-1 band; selection is the reverse, the band as the border and then the
+   ring, darkened so it keeps 3:1 against it. */
 .timed-event:focus,
 .timed-event.focused,
 .timed-event.selected {
-  box-shadow: 0 0 0 2px var(--focus);
+  --select-ring: color-mix(in srgb, var(--focus) 76%, var(--on-event-ink-dark));
   z-index: var(--z-raised);
+}
+
+.timed-event:focus,
+.timed-event.focused {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 1px var(--bg-1);
+}
+
+.timed-event.selected {
+  border-color: var(--bg-1);
+  box-shadow: inset 0 0 0 2px var(--select-ring);
+}
+
+/* Both: the focus ring and its band, with a 1px selection line inside them. */
+.timed-event:focus.selected,
+.timed-event.focused.selected {
+  box-shadow:
+    inset 0 0 0 1px var(--bg-1),
+    inset 0 0 0 2px var(--select-ring);
+}
+
+/* High Contrast drops box shadows. Focus is a solid 4px Highlight outline inside
+   the row, and selection a dashed line of its own just inside the border (an
+   ::after, since the outline belongs to focus), so focused, selected and both
+   look different. On a focused row the line lies over the Highlight band, so its
+   dashes turn Canvas. */
+@media (forced-colors: active) {
+  /* The border only holds the ring's place: forced colours would paint it. */
+  .timed-event,
+  .timed-event.selected {
+    border-color: Canvas;
+  }
+
+  .timed-event:focus,
+  .timed-event.focused {
+    outline: 4px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  .timed-event.selected::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dashed Highlight;
+    pointer-events: none;
+  }
+
+  .timed-event:focus.selected::after,
+  .timed-event.focused.selected::after {
+    border-color: Canvas;
+  }
 }
 </style>

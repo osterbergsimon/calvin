@@ -73,7 +73,7 @@
           <path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Z" />
           <circle cx="12" cy="11" r="2" />
         </svg>
-        <span>{{ event.location }}</span>
+        <span class="event-detail__where-text">{{ event.location }}</span>
       </div>
 
       <!-- Description -->
@@ -259,8 +259,12 @@ watch(
   transform: translate(-50%, -50%);
   z-index: var(--z-dialog);
   display: flex;
-  min-width: 400px;
-  max-width: 460px;
+  /* Fit the room the viewport has: on a 390px phone the old 400px floor pushed
+     the panel off both edges (460px wide at x=-35 for long content), cutting
+     off the body and the close button. Keep a 16px inset on a narrow screen and
+     the drawn 400–460px range on wider ones. */
+  min-width: min(400px, calc(100% - 2 * var(--gap-4)));
+  max-width: min(460px, calc(100% - 2 * var(--gap-4)));
   max-height: 80vh;
   overflow: hidden;
   background: var(--bg-1);
@@ -304,6 +308,7 @@ watch(
   font-weight: var(--weight-title);
   line-height: 1.1;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 
@@ -413,7 +418,13 @@ watch(
   gap: 0.55rem;
   margin-top: 1rem;
   font-size: var(--fs-md);
+  /* Meeting links and long compound words have no space to break at. */
+  overflow-wrap: anywhere;
   color: var(--ink);
+}
+
+.event-detail__where-text {
+  min-width: 0;
 }
 
 .event-detail__where-icon {
@@ -428,6 +439,7 @@ watch(
   line-height: 1.6;
   color: var(--ink-2);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The day's other events */
@@ -467,7 +479,7 @@ watch(
 
 .event-detail__also-item:focus-visible {
   background: var(--bg-2);
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

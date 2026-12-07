@@ -15,7 +15,9 @@
     >
       <span class="status__line-label calvin-plugin-readout__label">
         <span v-if="isAlert(item)" class="calvin-plugin-lamp" />
-        <span v-if="iconFor(item)" class="status__icon">{{ iconFor(item) }}</span>
+        <span v-if="iconFor(item)" class="status__icon" aria-hidden="true">{{
+          iconFor(item)
+        }}</span>
         {{ labelFor(item) }}
       </span>
       <span class="status__line-value calvin-plugin-readout__value">
@@ -26,10 +28,10 @@
   </ul>
 
   <!-- row: inline instrument strip with hairline dividers (statusbar default) -->
-  <span v-else-if="layout === 'row'" ref="rowEl" class="status status--row">
+  <span v-else-if="layout === 'row'" class="status status--row">
     <span v-for="(item, i) in items" :key="i" class="status__cell" :class="readoutClass(item)">
       <span v-if="isAlert(item)" class="calvin-plugin-lamp" />
-      <span v-if="iconFor(item)" class="status__icon">{{ iconFor(item) }}</span>
+      <span v-if="iconFor(item)" class="status__icon" aria-hidden="true">{{ iconFor(item) }}</span>
       <span v-if="labelFor(item)" class="status__cell-label calvin-plugin-readout__label">
         <span class="status__cell-text">{{ labelFor(item) }}</span>
       </span>
@@ -50,7 +52,9 @@
     >
       <span class="calvin-plugin-readout__label">
         <span v-if="isAlert(item)" class="calvin-plugin-lamp" />
-        <span v-if="iconFor(item)" class="status__icon">{{ iconFor(item) }}</span>
+        <span v-if="iconFor(item)" class="status__icon" aria-hidden="true">{{
+          iconFor(item)
+        }}</span>
         {{ labelFor(item) }}
       </span>
       <span v-if="hasValue(item)" class="calvin-plugin-readout__value">
@@ -67,12 +71,15 @@
 // Schema:
 //   kind: "status"
 //   layout: "tile" | "row" | "list"   (default: "tile" in panels, "row" in the statusbar)
+//              "row" is the statusbar's strip. Its names-before-values weights
+//              come from the clock bar's fit pass, so a row drawn anywhere else
+//              shrinks its cells equally.
 //   data_path: JSON path scoping the payload; an array yields one item per
 //              element, anything else yields a single item
 //   item: { icon, label, value, unit, status } — each key also accepts a
 //         `<key>_path` variant resolved against the item, plus `value_format`.
 //         status values: "ok" (renders monochrome) | "warn" | "error"
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from "vue";
+import { computed, ref } from "vue";
 import { resolvePath } from "../../../utils/jsonPath";
 import { applyFormat } from "../../../utils/formatters";
 import { useFitScroll } from "../../../composables/useFitScroll.js";
@@ -138,66 +145,6 @@ function isAlert(item) {
   return s === "warn" || s === "error";
 }
 
-// Names before values, across every tile on a bar (calvin-r7lb). Flex shrinks
-// each item in proportion to its shrink factor times its width, so a tile whose
-// factor is (width of its names / width of the tile) gives up exactly its names'
-// worth first. Measured from the natural (unclipped) content, so it does not
-// move while the tile is being squeezed.
-const rowEl = ref(null);
-let observer = null;
-
-function naturalWidth(el) {
-  return el ? el.scrollWidth : 0;
-}
-
-function applyShrink() {
-  const row = rowEl.value;
-  if (!row) return;
-  let names = 0;
-  let total = 0;
-  for (const cell of row.querySelectorAll(".status__cell")) {
-    const style = getComputedStyle(cell);
-    const chrome =
-      parseFloat(style.paddingLeft) +
-      parseFloat(style.paddingRight) +
-      parseFloat(style.borderLeftWidth);
-    const label = cell.querySelector(".status__cell-label");
-    const text = cell.querySelector(".status__cell-text");
-    const value = cell.querySelector(".status__cell-value");
-    const labelWidth = text ? naturalWidth(text) + (label.clientWidth - text.clientWidth) : 0;
-    const gap = label && value ? parseFloat(style.columnGap) || 0 : 0;
-    const cellWidth = chrome + labelWidth + gap + naturalWidth(value);
-    names += labelWidth;
-    total += cellWidth;
-    // The same weighting between the cells of one tile, so a name in any cell
-    // goes before a value in any other.
-    const cellFactor = cellWidth > 0 ? Math.max((labelWidth / cellWidth) * 100, 1).toFixed(2) : "1";
-    if (cell.style.getPropertyValue("--cell-shrink") !== cellFactor) {
-      cell.style.setProperty("--cell-shrink", cellFactor);
-    }
-  }
-  // Scaled to 1-100: only the ratio between tiles matters, but flex-shrink
-  // factors that sum to less than 1 make the browser squeeze only part of the
-  // overflow.
-  const factor = total > 0 ? Math.max((names / total) * 100, 1).toFixed(2) : "1";
-  if (row.style.getPropertyValue("--tile-shrink") !== factor) {
-    row.style.setProperty("--tile-shrink", factor);
-    // In the editor a tile is a chip that is itself the flex item.
-    row.closest(".clock-bar-chip")?.style.setProperty("--tile-shrink", factor);
-  }
-}
-
-onMounted(() => {
-  applyShrink();
-  if (typeof ResizeObserver !== "undefined" && rowEl.value) {
-    observer = new ResizeObserver(applyShrink);
-    observer.observe(rowEl.value);
-  }
-  document.fonts?.ready?.then(applyShrink);
-});
-onUpdated(() => nextTick(applyShrink));
-onBeforeUnmount(() => observer?.disconnect());
-
 function readoutClass(item) {
   const s = statusFor(item);
   if (s === "warn") return "calvin-plugin-readout--warn";
@@ -226,7 +173,8 @@ function readoutClass(item) {
 
 /* A row in a bar gives way before it overlaps its neighbour: every cell can
    shrink, the name (label) truncates with an ellipsis first and the value only
-   after that (calvin-r7lb). */
+   after that (calvin-r7lb). The bar's fit pass sets the shrink weights and
+   marks what it leaves out (utils/clockBarFitDom.js). */
 .status__cell {
   display: inline-flex;
   align-items: baseline;
@@ -249,6 +197,10 @@ function readoutClass(item) {
   text-overflow: ellipsis;
 }
 
+.status__cell-text[data-fit-sliver] {
+  visibility: hidden;
+}
+
 .status__cell-value {
   min-width: 0;
   flex: 0 1 auto;
@@ -266,6 +218,34 @@ function readoutClass(item) {
 
 .status__cell + .status__cell {
   border-left: 1px solid var(--line-soft);
+}
+
+/* CLV-514: the first and last cells still drawn take the edge spacing, so a
+   dropped cell leaves no divider or gap behind. */
+.status__cell[data-fit-lead] {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.status__cell[data-fit-tail] {
+  padding-right: 0;
+}
+
+/* While the fit pass measures, every cell has an inner cell's spacing and its
+   natural size. */
+.status__cell.status__cell[data-fit-measure] {
+  flex: none;
+  padding: 0 0.65rem;
+  border-left: 1px solid var(--line-soft);
+}
+
+.status__cell[data-fit-measure] > * {
+  flex: none;
+}
+
+.status--row[data-fit-dropped],
+.status__cell[data-fit-dropped] {
+  display: none;
 }
 
 /* Scale the microlabel with content only in a scaled panel — StatusRenderer also

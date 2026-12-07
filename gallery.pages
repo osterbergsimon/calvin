@@ -1,0 +1,7 @@
+# What design-shots shoots. See DESIGN.md.
+# Dev-only UI gallery (frontend/src/dev/UiGallery.vue).
+ui-gallery /ui-gallery.html
+# Plugin renderer gallery, statusbar strips included.
+renderers /renderer-gallery.html
+# The Screens category's editors, every state.
+screen-editors /ui-gallery.html?section=screens

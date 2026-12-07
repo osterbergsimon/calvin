@@ -252,6 +252,19 @@ describe("StatusRenderer", () => {
     });
     expect(wrapper.findAll(".status__cell")).toHaveLength(0);
   });
+
+  it("hides the decorative status icon from screen readers (L22)", () => {
+    const wrapper = mount(StatusRenderer, {
+      props: {
+        schema: { kind: "status", item: { icon: "⚡", label: "Power", value: "120", unit: "W" } },
+        data: {},
+      },
+    });
+
+    const icon = wrapper.get(".status__icon");
+    expect(icon.text()).toBe("⚡");
+    expect(icon.attributes("aria-hidden")).toBe("true");
+  });
 });
 
 describe("CardGrid", () => {
@@ -276,7 +289,7 @@ describe("CardGrid", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
     const cards = wrapper.findAll(".card-grid__card");
     expect(cards).toHaveLength(2);
-    expect(wrapper.classes()).toContain("calvin-plugin-grid");
+    expect(wrapper.find(".card-grid__grid").classes()).toContain("calvin-plugin-grid");
     // The cards are the shared block; the class is the fit-clamp's hook.
     expect(cards[0].classes()).toContain("card");
     expect(cards[0].text()).toContain("dinner");
@@ -286,7 +299,7 @@ describe("CardGrid", () => {
 
   it("applies fixed column count", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
-    expect(wrapper.attributes("style") || "").toContain("repeat(2, 1fr)");
+    expect(wrapper.find(".card-grid__grid").attributes("style") || "").toContain("repeat(2, 1fr)");
   });
 
   it("auto-square columns scale with item count", () => {
@@ -296,20 +309,26 @@ describe("CardGrid", () => {
         data: { days: new Array(9).fill({ date: "x", meals: [] }) },
       },
     });
-    expect(wrapper.attributes("style") || "").toContain("repeat(3, 1fr)");
+    expect(wrapper.find(".card-grid__grid").attributes("style") || "").toContain("repeat(3, 1fr)");
   });
 
-  it("marks rows as clickable when click_url_path resolves", () => {
+  it("puts a clickable row's content in a real button, and keeps a plain row plain", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
     const items = wrapper.findAll(".card-grid__item");
     expect(items[0].classes()).toContain("card-grid__item--clickable");
-    expect(items[0].classes()).toContain("calvin-plugin-clickable");
+    expect(items[0].classes()).not.toContain("calvin-plugin-clickable");
+    const button = items[0].find("button");
+    expect(button.exists()).toBe(true);
+    expect(button.attributes("type")).toBe("button");
+    expect(button.classes()).toContain("calvin-plugin-clickable");
+    expect(button.text()).toContain("Pasta");
     expect(items[1].classes()).not.toContain("card-grid__item--clickable");
+    expect(items[1].find("button").exists()).toBe(false);
   });
 
   it("marks the grid as a fit-scroll container", () => {
     const wrapper = mount(CardGrid, { props: { schema, data: mealData } });
-    expect(wrapper.find(".card-grid").classes()).toContain("calvin-plugin-scroll-shade");
+    expect(wrapper.find(".card-grid__grid").classes()).toContain("calvin-plugin-scroll-shade");
   });
 });
 
@@ -336,6 +355,36 @@ describe("ItemList", () => {
     expect(wrapper.text()).toContain("world");
     expect(wrapper.find("ul").classes()).toContain("calvin-plugin-list");
     expect(wrapper.find(".item-list__row").classes()).toContain("calvin-plugin-row");
+  });
+
+  it("wraps only a clickable row's content in a button", () => {
+    const wrapper = mount(ItemList, {
+      props: {
+        schema: {
+          kind: "item-list",
+          data_path: "$.items",
+          item: {
+            timestamp_path: "$.time",
+            label_path: "$.title",
+            value_path: "$.detail",
+            click_url_path: "$.url",
+          },
+        },
+        data: {
+          items: [
+            { time: "08:12", title: "Linked", detail: "opens", url: "https://svc.home/x" },
+            { time: "07:30", title: "Plain", detail: "inert" },
+          ],
+        },
+      },
+    });
+    const rows = wrapper.findAll(".item-list__row");
+    expect(rows[0].classes()).toContain("item-list__row--clickable");
+    const button = rows[0].find("button");
+    expect(button.exists()).toBe(true);
+    expect(button.classes()).toContain("calvin-plugin-clickable");
+    expect(button.text()).toContain("Linked");
+    expect(rows[1].find("button").exists()).toBe(false);
   });
 
   it("shows empty state when items is empty", () => {
@@ -380,6 +429,8 @@ describe("ImageWithCaption", () => {
       },
     });
     expect(wrapper.find("img").attributes("src")).toBe("https://example.test/pic.jpg");
+    // The title is in the figcaption; the image is decorative (L12).
+    expect(wrapper.find("img").attributes("alt")).toBe("");
     expect(wrapper.text()).toContain("Sunrise");
     expect(wrapper.text()).toContain("Photo from yesterday.");
   });
@@ -426,6 +477,23 @@ describe("MetricDashboard", () => {
     expect(tiles[0].text()).toContain("21.5");
     expect(tiles[0].classes()).not.toContain("calvin-plugin-readout--warn");
     expect(tiles[1].classes()).toContain("calvin-plugin-readout--warn");
+  });
+
+  it("hides the decorative metric icon from screen readers (L22)", () => {
+    const wrapper = mount(MetricDashboard, {
+      props: {
+        schema: {
+          kind: "metric-dashboard",
+          data_path: "$.metrics",
+          tile: { icon: "🌡", label_path: "$.name", value_path: "$.value" },
+        },
+        data: { metrics: [{ name: "Temp", value: 21 }] },
+      },
+    });
+
+    const icon = wrapper.get(".metric-dashboard__icon");
+    expect(icon.text()).toBe("🌡");
+    expect(icon.attributes("aria-hidden")).toBe("true");
   });
 });
 
@@ -532,19 +600,16 @@ describe("CardGrid — footprint vars (calvin-fub)", () => {
 
   it("drives the auto-fit min-width from --card-min (fallback = schema min)", () => {
     const wrapper = mount(CardGrid, { props: { schema, data } });
-    const grid = wrapper.find(".card-grid");
+    const grid = wrapper.find(".card-grid__grid");
     // The grid-template-columns must reference the CSS var so a region can override it.
     expect(grid.attributes("style")).toContain("var(--card-min");
     expect(grid.attributes("style")).toContain("220px"); // schema fallback preserved
   });
 
-  it("rows never shrink below the card's height and share spare space (guards row-collapse and short content)", () => {
+  it("sizes each row to its tallest card and never stretches to fill the region", () => {
     const wrapper = mount(CardGrid, { props: { schema, data } });
-    // The max-content floor stops the grid from squishing rows to title height
-    // under space pressure (the fit-clamp then sees overflow); the 1fr ceiling
-    // stretches the rows to fill a region taller than its cards.
-    expect(wrapper.find(".card-grid").attributes("style")).toContain(
-      "grid-auto-rows: minmax(max-content, 1fr)"
+    expect(wrapper.find(".card-grid__grid").attributes("style")).toContain(
+      "grid-auto-rows: max-content"
     );
   });
 });
@@ -572,5 +637,20 @@ describe("IframeRenderer", () => {
       props: { schema: { kind: "iframe", url: "https://example.test/literal" }, data: null },
     });
     expect(wrapper.find("iframe").attributes("src")).toBe("https://example.test/literal");
+  });
+
+  it("titles the frame with the plugin's title, else Web page", () => {
+    const titled = mount(IframeRenderer, {
+      props: {
+        schema: { kind: "iframe", url: "https://example.test/x", title: "Family calendar" },
+        data: null,
+      },
+    });
+    expect(titled.find("iframe").attributes("title")).toBe("Family calendar");
+
+    const untitled = mount(IframeRenderer, {
+      props: { schema: { kind: "iframe", url: "https://example.test/x" }, data: null },
+    });
+    expect(untitled.find("iframe").attributes("title")).toBe("Web page");
   });
 });

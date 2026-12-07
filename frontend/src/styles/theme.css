@@ -13,6 +13,9 @@
      useTheme sets --focus from the selected theme's accent; the edge/glow are
      derived from it so a theme only needs to change --focus. */
   --focus: #e08a1e;
+  /* The focus ring is darker than the accent in the light theme so it clears
+     3:1 on every surface; --focus stays for fills, selection and the bar. */
+  --focus-ring: color-mix(in srgb, var(--focus) 75%, var(--ink));
   /* Text and glyphs that sit ON a solid tone fill. `--*-ink` is the readable
      ink for each filled tone (button, badge, toggle knob, active tab) and
      `--*-text` is the readable ink when the tone itself is used as TEXT on a
@@ -265,9 +268,10 @@
   /* Calendar chips are painted in a user-chosen calendar colour, so their
      ink and separators are fixed light-on-colour (see CalendarEventItem).
      Light chips (yellow, mint, …) take the dark ink instead: useEventHelpers
-     picks between the two by the colour's luminance. */
+     picks between the two by the colour's luminance. The dark ink is pure
+     black: only then does every possible fill clear 4.5:1 with one of the two. */
   --on-event-ink: #ffffff;
-  --on-event-ink-dark: #10151a;
+  --on-event-ink-dark: #000000;
   /* QR codes are read by cameras: always dark modules on a light quiet zone. */
   --qr-surface: #ffffff;
   /* mask-image needs a fully opaque stop; it is alpha, not colour. */
@@ -285,6 +289,7 @@
   --ink-2: #9aa7b0;
   --ink-3: #818d96;
   --focus: #f3b052;
+  --focus-ring: var(--focus);
   --focus-ink: #151c21;
   --focus-text: #efcd9a;
   --focus-glow: color-mix(in srgb, var(--focus) 32%, transparent);
@@ -308,6 +313,14 @@
   --event-6: #2f6993;
   --event-7: #372f93;
   --event-8: #932f93;
+}
+
+/* The "today" mark (calendar cell, card-grid card). Declared on .dark too, so a
+   dark subtree derives it from its own accent. A theme may set either key. */
+:root,
+.dark {
+  --today-edge: var(--focus);
+  --today-tint: color-mix(in srgb, var(--focus) 12%, var(--bg-1));
 }
 
 /* Apply theme variables globally */

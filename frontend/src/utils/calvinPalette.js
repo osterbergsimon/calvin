@@ -39,7 +39,7 @@ export const CALVIN_PALETTE = {
     "scrim-solid": "#000000",
     "on-scrim": "#ffffff",
     "on-event-ink": "#ffffff",
-    "on-event-ink-dark": "#10151a",
+    "on-event-ink-dark": "#000000",
     "qr-surface": "#ffffff",
     "mask-opaque": "#000000",
   },

@@ -86,7 +86,28 @@ const onKey = e => {
   color: var(--focus-ink);
 }
 .seg__btn:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+/* High Contrast flattens the selected fill; system colours keep the chosen
+   segment readable. Left to the browser's adjustment, Chromium lays a plate in
+   the page's Canvas colour behind text on any fill that is not Canvas (and its
+   `Highlight` is the translucent selection colour), so a label painted in the
+   fill's own text colour sits on a plate the same colour as itself and vanishes
+   (calvin-6apt). Opting this one segment out of the adjustment draws the pair
+   as written: `SelectedItem`/`SelectedItemText` are opaque and paired, and
+   Highlight is the fallback for an engine without them. Opting out frees the
+   focus outline from the adjustment too, so it names its system colour. */
+@media (forced-colors: active) {
+  .seg__btn.on {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    background: SelectedItem;
+    color: SelectedItemText;
+  }
+  .seg__btn.on:focus-visible {
+    outline-color: Highlight;
+  }
 }
 </style>

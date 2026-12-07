@@ -237,6 +237,27 @@ describe("resolveClockBarDesign — stored design", () => {
     expect(design.hidden).not.toContain("status");
   });
 
+  it("puts a fixed part missing from both zones and the shelf on the Not shown shelf", () => {
+    const design = shape(
+      resolveClockBarDesign(
+        config({
+          clockBarDesign: stored({
+            zones: {
+              left: ["logo", "room", "pageDots"],
+              center: ["time"],
+              right: ["tiles", "status"],
+            },
+            hidden: [],
+          }),
+        }),
+        []
+      )
+    );
+
+    expect(design.zones.center).not.toContain("date");
+    expect(design.hidden).toEqual(["date"]);
+  });
+
   it("drops unknown ids, including a deleted instance", () => {
     const design = shape(
       resolveClockBarDesign(
@@ -335,6 +356,175 @@ describe("buildClockBarDesign", () => {
     const design = buildClockBarDesign(resolved);
 
     expect(design.horizontal.zones.right).toEqual(["tiles", "status"]);
+  });
+
+  it("does not drag the other tiles when one moves to another zone (calvin-hn5i)", () => {
+    const services = [tile("a"), tile("b"), tile("c")];
+    const resolved = resolveClockBarDesign(config({}), services);
+    resolved.horizontal.zones.center = ["tile:a", "time"];
+    resolved.horizontal.zones.right = ["tile:b", "tile:c", "status"];
+
+    const design = buildClockBarDesign(resolved);
+
+    expect(design.horizontal.zones.center).toEqual(["tile:a", "time"]);
+    expect(design.horizontal.zones.right).toEqual(["tiles", "status"]);
+
+    const again = resolveClockBarDesign(config({ clockBarDesign: design }), services);
+    expect(again.horizontal.zones.center).toEqual(["tile:a", "time"]);
+    expect(again.horizontal.zones.right).toEqual(["tile:b", "tile:c", "status"]);
+  });
+
+  describe.each([
+    ["horizontal", "left", "center", "right"],
+    ["vertical", "top", "middle", "bottom"],
+  ])("with no tile left in the %s default zone", (name, first, middle, last) => {
+    const services = [tile("a"), tile("b"), tile("c")];
+    const tokens = ["tile:a", "tile:b", "tile:c"];
+    const reload = (design, list) =>
+      shape(resolveClockBarDesign(config({ clockBarDesign: design }), list), name);
+
+    it("moves the placeholder along when one other zone holds all the shown tiles", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[middle] = ["time", ...tokens];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[middle]).toEqual(["time", "tiles"]);
+      expect(design[name].zones[last]).toEqual(["status"]);
+      const again = reload(design, [...services, tile("new")]);
+      expect(again.zones[middle]).toEqual(["time", ...tokens, "tile:new"]);
+      expect(again.zones[last]).toEqual(["status"]);
+    });
+
+    it("keeps a stored placeholder through an unrelated edit", () => {
+      const stored = defaultClockBarDesign();
+      stored[name].zones[first] = ["tiles"];
+      stored[name].zones[last] = ["status"];
+      const resolved = resolveClockBarDesign(config({ clockBarDesign: stored }), services);
+      resolved[name].tileSize = "l";
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[first]).toEqual(["tiles"]);
+      const again = reload(design, [...services, tile("new")]);
+      expect(again.zones[first]).toEqual([...tokens, "tile:new"]);
+      expect(again.zones[last]).toEqual(["status"]);
+    });
+
+    it("keeps the placeholder before Status & menu when the tiles are split", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[first].push("tile:a");
+      resolved[name].zones[middle] = ["time", "tile:b", "tile:c"];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+      const same = reload(design, services);
+      expect(same.zones[first]).toEqual(resolved[name].zones[first]);
+      expect(same.zones[middle]).toEqual(["time", "tile:b", "tile:c"]);
+      expect(same.zones[last]).toEqual(["status"]);
+      expect(reload(design, [...services, tile("new")]).zones[last]).toEqual([
+        "tile:new",
+        "status",
+      ]);
+      expect(
+        buildClockBarDesign(resolveClockBarDesign({ clockBarDesign: design }, services))
+      ).toEqual(design);
+    });
+
+    it("keeps the placeholder before Status & menu when the other zone cannot be compressed", () => {
+      const resolved = resolveClockBarDesign(config({}), services);
+      resolved[name].zones[middle] = ["tile:c", "tile:a", "tile:b"];
+      resolved[name].zones[last] = ["status"];
+
+      const design = buildClockBarDesign(resolved);
+
+      expect(design[name].zones[middle]).toEqual(["tile:c", "tile:a", "tile:b"]);
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+    });
+
+    it("leaves an explicitly shown flag-off tile explicit instead of compressing it (CLV-518)", () => {
+      const list = [tile("a"), tile("b"), tile("c", { show_in_statusbar: false })];
+      const stored = defaultClockBarDesign();
+      stored[name].zones[middle] = ["time", ...tokens];
+      stored[name].zones[last] = ["tiles", "status"];
+
+      // The design lists tile:c, so it is shown even though its own flag is off.
+      const resolved = reload(stored, list);
+      expect(resolved.hidden).not.toContain("tile:c");
+
+      const design = buildClockBarDesign({ [name]: resolved });
+
+      expect(design[name].zones[middle]).toEqual(["time", ...tokens]);
+      expect(design[name].zones[last]).toEqual(["tiles", "status"]);
+
+      // Reopening or saving must not hide the tile: the round trip stays stable.
+      const again = reload(design, list);
+      expect(again.zones[middle]).toEqual(["time", ...tokens]);
+      expect(again.hidden).not.toContain("tile:c");
+
+      // A new instance still lands in the default zone, as before.
+      expect(reload(design, [...list, tile("new")]).zones[last]).toEqual(["tile:new", "status"]);
+    });
+  });
+
+  describe.each([
+    ["horizontal", "right"],
+    ["vertical", "bottom"],
+  ])("with the tiles in the %s default zone", (name, last) => {
+    const services = [tile("a"), tile("b"), tile("c", { show_in_statusbar: false })];
+    const tokens = ["tile:a", "tile:b", "tile:c"];
+
+    it("keeps the placeholder through an unrelated edit and puts a new instance before Status & menu (CLV-518)", () => {
+      const stored = defaultClockBarDesign();
+      stored[name].zones[last] = [...tokens, "tiles", "status"];
+
+      // The design lists tile:c, so it shows even though its own flag is off;
+      // a new instance already lands before Status & menu.
+      const resolved = shape(
+        resolveClockBarDesign(config({ clockBarDesign: stored }), services),
+        name
+      );
+      expect(resolved.zones[last]).toEqual([...tokens, "status"]);
+      expect(resolved.hidden).not.toContain("tile:c");
+      expect(
+        shape(
+          resolveClockBarDesign(config({ clockBarDesign: stored }), [...services, tile("new")]),
+          name
+        ).zones[last]
+      ).toEqual([...tokens, "tile:new", "status"]);
+
+      // An unrelated edit keeps the ids explicit and the placeholder before
+      // Status & menu instead of dropping it.
+      resolved.tileSize = "l";
+      const design = buildClockBarDesign({ [name]: resolved });
+      expect(design[name].zones[last]).toEqual([...tokens, "tiles", "status"]);
+
+      // Reopening keeps the flag-off tile and the next instance still lands
+      // before Status & menu.
+      const fresh = shape(
+        resolveClockBarDesign(config({ clockBarDesign: design }), [...services, tile("new")]),
+        name
+      );
+      expect(fresh.zones[last]).toEqual([...tokens, "tile:new", "status"]);
+      expect(fresh.hidden).not.toContain("tile:c");
+    });
+  });
+
+  it("does not add a second placeholder while the plugins are still loading", () => {
+    const stored = defaultClockBarDesign();
+    stored.horizontal.zones.left = ["tiles"];
+    stored.horizontal.zones.right = ["status"];
+    const resolved = resolveClockBarDesign(config({ clockBarDesign: stored }), [], {
+      servicesLoaded: false,
+    });
+
+    const design = buildClockBarDesign(resolved);
+
+    expect(design.horizontal.zones.left).toEqual(["tiles"]);
+    expect(design.horizontal.zones.right).toEqual(["status"]);
   });
 
   it("keeps a pinned tile explicit when its order no longer matches the instance order", () => {
@@ -449,7 +639,12 @@ describe("clock bar design — review fixes", () => {
 
     expect(saved.horizontal.zones.left).toEqual(["tile:a"]);
     expect(saved.horizontal.zones.right).toEqual(["tiles", "status"]);
-    expect(saved.horizontal.hidden).toEqual(["tile:z"]);
+    expect(saved.horizontal.hidden).toEqual(["tile:z", "logo", "room", "pageDots", "date"]);
+
+    const again = resolveClockBarDesign(config({ clockBarDesign: saved }), [], {
+      servicesLoaded: false,
+    });
+    expect(buildClockBarDesign(again)).toEqual(saved);
   });
 
   it("drops a deleted instance once the services list is loaded (item 6)", () => {
@@ -458,7 +653,7 @@ describe("clock bar design — review fixes", () => {
     });
     const saved = buildClockBarDesign(resolved);
     expect(saved.horizontal.zones.left).toEqual([]);
-    expect(saved.horizontal.hidden).toEqual([]);
+    expect(saved.horizontal.hidden).toEqual(["logo", "room", "pageDots", "date"]);
   });
 
   it("falls back to the default font size for a legacy 0, as before (item 11)", () => {

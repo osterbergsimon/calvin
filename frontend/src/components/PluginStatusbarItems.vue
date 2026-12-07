@@ -10,6 +10,7 @@
         :key="`${service.id}:${retryKey}`"
         :service-id="service.id"
         :schema="service.statusbar_schema"
+        :data-fit-tile="service.id"
       />
     </div>
   </div>
@@ -167,6 +168,11 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* Every tile in this group was left out of a crowded bar (CLV-514). */
+.plugin-statusbar-items.plugin-statusbar-items[data-fit-dropped] {
+  display: none;
 }
 
 .plugin-statusbar-items.ghost {

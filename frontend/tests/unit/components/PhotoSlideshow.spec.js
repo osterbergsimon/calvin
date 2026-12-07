@@ -84,7 +84,7 @@ describe("PhotoSlideshow", () => {
       const wrapper = createWrapper();
 
       expect(wrapper.find(".loading").exists()).toBe(true);
-      expect(wrapper.find(".loading").text()).toContain("Loading images...");
+      expect(wrapper.find(".loading").text()).toContain("Loading photos…");
     });
 
     it("should show placeholder when no images available", () => {
@@ -120,6 +120,8 @@ describe("PhotoSlideshow", () => {
       expect(wrapper.find(".photo-container").exists()).toBe(true);
       expect(wrapper.find(".photo-image").exists()).toBe(true);
       expect(wrapper.find(".photo-image").attributes("src")).toBe("/api/images/1?w=640");
+      // The frame is ambient: the photo carries no name of its own (L12).
+      expect(wrapper.find(".photo-image").attributes("alt")).toBe("");
     });
 
     it("keeps raw error text off the wall (CLV-63)", () => {
@@ -192,22 +194,22 @@ describe("PhotoSlideshow", () => {
   });
 
   describe("Image Display", () => {
-    it("should display image with correct alt text", () => {
+    it("keeps the photo decorative, whatever its filename (L12)", () => {
       const image = createImage({ filename: "vacation.jpg" });
       imagesStore.currentImage = image;
       const wrapper = createWrapper();
 
       const img = wrapper.find(".photo-image");
-      expect(img.attributes("alt")).toBe("vacation.jpg");
+      expect(img.attributes("alt")).toBe("");
     });
 
-    it("should use default alt text when filename not available", () => {
+    it("stays decorative when the photo has no filename", () => {
       const image = createImage({ filename: null });
       imagesStore.currentImage = image;
       const wrapper = createWrapper();
 
       const img = wrapper.find(".photo-image");
-      expect(img.attributes("alt")).toBe("Photo");
+      expect(img.attributes("alt")).toBe("");
     });
   });
 
@@ -293,10 +295,28 @@ describe("PhotoSlideshow", () => {
 
       const backdrop = wrapper.find("img.photo-backdrop--full");
       expect(backdrop.exists()).toBe(true);
-      // The display source, not the small Standard thumbnail.
-      expect(backdrop.attributes("src")).toBe("/api/images/1?w=1920");
+      // The 640 px bucket: a 28 px blur of a 2560 px source shows no extra detail.
+      expect(backdrop.attributes("src")).toBe("/api/images/1?w=640");
       expect(wrapper.find(".photo-backdrop--soft").exists()).toBe(false);
     });
+
+    it.each(["full", "standard"])(
+      "loads the photo first and its backdrop last (%s effects)",
+      async effects => {
+        document.documentElement.setAttribute("data-effects", effects);
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: 1920 });
+        imagesStore.currentImage = createImage({ width: 1000, height: 1500 });
+        const wrapper = createWrapper({ fit: "smart" });
+        await setContainer(wrapper, 1600, 900);
+
+        expect(wrapper.find("img.photo-image").attributes("fetchpriority")).toBe("high");
+        const backdrop = wrapper.find(
+          effects === "full" ? "img.photo-backdrop--full" : "img.photo-backdrop__image"
+        );
+        expect(backdrop.exists()).toBe(true);
+        expect(backdrop.attributes("fetchpriority")).toBe("low");
+      }
+    );
 
     it("keeps the tiny thumbnail backdrop under standard effects", async () => {
       document.documentElement.setAttribute("data-effects", "standard");

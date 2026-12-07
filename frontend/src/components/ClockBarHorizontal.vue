@@ -1,12 +1,12 @@
 <template>
   <div
     v-if="shouldShow"
+    ref="barEl"
     class="clock-bar-horizontal"
-    :class="[`position-${position}`, { 'is-live': !editable }]"
+    :class="[`position-${position}`, { 'is-live': !editable, 'is-phone-preview': phonePreview }]"
     :style="{ padding: barPaddingStyle }"
-    role="status"
-    aria-label="Status bar"
-    aria-live="polite"
+    role="region"
+    aria-label="Clock bar"
   >
     <div class="clock-bar-outer">
       <div
@@ -80,12 +80,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useConfigStore } from "../stores/config";
 import { useKiosksStore } from "../stores/kiosks";
 import { useWebServicesStore } from "../stores/webServices";
 import { useClockBar } from "../composables/useClockBar";
 import { useBarServices } from "../composables/useBarServices";
+import { useClockBarFit } from "../composables/useClockBarFit";
 import { useKeyboardActions } from "../composables/useKeyboardActions";
 import { getActiveDashboardScreen } from "../utils/layout";
 import { getKioskId } from "../utils/kioskId";
@@ -143,9 +144,17 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  // The editor previews a screen narrow enough for the live bar's phone rule.
+  phonePreview: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-defineEmits(["select-part", "move-part"]);
+const emit = defineEmits(["select-part", "move-part", "fit-change"]);
+
+const barEl = ref(null);
+useClockBarFit(barEl, tiles => emit("fit-change", tiles));
 
 const configStore = useConfigStore();
 const webServicesStore = useWebServicesStore();
@@ -319,9 +328,9 @@ onMounted(() => {
 /* On a phone the bar cannot hold the wordmark, the room, the clock, the
    connection pill and the ⋯ menu on one line: the row ran past the screen and
    scrolled sideways, cutting the clock (CLV-66). The room name is the least
-   load-bearing piece there and still shows in Settings. The editor draws the bar
-   at its preview width and keeps every chip filled, so this is the live bar's
-   rule only. */
+   load-bearing piece there and still shows in Settings. The editor applies the
+   same rule when it previews a screen that narrow (.is-phone-preview), so its
+   tiles have the room they will have (CLV-514). */
 @media (--bp-phone) {
   .clock-bar-horizontal.is-live :deep(.clock-bar-room) {
     display: none;
@@ -335,6 +344,15 @@ onMounted(() => {
   .clock-bar-horizontal.is-live .clock-bar-outer {
     gap: var(--gap-2);
   }
+}
+
+.clock-bar-horizontal.is-phone-preview :deep(.clock-bar-chip[data-part-id="room"]),
+.clock-bar-horizontal.is-phone-preview :deep(.clock-bar-chip[data-part-id="pageDots"]) {
+  display: none;
+}
+
+.clock-bar-horizontal.is-phone-preview .clock-bar-outer {
+  gap: var(--gap-2);
 }
 
 .clock-bar-horizontal.position-between :deep(.clock-time) {

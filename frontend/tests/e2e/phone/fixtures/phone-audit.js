@@ -94,15 +94,15 @@ async function collectProblems(page, scope) {
         ) {
           const s = getComputedStyle(node);
           if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+          // Overflow clips to the ancestor's padding box, so measure the area
+          // actually left visible. A wholly-outside test misses a scroller with
+          // no height: the collapsed pages-editor sheet keeps its inspector in
+          // a 0px scroll area, yet scrollIntoView can still pull that hidden
+          // content up under the 64px peek, which then looks like a real cover.
           const nr = node.getBoundingClientRect();
-          if (
-            rect.bottom <= nr.top + 1 ||
-            rect.top >= nr.bottom - 1 ||
-            rect.right <= nr.left + 1 ||
-            rect.left >= nr.right - 1
-          ) {
-            return true;
-          }
+          const visibleW = Math.min(rect.right, nr.right) - Math.max(rect.left, nr.left);
+          const visibleH = Math.min(rect.bottom, nr.bottom) - Math.max(rect.top, nr.top);
+          if (visibleW <= 1 || visibleH <= 1) return true;
         }
         return false;
       };

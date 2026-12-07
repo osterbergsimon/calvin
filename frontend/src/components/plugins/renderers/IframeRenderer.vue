@@ -4,6 +4,7 @@
       v-if="url"
       ref="iframe"
       :src="url"
+      :title="schema.title || 'Web page'"
       class="iframe-renderer__frame"
       :class="{ 'iframe-renderer__frame--error': error }"
       frameborder="0"
@@ -32,14 +33,12 @@
     <div v-if="error" class="iframe-renderer__fallback">
       <Card
         class="iframe-renderer__fallback-card"
-        :title="frameBlock.blocked.value ? FRAME_BLOCKED_TITLE : `This site won't embed`"
+        :title="frameBlock.blocked.value ? FRAME_BLOCKED_TITLE : `This site won't open here`"
       >
         <InlineNote v-if="frameBlock.blocked.value" data-test="frame-blocked-body">
           {{ frameBlockedBody(frameBlock.sealed.value) }}
         </InlineNote>
-        <InlineNote v-else>
-          It blocks being shown inside another page (X-Frame-Options/CSP).
-        </InlineNote>
+        <InlineNote v-else>This site doesn't allow being shown inside Calvin.</InlineNote>
         <p v-if="url" class="iframe-renderer__url">{{ url }}</p>
         <div class="iframe-renderer__actions">
           <Button
@@ -50,17 +49,9 @@
           >
             Show QR code
           </Button>
-          <a
-            v-else-if="url"
-            :href="url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="iframe-renderer__open"
-          >
-            Open in new window
-          </a>
+          <ExternalLink v-else-if="url" :href="url">Open in a new window</ExternalLink>
           <Button v-if="!frameBlock.blocked.value" variant="secondary" @click="retry">
-            Retry
+            Try again
           </Button>
         </div>
       </Card>
@@ -75,10 +66,11 @@ import { resolvePath } from "../../../utils/jsonPath";
 import Button from "../../ui/Button.vue";
 import Card from "../../ui/Card.vue";
 import InlineNote from "../../ui/InlineNote.vue";
+import ExternalLink from "../../ui/ExternalLink.vue";
 import HandoffOverlay from "../overlays/HandoffOverlay.vue";
 import { isKioskDisplay } from "../../../utils/kioskId";
 import { isHttpUrl } from "../../../utils/safeUrl";
-import { kioskSandboxFor } from "../../../utils/kioskSandbox";
+import { frameSandboxFor } from "../../../utils/kioskSandbox";
 import { FRAME_BLOCKED_TITLE, frameBlockedBody } from "../../../utils/frameBlockedCopy";
 import { useFrameBlockDetection } from "../../../composables/useFrameBlockDetection";
 
@@ -98,12 +90,9 @@ const url = computed(() => {
   return safe(props.schema.url);
 });
 
-// A kiosk has no way back from a popup or a top-level navigation, so its frame
-// gets neither allow-popups nor allow-top-navigation, and a frame from Calvin's
-// own origin loses allow-same-origin too (see utils/kioskSandbox.js).
-const sandbox = computed(() =>
-  onKiosk ? kioskSandboxFor(url.value) : "allow-scripts allow-same-origin allow-forms allow-popups"
-);
+// No client lets a frame navigate Calvin; a kiosk also gets no popups, and a frame
+// from Calvin's own origin loses allow-same-origin everywhere (see utils/kioskSandbox.js).
+const sandbox = computed(() => frameSandboxFor(url.value, { kiosk: onKiosk }));
 
 // The QR action must not cover a permanent display. On a kiosk it shows for a few
 // seconds after the page loads (a site that refuses framing is only a blank
@@ -263,27 +252,5 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: var(--gap-inline);
-}
-
-/* A real link to the site (it leaves the page), so it stays an anchor; it is
-   styled as the doctrine's text link, never as a button. */
-.iframe-renderer__open {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-  font-family: var(--font-ui);
-  font-size: var(--text-body);
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.iframe-renderer__open:hover {
-  color: var(--focus-text);
-}
-
-.iframe-renderer__open:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 </style>

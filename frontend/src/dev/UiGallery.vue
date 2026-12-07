@@ -125,6 +125,308 @@
         </div>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-calendar-chip">
+        <h2 class="ui-gallery__heading">CalendarEventItem</h2>
+        <p class="ui-gallery__note">
+          The calendar event chip. A day cell is a clipping boundary, so its focus ring sits
+          entirely inside the chip: the same ring is visible at every cell edge, in light and dark.
+        </p>
+
+        <h3 class="ui-gallery__group">States</h3>
+        <div class="ui-gallery__chip-grid">
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-default">
+            <span class="ui-gallery__chip-label">Default</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused">
+            <span class="ui-gallery__chip-label">Focused</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected">
+            <span class="ui-gallery__chip-label">Selected</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-selected
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused-selected">
+            <span class="ui-gallery__chip-label">Focused and selected</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+                is-selected
+              />
+            </div>
+          </div>
+          <div
+            class="ui-gallery__chip-cell ui-gallery__chip-cell--hover"
+            data-test="gallery-chip-focused-hover"
+          >
+            <span class="ui-gallery__chip-label">Focused, forced hover</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-long">
+            <span class="ui-gallery__chip-label">Long title</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.long"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day start</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.start"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day middle</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.middle"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell">
+            <span class="ui-gallery__chip-label">Multi-day end</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.end"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+              />
+            </div>
+          </div>
+          <div class="ui-gallery__chip-cell" data-test="gallery-chip-focused-multiday">
+            <span class="ui-gallery__chip-label">Multi-day middle, focused</span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.middle"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-focused
+              />
+            </div>
+          </div>
+        </div>
+
+        <h3 class="ui-gallery__group">Focused at the cell's top-right edge</h3>
+        <div class="ui-gallery__chip-edge-cell" data-test="gallery-chip-focused-edge">
+          <div class="ui-gallery__chip-events">
+            <CalendarEventItem
+              :event="galleryChipEvents.default"
+              :day-index="0"
+              :event-index="0"
+              :day-date="galleryChipDate"
+              is-focused
+            />
+          </div>
+        </div>
+
+        <!-- CLV-531: selection states. Newer than the full-page baselines, so
+             ui-gallery.spec.js hides this block from them (calvin-4qdt). -->
+        <div data-test="gallery-chip-selected-states">
+          <h3 class="ui-gallery__group">Selected, inside the cell</h3>
+          <div class="ui-gallery__chip-grid">
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, not selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-focused-middle">
+              <span class="ui-gallery__chip-label">Multi-day middle, focused and selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.middle"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-focused
+                  is-selected
+                />
+              </div>
+            </div>
+            <div class="ui-gallery__chip-cell" data-test="gallery-chip-selected-long">
+              <span class="ui-gallery__chip-label">Long title, selected</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.long"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+            <div
+              class="ui-gallery__chip-cell ui-gallery__chip-cell--hover"
+              data-test="gallery-chip-selected-hover"
+            >
+              <span class="ui-gallery__chip-label">Selected, forced hover</span>
+              <div class="ui-gallery__chip-events">
+                <CalendarEventItem
+                  :event="galleryChipEvents.default"
+                  :day-index="0"
+                  :event-index="0"
+                  :day-date="galleryChipDate"
+                  is-selected
+                />
+              </div>
+            </div>
+          </div>
+          <h3 class="ui-gallery__group">Selected at the cell's top-right edge</h3>
+          <div class="ui-gallery__chip-edge-cell" data-test="gallery-chip-selected-edge">
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                :event="galleryChipEvents.default"
+                :day-index="0"
+                :event-index="0"
+                :day-date="galleryChipDate"
+                is-selected
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-gallery__chip-overflow-block">
+          <h3 class="ui-gallery__group">Focused at the bottom of an overflowing day cell</h3>
+          <div
+            class="ui-gallery__chip-cell ui-gallery__chip-bottom-cell"
+            data-test="gallery-chip-focused-overflow"
+          >
+            <span class="ui-gallery__chip-label">
+              Focused last chip, the list clipped at the cell's bottom edge
+            </span>
+            <div class="ui-gallery__chip-events">
+              <CalendarEventItem
+                v-for="(event, index) in galleryOverflowChipEvents"
+                :key="event.id"
+                :event="event"
+                :day-index="0"
+                :event-index="index"
+                :day-date="galleryChipDate"
+                :is-focused="index === galleryOverflowChipEvents.length - 1"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ui-gallery__section" data-test="gallery-month-events">
+        <h2 class="ui-gallery__heading">CalendarRibbon and CalendarTimedEvent</h2>
+        <p class="ui-gallery__note">
+          The month view's all-day ribbons and timed rows. <code>.calendar-weeks</code> and the
+          day's list are clipping boundaries, so focus and selection are painted entirely inside the
+          row: the cells below are flush to the box, and every state stays whole at its edges, in
+          light and dark.
+        </p>
+
+        <h3 class="ui-gallery__group">Ribbons</h3>
+        <div class="ui-gallery__chip-grid">
+          <div
+            v-for="state in galleryRibbonStates"
+            :key="state.id"
+            class="ui-gallery__month-cell"
+            :data-test="`gallery-ribbon-${state.id}`"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__month-strip">
+              <CalendarRibbon
+                v-for="item in state.ribbons"
+                :key="item.ribbon.event.id"
+                :ribbon="item.ribbon"
+                :date="galleryChipDate"
+                :is-focused="item.focused"
+                :is-selected="item.selected"
+              />
+            </div>
+          </div>
+        </div>
+
+        <h3 class="ui-gallery__group">Timed events</h3>
+        <div class="ui-gallery__chip-grid">
+          <div
+            v-for="state in galleryTimedStates"
+            :key="state.id"
+            class="ui-gallery__month-cell"
+            :data-test="`gallery-timed-${state.id}`"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__month-timed">
+              <CalendarTimedEvent
+                :event="state.event"
+                :date="galleryChipDate"
+                :is-focused="state.focused"
+                :is-selected="state.selected"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-progress-bar">
         <h2 class="ui-gallery__heading">ProgressBar</h2>
         <p class="ui-gallery__note">
@@ -402,6 +704,50 @@
         </Tabs>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-event-detail-panel">
+        <h2 class="ui-gallery__heading">EventDetailPanel</h2>
+        <p class="ui-gallery__note">
+          The panel a calendar chip opens: the event colour runs down the spine, the time is the
+          hero, then the location, description and the day's other events. Each stage is a
+          containing block for the panel's fixed position, so the panel sizes to its stage as it
+          would to a screen of that width.
+        </p>
+
+        <h3 class="ui-gallery__group">Phone, a 390px stage (narrower only on a narrower screen)</h3>
+        <div class="ui-gallery__panel-grid">
+          <div
+            v-for="state in galleryPanelStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-${state.key}`"
+            data-panel-room="phone"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__panel-stage ui-gallery__panel-stage--phone">
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-gallery__panel-wide">
+          <h3 class="ui-gallery__group">
+            Wide screen, a full-row stage: 400px for short content, up to 460px for long
+          </h3>
+          <div
+            v-for="state in galleryPanelWideStates"
+            :key="state.key"
+            class="ui-gallery__panel-demo"
+            :data-test="`gallery-panel-wide-${state.key}`"
+            data-panel-room="wide"
+          >
+            <span class="ui-gallery__chip-label">{{ state.label }}</span>
+            <div class="ui-gallery__panel-stage">
+              <EventDetailPanel :event="galleryPanelEvents[state.key]" />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-dialog">
         <h2 class="ui-gallery__heading">Dialog</h2>
         <p class="ui-gallery__note">
@@ -495,9 +841,15 @@ import {
 } from "@mdi/js";
 import { GALLERY_MODE_OPTIONS, GALLERY_THEME_OPTIONS, galleryTheme } from "./galleryThemes.js";
 import Button from "../components/ui/Button.vue";
+import CalendarEventItem from "../components/CalendarEventItem.vue";
+import CalendarRibbon from "../components/CalendarRibbon.vue";
+import CalendarTimedEvent from "../components/CalendarTimedEvent.vue";
 import Card from "../components/ui/Card.vue";
 import ColourField from "../components/ui/ColourField.vue";
 import Dialog from "../components/ui/Dialog.vue";
+import EventDetailPanel from "../components/EventDetailPanel.vue";
+import { useCalendarStore } from "../stores/calendar";
+import { useConfigStore } from "../stores/config";
 import FieldTable from "../components/ui/FieldTable.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import InlineNote from "../components/ui/InlineNote.vue";
@@ -526,8 +878,17 @@ const requestedMode = params.get("mode");
 const themeName = ref(
   GALLERY_THEME_OPTIONS.some(option => option.value === requestedTheme) ? requestedTheme : "calvin"
 );
+// With no query, follow the OS colour scheme, so a plain gallery link and the
+// design-shots light/dark pass show the two modes.
+const prefersDark =
+  !requestedMode &&
+  !requestedTheme &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
 const mode = ref(
-  requestedMode === "dark" || (!requestedMode && requestedTheme === "dark") ? "dark" : "light"
+  requestedMode === "dark" || (!requestedMode && requestedTheme === "dark") || prefersDark
+    ? "dark"
+    : "light"
 );
 const preset = computed(() => galleryTheme(themeName.value, mode.value));
 
@@ -546,6 +907,291 @@ watch(
   },
   { immediate: true }
 );
+const galleryChipDate = new Date(2026, 10, 22);
+const galleryChipEvents = {
+  default: {
+    id: "gallery-chip-default",
+    title: "Dentist",
+    start: "2026-11-22T10:00:00",
+    end: "2026-11-22T11:00:00",
+    color: "#275f86",
+    _isMultiDay: false,
+    // CalendarView marks a single-day event as both start and end, which adds
+    // the two endcap margins that used to push a focused chip under the clip.
+    _isStart: true,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+  long: {
+    id: "gallery-chip-long",
+    title: "Dentist appointment with a deliberately long name",
+    start: "2026-11-22T14:00:00",
+    end: "2026-11-22T15:00:00",
+    color: "#275f86",
+    _isMultiDay: false,
+    _isStart: true,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+  start: {
+    id: "gallery-chip-start",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: true,
+    _isEnd: false,
+    _isMiddle: false,
+  },
+  middle: {
+    id: "gallery-chip-middle",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: false,
+    _isEnd: false,
+    _isMiddle: true,
+  },
+  end: {
+    id: "gallery-chip-end",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-24T00:00:00",
+    color: "#26844e",
+    _isMultiDay: true,
+    _isStart: false,
+    _isEnd: true,
+    _isMiddle: false,
+  },
+};
+// Month view stand-ins: a ribbon is placed by a week segment, a timed row by its
+// event. Fixed data, and the focused/selected props force each state.
+const galleryRibbonEvent = (id, over = {}) => ({
+  id: `gallery-ribbon-${id}`,
+  title: "School holiday",
+  color: "#26844e",
+  all_day: true,
+  start: "2026-11-22T00:00:00",
+  end: "2026-11-25T00:00:00",
+  ...over,
+});
+const galleryRibbon = (id, over = {}, eventOver = {}) => ({
+  event: galleryRibbonEvent(id, eventOver),
+  startCol: 0,
+  span: 3,
+  lane: 0,
+  continuesLeft: false,
+  continuesRight: false,
+  ...over,
+});
+const galleryRibbonStates = [
+  { id: "default", label: "Default", ribbons: [{ ribbon: galleryRibbon("default") }] },
+  {
+    id: "focused",
+    label: "Focused",
+    ribbons: [{ ribbon: galleryRibbon("focused"), focused: true }],
+  },
+  {
+    id: "selected",
+    label: "Selected",
+    ribbons: [{ ribbon: galleryRibbon("selected"), selected: true }],
+  },
+  {
+    id: "focused-selected",
+    label: "Focused and selected",
+    ribbons: [{ ribbon: galleryRibbon("focused-selected"), focused: true, selected: true }],
+  },
+  {
+    id: "continues-left",
+    label: "Continues from last week",
+    ribbons: [{ ribbon: galleryRibbon("continues-left", { continuesLeft: true }) }],
+  },
+  {
+    id: "continues-left-focused",
+    label: "Continues from last week, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-left-focused", { continuesLeft: true }),
+        focused: true,
+      },
+    ],
+  },
+  {
+    id: "continues-right-selected",
+    label: "Continues next week, selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-right-selected", { continuesRight: true }),
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "continues-both-focused-selected",
+    label: "Continues both ways, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("continues-both", { continuesLeft: true, continuesRight: true }),
+        focused: true,
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "long",
+    label: "Long title, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon(
+          "long",
+          {},
+          { title: "School holiday with a deliberately long name" }
+        ),
+        focused: true,
+      },
+    ],
+  },
+  {
+    id: "light-hue",
+    label: "Light event colour, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("light-hue", {}, { color: "#d9a520" }),
+        focused: true,
+        selected: true,
+      },
+    ],
+  },
+  {
+    id: "single-day",
+    label: "One day, narrow, focused",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("single-day", { span: 1 }, { title: "Bins" }),
+        focused: true,
+      },
+    ],
+  },
+];
+
+const galleryTimedEvent = (id, over = {}) => ({
+  id: `gallery-timed-${id}`,
+  title: "Dentist",
+  start: "2026-11-22T10:00:00",
+  end: "2026-11-22T11:00:00",
+  color: "#275f86",
+  ...over,
+});
+const galleryTimedStates = [
+  { id: "default", label: "Default", event: galleryTimedEvent("default") },
+  { id: "focused", label: "Focused", event: galleryTimedEvent("focused"), focused: true },
+  { id: "selected", label: "Selected", event: galleryTimedEvent("selected"), selected: true },
+  {
+    id: "focused-selected",
+    label: "Focused and selected",
+    event: galleryTimedEvent("focused-selected"),
+    focused: true,
+    selected: true,
+  },
+  {
+    id: "long",
+    label: "Long title, focused",
+    event: galleryTimedEvent("long", {
+      title: "Dentist appointment with a deliberately long name",
+    }),
+    focused: true,
+  },
+];
+// A day's list that overflows its cell, for the focused-at-the-bottom state.
+const galleryOverflowChipEvents = [
+  { ...galleryChipEvents.default, id: "gallery-chip-overflow-1", title: "Standup" },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-2",
+    title: "Dentist",
+    color: "#26844e",
+  },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-3",
+    title: "Lunch",
+    color: "#7d5ba6",
+  },
+  {
+    ...galleryChipEvents.default,
+    id: "gallery-chip-overflow-4",
+    title: "Design review",
+    color: "#a45c2a",
+  },
+];
+const galleryPanelDate = new Date(2026, 10, 22);
+const galleryPanelEvents = {
+  single: {
+    id: "gallery-panel-single",
+    title: "Dentist",
+    start: "2026-11-22T09:00:00",
+    end: "2026-11-22T10:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#275f86",
+    location: "Storgatan 4",
+    description: "Routine check-up. Bring the insurance card.",
+  },
+  "all-day": {
+    id: "gallery-panel-all-day",
+    title: "School holiday",
+    start: "2026-11-22T00:00:00",
+    end: "2026-11-22T23:59:59",
+    all_day: true,
+    source: "src-family",
+    color: "#26844e",
+  },
+  "multi-day": {
+    id: "gallery-panel-multi-day",
+    title: "Grandma visiting",
+    start: "2026-11-20T18:00:00",
+    end: "2026-11-22T11:00:00",
+    all_day: false,
+    source: "src-family",
+    color: "#7d5ba6",
+    location: "Home",
+  },
+  long: {
+    id: "gallery-panel-long",
+    title: "Long name with Donaudampfschifffahrtsgesellschaftskapitän",
+    start: "2026-11-22T14:00:00",
+    end: "2026-11-22T15:30:00",
+    all_day: false,
+    source: "src-family",
+    color: "#a45c2a",
+    location: `https://meet.example.com/j/${"a1b2c3d4e5".repeat(6)}`,
+    description:
+      "A deliberately long description so the body wraps several lines and keeps the day's other events in reach. Notes: https://docs.example.com/d/agenda-and-minutes-for-the-whole-spring-term",
+  },
+};
+const galleryPanelStates = [
+  { key: "single", label: "Single day, nothing else scheduled" },
+  { key: "all-day", label: "All day, with the day's other events" },
+  { key: "multi-day", label: "Multi-day range" },
+  { key: "long", label: "Long title, link and description" },
+];
+const galleryPanelWideStates = galleryPanelStates.filter(({ key }) =>
+  ["single", "long"].includes(key)
+);
+
+// The panel reads the day's events and the calendar name from the stores. Give
+// it a fixed day so every state renders the same and no source request goes out.
+const galleryCalendarStore = useCalendarStore();
+const galleryConfigStore = useConfigStore();
+galleryCalendarStore.sources = [{ id: "src-family", name: "Family", color: "#26844e" }];
+galleryCalendarStore.selectedDate = galleryPanelDate;
+galleryCalendarStore.dayEvents = [galleryPanelEvents.single];
+galleryCalendarStore.showAllDayEvents = true;
+galleryConfigStore.timeFormat = "24h";
+
 const text = ref("");
 const dialogOpen = ref(false);
 const dialogMode = ref("form");
@@ -686,10 +1332,138 @@ onMounted(syncGalleryColours);
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: var(--gap-group);
 }
+/* The event panel is position: fixed; a transformed ancestor becomes its
+   containing block, so the demo panel centres in its own stage rather than
+   covering the gallery. The panel keeps 16px from the stage's sides. */
+.ui-gallery__panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
+  gap: var(--gap-group);
+}
+.ui-gallery__panel-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+.ui-gallery__panel-wide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-group);
+  margin-top: var(--gap-group);
+}
+.ui-gallery__panel-wide > .ui-gallery__group {
+  margin: 0;
+}
+.ui-gallery__panel-stage {
+  position: relative;
+  height: 40rem;
+  overflow: hidden;
+  /* An outline, not a border: a border would take the room from the panel. */
+  outline: 1px solid var(--line);
+  background: var(--bg-0);
+  transform: translateZ(0);
+}
+/* A real phone's width. On a 390px screen the column is narrower than that, so
+   the stage bleeds out through the gallery's padding to the screen edges. */
+.ui-gallery__panel-stage--phone {
+  width: min(390px, 100vw);
+  margin-inline: calc(50% - min(195px, 50vw));
+}
 .ui-gallery__stack {
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);
+}
+/* A day cell's clipping boundary, without the calendar's own scoped styles:
+   the chip is flush to the events container's top and right, where the old
+   outward focus shadow was cut off. */
+.ui-gallery__chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--gap-group);
+}
+.ui-gallery__chip-cell,
+.ui-gallery__chip-edge-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: 0.2rem 0.3rem 0.3rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+}
+.ui-gallery__chip-edge-cell {
+  width: min(100%, 14rem);
+}
+/* Static stand-in for a week cell whose event list is scrolled to the bottom:
+   the first chip is clipped at the top and the focused last chip sits at the
+   bottom with its whole inset ring inside the cell (CLV-519). */
+.ui-gallery__chip-bottom-cell {
+  width: min(100%, 14rem);
+}
+/* The demo block's fixed height keeps the page's scroll height stable: a
+   fractional content height makes the full-page gallery snapshots flip
+   between two captured heights. */
+.ui-gallery__chip-overflow-block {
+  height: 200px;
+  overflow: hidden;
+}
+.ui-gallery__chip-bottom-cell .ui-gallery__chip-events {
+  height: 5rem;
+  justify-content: flex-end;
+  /* Six px between chips: the a11y floor's target-size rule needs a 24px safe
+     diameter, and the chip is 19.5px tall. */
+  gap: 6px;
+  padding-bottom: 2px;
+}
+/* Month view stand-ins for the calendar's own scoped containers: the week strip
+   (a grid with the month's lane height) and the day's timed list,
+   and the cell is flush to them on every side. */
+.ui-gallery__month-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: 0.2rem 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+.ui-gallery__month-cell > .ui-gallery__chip-label {
+  padding-inline: 0.3rem;
+}
+.ui-gallery__month-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-auto-rows: 0.95rem;
+  row-gap: 2px;
+  padding: 0.2rem 0 2px;
+  min-width: 0;
+}
+.ui-gallery__month-timed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.ui-gallery__chip-label {
+  font-family: var(--font-data);
+  font-size: var(--text-caption);
+  color: var(--ink-3);
+}
+.ui-gallery__chip-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  overflow: hidden;
+  overflow-x: clip;
+}
+/* Static stand-in for :hover in the gallery. The zero-specificity :where lets
+   the chip's own focused rule (transform: none) win, as it does for a real
+   hover, so the focused shot proves the ring is not scaled under the clip. */
+:where(.ui-gallery__chip-cell--hover) :deep(.event-item) {
+  transform: scale(1.02);
 }
 
 .ui-gallery__full-sheet {
@@ -727,6 +1501,9 @@ onMounted(syncGalleryColours);
   }
   .ui-gallery__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-gallery__panel-wide {
+    display: none;
   }
 }
 </style>

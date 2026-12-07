@@ -46,23 +46,27 @@
               @click="previousMonth"
             />
             <!-- The view is picked directly. A narrow region cannot fit three
-                 segments, so it gets the same choice in a SelectPill. -->
-            <SegmentedControl
-              v-if="!isNarrowHeader"
-              class="calendar-header__view-switch"
-              :model-value="viewMode"
-              :options="viewOptions"
-              :aria-label="viewSwitchLabel"
-              @update:model-value="setViewMode"
-            />
-            <SelectPill
-              v-else
-              class="calendar-header__view-switch"
-              :model-value="viewMode"
-              :options="viewOptions"
-              :aria-label="viewSwitchLabel"
-              @update:model-value="setViewMode"
-            />
+                 segments, so it gets the same choice in a SelectPill. The
+                 header's own width, measured at mount, picks one; a header with
+                 no width yet shows neither (CLV-524). -->
+            <template v-if="headerMeasured">
+              <SegmentedControl
+                v-if="!isNarrowHeader"
+                class="calendar-header__view-switch"
+                :model-value="viewMode"
+                :options="viewOptions"
+                :aria-label="viewSwitchLabel"
+                @update:model-value="setViewMode"
+              />
+              <SelectPill
+                v-else
+                class="calendar-header__view-switch"
+                :model-value="viewMode"
+                :options="viewOptions"
+                :aria-label="viewSwitchLabel"
+                @update:model-value="setViewMode"
+              />
+            </template>
             <IconButton
               size="custom"
               :icon="mdiChevronRight"
@@ -216,7 +220,7 @@
                       {{ getWeekNumberForDay(dayIndex) }}
                     </div>
                   </div>
-                  <div class="day-events">
+                  <div class="day-events" @transitionend="revealAfterTransition">
                     <CalendarEventItem
                       v-for="(event, eventIndex) in getVisibleEvents(day.events)"
                       :key="eventChipKey(day, event, eventIndex)"
@@ -570,11 +574,14 @@ const handleVisibilityChange = () => {
 // Load calendar sources on mount
 onMounted(async () => {
   if (typeof ResizeObserver !== "undefined") {
+    measureHeaderAtMount();
     headerObserver = new ResizeObserver(entries => {
       // contentRect is the cached measurement: no clientWidth read (which
-      // forces layout) per render or input event.
+      // forces layout) per render or input event. Always defer the delivery:
+      // the newest measurement must win even when it returns to the width
+      // already committed (CLV-524).
       const width = entries[0]?.contentRect?.width;
-      if (width > 0) headerWidth.value = width;
+      if (width > 0) applyHeaderWidth(width);
     });
     if (headerEl.value) headerObserver.observe(headerEl.value);
   }
@@ -602,6 +609,10 @@ onUnmounted(() => {
   densityObserver = null;
   headerObserver?.disconnect();
   headerObserver = null;
+  if (headerWidthFrame !== null) {
+    cancelAnimationFrame(headerWidthFrame);
+    headerWidthFrame = null;
+  }
   document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 
@@ -625,12 +636,52 @@ const selectedEvent = computed(() => calendarStore.selectedEvent);
 
 const calendarView = ref(null);
 // The header decides between segments and a pill from its OWN width, not the
-// viewport: a dashboard region can be narrow on a wide desktop screen. Until
-// the first measure lands, the viewport width is the best available guess.
+// viewport: a dashboard region can be narrow on a wide desktop screen. The
+// width is measured at mount; a header with no width yet holds the view
+// selector until the observer reports one, so a wide viewport guess never
+// paints the wrong control over a narrow region (CLV-524). With no
+// ResizeObserver there is nothing to wait for, so the viewport is the fallback.
 const headerEl = ref(null);
+const headerMeasured = ref(typeof ResizeObserver === "undefined");
 const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
+let headerWidthFrame = null;
 const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
+// One synchronous read at mount, before the first paint: waiting for the
+// observer's frame painted a header without its selector, which then jumped
+// (calvin-4cwc). Content width, to match the observer's contentRect. Nothing is
+// observed yet, so the re-render cannot raise the observer's loop error.
+const measureHeaderAtMount = () => {
+  const header = headerEl.value;
+  if (!header) return;
+  const style = window.getComputedStyle(header);
+  const width =
+    header.getBoundingClientRect().width -
+    (parseFloat(style.paddingLeft) || 0) -
+    (parseFloat(style.paddingRight) || 0);
+  if (width > 0) {
+    headerWidth.value = width;
+    headerMeasured.value = true;
+  }
+};
+// Apply a measured width on the next animation frame, never inside the
+// ResizeObserver callback. A narrow width swaps the header's view selector,
+// which changes the header's own height; resizing an observed element inside
+// its callback is what makes the browser report "ResizeObserver loop completed
+// with undelivered notifications" (CLV-524).
+const applyHeaderWidth = width => {
+  if (typeof requestAnimationFrame !== "function") {
+    headerWidth.value = width;
+    headerMeasured.value = true;
+    return;
+  }
+  if (headerWidthFrame !== null) cancelAnimationFrame(headerWidthFrame);
+  headerWidthFrame = requestAnimationFrame(() => {
+    headerWidthFrame = null;
+    headerWidth.value = width;
+    headerMeasured.value = true;
+  });
+};
 const focusedDayIndex = ref(null);
 const focusedEventIndex = ref(null);
 const eventRefs = ref({});
@@ -1230,9 +1281,38 @@ const isEventSelected = (event, dayDate) => {
   return compareDateComponents(selectedDateComponents, dayDateComponents) === 0;
 };
 
+// The day cell clips its event list. The browser's focus scroll lands on a
+// whole-pixel scroll offset, and the list's rounded scroll height can leave a
+// pixel or two of the chip (and its inset focus ring) under the clip; the
+// list's 2px bottom padding gives the last chip the slack to clear it
+// (CLV-519). Correct the residual after the browser has focused the chip.
+// Only for keyboard or remote focus: a tap or click also focuses the chip, and
+// the list is `overflow: hidden`, so touch could not scroll it back.
+const revealFocusedChip = (dayIndex, eventIndex) => {
+  const item = eventRefs.value[`${dayIndex}-${eventIndex}`];
+  const chip = item?.$el ?? item;
+  const list = chip?.closest?.(".day-events");
+  if (!chip || !list || !chip.matches(":focus-visible")) return;
+  const chipRect = chip.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  const pastBottom = chipRect.bottom - listRect.bottom;
+  const pastTop = listRect.top - chipRect.top;
+  if (pastBottom > 0) list.scrollTop += Math.ceil(pastBottom);
+  else if (pastTop > 0) list.scrollTop -= Math.ceil(pastTop);
+};
+
+// With effects full a chip eases every property, so long titles can rewrap
+// mid-transition: the list shrinks, the browser clamps its scroll offset, and
+// nothing restores it. Correct again once the chips have settled (CLV-519).
+const revealAfterTransition = () => {
+  if (focusedDayIndex.value === null || focusedEventIndex.value === null) return;
+  revealFocusedChip(focusedDayIndex.value, focusedEventIndex.value);
+};
+
 const setFocusedEvent = (dayIndex, eventIndex) => {
   focusedDayIndex.value = dayIndex;
   focusedEventIndex.value = eventIndex;
+  revealFocusedChip(dayIndex, eventIndex);
 };
 
 const agendaEventIdentity = (day, event) => {
@@ -1572,7 +1652,7 @@ onActivated(() => {
 }
 
 .calendar-view:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -1835,15 +1915,15 @@ onActivated(() => {
 }
 
 .calendar-day.today {
-  border: 2px solid var(--focus);
-  background: color-mix(in srgb, var(--focus) 12%, var(--bg-1)) !important;
+  border: 2px solid var(--today-edge);
+  background: var(--today-tint) !important;
   opacity: 1 !important;
 }
 
 /* Ensure today's day doesn't have other-month styling */
 .calendar-day.today.other-month {
   opacity: 1 !important;
-  background: color-mix(in srgb, var(--focus) 12%, var(--bg-1)) !important;
+  background: var(--today-tint) !important;
 }
 
 /* Ensure current month days don't have grey background */
@@ -1963,6 +2043,10 @@ onActivated(() => {
   flex-direction: column;
   gap: 0.25rem;
   overflow: hidden;
+  /* Focus slack: the cell clips this list, and whole-pixel scroll offsets
+     cannot always reach the last chip's rounded bottom edge. Two pixels let
+     the focused chip clear the clip with its inset ring (CLV-519). */
+  padding-bottom: 2px;
   overflow-x: clip; /* Prevent horizontal overflow from event items */
   min-height: 0;
   min-width: 0;
@@ -2051,8 +2135,9 @@ onActivated(() => {
   border-right: 0 !important;
 }
 .calendar-weeks .calendar-day.today {
-  border: 1px solid var(--focus) !important;
+  border: 1px solid var(--today-edge) !important;
   border-radius: var(--radius-control);
+  background: var(--today-tint) !important;
 }
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;
@@ -2095,8 +2180,10 @@ onActivated(() => {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 1fr;
   align-content: center;
+  /* A focused or selected ribbon borrows 2px above and below (CalendarRibbon):
+     keep the row gap and the bottom padding at least that. */
   row-gap: 2px;
-  padding: 0.2rem 0 0.1rem;
+  padding: 0.2rem 0 2px;
   min-width: 0;
 }
 .mv-strip.has-spine {
