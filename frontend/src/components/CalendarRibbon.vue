@@ -194,19 +194,19 @@ const handleFocus = () => emit("focus", props.ribbon);
   background: color-mix(in srgb, var(--ribbon-hue) 34%, var(--bg-1));
 }
 
-/* The week strip is a clipping boundary, so every mark is painted inside the
-   ribbon. A resting ribbon is 11.6px tall and its text fills it, so a focused or
-   selected one borrows 3px above and below from the strip's own gaps with an
-   equal negative margin: it grows to hold the marks (1px border + 3px padding,
-   4px in all) and nothing around it moves. Its sides take the same 1px border,
-   the endcap margins go (they would put the ring under the strip's clip), and
-   each side's padding gives back what that costs, so the text stays put. */
+/* `.calendar-weeks` clips the ribbons, so every mark is painted inside the
+   ribbon. A focused or selected one borrows 2px above and below with an equal
+   negative margin, the room the strip has (its row gap and bottom padding): it
+   grows to hold the marks (1px border + 3px padding, 4px in all), covers no
+   other lane or day row, and nothing around it moves. Its sides take the same
+   1px border, the endcap margins go (they would put the ring under the clip),
+   and each side's padding gives back what that costs, so the text stays put. */
 .ribbon:focus,
 .ribbon.focused,
 .ribbon.selected {
   --select-ring: color-mix(in srgb, var(--focus) 76%, var(--on-event-ink-dark));
-  height: calc(100% + 6px);
-  margin-block: -3px;
+  height: calc(100% + 4px);
+  margin-block: -2px;
   margin-inline: 0;
   padding-block: 3px;
   padding-left: calc(var(--ribbon-mx-l) + var(--ribbon-bw-l) + var(--ribbon-pad-l) - 1px);

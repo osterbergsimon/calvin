@@ -2,7 +2,7 @@
  * Focus and selection rings of the month view's ribbons and timed rows (CLV-532).
  *
  * jsdom cannot paint, so this pins the CSS contract the gallery e2e measures:
- * the week strip and the day's list clip whatever bleeds past a row's box, so
+ * `.calendar-weeks` and the day's list clip whatever bleeds past a row's box, so
  * every mark is painted inside it, and forced colours (which drops box shadows)
  * keeps a selected row apart from an unselected one.
  */

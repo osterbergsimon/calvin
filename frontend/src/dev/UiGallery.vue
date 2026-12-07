@@ -378,9 +378,10 @@
       <section class="ui-gallery__section" data-test="gallery-month-events">
         <h2 class="ui-gallery__heading">CalendarRibbon and CalendarTimedEvent</h2>
         <p class="ui-gallery__note">
-          The month view's all-day ribbons and timed rows. The week strip and the day's list are
-          clipping boundaries, so focus and selection are painted entirely inside the row: the cells
-          below are flush to the box, and every state stays whole at its edges, in light and dark.
+          The month view's all-day ribbons and timed rows. <code>.calendar-weeks</code> and the
+          day's list are clipping boundaries, so focus and selection are painted entirely inside the
+          row: the cells below are flush to the box, and every state stays whole at its edges, in
+          light and dark.
         </p>
 
         <h3 class="ui-gallery__group">Ribbons</h3>
@@ -1416,7 +1417,7 @@ onMounted(syncGalleryColours);
   padding-bottom: 2px;
 }
 /* Month view stand-ins for the calendar's own scoped containers: the week strip
-   (a grid whose ribbons place themselves) and the day's timed list. Both clip,
+   (a grid with the month's lane height) and the day's timed list,
    and the cell is flush to them on every side. */
 .ui-gallery__month-cell {
   display: flex;
@@ -1434,8 +1435,9 @@ onMounted(syncGalleryColours);
 .ui-gallery__month-strip {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
+  grid-auto-rows: 0.95rem;
   row-gap: 2px;
-  padding: 0.2rem 0 0.1rem;
+  padding: 0.2rem 0 2px;
   min-width: 0;
 }
 .ui-gallery__month-timed {

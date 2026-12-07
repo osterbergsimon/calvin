@@ -1,8 +1,9 @@
 /**
  * CLV-532: in the month view a ribbon or timed row paints its focus ring inside
  * its own box, and a ribbon that borrows room from the strip's gaps for it never
- * moves the strip, the week or its own text. The week strip and the day's list
- * clip, so the box must also stay inside them.
+ * moves the strip, the week or its own text. `.calendar-weeks` clips the ribbons
+ * and `.mv-timed` the timed rows, so each box must also stay inside its clip,
+ * and a grown ribbon must not paint over another lane or a week's day row.
  */
 import { expect } from "@playwright/test";
 import { test } from "./phone/fixtures/phone-audit.js";
@@ -19,6 +20,7 @@ const at = (offset, hour = 0) => {
 const EVENTS = [
   { id: "m1", title: "School holiday", start: at(-2), end: at(5), all_day: true, color: "#26844e" },
   { id: "m2", title: "Visit", start: at(-1), end: at(2), all_day: true, color: "#275f86" },
+  { id: "m4", title: "Bins", start: at(0), end: at(2), all_day: true, color: "#8a5a12" },
   {
     id: "m3",
     title: "Dentist",
@@ -80,5 +82,50 @@ test.describe("month view focus ring", () => {
     for (const gap of await inside(timed, timed.locator(".."))) {
       expect(gap).toBeGreaterThanOrEqual(-0.5);
     }
+  });
+
+  test("a focused or selected ribbon covers no other lane and no day row", async ({ page }) => {
+    await installApiMock(page, {});
+    await page.route("**/api/calendar/events**", route =>
+      route.fulfill({ json: { events: EVENTS } })
+    );
+    await gotoDashboard(page);
+    await expect(page.locator(".ribbon").nth(2)).toBeVisible();
+
+    // How far each ribbon, focused in turn, reaches into anything beside it.
+    const overlaps = () =>
+      page.evaluate(() => {
+        const found = [];
+        const rect = node => node.getBoundingClientRect();
+        let lanes = 0;
+        for (const strip of document.querySelectorAll(".mv-strip")) {
+          const ribbons = [...strip.querySelectorAll(".ribbon")];
+          lanes = Math.max(lanes, new Set(ribbons.map(el => Math.round(rect(el).top))).size);
+          for (const el of ribbons) {
+            el.focus();
+            const box = rect(el);
+            const name = el.getAttribute("aria-label");
+            for (const other of ribbons.filter(node => node !== el)) {
+              const o = rect(other);
+              const x = Math.min(box.right, o.right) - Math.max(box.left, o.left);
+              const y = Math.min(box.bottom, o.bottom) - Math.max(box.top, o.top);
+              if (x > 0.1 && y > 0.1) found.push(`${name} covers a lane by ${y.toFixed(1)}px`);
+            }
+            const below = box.bottom - rect(strip.nextElementSibling).top;
+            if (below > 0.1)
+              found.push(`${name} covers the day row below by ${below.toFixed(1)}px`);
+            const prev = strip.previousElementSibling;
+            const above = prev ? rect(prev).bottom - box.top : 0;
+            if (above > 0.1)
+              found.push(`${name} covers the day row above by ${above.toFixed(1)}px`);
+            el.blur();
+          }
+        }
+        return { lanes, found };
+      });
+
+    const { lanes, found } = await overlaps();
+    expect(lanes, "the fixture needs a middle lane").toBeGreaterThanOrEqual(3);
+    expect(found).toEqual([]);
   });
 });

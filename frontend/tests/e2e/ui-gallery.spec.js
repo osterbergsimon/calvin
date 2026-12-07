@@ -243,7 +243,7 @@ test.describe("ui gallery selected calendar chip", () => {
 });
 
 // CLV-532: the month view's ribbons and timed rows sit in clipping boundaries
-// too (the week strip and the day's list), so focus and selection are painted
+// too (.calendar-weeks and the day's list), so focus and selection are painted
 // inside the row, the four states read apart, and forced colours keeps a
 // selected row apart from an unselected one.
 test.describe("ui gallery month view rows", () => {
@@ -263,10 +263,14 @@ test.describe("ui gallery month view rows", () => {
         // Split between layers, not inside a colour function's commas.
         shadows: style.boxShadow === "none" ? [] : style.boxShadow.split(/,(?![^(]*\))/),
         outline: [style.outlineStyle, style.outlineWidth, style.outlineOffset],
-        // The row may reach its clip's side edges, never pass them.
-        gaps: [box.left - clip.left, clip.right - box.right],
-        // Vertically the row may borrow the strip's own padding and gap, but
-        // not more than the clip's top and bottom edges.
+        // The row may reach the edges of its stand-in container, never pass them:
+        // vertically it borrows no more than the strip's own padding.
+        gaps: [
+          box.left - clip.left,
+          clip.right - box.right,
+          box.top - clip.top,
+          clip.bottom - box.bottom,
+        ],
         paint: [
           style.outlineStyle === "none" ? "none" : `${style.outlineWidth} ${style.outlineColor}`,
           style.boxShadow,
