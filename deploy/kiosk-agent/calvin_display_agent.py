@@ -1841,6 +1841,12 @@ def post_display_check(backend_url, payload, *, kiosk_id=None, opener=None):
 # often briefly unreachable exactly when a screen goes to sleep.
 SCREEN_SLEEP_ATTEMPTS = 5
 
+# The server's answers for "I cannot tell that this report is from that screen":
+# an unpaired screen behind a reverse proxy, or one that must be paired first.
+# Asking again cannot change them (calvin-03us).
+_SLEEP_REFUSALS = ("kiosk_unverified", "kiosk_unpaired")
+_noted_sleep_refusal = False
+
 
 def post_screen_sleep(backend_url, *, opener=None):
     """Tell the server this kiosk's screen went to sleep (calvin-q4o8).
@@ -1848,7 +1854,9 @@ def post_screen_sleep(backend_url, *, opener=None):
     The server then ends the kiosk's admin sessions, so a signed-in Settings page
     does not wait on the screen for the next visitor. A kiosk with an id reports
     to its own route; the all-in-one display (no id) to the local one. Never raises.
+    True means there is nothing left to retry: accepted, or refused for good.
     """
+    global _noted_sleep_refusal
     kiosk_id = os.environ.get("CALVIN_KIOSK_ID", "").strip()
     base = backend_url.rstrip("/")
     if kiosk_id:
@@ -1860,6 +1868,18 @@ def post_screen_sleep(backend_url, *, opener=None):
         with _request(url, data=b"", method="POST", opener=opener) as response:
             return 200 <= getattr(response, "status", 200) < 300
     except (OSError, ValueError) as e:
+        if (
+            isinstance(e, urllib.error.HTTPError)
+            and _http_error_code(e) in _SLEEP_REFUSALS
+        ):
+            if not _noted_sleep_refusal:
+                _noted_sleep_refusal = True
+                log(
+                    "screen sleep: not reported, the server cannot verify this "
+                    "screen. Pair it in Settings > Screens; until then a sign-in "
+                    "here ends by its idle limit."
+                )
+            return True
         log(f"screen sleep: report failed ({e})")
         return False
 

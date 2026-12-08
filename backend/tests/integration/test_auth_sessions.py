@@ -274,6 +274,8 @@ def test_only_the_kiosk_itself_can_say_its_screen_slept(test_client: TestClient)
         "/api/kiosks/hall-1/screen-sleep", headers={"X-Forwarded-For": "203.0.113.9"}
     )
     assert proxied.status_code == 403
+    # The agent reads this code to stop retrying (calvin-03us).
+    assert proxied.json()["detail"]["code"] == "kiosk_unverified"
     assert test_client.post("/api/kiosks/hall-1/screen-sleep").status_code == 200
 
 

@@ -478,6 +478,48 @@ def test_a_failed_screen_sleep_report_is_retried_a_few_times_then_dropped(monkey
     assert len(calls) == agent.SCREEN_SLEEP_ATTEMPTS  # bounded
 
 
+def _refusing_opener(status, body):
+    class Opener:
+        @staticmethod
+        def urlopen(request, timeout=None):
+            raise urllib.error.HTTPError(
+                request.full_url, status, "refused", {}, io.BytesIO(json.dumps(body).encode())
+            )
+
+    return Opener
+
+
+@pytest.mark.parametrize(
+    "status, code", [(403, "kiosk_unverified"), (401, "kiosk_unpaired")]
+)
+def test_a_refused_unpaired_screen_sleep_report_is_final_and_noted_once(
+    monkeypatch, status, code
+):
+    """calvin-03us: retrying cannot change the answer, and it is not a failure."""
+    monkeypatch.setenv("CALVIN_KIOSK_ID", "hall-1")
+    monkeypatch.setattr(agent, "_noted_sleep_refusal", False, raising=False)
+    lines = []
+    monkeypatch.setattr(agent, "log", lines.append)
+    opener = _refusing_opener(status, {"detail": {"code": code}})
+
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is True
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is True
+
+    assert len(lines) == 1
+    assert "Pair" in lines[0]
+    assert "failed" not in lines[0]
+
+
+def test_an_unexplained_403_on_a_screen_sleep_report_is_still_a_failure(monkeypatch):
+    monkeypatch.setenv("CALVIN_KIOSK_ID", "hall-1")
+    lines = []
+    monkeypatch.setattr(agent, "log", lines.append)
+    opener = _refusing_opener(403, {"detail": "blocked by a proxy rule"})
+
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is False
+    assert "report failed" in lines[0]
+
+
 def test_main_uses_default_refresh_unless_overridden(monkeypatch):
     seen = []
     monkeypatch.setenv("CALVIN_BACKEND_URL", "http://x")
