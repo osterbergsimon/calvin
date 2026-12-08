@@ -161,7 +161,7 @@ pass "pairing adds no sudo rule"
 # systemd unescapes backslashes inside the quoted ExecStart and the test above
 # does not, so keep these scripts free of them (line continuations aside).
 for unit in calvin-kiosk-remote.service calvin-cog.service; do
-    if sed -n "/^ExecStart=/,/'$/p" "$REPO/deploy/systemd/$unit" | sed 's/\\$//' | grep -q '\\'; then
+    if sed -n "/^ExecStart=/,/'$/p" "$REPO/deploy/systemd/$unit" | sed 's/\\$//' | grep -qF "\\"; then
         fail "$unit ExecStart has a backslash systemd would unescape"
     fi
 done
