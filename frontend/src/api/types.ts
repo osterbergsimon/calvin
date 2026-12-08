@@ -3110,6 +3110,20 @@ export interface components {
        */
       total: number;
     };
+    /**
+     * CatalogPluginEntry
+     * @description A plugin a source offers, with what its required Calvin version means here.
+     */
+    CatalogPluginEntry: {
+      /** Calvin Update Helps */
+      calvin_update_helps: boolean;
+      /** Compatible */
+      compatible: boolean;
+      /** Requires Calvin */
+      requires_calvin: unknown;
+    } & {
+      [key: string]: unknown;
+    };
     /** ChangePasswordBody */
     ChangePasswordBody: {
       /** Current */
@@ -3465,6 +3479,25 @@ export interface components {
       /** Step */
       step?: string | null;
     };
+    /** GitHubEnumerateResponse */
+    GitHubEnumerateResponse: {
+      /** Branch */
+      branch: string;
+      /** Branch Switched */
+      branch_switched: boolean;
+      /** Has Manifest */
+      has_manifest: boolean;
+      /** Plugins */
+      plugins: components["schemas"]["CatalogPluginEntry"][];
+      /** Repo Url */
+      repo_url: string;
+      /** Success */
+      success: boolean;
+      /** Themes */
+      themes: {
+        [key: string]: unknown;
+      }[];
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -3503,6 +3536,24 @@ export interface components {
       expiresAt: string;
     };
     /**
+     * InstalledPluginEntry
+     * @description A manifest, plus what the host says about it (themes carry neither field).
+     */
+    InstalledPluginEntry: {
+      /** Load Error */
+      load_error?: string | null;
+      needs_calvin?: components["schemas"]["NeedsCalvin"] | null;
+    } & {
+      [key: string]: unknown;
+    };
+    /** InstalledPluginListResponse */
+    InstalledPluginListResponse: {
+      /** Plugins */
+      plugins: components["schemas"]["InstalledPluginEntry"][];
+      /** Total */
+      total: number;
+    };
+    /**
      * KeyboardMappings
      * @description Full key-code -> action map.
      */
@@ -3511,6 +3562,19 @@ export interface components {
       mappings: {
         [key: string]: string;
       };
+    };
+    /** LocalEnumerateResponse */
+    LocalEnumerateResponse: {
+      /** Local Path */
+      local_path: string;
+      /** Plugins */
+      plugins: components["schemas"]["CatalogPluginEntry"][];
+      /** Success */
+      success: boolean;
+      /** Themes */
+      themes: {
+        [key: string]: unknown;
+      }[];
     };
     /** LogEntry */
     LogEntry: {
@@ -3531,6 +3595,13 @@ export interface components {
     MenuAtStartRequest: {
       /** Menu */
       menu: number;
+    };
+    /** NeedsCalvin */
+    NeedsCalvin: {
+      /** Requires */
+      requires: unknown;
+      /** Update Helps */
+      update_helps: boolean;
     };
     /** OverridesBody */
     OverridesBody: {
@@ -6499,7 +6570,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": unknown;
+          "application/json": components["schemas"]["GitHubEnumerateResponse"];
         };
       };
       /** @description Validation Error */
@@ -6631,7 +6702,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["PluginListResponse"];
+          "application/json": components["schemas"]["InstalledPluginListResponse"];
         };
       };
     };
@@ -6849,7 +6920,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": unknown;
+          "application/json": components["schemas"]["LocalEnumerateResponse"];
         };
       };
       /** @description Validation Error */

@@ -8,6 +8,7 @@ import sys
 import threading
 import zipfile
 from collections.abc import Callable
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,8 @@ def _is_within(base: Path, target: Path) -> bool:
 # Where a reinstall keeps the copy it is replacing until the new one has loaded.
 # It has no plugin.json of its own, so nothing lists or loads it.
 REPLACED_DIR = ".replaced"
+# In that copy: the package versions to put back if the reinstall is undone.
+VERSIONS_FILE = ".package-versions.json"
 
 
 def _package_name(requirement: str) -> str:
@@ -59,6 +62,17 @@ def _package_name(requirement: str) -> str:
         return canonicalize_name(Requirement(requirement).name)
     except InvalidRequirement:
         return requirement
+
+
+def _target_versions() -> dict[str, str]:
+    """Name and version of every package in the plugin package target."""
+    target = plugin_packages_dir()
+    if not target.is_dir():
+        return {}
+    return {
+        canonicalize_name(dist.metadata["Name"]): dist.version
+        for dist in metadata.distributions(path=[str(target)])
+    }
 
 
 def _compat_fields(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -362,7 +376,9 @@ class PluginInstaller:
         replaced.parent.mkdir(exist_ok=True)
         if replaced.exists():
             shutil.rmtree(replaced)
-        self.get_plugin_path(plugin_id).rename(replaced)
+        plugin_path = self.get_plugin_path(plugin_id)
+        (plugin_path / VERSIONS_FILE).write_text(json.dumps(_target_versions()), encoding="utf-8")
+        plugin_path.rename(replaced)
 
     def _restore_replaced(self, plugin_id: str) -> None:
         plugin_path = self.get_plugin_path(plugin_id)
@@ -370,7 +386,33 @@ class PluginInstaller:
             shutil.rmtree(plugin_path)
         self._replaced_path(plugin_id).rename(plugin_path)
         self._remove_empty_replaced_dir()
+        self._restore_versions(plugin_path / VERSIONS_FILE)
         write_dependency_stamp(self.plugins_dir)
+
+    def _restore_versions(self, versions_file: Path) -> None:
+        """Reinstall the packages a reinstall changed or removed. Best-effort."""
+        try:
+            before = json.loads(versions_file.read_text(encoding="utf-8"))
+            versions_file.unlink()
+        except (OSError, ValueError):
+            return
+        now = _target_versions()
+        pins = [
+            f"{name}=={version}" for name, version in before.items() if now.get(name) != version
+        ]
+        if not pins:
+            return
+        cmd = [*self._resolve_pip(plugin_packages_dir()), "--upgrade", *pins]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if result.returncode != 0:
+                logger.error(
+                    "Could not restore packages {}: {}",
+                    pins,
+                    (result.stderr or result.stdout or "").strip(),
+                )
+        except (subprocess.TimeoutExpired, OSError) as e:
+            logger.error("Could not restore packages {}: {}", pins, e)
 
     def _remove_empty_replaced_dir(self) -> None:
         try:

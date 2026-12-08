@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Body, HTTPException
 from loguru import logger
+from pydantic import BaseModel, ConfigDict
 
 from app.api.routes.plugins.management import (
     _check_plugin_in_child,
@@ -30,7 +31,34 @@ from app.utils.errors import internal_error
 router = APIRouter()
 
 
-@router.post("/plugins/github/enumerate")
+class CatalogPluginEntry(BaseModel):
+    """A plugin a source offers, with what its required Calvin version means here."""
+
+    model_config = ConfigDict(extra="allow")
+
+    requires_calvin: Any
+    compatible: bool
+    calvin_update_helps: bool
+
+
+class LocalEnumerateResponse(BaseModel):
+    success: bool
+    local_path: str
+    plugins: list[CatalogPluginEntry]
+    themes: list[dict[str, Any]]
+
+
+class GitHubEnumerateResponse(BaseModel):
+    success: bool
+    repo_url: str
+    branch: str
+    branch_switched: bool
+    has_manifest: bool
+    plugins: list[CatalogPluginEntry]
+    themes: list[dict[str, Any]]
+
+
+@router.post("/plugins/github/enumerate", response_model=GitHubEnumerateResponse)
 async def enumerate_plugins_from_github(
     request: dict[str, Any] = Body(...),
 ):
@@ -423,7 +451,7 @@ async def suggest_local_plugin_paths():
     return {"suggestions": suggestions}
 
 
-@router.post("/plugins/local/enumerate")
+@router.post("/plugins/local/enumerate", response_model=LocalEnumerateResponse)
 async def enumerate_plugins_from_local(request: dict[str, Any] = Body(...)):
     """
     Enumerate available plugins from a local directory (dev mode only).

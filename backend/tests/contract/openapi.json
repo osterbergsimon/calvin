@@ -644,6 +644,30 @@
         "title": "CalendarSourcesResponse",
         "type": "object"
       },
+      "CatalogPluginEntry": {
+        "additionalProperties": true,
+        "description": "A plugin a source offers, with what its required Calvin version means here.",
+        "properties": {
+          "calvin_update_helps": {
+            "title": "Calvin Update Helps",
+            "type": "boolean"
+          },
+          "compatible": {
+            "title": "Compatible",
+            "type": "boolean"
+          },
+          "requires_calvin": {
+            "title": "Requires Calvin"
+          }
+        },
+        "required": [
+          "requires_calvin",
+          "compatible",
+          "calvin_update_helps"
+        ],
+        "title": "CatalogPluginEntry",
+        "type": "object"
+      },
       "ChangePasswordBody": {
         "properties": {
           "current": {
@@ -2198,6 +2222,56 @@
         "title": "FaultIncident",
         "type": "object"
       },
+      "GitHubEnumerateResponse": {
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "branch_switched": {
+            "title": "Branch Switched",
+            "type": "boolean"
+          },
+          "has_manifest": {
+            "title": "Has Manifest",
+            "type": "boolean"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogPluginEntry"
+            },
+            "title": "Plugins",
+            "type": "array"
+          },
+          "repo_url": {
+            "title": "Repo Url",
+            "type": "string"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "themes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Themes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "success",
+          "repo_url",
+          "branch",
+          "branch_switched",
+          "has_manifest",
+          "plugins",
+          "themes"
+        ],
+        "title": "GitHubEnumerateResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2296,6 +2370,56 @@
         "title": "InstallCode",
         "type": "object"
       },
+      "InstalledPluginEntry": {
+        "additionalProperties": true,
+        "description": "A manifest, plus what the host says about it (themes carry neither field).",
+        "properties": {
+          "load_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Error"
+          },
+          "needs_calvin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NeedsCalvin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "InstalledPluginEntry",
+        "type": "object"
+      },
+      "InstalledPluginListResponse": {
+        "properties": {
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/InstalledPluginEntry"
+            },
+            "title": "Plugins",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plugins",
+          "total"
+        ],
+        "title": "InstalledPluginListResponse",
+        "type": "object"
+      },
       "KeyboardMappings": {
         "description": "Full key-code -> action map.",
         "properties": {
@@ -2311,6 +2435,41 @@
           "mappings"
         ],
         "title": "KeyboardMappings",
+        "type": "object"
+      },
+      "LocalEnumerateResponse": {
+        "properties": {
+          "local_path": {
+            "title": "Local Path",
+            "type": "string"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogPluginEntry"
+            },
+            "title": "Plugins",
+            "type": "array"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          },
+          "themes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Themes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "success",
+          "local_path",
+          "plugins",
+          "themes"
+        ],
+        "title": "LocalEnumerateResponse",
         "type": "object"
       },
       "LogEntry": {
@@ -2363,6 +2522,23 @@
           "menu"
         ],
         "title": "MenuAtStartRequest",
+        "type": "object"
+      },
+      "NeedsCalvin": {
+        "properties": {
+          "requires": {
+            "title": "Requires"
+          },
+          "update_helps": {
+            "title": "Update Helps",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requires",
+          "update_helps"
+        ],
+        "title": "NeedsCalvin",
         "type": "object"
       },
       "OverridesBody": {
@@ -6968,7 +7144,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubEnumerateResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -7143,7 +7321,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PluginListResponse"
+                  "$ref": "#/components/schemas/InstalledPluginListResponse"
                 }
               }
             },
@@ -7439,7 +7617,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/LocalEnumerateResponse"
+                }
               }
             },
             "description": "Successful Response"

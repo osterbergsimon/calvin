@@ -152,6 +152,25 @@ class PluginListResponse(BaseModel):
     total: int
 
 
+class NeedsCalvin(BaseModel):
+    requires: Any
+    update_helps: bool
+
+
+class InstalledPluginEntry(BaseModel):
+    """A manifest, plus what the host says about it (themes carry neither field)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    needs_calvin: NeedsCalvin | None = None
+    load_error: str | None = None
+
+
+class InstalledPluginListResponse(BaseModel):
+    plugins: list[InstalledPluginEntry]
+    total: int
+
+
 class PluginTypeConfigUpdateRequest(BaseModel):
     enabled: bool | None = None
     config: dict[str, Any] = {}
@@ -346,7 +365,11 @@ async def get_plugins(
 
 
 # Specific routes must come before parameterized routes to avoid path conflicts
-@router.get("/plugins/installed", response_model=PluginListResponse)
+@router.get(
+    "/plugins/installed",
+    response_model=InstalledPluginListResponse,
+    response_model_exclude_unset=True,
+)
 async def get_installed_plugins():
     """
     Get list of installed plugins and themes.

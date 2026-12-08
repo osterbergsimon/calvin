@@ -1,6 +1,7 @@
 """The required Calvin version of a plugin (calvin-nzhd.1, updates design §2)."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -254,4 +255,64 @@ def test_loader_does_not_import_a_plugin_that_needs_a_newer_calvin(
 
     assert loader.get_needs_calvin("demo") == ">=0.1.0-rc.4"
     assert loader.get_load_error("demo") == "needs_calvin: >=0.1.0-rc.4"
+    assert tree(installer.plugins_dir) == ["demo", "demo/plugin.json", "demo/plugin.py"]
+
+
+@pytest.fixture
+def fake_pip(installer, tmp_path, monkeypatch):
+    """A package target on disk, and a pip that writes and removes dist-info in it."""
+    target = tmp_path / "site-packages"
+    target.mkdir()
+    for module in ("app.services.plugin_installer", "app.services.plugin_packages"):
+        monkeypatch.setattr(f"{module}.plugin_packages_dir", lambda *a, **k: target)
+
+    def put(name, version):
+        for old in target.glob(f"{name}-*.dist-info"):
+            shutil.rmtree(old)
+        info = target / f"{name}-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Name: {name}\nVersion: {version}\n")
+
+    def run(cmd, **kwargs):
+        # "shared<2" resolves to 1.5, "shared>=2" to 2.0, "name==x" to x.
+        for arg in cmd:
+            if arg.startswith("shared"):
+                put("shared", arg.split("==")[1] if "==" in arg else "1.5" if "<" in arg else "2.0")
+            if arg == "broken":
+                return subprocess.CompletedProcess(cmd, 1, "", "no such package")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr("app.services.plugin_installer.subprocess.run", run)
+    return lambda: sorted(p.name for p in target.glob("*.dist-info"))
+
+
+def reinstall_with_upgrade(installer, tmp_path, *extra):
+    old = make_repo(tmp_path, "old", dependencies={"packages": ["shared<2"]})
+    new = make_repo(
+        tmp_path, "new", version="2.0.0", dependencies={"packages": ["shared>=2", *extra]}
+    )
+    installer.install_plugin_from_repo(old, "demo")
+    installer.install_plugin_from_repo(new, "demo", force=True)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("undo", ["rollback_install", "recover_interrupted_reinstalls"])
+def test_undoing_a_reinstall_restores_the_old_package_versions(installer, tmp_path, fake_pip, undo):
+    reinstall_with_upgrade(installer, tmp_path)
+    assert fake_pip() == ["shared-2.0.dist-info"]
+
+    getattr(installer, undo)(*(["demo"] if undo == "rollback_install" else []))
+
+    assert fake_pip() == ["shared-1.5.dist-info"]
+    assert tree(installer.plugins_dir) == ["demo", "demo/plugin.json", "demo/plugin.py"]
+
+
+@pytest.mark.unit
+def test_a_reinstall_whose_pip_fails_midway_restores_the_old_versions(
+    installer, tmp_path, fake_pip
+):
+    with pytest.raises(ValueError, match="no such package"):
+        reinstall_with_upgrade(installer, tmp_path, "broken")
+
+    assert fake_pip() == ["shared-1.5.dist-info"]
     assert tree(installer.plugins_dir) == ["demo", "demo/plugin.json", "demo/plugin.py"]

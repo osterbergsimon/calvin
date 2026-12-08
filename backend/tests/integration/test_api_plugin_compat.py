@@ -169,3 +169,23 @@ def test_installed_list_carries_other_load_errors(test_client, plugins_dir):
 @pytest.mark.integration
 def test_config_says_which_channel_this_is(test_client, release_build):
     assert test_client.get("/api/config").json()["channel"] == "release"
+
+
+@pytest.mark.integration
+def test_compatibility_fields_are_in_the_api_schema():
+    from app.main import app
+
+    schema = app.openapi()
+    components = schema["components"]["schemas"]
+
+    def entry_fields(path, method):
+        response = schema["paths"][path][method]["responses"]["200"]
+        name = response["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+        items = components[name]["properties"]["plugins"]["items"]
+        return set(components[items["$ref"].split("/")[-1]]["properties"])
+
+    assert {"needs_calvin", "load_error"} <= entry_fields("/api/plugins/installed", "get")
+    for source in ("github", "local"):
+        assert {"requires_calvin", "compatible", "calvin_update_helps"} <= entry_fields(
+            f"/api/plugins/{source}/enumerate", "post"
+        )
