@@ -109,7 +109,18 @@ export const CONFIG_FIELD_DEFINITIONS = [
     defaultValue: false,
   },
   { name: "weekendDays", keys: ["weekendDays", "weekend_days"], defaultValue: [0, 6] },
-  { name: "showRedDays", keys: ["showRedDays", "show_red_days"], defaultValue: false },
+  {
+    name: "holidaysCountry",
+    keys: ["holidaysCountry", "holidays_country"],
+    defaultValue: null,
+    parse: value => value ?? null,
+  },
+  {
+    name: "holidaysRegion",
+    keys: ["holidaysRegion", "holidays_region"],
+    defaultValue: null,
+    parse: value => value ?? null,
+  },
   {
     name: "maxVisibleEvents",
     keys: ["maxVisibleEvents", "max_visible_events"],

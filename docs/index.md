@@ -51,6 +51,7 @@ New to Calvin? Get started quickly:
 - Remote configuration
 - Settings behavior
 - [Backup and restore](configuration/BACKUP_RESTORE.md)
+- [Public holidays](configuration/HOLIDAYS.md)
 - [Data directory (`CALVIN_DATA_DIR`)](configuration/DATA_DIR.md)
 - [Host control (`CALVIN_HOST_CONTROL`)](configuration/HOST_CONTROL.md)
 - [Share links: let guests add photos](configuration/SHARE_LINKS.md)

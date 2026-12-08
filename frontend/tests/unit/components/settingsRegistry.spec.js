@@ -61,6 +61,7 @@ describe("settings registry", () => {
       "clock-bar",
       "content-calendars",
       "content-calendar-display",
+      "content-holidays",
       "content-photos",
       "content-images",
       "content-services",
@@ -342,9 +343,10 @@ describe("settings registry", () => {
     );
   });
 
-  it("does not advertise holiday highlighting that does not exist (calvin-awvd)", () => {
-    expect(filterSettingsDestinations("holidays")).toEqual([]);
-    expect(filterSettingsDestinations("red days")).toEqual([]);
+  it("finds the Holidays setting under Calendar basics (calvin-xlyk)", () => {
+    for (const word of ["holidays", "red days", "bank holidays"]) {
+      expect(filterSettingsDestinations(word).map(item => item.id)).toContain("content-holidays");
+    }
   });
 
   it("limits search results", () => {

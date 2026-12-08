@@ -33,6 +33,8 @@
   --err: #c0392b;
   --err-ink: #ffffff;
   --err-text: #76302b;
+  /* Public holidays: the day number and name only (calvin-xlyk). */
+  --holiday-ink: var(--err-text);
   --focus-glow: color-mix(in srgb, var(--focus) 36%, transparent);
   --focus-edge: color-mix(in srgb, var(--focus) 75%, transparent);
   --shadow: rgba(0, 0, 0, 0.1);
@@ -308,6 +310,8 @@
   --err: #ef6b5e;
   --err-ink: #151c21;
   --err-text: #eda7a1;
+  /* Public holidays: the day number and name only (calvin-xlyk). */
+  --holiday-ink: var(--err-text);
   --shadow: rgba(0, 0, 0, 0.3);
   --shadow-hover: rgba(0, 0, 0, 0.4);
   --event-1: #933c2f;

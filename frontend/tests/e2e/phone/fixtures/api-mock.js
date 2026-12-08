@@ -83,7 +83,8 @@ export const sampleConfig = {
   weekStartDay: 1,
   showWeekNumbers: false,
   weekendDays: [0, 6],
-  showRedDays: false,
+  holidaysCountry: null,
+  holidaysRegion: null,
   maxVisibleEvents: 4,
   themeMode: "auto",
   selectedTheme: null,
@@ -131,6 +132,18 @@ export const sampleConfig = {
   version: "1.6.0",
   frontendVersion: "1.6.0",
 };
+
+export const sampleHolidayCountries = [
+  { code: "DE", name: "Germany", regions: [{ code: "BY", name: "Bayern" }] },
+  { code: "SE", name: "Sweden", regions: [] },
+];
+
+export const sampleHolidays = [
+  { date: "2026-12-24", name: "Christmas Eve" },
+  { date: "2026-12-25", name: "Christmas Day" },
+  { date: "2026-12-26", name: "Second Day of Christmas" },
+  { date: "2026-12-31", name: "New Year's Eve" },
+];
 
 const calendarPlugin = {
   id: "calendar-ics",
@@ -540,6 +553,16 @@ export async function installApiMock(page, options = {}) {
     }
     if (path === "/api/calendar/refresh") return json(route, { ok: true });
     if (path === "/api/calendar/events") return json(route, { events: [] });
+    if (path === "/api/holidays/countries") return json(route, sampleHolidayCountries);
+    if (path === "/api/holidays") {
+      const from = url.searchParams.get("start");
+      const to = url.searchParams.get("end");
+      const days = state.config.holidaysCountry ? sampleHolidays : [];
+      return json(
+        route,
+        days.filter(day => day.date >= from && day.date <= to)
+      );
+    }
 
     if (path === "/api/images/list") return json(route, { images: state.images });
     if (path === "/api/images/current") return json(route, { image: state.images[0] });

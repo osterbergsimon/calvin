@@ -29,6 +29,7 @@ dependencies = [
     "ormar>=0.21.0",
     "databases>=0.9.0",
     "mcp>=1.12,<2",
+    "holidays>=0.60,<1", # Offline public holidays (calvin-xlyk)
 ]
 
 [project.optional-dependencies]

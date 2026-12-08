@@ -86,7 +86,8 @@ export const useConfigStore = defineStore("config", () => {
   const weekStartDay = ref(1); // Week starting day (0=Sunday, 1=Monday, ..., 6=Saturday, default Monday)
   const showWeekNumbers = ref(false); // Show week numbers in calendar (default false)
   const weekendDays = ref([0, 6]); // Weekend days (0=Sunday, 6=Saturday, default [0, 6])
-  const showRedDays = ref(false); // Show red days (holidays) if enabled (default false)
+  const holidaysCountry = ref(null); // Public holidays: null = off
+  const holidaysRegion = ref(null); // null = the whole country
   const maxVisibleEvents = ref(4); // Maximum visible events per day before showing overflow (default 4)
   const themeMode = ref("auto"); // Theme mode: 'light' | 'dark' | 'auto' | 'time'
   const selectedTheme = ref(null); // Selected custom theme ID (null = use themeMode)
@@ -195,7 +196,8 @@ export const useConfigStore = defineStore("config", () => {
     weekStartDay,
     showWeekNumbers,
     weekendDays,
-    showRedDays,
+    holidaysCountry,
+    holidaysRegion,
     maxVisibleEvents,
     themeMode,
     selectedTheme,
@@ -628,10 +630,6 @@ export const useConfigStore = defineStore("config", () => {
     }
   };
 
-  const setShowRedDays = show => {
-    showRedDays.value = show;
-  };
-
   const setMaxVisibleEvents = count => {
     // Clamp between 1 and 20 to prevent UI issues
     maxVisibleEvents.value = Math.max(1, Math.min(20, count));
@@ -824,7 +822,8 @@ export const useConfigStore = defineStore("config", () => {
     weekStartDay,
     showWeekNumbers,
     weekendDays,
-    showRedDays,
+    holidaysCountry,
+    holidaysRegion,
     maxVisibleEvents,
     themeMode,
     selectedTheme,
@@ -913,7 +912,6 @@ export const useConfigStore = defineStore("config", () => {
     setWeekStartDay,
     setShowWeekNumbers,
     setWeekendDays,
-    setShowRedDays,
     setMaxVisibleEvents,
     setDashboardScreens,
     activateDashboardScreen,

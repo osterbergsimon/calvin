@@ -269,6 +269,7 @@ def test_client(
         "app.api.routes.plugins.themes",
         "app.api.routes.config",
         "app.api.routes.calendar",
+        "app.api.routes.holidays",
         "app.api.routes.images",
         "app.api.routes.keyboard",
         "app.api.routes.kiosk_pairing",
@@ -314,6 +315,7 @@ def test_client(
         calendar,
         config,
         health,
+        holidays,
         images,
         keyboard,
         kiosk_pairing,
@@ -341,6 +343,7 @@ def test_client(
     test_app.include_router(kiosks.router, prefix="/api", tags=["kiosks"])
     test_app.include_router(kiosk_pairing.router, prefix="/api", tags=["kiosks"])
     test_app.include_router(calendar.router, prefix="/api", tags=["calendar"])
+    test_app.include_router(holidays.router, prefix="/api", tags=["calendar"])
     test_app.include_router(keyboard.router, prefix="/api", tags=["keyboard"])
     test_app.include_router(images.router, prefix="/api", tags=["images"])
     test_app.include_router(plugins.router, prefix="/api", tags=["plugins"])

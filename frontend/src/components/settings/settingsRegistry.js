@@ -55,7 +55,7 @@ export const phoneSectionPages = {
     {
       id: "content-calendar-display",
       label: "Calendar basics",
-      meta: "Week start, weekend days, time format",
+      meta: "Week start, weekend days, holidays, time format",
     },
     { id: "content-photos", label: "Photos", meta: "Photo sources, guest uploads" },
     { id: "content-services", label: "Web pages & apps", meta: "Pages and apps on the dashboard" },
@@ -303,6 +303,15 @@ export const settingsDestinations = [
     tabKey: "settings_tab_content_sources",
     tab: "calendar-display",
     keywords: ["calendar", "week start", "weekend", "time format", "content sources"],
+  },
+  {
+    id: "content-holidays",
+    label: "Holidays",
+    path: "Content / Calendar basics",
+    category: "content",
+    tabKey: "settings_tab_content_sources",
+    tab: "calendar-display",
+    keywords: ["holidays", "public holidays", "red days", "bank holidays", "country", "region"],
   },
   {
     id: "content-photos",
