@@ -20,6 +20,9 @@ EnvironmentFile=/etc/default/calvin-kiosk
 # the updater recreates it on older kiosks before installing these units.
 EnvironmentFile=/etc/default/calvin-kiosk-display
 Environment="HOME=/home/calvin"
+# Holds the private start page below; removed when the unit stops.
+RuntimeDirectory=calvin-kiosk
+RuntimeDirectoryMode=0700
 # Shell-side expansions are written $${...} (and % as %%): systemd expands
 # ${...} itself and turns e.g. ${CALVIN_BACKEND_URL%/} into an empty string.
 ExecStartPre=/bin/bash -c 'timeout=240; elapsed=0; until curl -sf "$${CALVIN_BACKEND_URL%%/}/api/health" > /dev/null 2>&1; do if [ $elapsed -ge $timeout ]; then echo "Calvin backend at ${CALVIN_BACKEND_URL} not ready after $timeout seconds"; exit 1; fi; sleep 1; elapsed=$((elapsed+1)); done'
@@ -30,6 +33,10 @@ ExecStartPre=/bin/sleep 1
 # The kiosk's own Chromium profile (see --user-data-dir below), so its cache
 # lives under that directory, not in the shared Chromium cache.
 ExecStartPre=/bin/bash -c 'rm -rf /home/calvin/.config/calvin-kiosk-chromium/Default/Cache/* "/home/calvin/.config/calvin-kiosk-chromium/Default/Code Cache"/* 2>/dev/null || true'
+# The start URL carries the screen's pairing secret (calvin-li7d). Chromium takes
+# its URL only from argv, which systemctl status prints, so argv names a 0600
+# page that forwards to the real URL. Anything Chromium logs passes through sed,
+# which blanks the secret before the journal sees it.
 # The display agent recovers from a renderer crash ("Aw, Snap!") by probing the
 # page over the Chrome DevTools Protocol: the crash leaves Chromium's browser
 # process alive, so Restart= alone never fires. Loopback only; the agent reads the
@@ -43,8 +50,12 @@ ExecStart=/bin/bash -c 'q=""; \
     cred="$${CALVIN_KIOSK_CREDENTIAL_FILE:-/var/lib/calvin/agent/kiosk-credential}"; \
     secret=""; \
     [ -r "$${cred}" ] && secret="$$(cat "$${cred}" 2>/dev/null || true)"; \
-    if [[ "$${secret}" =~ ^clv_kiosk_[A-Za-z0-9_-]{43}$$ ]]; then url="$${url}#pair=$${secret}"; fi; \
-    /usr/bin/chromium \
+    if [[ "$${secret}" =~ ^clv_kiosk_[A-Za-z0-9_-]{43}$$ ]]; then \
+      page="$${RUNTIME_DIRECTORY:-/run/calvin-kiosk}/start.html"; \
+      ( umask 077; echo "<script data-u=$${url}#pair=$${secret}>location.replace(document.currentScript.dataset.u)</script>" > "$${page}" ) \
+        && url="file://$${page}"; \
+    fi; \
+    exec /usr/bin/chromium \
     $${CALVIN_CHROMIUM_DISPLAY_FLAGS:-} \
     --kiosk \
     --noerrdialogs \
@@ -79,7 +90,8 @@ ExecStart=/bin/bash -c 'q=""; \
     --disable-background-downloads \
     --disk-cache-size=0 \
     --media-cache-size=0 \
-    "$url"'
+    "$url" \
+    > >(trap "" HUP INT TERM; exec sed -u -E "s/clv_(kiosk|pair)_[A-Za-z0-9_-]+/clv_[redacted]/g") 2>&1'
 Restart=always
 RestartSec=10
 StandardOutput=journal

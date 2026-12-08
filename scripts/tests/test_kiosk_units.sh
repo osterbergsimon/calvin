@@ -50,25 +50,50 @@ pass "every kiosk launcher marks its display for kiosk link handling"
 credential="$tmp/kiosk-credential"
 good_secret="clv_kiosk_$(printf 'A%.0s' $(seq 1 43))"
 
-unit_start_url() {  # $1 unit file; prints the URL the browser would open
+# A stand-in browser. It records its argv and the URL it was really given
+# (COG_URL, the argument, or the target of the private start page) and, like cog,
+# prints that URL on stdout and stderr: what the journal would receive.
+browser="$tmp/browser"
+cat > "$browser" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$FAKE_ARGV"
+url="${@: -1}"
+case "$url" in --*) url="${COG_URL:-}" ;; esac
+case "$url" in
+    file://*) url="$(sed -n 's/^<script data-u=\([^>]*\)>.*/\1/p' "${url#file://}")" ;;
+esac
+printf '%s' "$url" > "$FAKE_URL"
+printf '<%s> Load started.\n' "$url"
+printf '<%s> Loaded successfully.\n' "$url" >&2
+SH
+chmod +x "$browser"
+
+run_unit() {  # $1 unit file; fills $tmp/journal, $tmp/argv, $tmp/url
     local unit="$1" body
     body="$(python3 - "$unit" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()
-match = re.search(r"^ExecStart=/bin/bash -c '(.*)'$", text, re.M | re.S)
+match = re.search(r"^ExecStart=/bin/bash -c '(.*?)'$", text, re.M | re.S)
 if not match:
     raise SystemExit("no ExecStart=/bin/bash -c '...' in " + sys.argv[1])
 print(match.group(1))
 PY
 )"
-    # systemd's own escapes, then replace the browser with a printer of its URL.
+    # systemd's own escapes, then the stand-in for the browser.
     body="$(printf '%s\n' "$body" | sed -e 's/\$\$/$/g' -e 's/%%/%/g' \
-        -e "s|/usr/bin/chromium|printf 'URL:%s\\\\n'|" \
-        -e "s|exec /usr/bin/cog|printf 'URL:%s\\\\n'|")"
+        -e "s|/usr/bin/chromium|$browser|" -e "s|/usr/bin/cog|$browser|")"
+    rm -rf "${tmp:?}/run" "${tmp:?}/argv" "${tmp:?}/url"
+    mkdir "$tmp/run"
     CALVIN_BACKEND_URL="http://tower.local:8000" \
     CALVIN_KIOSK_ID="kitchen" CALVIN_KIOSK_HOSTNAME="pi" \
     CALVIN_KIOSK_CREDENTIAL_FILE="$credential" \
-        bash -c "$body" 2>/dev/null | tail -n 1 | sed 's/^URL://'
+    RUNTIME_DIRECTORY="$tmp/run" FAKE_ARGV="$tmp/argv" FAKE_URL="$tmp/url" \
+        bash -c "$body" 2>&1 | cat > "$tmp/journal"
+}
+
+unit_start_url() {  # $1 unit file; prints the URL the browser would open
+    run_unit "$1"
+    cat "$tmp/url"
 }
 
 printf '%s\n' "$good_secret" > "$credential"
@@ -86,6 +111,20 @@ for unit in calvin-kiosk-remote.service calvin-cog.service; do
     esac
 done
 pass "both kiosk units append the secret only as #pair="
+
+# calvin-li7d: the secret reaches the browser, but never the journal or argv
+# (systemctl status prints argv next to the journal).
+for unit in calvin-kiosk-remote.service calvin-cog.service; do
+    run_unit "$REPO/deploy/systemd/$unit"
+    grep -q 'Load started' "$tmp/journal" || fail "$unit swallows the browser's log"
+    grep -q 'Loaded successfully' "$tmp/journal" || fail "$unit swallows the browser's stderr"
+    if grep -q "$good_secret" "$tmp/journal"; then fail "$unit logs the pairing secret"; fi
+    if grep -q "$good_secret" "$tmp/argv"; then fail "$unit puts the pairing secret in argv"; fi
+    if [ -f "$tmp/run/start.html" ]; then
+        [ "$(stat -c %a "$tmp/run/start.html")" = 600 ] || fail "$unit start page is not 0600"
+    fi
+done
+pass "no kiosk unit logs the secret or passes it in argv"
 
 # Missing file, a shell-metacharacter payload, and an embedded newline: no fragment.
 rm -f "$credential"
@@ -118,3 +157,12 @@ for script in "$REPO/deploy/kiosk-agent/install-kiosk.sh" \
     fi
 done
 pass "pairing adds no sudo rule"
+
+# systemd unescapes backslashes inside the quoted ExecStart and the test above
+# does not, so keep these scripts free of them (line continuations aside).
+for unit in calvin-kiosk-remote.service calvin-cog.service; do
+    if sed -n "/^ExecStart=/,/'$/p" "$REPO/deploy/systemd/$unit" | sed 's/\\$//' | grep -qF "\\"; then
+        fail "$unit ExecStart has a backslash systemd would unescape"
+    fi
+done
+pass "kiosk start scripts survive systemd's unescaping"
