@@ -3,7 +3,8 @@
 #
 # cog owns DRM master, so nobody else can set DPMS while it runs: screen-off is
 # "stop cog, then start calvin-drm-hold.service", which takes DRM master and
-# disables the CRTCs; screen-on is "stop the holder, unblank, start cog".
+# disables the CRTCs; screen-on is "stop the holder, unblank, wait for the
+# monitor, start cog".
 # Without a master, a monitor that pulses hotplug in standby makes the kernel's
 # fbdev client relight the panel (calvin-e8ze). Where the holder is not
 # installed, or fails, screen-off blanks the framebuffer instead.
@@ -30,6 +31,8 @@ SYSTEMCTL="${CALVIN_COG_SYSTEMCTL:-systemctl}"
 STOP_TIMEOUT="${CALVIN_COG_STOP_TIMEOUT:-5}"
 POLL_INTERVAL="${CALVIN_COG_POLL_INTERVAL:-0.2}"
 RETRY_DELAY="${CALVIN_COG_RETRY_DELAY:-1}"
+SETTLE_MS="${CALVIN_COG_SETTLE_MS:-1000}"
+CONNECT_TIMEOUT="${CALVIN_COG_CONNECT_TIMEOUT:-10}"
 
 log() { printf '[calvin-cog-panel] %s\n' "$*" >&2; }
 die() { log "ERROR: $*"; exit 2; }
@@ -109,6 +112,52 @@ dpms_status() {
 # For the screen-off success checks "cannot verify" counts as Off: there is
 # nothing to light.
 dpms_is_off() { dpms_status || [ "$?" -eq 2 ]; }
+
+# 0: a connector is connected and lists a mode, which is what cog needs.
+# 1: connectors are listed but none is ready. 2: there are none to read.
+monitor_status() {
+    local dir found=2
+    for dir in "$DRM_DIR"/*/; do
+        [ -r "${dir}status" ] || continue
+        found=1
+        [ "$(cat "${dir}status" 2>/dev/null || true)" = "connected" ] || continue
+        [ -n "$(head -n 1 "${dir}modes" 2>/dev/null || true)" ] || continue
+        return 0
+    done
+    return "$found"
+}
+
+now_ms() {
+    local us="${EPOCHREALTIME//[!0-9]/}"  # the separator follows the locale
+    echo "$((us / 1000))"
+}
+
+# A monitor woken from standby drops hotplug for about a second once the panel
+# relights, and cog exits with "Failed to initialize DRM" if it starts then
+# (calvin-hu74). The drop can begin after the holder has stopped, so one
+# "connected" read is not enough: it has to stay that way for SETTLE_MS.
+wait_for_monitor() {
+    local deadline since="" status
+    deadline=$((SECONDS + CONNECT_TIMEOUT))
+    while :; do
+        status=0
+        monitor_status || status=$?
+        [ "$status" -ne 2 ] || return 0
+        if [ "$status" -ne 0 ]; then
+            since=""
+        elif [ -z "$since" ]; then
+            since="$(now_ms)"
+        elif [ "$(($(now_ms) - since))" -ge "$SETTLE_MS" ]; then
+            log "monitor connected and steady"
+            return 0
+        fi
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            log "no steady monitor after ${CONNECT_TIMEOUT}s; starting ${UNIT} anyway"
+            return 0
+        fi
+        sleep "$POLL_INTERVAL"
+    done
+}
 
 holder_installed() { "$SYSTEMCTL" cat "$HOLD_UNIT" >/dev/null 2>&1; }
 
@@ -221,6 +270,7 @@ case "${1:-}" in
         # already-running unit is a no-op), or the page never comes back.
         clear_console
         blank 0 || log "unblank failed; starting ${UNIT} anyway"
+        wait_for_monitor
         log "start ${UNIT}"
         "$SYSTEMCTL" start "$UNIT"
         ;;
