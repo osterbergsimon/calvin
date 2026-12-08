@@ -195,6 +195,21 @@ a clock bar gets no weights: it is a statusbar layout.
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
 
+### Public holidays
+
+A holiday is a red day number with its name, on the weekend tint; never a red cell and never an event.
+`--holiday-ink` (= `--err-text`, declared wherever that is) is the one sanctioned red-as-meaning outside
+status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1). Today keeps its border,
+tint and number colour; the name stays red. Days outside the month show nothing.
+
+- `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis, hidden
+  at phone width (the header's `title` keeps it). Week: up to two lines under the number. The day view
+  writes `· name` in the date header instead.
+- `HolidaySettings` — the Holidays and Region rows in Content › Calendar basics. Off is a country choice,
+  not a toggle; the time zone's country is only suggested. Hidden when the server can't list countries.
+
+Gallery: `/ui-gallery.html?section=holidays` (name states and the three settings states).
+
 ### Theme shape
 
 Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: under each corner preset (Sharp, Soft, Round)
@@ -469,3 +484,6 @@ specs mock every API route.
 - 2026-12-07 — CLV-542: a spotlight photo that fails to load is tried again after every successful
   poll, and the hero stays type only until the retried photo has loaded, so nothing jumps while it
   tries. No visual state is new.
+- 2026-12-08 — CLV-546: public holidays. New component token `--holiday-ink`; a holiday is a red number
+  and name on the weekend tint, replacing the unused red cell wash. A today cell keeps its own tint on a
+  weekend or holiday in every view.

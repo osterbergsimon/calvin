@@ -1,0 +1,61 @@
+<template>
+  <!-- Read once, as "25, Christmas Day": the visible copy is hidden from
+       screen readers, so it may be clipped or dropped at phone width. -->
+  <span class="holiday-name-sr">, {{ name }}</span>
+  <span class="holiday-name" :class="`holiday-name--${layout}`" aria-hidden="true">{{ name }}</span>
+</template>
+
+<script setup>
+defineProps({
+  // Two holidays on one date arrive already joined.
+  name: { type: String, required: true },
+  // "month": one line beside the day number. "week": up to two lines under it.
+  layout: { type: String, default: "month", validator: v => ["month", "week"].includes(v) },
+});
+</script>
+
+<style scoped>
+.holiday-name-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.holiday-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--holiday-ink);
+  line-height: 1.25;
+}
+
+.holiday-name--month {
+  flex: 1 1 0;
+  margin-left: var(--gap-inline);
+  font-size: var(--text-dense);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.holiday-name--week {
+  flex: 0 0 100%;
+  order: 1;
+  font-size: var(--text-caption);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* Phone month cells are too narrow for a name: the red number marks the day,
+   and the header's title keeps the name. */
+@media (--bp-phone) {
+  .holiday-name--month {
+    display: none;
+  }
+}
+</style>

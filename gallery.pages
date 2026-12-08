@@ -5,3 +5,5 @@ ui-gallery /ui-gallery.html
 renderers /renderer-gallery.html
 # The Screens category's editors, every state.
 screen-editors /ui-gallery.html?section=screens
+# Public holidays: the name mark and its settings rows.
+holidays /ui-gallery.html?section=holidays

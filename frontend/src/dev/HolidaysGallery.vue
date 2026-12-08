@@ -1,0 +1,136 @@
+<!-- Dev-only: /ui-gallery.html?section=holidays. The holiday name mark and the
+     Holidays settings rows in their states, with fixed data and no backend. -->
+<template>
+  <div
+    class="holidays-gallery"
+    :class="{ dark: preset.dark }"
+    :style="preset.vars"
+    data-theme="calvin"
+    :data-mode="preset.dark ? 'dark' : 'light'"
+    data-test="holidays-gallery"
+  >
+    <h1 class="holidays-gallery__title">Calvin holidays</h1>
+
+    <section v-for="item in NAMES" :key="item.label" :data-test="`gallery-holiday-name-${item.id}`">
+      <h2 class="holidays-gallery__label">{{ item.label }}</h2>
+      <div
+        class="holidays-gallery__cell"
+        :class="[`holidays-gallery__cell--${item.layout}`, { 'is-today': item.today }]"
+        :title="item.name"
+      >
+        <span class="holidays-gallery__number">25</span>
+        <HolidayName :name="item.name" :layout="item.layout" />
+      </div>
+    </section>
+
+    <section v-for="item in SETTINGS" :key="item.label" :data-test="`gallery-holiday-${item.id}`">
+      <h2 class="holidays-gallery__label">{{ item.label }}</h2>
+      <SettingsSection title="Calendar basics">
+        <HolidaySettings v-bind="item.props" />
+      </SettingsSection>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import HolidayName from "@/components/HolidayName.vue";
+import HolidaySettings from "@/components/settings/shared/HolidaySettings.vue";
+import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
+import { galleryTheme } from "./galleryThemes.js";
+
+const params = new URLSearchParams(window.location.search);
+const preset = galleryTheme(
+  "calvin",
+  params.get("mode") ??
+    params.get("theme") ??
+    (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+);
+
+const name = (id, label, text, layout = "month", today = false) => ({
+  id,
+  label,
+  name: text,
+  layout,
+  today,
+});
+const NAMES = [
+  name("month", "Month cell", "Christmas Day"),
+  name("long", "Month cell, long name", "Second Day of Christmas"),
+  name("two", "Month cell, two holidays", "National Foundation Day · Chuseok"),
+  name("today", "Month cell, today", "Christmas Day", "month", true),
+  name("week", "Week column", "Christmas Day", "week"),
+  name("week-long", "Week column, long name", "Day following the Second Day of Christmas", "week"),
+];
+
+const countries = [
+  { code: "DE", name: "Germany", regions: [{ code: "BY", name: "Bayern" }] },
+  { code: "SE", name: "Sweden", regions: [] },
+];
+const settings = (id, label, props) => ({
+  id,
+  label,
+  props: { countries, timezone: "Europe/Stockholm", ...props },
+});
+const SETTINGS = [
+  settings("off", "Settings, off", {}),
+  settings("country", "Settings, a country without regions", { country: "SE" }),
+  settings("region", "Settings, a country with regions", { country: "DE", region: "BY" }),
+];
+</script>
+
+<style scoped>
+.holidays-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 43rem);
+  justify-content: center;
+  align-content: start;
+  gap: var(--gap-section);
+  min-height: 100vh;
+  padding: var(--gap-4);
+  background: var(--bg-0);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.holidays-gallery__title {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+}
+
+.holidays-gallery__label {
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+/* A stand-in day cell at the wall panel's width. */
+.holidays-gallery__cell {
+  display: flex;
+  align-items: baseline;
+  width: 7rem;
+  min-height: 4rem;
+  align-content: flex-start;
+  padding: var(--gap-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+}
+
+.holidays-gallery__cell--week {
+  flex-wrap: wrap;
+  width: 5rem;
+}
+
+.holidays-gallery__number {
+  font-weight: var(--weight-title);
+  color: var(--holiday-ink);
+}
+
+.holidays-gallery__cell.is-today {
+  border-color: var(--today-edge);
+  background: var(--today-tint);
+}
+
+.is-today .holidays-gallery__number {
+  color: var(--focus-text);
+}
+</style>
