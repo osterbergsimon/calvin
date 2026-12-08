@@ -18,7 +18,7 @@ This directory contains tests for the Calvin setup scripts.
 - `test_display_stack.sh` - Verifies display stack selection (x11/wayland/cog), packages, session env, and in-place switching
 - `test_full_install_display_stack.sh` - Verifies the all-in-one `setup.sh` resolves its display stack like the kiosk installer (auto -> cog, explicit flag wins, re-runs and legacy X11 installs keep their stack) and installs/enables/starts the matching units
 - `test_cog_units.sh` - Verifies the cog systemd unit (DRM/gles, tty1 session, SIGSEGV stop) and the root panel helper
-- `test_cog_panel.sh` - Verifies the cog panel helper's screen-off/on order (stop, MainPID wait, tty1 clear, blank 0/4), DPMS verification with one retry, and rotation persistence
+- `test_cog_panel.sh` - Verifies the cog panel helper's screen-off/on order (stop, MainPID wait, tty1 clear, blank 0/4), DPMS verification with one retry, the bounded wait for a steady monitor before cog starts, and rotation persistence
 - `test_update_kiosk_cog.sh` - Verifies the updater installs the cog unit but never switches stacks or starts Chromium on cog
 - `test_setup_kiosk_fallback_branch.sh` - Standalone `setup-kiosk.sh` falls back to `develop` (never `main`) for `setup-common.sh`
 - `test_check_commit_attribution.sh` - Verifies `scripts/check-commit-attribution.sh` rejects AI attribution trailers/emails and leaves ordinary Claude mentions alone

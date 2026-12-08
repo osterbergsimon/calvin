@@ -38,6 +38,8 @@ export CALVIN_DRM_DIR="$tmp/drm"
 # Keep the wait and the retry short in the test; production defaults are 5 s/1 s.
 export CALVIN_COG_POLL_INTERVAL="0.01"
 export CALVIN_COG_RETRY_DELAY="0"
+# Production waits for 1 s of steady connection, for at most 10 s.
+export CALVIN_COG_SETTLE_MS="50"
 printf '2\n' > "$CALVIN_FB_BLANK"
 : > "$CALVIN_TTY"
 
@@ -47,6 +49,7 @@ HDMI_DIR="$CALVIN_DRM_DIR/card1-HDMI-A-2"
 mkdir -p "$HDMI_DIR" "$CALVIN_DRM_DIR/card1-eDP-1"
 printf 'connected\n' > "$HDMI_DIR/status"
 printf 'Off\n' > "$HDMI_DIR/dpms"
+printf '1920x1080\n' > "$HDMI_DIR/modes"
 printf 'disconnected\n' > "$CALVIN_DRM_DIR/card1-eDP-1/status"
 printf 'On\n' > "$CALVIN_DRM_DIR/card1-eDP-1/dpms"
 
@@ -57,6 +60,27 @@ printf 'On\n' > "$CALVIN_DRM_DIR/card1-eDP-1/dpms"
 cat > "$CALVIN_COG_SYSTEMCTL" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$SYSTEMCTL_LOG"
+hdmi="$HDMI_DIR"
+unplug() { printf 'disconnected\n' > "\$hdmi/status"; : > "\$hdmi/modes"; }
+replug() { printf '1920x1080\n' > "\$hdmi/modes"; printf 'connected\n' > "\$hdmi/status"; }
+case "\$*" in
+    "stop calvin-drm-hold.service")
+        # The monitor drops hotplug when the released panel relights.
+        # MOCK_HOTPLUG_DROP="<delay> <duration>"; a delay of 0 drops at once.
+        if [ -n "\${MOCK_HOTPLUG_DROP:-}" ]; then
+            read -r delay duration <<< "\$MOCK_HOTPLUG_DROP"
+            [ "\$delay" != 0 ] || unplug
+            (
+                [ "\$delay" = 0 ] || { sleep "\$delay"; unplug; }
+                sleep "\$duration"
+                replug
+            ) >/dev/null 2>&1 &
+        fi
+        ;;
+    "start calvin-cog.service")
+        echo "cog started with connector \$(cat "\$hdmi/status" 2>/dev/null)" >> "$SYSTEMCTL_LOG"
+        ;;
+esac
 case "\$*" in
     "cat calvin-drm-hold.service") exit "\${MOCK_HOLDER_INSTALLED:-0}" ;;
     "start calvin-drm-hold.service") exit "\${MOCK_HOLDER_START:-0}" ;;
@@ -391,5 +415,41 @@ reset_mock
 MOCK_IS_ACTIVE=3 run rotate 2 >/dev/null
 if grep -q 'calvin-drm-hold' "$SYSTEMCTL_LOG"; then fail "rotate touched the DRM holder"; fi
 pass "rotation leaves the holder alone"
+
+# --- 18. ON waits for the monitor to come back before starting cog ------------
+# cog exits with "Failed to initialize DRM" when no connector is connected, and
+# a waking monitor is gone for about a second (calvin-hu74).
+printf 'connected\n' > "$HDMI_DIR/status"
+reset_mock
+MOCK_HOTPLUG_DROP="0 0.5" run on >/dev/null
+grep -qx 'cog started with connector connected' "$SYSTEMCTL_LOG" \
+    || fail "screen on started cog while the monitor was disconnected"
+sleep 0.2
+pass "screen on starts cog only once the monitor is connected"
+
+# --- 19. A drop that begins after the holder stopped is waited out too -------
+reset_mock
+out="$(CALVIN_COG_SETTLE_MS=600 MOCK_HOTPLUG_DROP="0.2 0.4" run on)"
+grep -qx 'cog started with connector connected' "$SYSTEMCTL_LOG" \
+    || fail "screen on started cog during a late hotplug drop"
+case "$out" in *"monitor connected and steady"*) ;; *) fail "the wait was not logged: $out" ;; esac
+sleep 0.2
+pass "screen on needs a steady connection, not one connected read"
+
+# --- 20. No monitor: the wait is bounded and cog is started anyway ----------
+printf 'disconnected\n' > "$HDMI_DIR/status"
+reset_mock
+out="$(CALVIN_COG_CONNECT_TIMEOUT=1 run on)" || fail "screen on failed without a monitor"
+grep -qx 'start calvin-cog.service' "$SYSTEMCTL_LOG" || fail "screen on never started cog"
+case "$out" in *"no steady monitor"*) ;; *) fail "the timeout was not logged: $out" ;; esac
+pass "screen on gives up waiting after the timeout and starts cog"
+
+# --- 21. Nothing to read in sysfs: no wait ----------------------------------
+reset_mock
+out="$(CALVIN_DRM_DIR="$tmp/no-drm" run on)"
+grep -qx 'start calvin-cog.service' "$SYSTEMCTL_LOG" || fail "screen on never started cog"
+case "$out" in *"no steady monitor"*) fail "screen on waited with no connectors to read" ;; esac
+pass "screen on does not wait when there are no connectors to read"
+printf 'connected\n' > "$HDMI_DIR/status"
 
 echo "PASS"
