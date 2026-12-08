@@ -277,13 +277,16 @@ fill the region.
 
 | Component | Gallery (`ui-gallery.html?section=theme-editor`) | States |
 | --- | --- | --- |
-| `ThemeEditorDialog` | (default), `&state=faint`, `in-use`, `saving`, `error` | easy to read, too faint (Save held), in use here (no plain Save), saving, refused |
-| `ThemePreview`, `ThemeActions` | `&state=parts` | three corner presets; none of your own, made here and installed |
+| `ThemeEditorDialog` | (default), `&state=faint`, `in-use`, `elsewhere`, `saving`, `error` | easy to read, too faint (Save held), in use here (no plain Save), another screen's (Use on it, no trial), saving, refused |
+| `ThemePreview`, `ThemeActions`, `ThemeCardActions` | `&state=parts` | three corner presets; picker footer; under a made-here and an installed card |
 | `ThemeFileDialog` | `&state=file` | name already here |
 | `KeepLookBar` | `&state=keep` | counting down |
 
 Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
-ratios. A look is tried for 15 s before anything is saved; Enter keeps, any other key goes back.
+ratios. Any theme applied to the screen this device shows (made, changed or picked) is tried for 15 s before
+anything is written; Enter keeps, any other key goes back. For another screen there is no trial, and the button
+says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
+to the picker's button. Text is checked on cards, page and Controls.
 
 ## Principles
 
@@ -484,3 +487,5 @@ specs mock every API route.
 - 2026-12-08 — CLV-547 (calvin-dugi.2): the theme editor. Colours are edited by role, light and dark side by
   side; "Save and try here" shows the look on this screen and writes nothing until Keep. No new tokens;
   `ColourField` compact gained `triggerText` (the editor shows the colour code).
+- 2026-12-08 — CLV-547 review round: text must also reach 4.5:1 on Controls (`bg-2`); the trial covers picked
+  themes; on a phone each role's name sits above its Light and Dark codes.

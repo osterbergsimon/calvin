@@ -4,12 +4,15 @@
     :draft="draft"
     :start-id="startId"
     :start-options="startOptions"
-    :in-use="Boolean(draft?.id) && themesStore.selectedTheme === draft.id"
+    :in-use="inUse"
+    :here="screen.here"
+    :screen-name="screen.name"
     :saving="saving"
     :error="error"
     @start-from="startFrom"
     @save="save"
     @try="tryHere"
+    @use="useThere"
   />
   <ThemeFileDialog
     :problem="problem"
@@ -20,7 +23,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import ThemeEditorDialog from "./ThemeEditorDialog.vue";
 import ThemeFileDialog from "./ThemeFileDialog.vue";
 import * as themesApi from "@/services/themesApi";
@@ -33,8 +36,13 @@ import { logError } from "@/utils/logger";
 
 // Making, changing and adding themes, behind the picker's actions. The server
 // asks for an admin sign-in on every write.
-const props = defineProps({ themes: { type: Array, default: () => [] } });
-const emit = defineEmits(["changed", "select"]);
+const props = defineProps({
+  themes: { type: Array, default: () => [] },
+  // The screen the open Look is for; `here` when this device shows it.
+  screen: { type: Object, default: () => ({ here: true, name: "" }) },
+  selectedThemeId: { type: String, default: null },
+});
+const emit = defineEmits(["changed", "select", "focus-picker"]);
 
 const configStore = useConfigStore();
 const themesStore = useThemesStore();
@@ -53,6 +61,11 @@ const startOptions = computed(() => [
   { value: "calvin", label: "Calvin" },
   ...props.themes.filter(t => t.selectable !== false).map(t => ({ value: t.id, label: t.name })),
 ]);
+const inUse = computed(
+  () =>
+    Boolean(draft.value?.id) &&
+    draft.value.id === (props.screen.here ? themesStore.selectedTheme : props.selectedThemeId)
+);
 const themeById = id => props.themes.find(theme => theme.id === id) ?? null;
 
 const open = next => {
@@ -108,15 +121,51 @@ const save = async () => {
   notifications.notify({ severity: "success", message: `${saved.name} is saved.` });
 };
 
+// A look on the screen you stand at is tried before it is written; the bar
+// names the screen, since Default reaches every screen that follows it.
+const startTrial = (theme, { onKeep, onRevert }) =>
+  trial.start(theme, {
+    note: props.screen.name ? `Keep sets it for ${props.screen.name}.` : "",
+    onKeep: async () => {
+      await onKeep();
+      emit("focus-picker");
+    },
+    onRevert: async () => {
+      // The bar goes first, so a reopened editor returns focus to the picker.
+      await nextTick();
+      emit("focus-picker");
+      onRevert?.();
+    },
+  });
+
 const tryHere = () => {
   editorOpen.value = false;
-  trial.start(draftTheme(draft.value), {
+  startTrial(draftTheme(draft.value), {
     onKeep: async () => {
       const saved = await store();
       if (saved) emit("select", saved.id);
     },
     onRevert: () => (editorOpen.value = true),
   });
+};
+
+// A theme picked in the list; null is Calvin, which overrides nothing.
+const tryTheme = async id => {
+  try {
+    const theme = id ? await themesStore.getTheme(id) : { id: null, variables: {} };
+    startTrial(theme, { onKeep: () => emit("select", id) });
+  } catch (err) {
+    logError("[ThemeStudio]", "Failed to load the theme:", err);
+    notifications.notify({ severity: "error", message: "Couldn't load that theme. Try again." });
+  }
+};
+
+// Another screen's Look: save and choose it there, with nothing to try here.
+const useThere = async () => {
+  const saved = await store();
+  if (!saved) return;
+  editorOpen.value = false;
+  emit("select", saved.id);
 };
 
 const upload = async (file, onClash) => {
@@ -145,8 +194,13 @@ const fixRefused = () => {
   open(draftFrom(theme, { name: theme.name || "" }));
 };
 
-// Leaving the page ends a trial: its Keep could no longer reach this row.
+// Leaving the page, or opening another screen's, ends a trial: its Keep could
+// no longer reach the row it was started from.
+watch(
+  () => props.screen.name,
+  () => trial.revert()
+);
 onBeforeUnmount(() => trial.revert());
 
-defineExpose({ make, change, copy, addFile: upload });
+defineExpose({ make, change, copy, addFile: upload, tryTheme });
 </script>

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { mount, flushPromises } from "@vue/test-utils";
 vi.mock("@/services/pluginsApi", () => ({
   getPlugins: vi
@@ -6,7 +7,13 @@ vi.mock("@/services/pluginsApi", () => ({
     .mockResolvedValue({ plugins: [{ id: "midnight", name: "Midnight", type: "theme" }] }),
   getPlugin: vi.fn().mockResolvedValue({}),
 }));
+vi.mock("@/services/api", () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({ data: { id: "midnight", variables: { focus: "#123456" } } }),
+  },
+}));
 import ThemePicker from "@/components/settings/shell/ThemePicker.vue";
+import { useLookTrialStore } from "@/stores/lookTrial";
 const stubs = {
   // The popover teleports to <body>; stub Teleport so it renders in-place and
   // stays findable within the wrapper for these assertions.
@@ -19,7 +26,39 @@ const stubs = {
   },
 };
 
+// The open Look is another screen's: a choice is written at once, untried.
+const elsewhere = { themeScreen: { here: false, name: "Kitchen" } };
+
 describe("ThemePicker", () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it("tries a theme picked for this screen, and writes it only on Keep", async () => {
+    const w = mount(ThemePicker, { props: { selectedThemeId: null }, global: { stubs } });
+    await flushPromises();
+    await w.get(".theme-picker__trigger").trigger("click");
+    await w.get(".theme-selector-stub").trigger("click");
+    await flushPromises();
+    const trial = useLookTrialStore();
+    expect(trial.theme?.id).toBe("midnight");
+    expect(w.emitted("select")).toBeUndefined();
+    await trial.keep();
+    expect(w.emitted("select")[0]).toEqual(["midnight"]);
+    w.unmount();
+  });
+
+  it("writes nothing when the picked theme goes back", async () => {
+    const w = mount(ThemePicker, { props: { selectedThemeId: "midnight" }, global: { stubs } });
+    await flushPromises();
+    await w.get(".theme-picker__trigger").trigger("click");
+    w.findComponent({ name: "ThemeSelector" }).vm.$emit("select", "calvin");
+    await flushPromises();
+    const trial = useLookTrialStore();
+    expect(trial.theme).toBeTruthy();
+    trial.revert();
+    expect(w.emitted("select")).toBeUndefined();
+    w.unmount();
+  });
+
   it("lists Calvin first, then installed themes", async () => {
     const w = mount(ThemePicker, { props: { selectedThemeId: null }, global: { stubs } });
     await flushPromises();
@@ -36,6 +75,7 @@ describe("ThemePicker", () => {
     const w = mount(ThemePicker, {
       props: { selectedThemeId: "midnight" },
       global: {
+        provide: elsewhere,
         stubs: {
           ...stubs,
           ThemeSelector: {
@@ -57,7 +97,7 @@ describe("ThemePicker", () => {
   it("opens the popover and emits select", async () => {
     const w = mount(ThemePicker, {
       props: { selectedThemeId: null },
-      global: { stubs },
+      global: { stubs, provide: elsewhere },
       attachTo: document.body,
     });
     await flushPromises();

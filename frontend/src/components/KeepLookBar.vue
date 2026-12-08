@@ -12,6 +12,7 @@
     <div class="keep-look__words">
       <strong id="keep-look-title">Keep this look?</strong>
       <span id="keep-look-left" class="keep-look__left">
+        <template v-if="trial.note">{{ trial.note }} </template>
         Going back in <span class="keep-look__seconds">{{ trial.secondsLeft }}</span> s.
       </span>
     </div>

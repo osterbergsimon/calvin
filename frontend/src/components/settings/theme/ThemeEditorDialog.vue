@@ -89,6 +89,9 @@
       </div>
 
       <div class="theme-editor__stage" role="group" aria-label="Preview" tabindex="0">
+        <p class="theme-editor__forced" data-test="theme-forced-note">
+          Your system colours are on, so this preview uses them.
+        </p>
         <ThemePreview v-for="mode in MODES" :key="mode" :draft="draft" :mode="mode" />
       </div>
     </div>
@@ -113,6 +116,7 @@
       <Button
         v-if="!inUse"
         class="theme-editor__action"
+        variant="secondary"
         :disabled="!canSave"
         :loading="saving"
         loading-label="Saving…"
@@ -122,6 +126,7 @@
         Save
       </Button>
       <Button
+        v-if="here"
         class="theme-editor__action"
         variant="primary"
         :disabled="!canSave"
@@ -129,6 +134,28 @@
         @click="emit('try')"
       >
         Save and try here
+      </Button>
+      <Button
+        v-else-if="!inUse"
+        class="theme-editor__action"
+        variant="primary"
+        :disabled="!canSave"
+        data-test="theme-use"
+        @click="emit('use')"
+      >
+        Use on {{ screenName }}
+      </Button>
+      <Button
+        v-else
+        class="theme-editor__action"
+        variant="primary"
+        :disabled="!canSave"
+        :loading="saving"
+        loading-label="Saving…"
+        data-test="theme-save"
+        @click="emit('save')"
+      >
+        Save
       </Button>
     </template>
   </Dialog>
@@ -161,12 +188,15 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   startId: { type: String, default: "calvin" },
   startOptions: { type: Array, default: () => [] },
-  // This screen already shows the theme: saving would change it untried.
+  // The screen already shows the theme: a plain Save would change it.
   inUse: { type: Boolean, default: false },
+  // Whether this device shows the screen being edited, and that screen's name.
+  here: { type: Boolean, default: true },
+  screenName: { type: String, default: "" },
   saving: { type: Boolean, default: false },
   error: { type: String, default: "" },
 });
-const emit = defineEmits(["update:modelValue", "start-from", "save", "try"]);
+const emit = defineEmits(["update:modelValue", "start-from", "save", "try", "use"]);
 const draft = defineModel("draft", { type: Object, default: null });
 
 const FONT_OPTIONS = [
@@ -224,10 +254,13 @@ const swatches = computed(() =>
 const makeReadable = () => {
   const order = Object.keys(ROLE_NAMES);
   for (const mode of MODES) {
-    const keys = [...faint.value[mode]].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    for (const key of keys) {
-      const shade = readableShade(draft.value[mode], key);
-      if (shade) draft.value[mode][key] = shade;
+    // A second pass: fixed text can still be faint on Controls.
+    for (let pass = 0; pass < 2; pass += 1) {
+      const keys = [...faint.value[mode]].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      for (const key of keys) {
+        const shade = readableShade(draft.value[mode], key);
+        if (shade) draft.value[mode][key] = shade;
+      }
     }
   }
 };
@@ -268,6 +301,19 @@ const makeReadable = () => {
 .theme-editor__stage:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+
+.theme-editor__forced {
+  display: none;
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-meta);
+}
+
+@media (forced-colors: active) {
+  .theme-editor__forced {
+    display: block;
+  }
 }
 
 .theme-editor__row {
@@ -360,9 +406,15 @@ const makeReadable = () => {
     border: 0;
   }
 
+  /* A role's name on its own line, so each colour code shows whole. */
   .theme-editor__heading,
   .theme-editor__role {
-    grid-template-columns: minmax(0, 1fr) repeat(2, 6.75rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .theme-editor__heading > :first-child,
+  .theme-editor__role > :first-child {
+    grid-column: 1 / -1;
   }
 }
 </style>

@@ -121,7 +121,8 @@
         "bg-1": "#151c21",
         "ink": "#eaf0f3",
         "ink-2": "#9aa7b0",
-        "ink-3": "#818d96"
+        "ink-3": "#818d96",
+        "bg-2": "#151c21"
       },
       "errors": [],
       "pairs": {
@@ -174,6 +175,27 @@
         "ok-text": "#1b242b80",
         "warn-ink": "#ffffff",
         "warn-text": "#1b242b80",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "controls as dark as the text",
+      "change": {
+        "bg-2": "#1b242b"
+      },
+      "errors": [
+        "ink",
+        "ink-2",
+        "ink-3"
+      ],
+      "pairs": {
+        "focus-ink": "#1b242b",
+        "focus-text": "#a16922",
+        "ok-ink": "#1b242b",
+        "ok-text": "#2a835d",
+        "warn-ink": "#1b242b",
+        "warn-text": "#8b730b",
         "err-ink": "#ffffff",
         "err-text": "#c0392b"
       }

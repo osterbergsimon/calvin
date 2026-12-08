@@ -4,6 +4,8 @@ import builtins from "../../../../backend/data/themes/builtin.json";
 import {
   PAIR_KEYS,
   checkPalette,
+  contrastRatio,
+  parseColour,
   readableInks,
   readableShade,
   withPairs,
@@ -17,7 +19,9 @@ const serverKeys = failures =>
     ...new Set(
       failures
         .filter(f => f.on !== "page" && f.on !== "ring")
+        .filter(f => f.on !== "controls" || f.text.startsWith("ink"))
         .map(f => {
+          if (f.on === "controls") return f.text;
           if (f.key.startsWith("ink")) return f.key;
           return f.on === "fill" ? `${f.key}-ink` : `${f.key}-text`;
         })
@@ -47,6 +51,27 @@ describe("the editor's guard", () => {
     expect(checkPalette(palette)).toContainEqual({ key: "ink-3", on: "cards" });
     const shade = readableShade(palette, "ink-3");
     expect(checkPalette({ ...palette, "ink-3": shade })).toEqual([]);
+  });
+
+  it("flags Controls that text cannot be read on, and can fix it", () => {
+    const palette = { ...draftFrom(null).light, "bg-2": "#1b242b" };
+    expect(checkPalette(readableInks(palette))).toContainEqual({
+      key: "bg-2",
+      on: "controls",
+      text: "ink",
+    });
+    const shade = readableShade(palette, "bg-2");
+    expect(checkPalette(readableInks({ ...palette, "bg-2": shade }))).toEqual([]);
+  });
+
+  it("deepens tone text that would be faint on Controls", () => {
+    const palette = { ...draftFrom(null).light, "bg-2": "#d4d4d4", "ink-3": "#454d54" };
+    palette["ink-2"] = "#3d464d";
+    const full = withPairs(readableInks(palette));
+    for (const tone of ["focus", "ok", "warn", "err"]) {
+      const ratio = contrastRatio(parseColour(full[`${tone}-text`]).rgb, [212, 212, 212]);
+      expect(ratio, tone).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("flags an accent whose focus ring would not show", () => {

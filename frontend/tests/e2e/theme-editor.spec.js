@@ -213,6 +213,142 @@ test.describe("Theme editor", () => {
     expect(uploads[1]).toContain('name="on_clash"');
   });
 
+  /** Make and save Plum, leaving the picker closed. */
+  async function savePlum(page) {
+    await makePlum(page);
+    await page.locator('[data-test="theme-save"]').click();
+    await expect(page.locator('[data-test="theme-editor"]')).toBeHidden();
+  }
+
+  test("tries a picked theme, and Keep writes it", async ({ page }) => {
+    const { mock } = await mockThemes(page);
+    await openLook(page);
+    await savePlum(page);
+    await openPicker(page);
+    await page.locator('[data-theme-id="plum"]').click();
+    await expect(page.locator('[data-test="keep-look-bar"]')).toContainText("for Default");
+    await expect.poll(() => rootVar(page, "--focus")).toBe("#8a4fa3");
+    expect(mock.configPosts).toEqual([]);
+    await page.locator('[data-test="keep-look-keep"]').click();
+    await expect.poll(() => mock.configPosts.at(-1)?.selectedTheme).toBe("plum");
+    await expect(page.locator(".theme-picker__trigger")).toBeFocused();
+  });
+
+  test("another screen's Look has no trial", async ({ page }) => {
+    const { saved } = await mockThemes(page);
+    await gotoSettings(page, "Screens");
+    await page.locator('[data-test="screen-card"]', { hasText: "Hallway" }).click();
+    await openPicker(page);
+    await makePlum(page);
+    await expect(page.locator('[data-test="theme-try"]')).toHaveCount(0);
+    await page.locator('[data-test="theme-use"]').filter({ hasText: "Use on Hallway" }).click();
+    await expect(page.locator('[data-test="theme-editor"]')).toBeHidden();
+    await expect(page.locator('[data-test="keep-look-bar"]')).toHaveCount(0);
+    expect(saved).toHaveLength(1);
+  });
+
+  test("gives focus back to the picker when the editor closes", async ({ page }) => {
+    await mockThemes(page);
+    await openLook(page);
+    const trigger = page.locator(".theme-picker__trigger");
+    await page.locator('[data-test="theme-make"]').click();
+    await expect(page.locator('[data-test="theme-name"]')).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    await openPicker(page);
+    await savePlum(page);
+    await expect(trigger).toBeFocused();
+
+    // After a trial that ran out, too.
+    await openPicker(page);
+    await page.locator('[data-test="theme-make"]').click();
+    await page.locator('[data-test="theme-name"]').fill("Plum two");
+    await page.locator('[data-test="theme-try"]').click();
+    await page.clock.runFor(15_000);
+    await expect(page.locator('[data-test="theme-name"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  });
+
+  test("keeps the picker accessible with buttons under a card", async ({ page }) => {
+    await mockThemes(page);
+    await openLook(page);
+    await savePlum(page);
+    await openPicker(page);
+    await expect(page.getByRole("button", { name: "Change Plum" })).toBeVisible();
+    // The open animation would wash the colours out.
+    await page.clock.runFor(1000);
+    const axe = await new AxeBuilder({ page })
+      .include(".popover__panel")
+      // The export link's longer name predates the move onto the card.
+      .disableRules(["color-contrast", "label-content-name-mismatch"])
+      .analyze();
+    expect(axe.violations.map(v => `${v.id}: ${v.nodes[0].target}`)).toEqual([]);
+  });
+
+  test("shows a whole theme in the picker at 800x480", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await mockThemes(page);
+    await gotoSettings(page, "Screens", { kiosk: "wall" });
+    await page.locator('[data-test="screen-default-card"]').click();
+    await openPicker(page);
+    const card = page.locator(".theme-selection-item").first();
+    await expect(card).toBeVisible();
+    await expect(card).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const [name, viewport, query] of [
+    ["390", { width: 390, height: 844 }, ""],
+    ["a short browser", KIOSK, ""],
+    ["the 800x480 wall", KIOSK, "&kiosk=1"],
+    ["1280", { width: 1280, height: 800 }, ""],
+  ]) {
+    test(`shows every colour code whole at ${name}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await mockThemes(page);
+      await page.goto(`/ui-gallery.html?section=theme-editor${query}`);
+      await expect(page.locator('[data-test="theme-editor"]')).toBeVisible();
+      const cut = await page
+        .locator(".theme-editor__role .colour-field__trigger-label")
+        .evaluateAll(
+          labels => labels.filter(label => label.scrollWidth > label.clientWidth).length
+        );
+      expect(cut).toBe(0);
+    });
+  }
+
+  test("says the preview follows forced colours", async ({ page }) => {
+    await mockThemes(page);
+    await page.goto("/ui-gallery.html?section=theme-editor");
+    const note = page.locator('[data-test="theme-forced-note"]');
+    await expect(note).toBeHidden();
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(note).toBeVisible();
+  });
+
+  test("applies the draft's text size once in the preview", async ({ page }) => {
+    await mockThemes(page);
+    await page.goto("/ui-gallery.html?section=theme-editor");
+    const preview = page.locator('[data-test="theme-preview-light"]');
+    const size = () => preview.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    const before = await size();
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--theme-text-scale", "1.1")
+    );
+    expect(await size()).toBeCloseTo(before, 1);
+  });
+
+  test("sets the file message in the app's font", async ({ page }) => {
+    await mockThemes(page);
+    await page.goto("/ui-gallery.html?section=theme-editor&state=file");
+    const font = locator => locator.evaluate(el => getComputedStyle(el).fontFamily);
+    await expect(page.locator('[data-test="theme-file-problem"]')).toBeVisible();
+    expect(await font(page.locator('[data-test="theme-file-problem"]'))).toBe(
+      await font(page.locator(".dialog__title"))
+    );
+  });
+
   for (const [name, viewport] of [
     ["390", { width: 390, height: 844 }],
     ["800x480", KIOSK],

@@ -40,6 +40,7 @@ const fixable = computed(() => Boolean(props.problem?.theme?.variables));
 <style scoped>
 .theme-file__message {
   margin: 0;
+  font-family: var(--font-ui);
   overflow-wrap: anywhere;
 }
 </style>

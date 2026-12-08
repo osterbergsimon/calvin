@@ -62,7 +62,9 @@ const style = computed(() => {
   margin: 0;
   padding: var(--gap-3);
   font-family: var(--font-ui);
-  font-size: calc(var(--text-meta) * var(--preview-scale));
+  /* The tokens already carry the screen's theme scale: take it out, so the
+     draft's applies once. */
+  font-size: calc(var(--text-meta) / var(--theme-text-scale, 1) * var(--preview-scale));
   color: var(--ink);
   background: var(--bg-0);
   border: 1px solid var(--line);
@@ -81,7 +83,7 @@ const style = computed(() => {
 
 .theme-preview__time {
   font-family: var(--font-data);
-  font-size: calc(var(--text-title) * var(--preview-scale) * 1.4);
+  font-size: calc(var(--text-title) / var(--theme-text-scale, 1) * var(--preview-scale) * 1.4);
   font-variant-numeric: tabular-nums;
 }
 

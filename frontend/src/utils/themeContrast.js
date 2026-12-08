@@ -119,14 +119,34 @@ export function withPairs(palette) {
   return out;
 }
 
+const controlsOf = palette => flat(palette["bg-2"], flat(palette["bg-1"]));
+
 /**
- * The palette with black or white ink set for a filled tone where neither of
- * the derived inks (main text, card colour) can be read on it.
+ * The palette with what the host cannot derive set by hand: black or white ink
+ * for a filled tone where neither derived ink (main text, card colour) can be
+ * read, and a deeper tone text where the derived one is faint on Controls.
  */
 export function readableInks(palette) {
   const out = { ...palette };
   const card = flat(out["bg-1"]);
+  const controls = controlsOf(out);
+  const ink = flat(out.ink, card);
   for (const tone of TONE_KEYS) {
+    if (!out[`${tone}-text`]) {
+      const text = flat(deriveText(out, tone), card);
+      if (contrastRatio(text, controls) < AA_RATIO) {
+        for (let step = 2; step <= 100; step += 2) {
+          const next = mix(text, ink, 1 - step / 100);
+          if (
+            contrastRatio(next, controls) >= DERIVE_AA_RATIO &&
+            contrastRatio(next, card) >= DERIVE_AA_RATIO
+          ) {
+            out[`${tone}-text`] = toHex(next);
+            break;
+          }
+        }
+      }
+    }
     const fill = flat(out[tone], card);
     if (contrastRatio(flat(deriveInk(out, tone), card), fill) >= AA_RATIO) continue;
     out[`${tone}-ink`] =
@@ -137,25 +157,36 @@ export function readableInks(palette) {
 
 /**
  * What fails in one mode's palette: `[{ key, on }]`, `key` the colour to change
- * and `on` what it fails against ("cards", "page", "fill" or "ring"). The
- * entries with `on` other than "page" and "ring" are the server's own errors.
+ * and `on` what it fails against ("cards", "page", "controls", "fill" or
+ * "ring"). A "controls" entry blames Controls (bg-2) and names the `text` that
+ * cannot be read on it. The server refuses the same, except text on the page,
+ * the ring, and tone text on Controls.
  */
 export function checkPalette(palette) {
   const full = withPairs(palette);
   const card = flat(full["bg-1"]);
   const page = flat(full["bg-0"], card);
+  const controls = controlsOf(full);
   const failures = [];
+  const onControls = (value, text) => {
+    if (contrastRatio(value, controls) < AA_RATIO) {
+      failures.push({ key: "bg-2", on: "controls", text });
+    }
+  };
   for (const key of TEXT_KEYS) {
     if (contrastRatio(flat(full[key]), card) < AA_RATIO) failures.push({ key, on: "cards" });
-    else if (contrastRatio(flat(full[key]), page) < AA_RATIO) failures.push({ key, on: "page" });
+    else {
+      if (contrastRatio(flat(full[key]), page) < AA_RATIO) failures.push({ key, on: "page" });
+      onControls(flat(full[key]), key);
+    }
   }
   for (const tone of TONE_KEYS) {
     if (contrastRatio(flat(full[`${tone}-ink`], card), flat(full[tone], card)) < AA_RATIO) {
       failures.push({ key: tone, on: "fill" });
     }
-    if (contrastRatio(flat(full[`${tone}-text`], card), card) < AA_RATIO) {
-      failures.push({ key: tone, on: "cards" });
-    }
+    const text = flat(full[`${tone}-text`], card);
+    if (contrastRatio(text, card) < AA_RATIO) failures.push({ key: tone, on: "cards" });
+    else onControls(text, `${tone}-text`);
   }
   // theme.css: --focus-ring is color-mix(in srgb, focus 75%, ink).
   const ring = mix(flat(full.focus, card), flat(full.ink, card), 0.75);

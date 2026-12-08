@@ -9,6 +9,8 @@ export const TRIAL_SECONDS = 15;
 export const useLookTrialStore = defineStore("lookTrial", () => {
   const theme = shallowRef(null);
   const secondsLeft = ref(0);
+  // What Keep will do, in words.
+  const note = ref("");
   const saving = ref(false);
   let timer = null;
   let handlers = {};
@@ -32,9 +34,10 @@ export const useLookTrialStore = defineStore("lookTrial", () => {
     onRevert?.();
   };
 
-  const start = (next, { onKeep, onRevert } = {}) => {
+  const start = (next, { onKeep, onRevert, note: words = "" } = {}) => {
     end();
     theme.value = next;
+    note.value = words;
     handlers = { onKeep, onRevert };
     secondsLeft.value = TRIAL_SECONDS;
     timer = setInterval(() => {
@@ -56,5 +59,5 @@ export const useLookTrialStore = defineStore("lookTrial", () => {
     }
   };
 
-  return { theme, secondsLeft, saving, start, keep, revert };
+  return { theme, secondsLeft, note, saving, start, keep, revert };
 });

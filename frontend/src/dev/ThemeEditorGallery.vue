@@ -2,11 +2,13 @@
   <main class="te-gallery" :data-state="state">
     <!-- A dialog covers the page, so each of its states has its own address. -->
     <ThemeEditorDialog
-      v-if="['editor', 'faint', 'in-use', 'saving', 'error'].includes(state)"
+      v-if="['editor', 'faint', 'in-use', 'elsewhere', 'saving', 'error'].includes(state)"
       :model-value="true"
       :draft="draft"
       :start-options="START"
       :in-use="state === 'in-use'"
+      :here="state !== 'elsewhere'"
+      screen-name="Kitchen"
       :saving="state === 'saving'"
       :error="state === 'error' ? 'Couldn\'t save the theme. Try again.' : ''"
     />
@@ -14,10 +16,10 @@
     <KeepLookBar v-else-if="state === 'keep'" />
     <template v-else>
       <h1>Theme editor parts</h1>
-      <h2>Picker actions: none of your own yet</h2>
-      <ThemeActions :themes="[]" />
-      <h2>Picker actions: one made here, one installed with a long name</h2>
-      <ThemeActions :themes="OWN" />
+      <h2>Picker footer</h2>
+      <ThemeActions />
+      <h2>Under a card: a theme made here, and an installed one</h2>
+      <ThemeCardActions v-for="theme in OWN" :key="theme.id" :theme="theme" />
       <h2>Preview: Sharp, Soft and Round</h2>
       <div class="te-gallery__previews">
         <ThemePreview
@@ -35,6 +37,7 @@
 import { reactive } from "vue";
 import KeepLookBar from "../components/KeepLookBar.vue";
 import ThemeActions from "../components/settings/theme/ThemeActions.vue";
+import ThemeCardActions from "../components/settings/theme/ThemeCardActions.vue";
 import ThemeEditorDialog from "../components/settings/theme/ThemeEditorDialog.vue";
 import ThemeFileDialog from "../components/settings/theme/ThemeFileDialog.vue";
 import ThemePreview from "../components/settings/theme/ThemePreview.vue";

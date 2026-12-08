@@ -108,7 +108,7 @@ The floor from the brief, applied to what is actually drawn:
 
 | Part | Floor | Against |
 | --- | --- | --- |
-| Text, second text, quiet text | 4.5:1 | cards (`bg-1`) and page (`bg-0`) |
+| Text, second text, quiet text | 4.5:1 | cards (`bg-1`), page (`bg-0`) and controls (`bg-2`) |
 | Text on a filled accent or status (`-ink`) | 4.5:1 | its fill |
 | Accent and status used as text (`-text`) | 4.5:1 | cards |
 | Focus ring (derived from the accent) | 3:1 | cards and page |
