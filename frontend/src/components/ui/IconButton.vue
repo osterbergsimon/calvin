@@ -119,7 +119,7 @@ defineProps({
 
 /* shapes */
 .icon-btn--square {
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
 }
 .icon-btn--circle {
   border-radius: 50%;

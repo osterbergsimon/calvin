@@ -20,6 +20,7 @@
 import { computed, defineAsyncComponent, defineComponent, h, onMounted, ref } from "vue";
 import { useWebServicesStore } from "../stores/webServices";
 import { useProgressStore } from "../stores/progress";
+import { scaledFontPx } from "../styles/themeShape";
 
 defineOptions({ name: "PluginStatusbarItems" });
 
@@ -93,7 +94,7 @@ const props = defineProps({
 });
 
 const sizeStyle = computed(() =>
-  props.size != null ? { "--plugin-value-size-sm": `${props.size}px` } : null
+  props.size != null ? { "--plugin-value-size-sm": scaledFontPx(props.size) } : null
 );
 
 const webServicesStore = useWebServicesStore();

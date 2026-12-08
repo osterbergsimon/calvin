@@ -62,7 +62,7 @@ const onKey = e => {
   height: var(--seg-height, auto);
   background: var(--bg-0);
   border: 1px solid var(--line);
-  border-radius: var(--seg-radius, var(--radius-lg));
+  border-radius: var(--seg-radius, var(--radius-field));
   padding: var(--seg-padding, var(--space-3xs));
 }
 .seg__btn {
@@ -72,7 +72,7 @@ const onKey = e => {
   color: var(--ink-2);
   background: transparent;
   border: 0;
-  border-radius: var(--seg-btn-radius, var(--radius-sm));
+  border-radius: var(--seg-btn-radius, var(--radius-control));
   padding: var(--seg-btn-padding, 0.625rem 1.125rem);
   min-width: var(--touch-target);
   min-height: var(--seg-btn-min-height, var(--touch-target));

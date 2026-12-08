@@ -98,7 +98,12 @@
                       'is-active-screen': isActiveScreen(screen),
                     },
                   ]"
-                  :style="regionChromeVars(configStore.touchControlSize)"
+                  :style="
+                    regionChromeVars(
+                      configStore.touchControlSize,
+                      themesStore.activeShape.textScale ?? 1
+                    )
+                  "
                   :inert="!isScreenInteractive(screen) || undefined"
                   :aria-hidden="!isScreenInteractive(screen) || undefined"
                 >
@@ -235,6 +240,7 @@ const WebServiceViewer = defineAsyncComponent(() => import("../components/WebSer
 const CalendarView = defineAsyncComponent(() => import("../components/CalendarView.vue"));
 import { regionChromeVars } from "@/styles/regionChromeScale";
 import { useConfigStore } from "../stores/config";
+import { useThemesStore } from "../stores/themes";
 import { useModeStore } from "../stores/mode";
 import { useActiveRegionStore } from "../stores/activeRegion";
 import { useFirstLoadLight } from "../composables/useFirstLoadLight";
@@ -258,6 +264,7 @@ import {
 } from "../utils/layout";
 
 const configStore = useConfigStore();
+const themesStore = useThemesStore();
 const activeRegionStore = useActiveRegionStore();
 const phone = usePhoneViewport();
 

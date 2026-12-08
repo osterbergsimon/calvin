@@ -64,7 +64,7 @@ defineEmits(["select-screen"]);
 .screen-dot:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-field);
 }
 @media (prefers-reduced-motion: reduce) {
   .screen-dot__pip {

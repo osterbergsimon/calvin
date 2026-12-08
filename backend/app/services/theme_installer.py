@@ -1,7 +1,10 @@
 """Theme installation service for managing installed themes (file operations only)."""
 
+import io
 import json
+import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -26,6 +29,10 @@ from app.services.validation import (
 
 # Constants
 REQUIRED_THEME_FIELDS = ["id", "name", "version", "variables"]
+
+# The files a theme package may carry besides theme.json. Export writes only
+# these, so nothing else that sits in a theme's directory leaves the server.
+PREVIEW_FILES = ("preview.png", "preview.jpg", "preview.webp")
 
 
 class ThemeInstaller:
@@ -186,6 +193,7 @@ class ThemeInstaller:
         theme_id: str | None = None,
         check_version: bool = True,
         force: bool = False,
+        manifest_overrides: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Install a theme from a directory or zip file.
@@ -195,6 +203,8 @@ class ThemeInstaller:
             theme_id: Optional theme ID (if not provided, uses manifest ID)
             check_version: If True, checks for existing version and raises if older
             force: If True, uninstalls existing theme before installing
+            manifest_overrides: Manifest keys to replace before it is saved
+                (an upload added under a new id and name, "Plum 2")
 
         Returns:
             Theme manifest dictionary
@@ -204,6 +214,9 @@ class ThemeInstaller:
         """
         # Validate theme package
         manifest = self.validate_theme_package(source_path)
+        if manifest_overrides:
+            manifest = {**manifest, **manifest_overrides}
+            validate_plugin_id(manifest["id"])
 
         # Use provided theme_id or manifest ID
         install_id = theme_id or manifest["id"]
@@ -212,9 +225,9 @@ class ThemeInstaller:
         theme_path = self.get_theme_path(install_id)
         if theme_path.exists():
             if force:
-                # Uninstall existing theme
-                logger.info(f"Force installing theme {install_id}, removing existing installation")
-                self.uninstall_theme(install_id)
+                # The old directory goes only once the new one is complete
+                # (below), so a package that fails to unpack costs nothing.
+                logger.info(f"Force installing theme {install_id}, replacing existing installation")
             else:
                 # Check version if requested
                 if check_version:
@@ -253,8 +266,12 @@ class ThemeInstaller:
                     "Uninstall the existing theme first or use force=True to override."
                 )
 
-        # Create theme directory
-        theme_path.mkdir(parents=True, exist_ok=True)
+        # Unpack into a staging directory beside the themes and swap it in only
+        # once every file is read (CRC-checked) and written, so a failed
+        # replace leaves the installed theme as it was.
+        self.themes_dir.mkdir(parents=True, exist_ok=True)
+        final_path = theme_path
+        theme_path = Path(tempfile.mkdtemp(dir=self.themes_dir, prefix=f".staging-{install_id}-"))
 
         try:
             # If source is a zip file, extract it
@@ -321,13 +338,35 @@ class ThemeInstaller:
             with open(manifest_path, "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=2)
 
+            self._swap_in(theme_path, final_path)
             return manifest
 
         except Exception as e:
-            # Cleanup on error
-            if theme_path.exists():
-                shutil.rmtree(theme_path)
+            # Cleanup on error: only the staged copy; the installed theme stays.
+            shutil.rmtree(theme_path, ignore_errors=True)
             raise ValueError(f"Failed to install theme: {e}") from e
+
+    def _swap_in(self, staged: Path, final_path: Path) -> None:
+        """Put a complete staged theme in place, moving any old one aside first.
+
+        Both renames stay inside themes_dir, so each is atomic; if the second
+        fails the old directory is moved back.
+        """
+        retired: Path | None = None
+        if final_path.exists():
+            retired = Path(
+                tempfile.mkdtemp(dir=self.themes_dir, prefix=f".retired-{final_path.name}-")
+            )
+            retired.rmdir()
+            os.replace(final_path, retired)
+        try:
+            os.replace(staged, final_path)
+        except BaseException:
+            if retired is not None:
+                os.replace(retired, final_path)
+            raise
+        if retired is not None:
+            shutil.rmtree(retired, ignore_errors=True)
 
     def uninstall_theme(self, theme_id: str) -> None:
         """
@@ -352,6 +391,77 @@ class ThemeInstaller:
         # Remove theme directory
         shutil.rmtree(theme_path)
 
+    def write_manifest(self, theme_id: str, manifest: dict[str, Any]) -> Path:
+        """Write a checked manifest as ``{themes_dir}/{theme_id}/theme.json``.
+
+        The caller has already run the contract (a theme made here). The file
+        is replaced atomically, so a kiosk reading the theme mid-save sees the
+        old package or the new one, never half of either.
+        """
+        theme_path = self.get_theme_path(theme_id)
+        theme_path.mkdir(parents=True, exist_ok=True)
+        target = theme_path / "theme.json"
+        fd, temp_name = tempfile.mkstemp(dir=theme_path, prefix=".theme-", suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(manifest, f, indent=2)
+            os.replace(temp_name, target)
+        except BaseException:
+            Path(temp_name).unlink(missing_ok=True)
+            raise
+        return target
+
+    def read_stored_manifest(self, theme_id: str) -> dict[str, Any] | None:
+        """The stored theme.json as written, without the load-time verdict."""
+        try:
+            manifest_path = self.get_theme_path(theme_id) / "theme.json"
+        except ValueError:
+            return None
+        if not manifest_path.is_file():
+            return None
+        try:
+            with open(manifest_path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def installed_theme_versions(self) -> dict[str, str]:
+        """``{id: version}`` for every installed theme, for kiosks to notice a change."""
+        versions: dict[str, str] = {}
+        if not self.themes_dir.exists():
+            return versions
+        for theme_dir in sorted(self.themes_dir.iterdir()):
+            if not theme_dir.is_dir() or theme_dir.name.startswith("."):
+                continue
+            manifest = self.read_stored_manifest(theme_dir.name)
+            if manifest is None or manifest.get("id") != theme_dir.name:
+                continue
+            versions[theme_dir.name] = str(manifest.get("version", "0.0.0"))
+        return versions
+
+    def export_theme(self, theme_id: str) -> bytes:
+        """The stored package as a zip: ``{id}/theme.json`` and a preview image.
+
+        theme.json is copied byte for byte, so the export is exactly what is
+        installed here. Nothing else in the directory is included.
+
+        Raises:
+            ValueError: If the theme is not installed
+        """
+        theme_path = self.get_theme_path(theme_id)
+        manifest_path = theme_path / "theme.json"
+        if not manifest_path.is_file() or manifest_path.is_symlink():
+            raise ValueError(f"Theme {theme_id} is not installed")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(f"{theme_id}/theme.json", manifest_path.read_bytes())
+            for name in PREVIEW_FILES:
+                preview = theme_path / name
+                if preview.is_file() and not preview.is_symlink():
+                    archive.writestr(f"{theme_id}/{name}", preview.read_bytes())
+        return buffer.getvalue()
+
     def get_installed_themes(self) -> list[dict[str, Any]]:
         """
         Get list of installed themes.
@@ -364,7 +474,8 @@ class ThemeInstaller:
             return themes
 
         for theme_dir in self.themes_dir.iterdir():
-            if not theme_dir.is_dir():
+            # .staging-* / .retired-* are an install in progress (or one cut short).
+            if not theme_dir.is_dir() or theme_dir.name.startswith("."):
                 continue
 
             manifest_path = theme_dir / "theme.json"

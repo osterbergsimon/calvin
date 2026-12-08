@@ -364,7 +364,7 @@ defineExpose({
   background: var(--bg-1);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-field-inset);
   box-shadow: 0 6px 18px -8px var(--shadow-hover);
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
@@ -465,7 +465,7 @@ defineExpose({
   background: var(--bg-2);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   box-shadow: 0 1px 0 var(--line);
   font: var(--weight-body) 1.25rem var(--font-ui);
   line-height: 1;
@@ -511,7 +511,7 @@ defineExpose({
   min-width: 44px;
   min-height: 32px;
   padding: 0 8px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   cursor: pointer;
 }
 :deep(.osk-space-name) {
@@ -554,7 +554,7 @@ defineExpose({
   background: var(--bg-2);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   box-shadow: 0 1px 0 var(--line);
   font-family: var(--font-ui);
   font-size: var(--fs-md);
@@ -593,7 +593,7 @@ defineExpose({
   background: color-mix(in srgb, var(--ink) 6%, var(--bg-0));
   color: var(--ink-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: var(--weight-strong);

@@ -672,7 +672,7 @@ onUnmounted(() => {
 
 .settings-banner {
   padding: 0.75rem 1rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   margin-bottom: 1rem;
   font-weight: var(--weight-strong);
 }

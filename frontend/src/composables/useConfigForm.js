@@ -168,6 +168,8 @@ export function useConfigForm(initialConfig = {}) {
         selectedTheme: response.selectedTheme ?? response.selected_theme ?? null,
         darkModeStart: response.darkModeStart ?? response.dark_mode_start ?? 18,
         darkModeEnd: response.darkModeEnd ?? response.dark_mode_end ?? 6,
+        // The household Font; null until one is chosen (calvin-uodz).
+        typeTheme: response.typeTheme ?? response.type_theme ?? null,
         // Display
         displayScheduleEnabled:
           response.displayScheduleEnabled ?? response.display_schedule_enabled ?? false,

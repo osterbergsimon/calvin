@@ -1,3 +1,5 @@
+import { DEFAULT_TEXT_SCALE, scaleTextSize } from "./themeShape";
+
 // Single source of truth for the dashboard "Touch target size" scale. Drives all
 // region chrome (labels, header controls, floating cluster). See
 // docs/superpowers/specs/2026-07-06-dashboard-region-chrome-scale-design.md.
@@ -48,14 +50,18 @@ export const DEFAULT_REGION_CHROME_SIZE = "medium";
 // CSS custom properties for a size. --icon-size/--icon-font keep IconButton
 // size="custom" working; --region-content-fs is reserved for phase 2 (renderer
 // bodies) and set now so no rework is needed later.
-export function regionChromeVars(size) {
+//
+// `themeScale` is the selected theme's text scale (theme_api 3): it multiplies
+// this screen's own text sizes and never replaces them. Control geometry (rail,
+// glyph) keeps the screen's size, so touch targets and the 800x480 fit hold.
+export function regionChromeVars(size, themeScale = DEFAULT_TEXT_SCALE) {
   const t = REGION_CHROME_SCALE[size] ?? REGION_CHROME_SCALE[DEFAULT_REGION_CHROME_SIZE];
   return {
     "--region-rail-h": t.rail,
-    "--region-label-fs": t.label,
-    "--region-sublabel-fs": t.sublabel,
+    "--region-label-fs": scaleTextSize(t.label, themeScale),
+    "--region-sublabel-fs": scaleTextSize(t.sublabel, themeScale),
     "--region-glyph-fs": t.glyph,
-    "--region-content-fs": t.content,
+    "--region-content-fs": scaleTextSize(t.content, themeScale),
     "--icon-size": t.rail,
     "--icon-font": t.glyph,
   };

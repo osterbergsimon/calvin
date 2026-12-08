@@ -33,7 +33,7 @@ const stateClass = computed(() => {
   position: relative;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
 }
 /* Dimming is a translucent wash, not a saturate/brightness filter that
    re-rasterises the whole region. */
@@ -41,7 +41,7 @@ const stateClass = computed(() => {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   background: var(--bg-0);
   opacity: 0;
   pointer-events: none;

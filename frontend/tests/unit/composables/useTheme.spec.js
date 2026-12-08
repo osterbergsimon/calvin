@@ -46,6 +46,7 @@ beforeEach(() => {
     selectedTheme: null,
     darkModeStart: 18,
     darkModeEnd: 6,
+    themeVersions: {},
     fetchConfig: vi.fn().mockResolvedValue(),
     updateConfig: vi.fn(async payload => {
       if ("themeMode" in payload) config.themeMode = payload.themeMode;
@@ -55,6 +56,7 @@ beforeEach(() => {
   themes = {
     getTheme: vi.fn(),
     setSelectedTheme: vi.fn(),
+    setActiveTheme: vi.fn(),
   };
   document.documentElement.removeAttribute("style");
   document.documentElement.classList.remove("dark", "light");
@@ -265,6 +267,62 @@ describe("theme_api 2 apply contract", () => {
     await flush();
     expect(document.documentElement.style.getPropertyValue("--bg-0")).toBe("");
     expect(document.documentElement.style.getPropertyValue("--event-1")).toBe("");
+    wrapper.unmount();
+  });
+});
+
+describe("theme_api 3 shape (calvin-dugi.1)", () => {
+  const plum = (extra = {}) => ({
+    id: "plum",
+    theme_api: 3,
+    selectable: true,
+    variables: { "bg-0": "#f2eef4" },
+    dark_mode: {},
+    text_scale: 1.1,
+    corners: "round",
+    font: "marquee",
+    ...extra,
+  });
+  const read = property => document.documentElement.style.getPropertyValue(property);
+
+  it("applies the scale and corners and records the shape for the font", async () => {
+    themes.getTheme.mockResolvedValue(plum());
+    const { theme, wrapper } = await mountTheme();
+
+    await theme.setSelectedTheme("plum");
+    await flush();
+    expect(read("--theme-text-scale")).toBe("1.1");
+    expect(read("--radius-card")).toBe("1rem");
+    expect(themes.setActiveTheme).toHaveBeenLastCalledWith(plum());
+
+    await theme.setSelectedTheme(null);
+    await flush();
+    expect(read("--theme-text-scale")).toBe("");
+    expect(read("--radius-card")).toBe("");
+    expect(themes.setActiveTheme).toHaveBeenLastCalledWith(null);
+    wrapper.unmount();
+  });
+
+  it("re-reads the selected theme when its version changes", async () => {
+    config.selectedTheme = "plum";
+    config.themeVersions = { plum: "1.0.0" };
+    themes.getTheme.mockResolvedValue(plum());
+    const { wrapper } = await mountTheme();
+    expect(read("--radius-card")).toBe("1rem");
+
+    themes.getTheme.mockResolvedValue(plum({ corners: "sharp", variables: { "bg-0": "#eeeeee" } }));
+    const before = themes.getTheme.mock.calls.length;
+    config.themeVersions = { plum: "1.0.1" };
+    await flush();
+    await flush();
+
+    expect(themes.getTheme.mock.calls.length).toBe(before + 1);
+    expect(read("--radius-card")).toBe("0.25rem");
+    expect(read("--bg-0")).toBe("#eeeeee");
+    // Another theme's version moving does not re-read this one.
+    config.themeVersions = { plum: "1.0.1", other: "2.0.0" };
+    await flush();
+    expect(themes.getTheme.mock.calls.length).toBe(before + 1);
     wrapper.unmount();
   });
 });

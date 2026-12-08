@@ -237,7 +237,7 @@ const hasHueWarning = theme =>
   min-height: var(--touch-target);
   background: var(--bg-2);
   border: 2px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   cursor: pointer;
   transition: all var(--dur) ease;
 }
@@ -275,7 +275,7 @@ const hasHueWarning = theme =>
   display: grid;
   width: 100%;
   aspect-ratio: 16 / 9;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   overflow: hidden;
   margin-bottom: var(--space-sm);
   background: var(--bg-1);
@@ -328,7 +328,7 @@ const hasHueWarning = theme =>
   height: 100%;
   padding: 8%;
   border: 1px solid transparent;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   box-sizing: border-box;
 }
 
@@ -360,7 +360,7 @@ const hasHueWarning = theme =>
   justify-content: center;
   min-width: 30%;
   height: 1rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   font-size: var(--fs-3xs);
   font-weight: var(--weight-title);
 }

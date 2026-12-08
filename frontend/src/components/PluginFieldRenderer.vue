@@ -434,7 +434,7 @@ async function runScan() {
   background: var(--bg-0);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   padding: 0.75rem 1.5rem;
   font-size: var(--fs-md);
   cursor: pointer;
@@ -456,7 +456,7 @@ async function runScan() {
   width: 100%;
   padding: 0.75rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   background: var(--bg-2);
   color: var(--ink);
   font-size: var(--fs-md);

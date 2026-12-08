@@ -128,7 +128,7 @@ const handleFocus = () => emit("focus", props.ribbon);
   background: color-mix(in srgb, var(--ribbon-hue) 26%, var(--bg-1));
   border: 1px solid color-mix(in srgb, var(--ribbon-hue) 55%, transparent);
   border-left: 2px solid var(--ribbon-hue);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   transition: background var(--dur-fast);
 }
 

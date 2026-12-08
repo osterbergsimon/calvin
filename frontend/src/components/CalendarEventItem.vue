@@ -100,7 +100,7 @@ const handleFocus = () => {
   font-size: var(--fs-2xs);
   --chip-pad-inline: 0.5rem;
   padding: 0.25rem var(--chip-pad-inline);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   color: var(--on-event, var(--on-event-ink));
   white-space: normal;
   overflow-wrap: break-word;
@@ -136,8 +136,8 @@ const handleFocus = () => {
 /* Multi-day events get special styling via event-start, event-end, event-middle classes */
 
 .event-item.event-start {
-  border-top-left-radius: var(--radius-xs);
-  border-bottom-left-radius: var(--radius-xs);
+  border-top-left-radius: var(--radius-inset);
+  border-bottom-left-radius: var(--radius-inset);
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
   /* Reduce negative margin to prevent grid expansion */
@@ -149,8 +149,8 @@ const handleFocus = () => {
 }
 
 .event-item.event-end {
-  border-top-right-radius: var(--radius-xs);
-  border-bottom-right-radius: var(--radius-xs);
+  border-top-right-radius: var(--radius-inset);
+  border-bottom-right-radius: var(--radius-inset);
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   /* Reduce negative margin to prevent grid expansion */

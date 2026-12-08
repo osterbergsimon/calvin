@@ -105,7 +105,7 @@ defineExpose({ focus, select });
   background: var(--bg-2);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   /* 1rem, not --fs-control: iOS zooms on inputs under 16px. */
   font: 1rem var(--font-ui);
   transition:
@@ -136,7 +136,7 @@ defineExpose({ focus, select });
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   font: var(--weight-strong) var(--fs-control) var(--font-ui);
   cursor: pointer;
 }

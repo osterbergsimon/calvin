@@ -205,7 +205,7 @@ const handleInstanceDragEnd = pluginId => {
 .plugin-tree-item {
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   transition:
     border-color var(--dur-fast) ease,
     box-shadow var(--dur-fast) ease;
@@ -247,7 +247,7 @@ const handleInstanceDragEnd = pluginId => {
   min-height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: transparent;
   cursor: grab;
   font-size: var(--fs-xl);
@@ -293,7 +293,7 @@ const handleInstanceDragEnd = pluginId => {
   padding: 0.4rem 0.6rem;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   transition: border-color var(--dur-fast) ease;
 }
 
@@ -316,7 +316,7 @@ const handleInstanceDragEnd = pluginId => {
   min-height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   background: transparent;
   cursor: grab;
   font-size: var(--fs-base);
@@ -393,7 +393,7 @@ const handleInstanceDragEnd = pluginId => {
   text-align: center;
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
 }
 
 @media (prefers-reduced-motion: reduce) {

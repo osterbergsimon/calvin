@@ -258,7 +258,9 @@ describe("ClockBarVertical", () => {
 
     const timeElement = wrapper.find(".clock-time");
     expect(timeElement.exists()).toBe(true);
-    expect(timeElement.attributes("style")).toContain("font-size: 18px");
+    expect(timeElement.attributes("style")).toContain(
+      "font-size: calc(18px * var(--theme-text-scale, 1))"
+    );
   });
 
   it("renders statusbar items vertically regardless of the retired global switch", async () => {

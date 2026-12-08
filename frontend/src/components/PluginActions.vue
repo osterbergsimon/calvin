@@ -19,21 +19,21 @@
     <span
       v-if="saveStatus"
       :class="saveStatus.success ? 'success-message' : 'error-message'"
-      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-xs)"
+      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-inset)"
     >
       {{ saveStatus.message }}
     </span>
     <span
       v-if="testStatus"
       :class="testStatus.success ? 'success-message' : 'error-message'"
-      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-xs)"
+      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-inset)"
     >
       {{ testStatus.message }}
     </span>
     <span
       v-if="fetchStatus"
       :class="fetchStatus.success ? 'success-message' : 'error-message'"
-      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-xs)"
+      style="margin-left: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-inset)"
     >
       {{ fetchStatus.message }}
     </span>
@@ -149,7 +149,7 @@ const handleAction = _action => {
   background: var(--focus);
   color: var(--focus-ink);
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   padding: 0.75rem 1.5rem;
   font-size: var(--fs-md);
   cursor: pointer;
@@ -171,7 +171,7 @@ const handleAction = _action => {
   background: var(--bg-0);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   padding: 0.75rem 1.5rem;
   font-size: var(--fs-md);
   cursor: pointer;
@@ -192,7 +192,7 @@ const handleAction = _action => {
   background: var(--accent-success, var(--ok));
   color: var(--ok-ink);
   padding: 0.5rem 1rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   font-size: var(--fs-control);
 }
 
@@ -200,7 +200,7 @@ const handleAction = _action => {
   background: var(--err);
   color: var(--err-ink);
   padding: 0.5rem 1rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   font-size: var(--fs-control);
 }
 </style>

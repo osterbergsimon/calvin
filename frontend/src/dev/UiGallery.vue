@@ -125,6 +125,98 @@
         </div>
       </section>
 
+      <section class="ui-gallery__section" data-test="gallery-theme-shape">
+        <h2 class="ui-gallery__heading">Theme shape</h2>
+        <p class="ui-gallery__note">
+          What a theme_api 3 theme may set besides colours. Corners: Sharp, Soft (Calvin's own) and
+          Round, each a set of the radius roles on a card with a list row and a button, and on a
+          settings section with a stepper, a segmented control, a tag and an icon button. Text
+          scale: the dashboard's region label at this screen's size and the clock bar's time and
+          date, times 0.9, 1 and 1.15. Font: the Font row with no theme font, then on the Default
+          screen and on a screen that follows Default when the theme sets the font.
+        </p>
+
+        <div class="ui-gallery__grid">
+          <div
+            v-for="corners in galleryCornerPresets"
+            :key="corners.id"
+            class="ui-gallery__shape"
+            :style="corners.vars"
+            :data-corners="corners.id"
+          >
+            <Card :title="corners.label">
+              <template #action><Button size="sm">Change</Button></template>
+              <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk']" />
+            </Card>
+            <SettingsSection :title="`${corners.label} section`">
+              <div class="ui-gallery__shape-controls">
+                <NumberStepper
+                  :model-value="3"
+                  :min="0"
+                  :max="9"
+                  :aria-label="`Columns, ${corners.label}`"
+                />
+                <SegmentedControl
+                  model-value="week"
+                  :options="galleryShapeViews"
+                  :aria-label="`View, ${corners.label}`"
+                />
+                <Tag tone="ok">Online</Tag>
+                <IconButton
+                  shape="square"
+                  size="md"
+                  variant="ghost"
+                  :label="`More, ${corners.label}`"
+                >
+                  <svg class="ui-gallery__glyph" viewBox="0 0 24 24" aria-hidden="true">
+                    <path :d="mdiDotsHorizontal" fill="currentColor" />
+                  </svg>
+                </IconButton>
+              </div>
+            </SettingsSection>
+          </div>
+        </div>
+
+        <div class="ui-gallery__stack ui-gallery__scales">
+          <p
+            v-for="scale in galleryTextScales"
+            :key="scale.value"
+            class="ui-gallery__scale"
+            :style="{
+              ...regionChromeVars('medium', scale.value),
+              '--theme-text-scale': scale.value,
+            }"
+          >
+            <span class="ui-gallery__scale-label">Family calendar</span>
+            <span class="clock-time ui-gallery__scale-clock" :style="{ fontSize: scaledFontPx(16) }"
+              >12:34</span
+            >
+            <span class="ui-gallery__scale-date" :style="{ fontSize: scaledFontPx(14) }"
+              >Mon 7 Dec</span
+            >
+            <span class="ui-gallery__scale-note">{{ scale.label }}</span>
+          </p>
+        </div>
+
+        <div class="ui-gallery__stack">
+          <SettingRow
+            v-for="row in galleryFontRows"
+            :key="row.key"
+            label="Font"
+            :data-test="`gallery-font-row-${row.key}`"
+          >
+            <template #description>
+              <InlineNote v-if="row.note">{{ row.note }}</InlineNote>
+            </template>
+            <SegmentedControl
+              :model-value="row.value"
+              :options="galleryFontOptions"
+              :aria-label="`Font, ${row.key}`"
+            />
+          </SettingRow>
+        </div>
+      </section>
+
       <section class="ui-gallery__section" data-test="gallery-calendar-chip">
         <h2 class="ui-gallery__heading">CalendarEventItem</h2>
         <p class="ui-gallery__note">
@@ -865,6 +957,12 @@ import Tabs from "../components/ui/Tabs.vue";
 import TextField from "../components/ui/TextField.vue";
 import ToggleSwitch from "../components/ui/ToggleSwitch.vue";
 import { eventSwatches } from "../utils/themePalettes";
+import { CORNER_PRESETS, cornerVars } from "../styles/cornerPresets";
+import { regionChromeVars } from "../styles/regionChromeScale";
+import { scaledFontPx } from "../styles/themeShape";
+import { themeFontNote } from "../composables/useThemeFontNote";
+import NumberStepper from "../components/ui/NumberStepper.vue";
+import Tag from "../components/ui/Tag.vue";
 import SettingRow from "../components/settings/shell/SettingRow.vue";
 import SettingRowStack from "../components/settings/shell/SettingRowStack.vue";
 import SettingsSection from "../components/settings/shell/SettingsSection.vue";
@@ -907,6 +1005,42 @@ watch(
   },
   { immediate: true }
 );
+// Theme shape (theme_api 3): fixed presets, no theme needed.
+const galleryCornerPresets = Object.keys(CORNER_PRESETS).map(id => ({
+  id,
+  label: id.charAt(0).toUpperCase() + id.slice(1),
+  vars: cornerVars(id),
+}));
+const galleryShapeViews = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+];
+// The Font row when the screen's theme sets the font (design review M3).
+const galleryFontTheme = { id: "plum", name: "Plum", theme_api: 3, font: "marquee" };
+const galleryFontOptions = [
+  { value: "instrument", label: "Instrument" },
+  { value: "marquee", label: "Marquee" },
+  { value: "station", label: "Station" },
+];
+const galleryFontRows = [
+  { key: "no-theme-font", value: "instrument", note: "" },
+  {
+    key: "default-screen",
+    value: "instrument",
+    note: themeFontNote({ theme: galleryFontTheme, scope: "default" }),
+  },
+  {
+    key: "screen-follows-default",
+    value: "instrument",
+    note: themeFontNote({ theme: galleryFontTheme, scope: "screen", overridden: false }),
+  },
+];
+const galleryTextScales = [
+  { value: 0.9, label: "Text scale 0.9" },
+  { value: 1, label: "Text scale 1 (the screen's own size)" },
+  { value: 1.15, label: "Text scale 1.15" },
+];
+
 const galleryChipDate = new Date(2026, 10, 22);
 const galleryChipEvents = {
   default: {
@@ -1505,5 +1639,60 @@ onMounted(syncGalleryColours);
   .ui-gallery__panel-wide {
     display: none;
   }
+}
+
+/* Theme shape: each frame takes its preset's radius roles from its inline vars,
+   and [data-corners] re-derives the other radii from them (theme.css). */
+.ui-gallery__shape {
+  min-width: 0;
+}
+
+.ui-gallery__scales {
+  margin-block-start: var(--gap-group);
+}
+
+.ui-gallery__scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-inline);
+  margin: 0;
+}
+
+.ui-gallery__scale-label {
+  font-family: var(--font-display);
+  font-size: var(--region-label-fs);
+  font-weight: var(--weight-title);
+  color: var(--ink);
+}
+
+.ui-gallery__shape {
+  display: grid;
+  gap: var(--gap-stack);
+}
+
+.ui-gallery__shape-controls {
+  padding: var(--panel-pad-y) var(--panel-pad-x);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.ui-gallery__scale-clock {
+  font-family: var(--font-display);
+  font-weight: var(--weight-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.ui-gallery__scale-date {
+  font-family: var(--font-data);
+  color: var(--ink-2);
+}
+
+.ui-gallery__scale-note {
+  font-size: var(--text-meta);
+  color: var(--ink-2);
 }
 </style>

@@ -47,7 +47,7 @@ const bump = delta => {
   gap: var(--space-3xs);
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-field);
   padding: 0.125rem; /* 2px */
 }
 .stepper__btn {
@@ -57,7 +57,7 @@ const bump = delta => {
   color: var(--ink);
   background: transparent;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-field-inset);
   cursor: pointer;
 }
 .stepper__btn:hover {

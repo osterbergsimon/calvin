@@ -2697,6 +2697,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/themes/custom": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Custom Theme
+     * @description Make a theme. Its id comes from the name (``plum``, ``plum-2`` on a clash).
+     */
+    post: operations["create_custom_theme_api_themes_custom_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/themes/custom/{theme_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Custom Theme
+     * @description Change a theme made here; the id stays and the patch version goes up.
+     */
+    put: operations["update_custom_theme_api_themes_custom__theme_id__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/themes/install": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Install Theme File
+     * @description Add a theme from a file.
+     *
+     *     A refused file answers 422 with the reasons and the theme's colours, so the
+     *     editor can open it to be fixed. A taken id answers 409 with both ways
+     *     forward; send the file again with ``on_clash`` ``add`` (under the suggested
+     *     id and name) or ``replace`` (only over an installed theme).
+     */
+    post: operations["install_theme_file_api_themes_install_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/themes/{theme_id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Theme
+     * @description The stored package as ``{id}.zip`` holding ``{id}/theme.json``.
+     */
+    get: operations["export_theme_api_themes__theme_id__export_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3289,6 +3374,34 @@ export interface components {
       max_photos: number;
       /** Name */
       name: string;
+    };
+    /**
+     * CustomThemeBody
+     * @description The editor's fields. The contract, not this model, judges the values.
+     */
+    CustomThemeBody: {
+      /** Corners */
+      corners?: unknown;
+      /** Dark Mode */
+      dark_mode: {
+        [key: string]: unknown;
+      };
+      /** Description */
+      description?: string | null;
+      /** Font */
+      font?: unknown;
+      /** Made Here */
+      made_here?: {
+        [key: string]: unknown;
+      } | null;
+      /** Name */
+      name: string;
+      /** Text Scale */
+      text_scale?: unknown;
+      /** Variables */
+      variables: {
+        [key: string]: unknown;
+      };
     };
     /**
      * FaultIncident
@@ -7827,6 +7940,146 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_custom_theme_api_themes_custom_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CustomThemeBody"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_custom_theme_api_themes_custom__theme_id__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        theme_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CustomThemeBody"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  install_theme_file_api_themes_install_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": {
+          /**
+           * File
+           * Format: binary
+           */
+          file: string;
+          /**
+           * On Clash
+           * @enum {string}
+           */
+          on_clash?: "add" | "replace";
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  export_theme_api_themes__theme_id__export_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        theme_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The theme package as a zip */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/zip": string;
         };
       };
       /** @description Validation Error */

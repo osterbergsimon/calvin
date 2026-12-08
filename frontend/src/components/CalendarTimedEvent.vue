@@ -76,7 +76,7 @@ const handleFocus = () => emit("focus", props.event, props.date);
   color: var(--ink);
   cursor: pointer;
   outline: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
   box-sizing: border-box;
 }
 

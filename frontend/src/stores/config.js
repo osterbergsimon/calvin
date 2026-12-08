@@ -63,6 +63,10 @@ export const useConfigStore = defineStore("config", () => {
   const dashboardLayout = ref(null); // Dashboard region layout configuration
   const dashboardScreens = ref(null); // Dashboard screen configuration
   const availableScreens = ref(null); // per-kiosk allowlist (kiosk mode only)
+  // The keys this screen sets itself (kiosk mode only; null until the server
+  // says). The merged config cannot tell a screen value equal to the household
+  // one from the household value, and a theme's font sits between the two.
+  const screenOverrideKeys = ref(null);
   const defaultScreenId = ref(null); // per-kiosk boot screen (kiosk mode only)
   const kioskActiveScreenId = ref(null); // local active screen in kiosk mode
   const lastSideViewMode = ref("photos"); // Track last side view mode ('photos' | 'web_services')
@@ -86,6 +90,7 @@ export const useConfigStore = defineStore("config", () => {
   const maxVisibleEvents = ref(4); // Maximum visible events per day before showing overflow (default 4)
   const themeMode = ref("auto"); // Theme mode: 'light' | 'dark' | 'auto' | 'time'
   const selectedTheme = ref(null); // Selected custom theme ID (null = use themeMode)
+  const themeVersions = ref({}); // Installed theme id -> version (computed by the server)
   const darkModeStart = ref(18); // Dark mode start hour (0-23, default 18 = 6 PM)
   const darkModeEnd = ref(6); // Dark mode end hour (0-23, default 6 = 6 AM)
   const typeTheme = ref(null); // Household font id (H4); null = no household choice yet
@@ -194,6 +199,7 @@ export const useConfigStore = defineStore("config", () => {
     maxVisibleEvents,
     themeMode,
     selectedTheme,
+    themeVersions,
     darkModeStart,
     darkModeEnd,
     typeTheme,
@@ -399,6 +405,7 @@ export const useConfigStore = defineStore("config", () => {
       applyConfigPayload(data, configRefs, { useDefaults: true });
       if (getKioskId()) {
         availableScreens.value = data?.availableScreens ?? null;
+        screenOverrideKeys.value = Array.isArray(data?.overrideKeys) ? data.overrideKeys : null;
         defaultScreenId.value = data?.defaultScreenId ?? null;
         seedKioskActiveScreen();
       }
@@ -795,6 +802,7 @@ export const useConfigStore = defineStore("config", () => {
     dashboardLayout,
     dashboardScreens,
     availableScreens,
+    screenOverrideKeys,
     defaultScreenId,
     kioskActiveScreenId,
     effectiveDashboardScreens,
@@ -820,6 +828,7 @@ export const useConfigStore = defineStore("config", () => {
     maxVisibleEvents,
     themeMode,
     selectedTheme,
+    themeVersions,
     darkModeStart,
     darkModeEnd,
     typeTheme,

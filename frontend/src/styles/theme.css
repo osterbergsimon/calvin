@@ -126,20 +126,25 @@
   --panel-pad-x: var(--space-2xl);
   --panel-pad-y: var(--space-lg);
 
-  /* Type scale */
-  --fs-3xs: 0.6rem; /* dense calendar chrome (week spine, ribbon times) */
-  --fs-micro: 0.72rem;
-  --fs-2xs: 0.75rem;
-  --fs-xs: 0.8rem;
-  --fs-sm: 0.85rem;
-  --fs-md: 0.9rem;
-  --fs-base: 1rem;
-  --fs-lg: 1.15rem;
-  --fs-xl: 1.25rem;
-  --fs-2xl: 1.4rem;
-  --fs-3xl: 1.7rem;
-  --fs-control: 0.875rem; /* 14px */
-  --fs-control-lg: 0.9375rem; /* 15px */
+  /* Type scale. Every size is multiplied by the selected theme's text scale
+     (theme_api 3, 0.9-1.15; useTheme sets it on <html>, 1 otherwise), so a
+     theme scales each screen's own text size and never replaces it: Settings'
+     zoom (--ui-scale) and the dashboard's size settings still apply on top. */
+  --theme-text-scale: 1;
+  /* --fs-3xs: dense calendar chrome (week spine, ribbon times) */
+  --fs-3xs: calc(0.6rem * var(--theme-text-scale));
+  --fs-micro: calc(0.72rem * var(--theme-text-scale));
+  --fs-2xs: calc(0.75rem * var(--theme-text-scale));
+  --fs-xs: calc(0.8rem * var(--theme-text-scale));
+  --fs-sm: calc(0.85rem * var(--theme-text-scale));
+  --fs-md: calc(0.9rem * var(--theme-text-scale));
+  --fs-base: calc(1rem * var(--theme-text-scale));
+  --fs-lg: calc(1.15rem * var(--theme-text-scale));
+  --fs-xl: calc(1.25rem * var(--theme-text-scale));
+  --fs-2xl: calc(1.4rem * var(--theme-text-scale));
+  --fs-3xl: calc(1.7rem * var(--theme-text-scale));
+  --fs-control: calc(0.875rem * var(--theme-text-scale)); /* 14px */
+  --fs-control-lg: calc(0.9375rem * var(--theme-text-scale)); /* 15px */
 
   /* Radius scale — pill is FIXED (a pill is a pill at any scale) */
   --radius-xs: 0.375rem; /* 6px */
@@ -187,8 +192,8 @@
   --radius-card: var(--radius-xl); /* 12px */
   --radius-panel: var(--radius-2xl); /* 16px */
   --radius-round: var(--radius-pill);
-  /* A dashboard region's frame (FocusPanel), traced by the loading light */
-  --radius-frame: var(--radius-xs); /* 6px */
+  /* --radius-inset, --radius-field, --radius-field-inset and --radius-frame:
+   * see "Radii derived from a corner preset" below. */
 
   /* Elevation roles */
   --elev-1: 0 6px 18px -8px var(--shadow-hover);
@@ -221,7 +226,7 @@
   --tag-height: 1.25rem; /* 20px */
   --tag-pad-x: var(--space-xs);
   --tag-gap: var(--space-2xs);
-  --tag-radius: var(--radius-sm);
+  /* --tag-radius: see "Radii derived from a corner preset" below. */
   --tag-fs: var(--fs-2xs);
   --tag-weight: 500;
   --tag-icon: 0.75rem; /* 12px */
@@ -363,4 +368,22 @@ body {
 
 .shadow-theme-hover:hover {
   box-shadow: 0 4px 8px var(--shadow-hover);
+}
+
+/* ------------------------------------------------------------------ *
+ * Radii derived from a corner preset (calvin-dugi.1). A theme's corner
+ * preset sets --radius-control/-card/-panel; everything else derives from
+ * them, so every surface follows the preset. At soft (theme.css's own
+ * values) each is the primitive it replaced, to the pixel. Declared on any
+ * element that carries a preset ([data-corners], as the gallery's frames
+ * do) as well as :root: a var() resolves where it is declared.
+ * ------------------------------------------------------------------ */
+:root,
+[data-corners] {
+  --radius-inset: calc(var(--radius-control) * 0.75); /* 6px: small inner surfaces */
+  --radius-field: calc(var(--radius-control) * 1.375); /* 11px: steppers, chips, pills */
+  --radius-field-inset: calc(var(--radius-control) * 1.25); /* 10px: inside a field, keys */
+  /* A dashboard region's frame (FocusPanel), traced by the loading light */
+  --radius-frame: var(--radius-inset); /* 6px */
+  --tag-radius: var(--radius-control);
 }

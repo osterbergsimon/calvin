@@ -15,6 +15,7 @@ from app.security.route_policy import CONFIG_DISPLAY_KEYS, admin_error, is_admin
 from app.services import screen_power
 from app.services.config_service import config_service
 from app.services.display_orientation_service import display_orientation_service
+from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
 from app.utils.git_refs import validate_git_repo_url
 from app.utils.host_control import host_control_enabled
@@ -494,6 +495,11 @@ async def build_global_config() -> dict:
     config["frontendVersion"] = get_frontend_version()
 
     config["devMode"] = settings.is_dev_mode
+
+    # Each installed theme's version, so a screen re-reads the theme it shows
+    # when a theme made here is saved under the same id (calvin-dugi.1). It is
+    # computed, never stored: the config ETag changes with it.
+    config["themeVersions"] = theme_installer.installed_theme_versions()
 
     return config
 

@@ -288,7 +288,7 @@ onUnmounted(() => {
   padding: 0 1rem; /* 16px */
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--pill-radius, var(--radius-lg));
+  border-radius: var(--pill-radius, var(--radius-field));
   font-family: var(--font-ui);
   font-size: var(--pill-font, var(--fs-control-lg));
   /* The wrapper drops the line box; the trigger restores one inside its fixed
@@ -311,7 +311,7 @@ onUnmounted(() => {
 .pill__swatch {
   width: 1rem; /* 16px */
   height: 1rem;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-inset);
 }
 .pill__cv {
   color: var(--ink-3);
@@ -325,7 +325,7 @@ onUnmounted(() => {
   flex-direction: column;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-card);
   box-shadow: 0 12px 32px var(--focus-glow);
   overflow: hidden;
 }
@@ -339,7 +339,7 @@ onUnmounted(() => {
   padding: 0 0.75rem; /* 12px */
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: var(--pill-radius, var(--radius-lg));
+  border-radius: var(--pill-radius, var(--radius-field));
   font-family: var(--font-ui);
   font-size: var(--fs-control-lg);
   color: var(--ink);
@@ -371,7 +371,7 @@ onUnmounted(() => {
   min-height: var(--touch-target);
   display: flex;
   align-items: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   color: var(--ink);
   cursor: pointer;
 }

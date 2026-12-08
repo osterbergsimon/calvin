@@ -880,6 +880,10 @@ async def get_kiosk_config(
     update_requested = agent_update_requested(overrides)
 
     merged["deviceConfigVersion"] = version
+    # The keys this screen sets itself: the merged body cannot tell a screen
+    # value equal to the household one from the household value, and a theme's
+    # font sits between the two layers (calvin-dugi.1).
+    merged["overrideKeys"] = sorted(k for k in (overrides or {}) if not k.startswith("_"))
     merged["agentAvailableVersion"] = available
     merged["agentUpdateRequested"] = update_requested
     job = display_check.job_for_config(await display_check.get_run(kiosk_id), _settings_of(merged))
