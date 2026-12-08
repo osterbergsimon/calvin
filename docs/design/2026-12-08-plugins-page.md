@@ -1,6 +1,7 @@
 # Settings › Plugins: a page that answers "are my plugins all right?" (calvin-7w5s)
 
-Status: design (CLV-553). Docs and mocks only. The owner, 2026-12-08: "It does not feel natural to use." Their
+Status: owner picked direction B on 2026-12-08; questions 2–8 stand at their defaults (CLV-553). Docs and mocks
+only. The owner, 2026-12-08: "It does not feel natural to use." Their
 stumbles: the Update button sits in the Install section's list, not on the installed plugin; Mealie shows no update
 status at all; there is no "up to date" and no "check for updates".
 
