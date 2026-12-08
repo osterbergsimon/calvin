@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Settings › Plugins: three directions</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet" />
+<!--
+  Mocks for the Plugins page design (../../2026-12-08-plugins-page.md). Role tokens copied from
+  frontend/src/styles/theme.css (Paper and Backlit), the same copy the updates mocks use
+  (../updates/index.html). No new token. Each frame is a whole Settings page; a frame is a size
+  container, so at 390 px it draws the phone stack and from 700 px the rail and content.
+  ?s=<id> shows one frame (a1, b1 … b5, c1); no query shows them all. Light above dark.
+-->
+<style>
+:root {
+  --bg-0:#eef1f4; --bg-1:#ffffff; --bg-2:#ffffff; --line:#dde3e8; --line-soft:#e8edf1;
+  --ink:#1b242b; --ink-2:#5d6b75; --ink-3:#636e77; --focus:#e08a1e; --focus-ink:#1b242b;
+  --focus-ring:color-mix(in srgb,#e08a1e 75%,#1b242b);
+  --ok:#2e9e6b; --ok-text:#25674e; --warn:#b38f00; --warn-text:#7f6a0f; --err:#c0392b; --err-text:#76302b;
+  --font-ui:"IBM Plex Sans",system-ui,sans-serif; --font-data:"IBM Plex Mono",ui-monospace,monospace;
+  --font-display:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --text-caption:.75rem; --text-meta:.8rem; --text-body:.9rem; --text-label:1rem; --text-title:1.15rem; --text-display:1.7rem;
+  --gap-1:.25rem; --gap-2:.5rem; --gap-3:.75rem; --gap-4:1rem; --gap-5:1.25rem; --gap-6:1.5rem; --gap-8:2rem;
+  --radius-control:8px; --radius-card:12px; --radius-panel:16px; --radius-round:999px;
+  --control-height:3rem; --row-min:3.5rem;
+  color-scheme:light;
+}
+.dark {
+  --bg-0:#0e1316; --bg-1:#151c21; --bg-2:#1d262d; --line:#27313a; --line-soft:#1e272e;
+  --ink:#eaf0f3; --ink-2:#9aa7b0; --ink-3:#818d96; --focus:#f3b052; --focus-ink:#151c21; --focus-ring:#f3b052;
+  --ok:#5bd0a0; --ok-text:#9bdec5; --warn:#ffd84d; --warn-text:#ffd84d; --err:#ef6b5e; --err-text:#eda7a1;
+  color-scheme:dark;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:#d9dee3; font-family:var(--font-ui); color:#1b242b; }
+.board { padding:24px 16px; max-width:1240px; margin:0 auto; }
+.board > h1 { font-size:1.4rem; font-weight:600; margin:0 0 8px; }
+.board > p { max-width:72ch; margin:0 0 16px; line-height:1.5; }
+section.state { margin:0 0 40px; }
+section.state > h2 { font-size:1.05rem; font-weight:600; margin:0 0 4px; }
+section.state > p { font-size:.9rem; margin:0 0 12px; max-width:72ch; line-height:1.45; color:#3d4a53; }
+.pair { display:grid; gap:16px; }
+body.one .board > h1, body.one .board > p { display:none; }
+body.one .board { padding:0; max-width:none; }
+body.one section.state > h2, body.one section.state > p { padding:0 16px; }
+body.one section.state > h2 { padding-top:16px; }
+
+/* ---------- a Settings page frame ---------- */
+.frame { container-type:inline-size; background:var(--bg-0); color:var(--ink); border-radius:var(--radius-panel);
+  overflow:hidden; border:1px solid color-mix(in srgb,var(--ink) 12%,transparent); }
+.top { display:flex; align-items:center; gap:var(--gap-3); padding:0 var(--gap-4); min-height:3.25rem;
+  background:var(--bg-1); border-bottom:1px solid var(--line); }
+.top__brand { font-family:var(--font-data); font-weight:500; letter-spacing:.08em; }
+.top__brand + .top__where { border-left:1px solid var(--line); padding-left:var(--gap-3); }
+.top__where { font-weight:500; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.top .top__back { display:none; }
+.top .btn { min-height:2.5rem; }
+.shell { display:grid; grid-template-columns:13rem minmax(0,1fr); gap:var(--gap-6); padding:var(--gap-6); align-items:start; }
+.rail { display:grid; gap:var(--gap-1); }
+.rail a { display:block; padding:var(--gap-2) var(--gap-3); border-radius:var(--radius-control); color:var(--ink);
+  text-decoration:none; font-weight:500; font-size:var(--text-body); }
+.rail a[aria-current] { background:var(--bg-1); box-shadow:inset 3px 0 0 var(--focus); }
+.content { min-width:0; display:grid; gap:var(--gap-6); max-width:46rem; }
+.content > *, .sec, .panel > * { min-width:0; }
+@container (max-width:700px) {
+  .shell { grid-template-columns:1fr; padding:var(--gap-4); gap:var(--gap-4); }
+  .rail, .top__brand { display:none; }
+  .top__brand + .top__where { border:0; padding:0; }
+  .top .top__back { display:inline-flex; }
+  .content { gap:var(--gap-5); }
+}
+
+/* ---------- blocks: SettingsSection, ListRow, Tag, Button, ToggleSwitch, InlineNote ---------- */
+.sec > h2 { font-size:var(--text-label); font-weight:600; margin:0 0 var(--gap-2); }
+.sec > .sec__lead { font-size:var(--text-meta); color:var(--ink-2); margin:-.25rem 0 var(--gap-2); line-height:1.45; }
+.panel { background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius-panel); }
+.panel > * { padding:var(--gap-3) var(--gap-4); }
+.panel > * + * { border-top:1px solid var(--line-soft); }
+
+.row { display:flex; align-items:center; gap:var(--gap-3); min-height:var(--row-min); }
+.row__main { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:var(--gap-3);
+  color:inherit; text-decoration:none; border-radius:var(--radius-control); padding-block:var(--gap-1); }
+.row__main:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.row__text { flex:1; min-width:0; }
+.row__name, .row__state { display:block; }
+.row__name { font-size:var(--text-label); font-weight:500; margin:0; }
+.row__state { font-size:var(--text-meta); color:var(--ink-2); margin:2px 0 0; line-height:1.4; }
+.row__chev { flex:none; width:20px; height:20px; color:var(--ink-3); }
+.row__actions { flex:none; display:flex; align-items:center; gap:var(--gap-2); }
+.row--off .row__name { color:var(--ink-2); }
+.lamp { flex:none; width:10px; height:10px; border-radius:50%; background:var(--ink-3); }
+.lamp--ok { background:var(--ok); } .lamp--warn { background:var(--warn); } .lamp--err { background:var(--err); }
+.lamp--off { background:transparent; border:2px solid var(--ink-3); }
+.t-ok { color:var(--ok-text); } .t-warn { color:var(--warn-text); } .t-err { color:var(--err-text); }
+
+.tag { display:inline-flex; font-size:var(--text-caption); font-weight:500; padding:1px var(--gap-2);
+  border-radius:var(--radius-control); border:1px solid var(--line); color:var(--ink-2); white-space:nowrap; }
+.vers { font-family:var(--font-data); font-variant-numeric:tabular-nums; font-size:.95em; }
+
+.btn { font:inherit; font-size:var(--text-body); font-weight:500; min-height:var(--control-height); padding:0 var(--gap-4);
+  border-radius:var(--radius-control); border:1px solid var(--line); background:var(--bg-2); color:var(--ink);
+  cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; gap:var(--gap-2); text-decoration:none; }
+.btn--primary { background:var(--focus); color:var(--focus-ink); border-color:var(--focus); }
+.btn--danger { color:var(--err-text); }
+.btn--quiet { border-color:transparent; background:transparent; }
+.btn--sm { min-height:2.75rem; padding:0 var(--gap-3); }
+.btn:focus-visible, .is-focus { outline:2px solid var(--focus-ring); outline-offset:2px; }
+.link { color:inherit; font-weight:500; text-decoration:underline; text-underline-offset:2px; }
+.link:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:2px; }
+
+.switch { flex:none; width:52px; height:30px; border-radius:var(--radius-round); background:var(--bg-0);
+  border:1px solid var(--ink-3); position:relative; padding:0; cursor:pointer; }
+.switch::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--ink-3); }
+.switch[aria-checked="true"] { background:var(--focus); border-color:var(--focus); }
+.switch[aria-checked="true"]::after { left:25px; background:var(--focus-ink); }
+.switch:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+@media (prefers-reduced-motion:no-preference) { .switch::after { transition:left .15s; } }
+
+.srow { display:flex; align-items:center; justify-content:space-between; gap:var(--gap-4); flex-wrap:wrap; }
+.srow__text { flex:1 1 14rem; min-width:0; }
+.srow__label { font-size:var(--text-label); font-weight:500; margin:0; }
+.srow__desc { font-size:var(--text-meta); color:var(--ink-2); margin:var(--gap-1) 0 0; line-height:1.45; }
+
+.note { position:relative; font-size:var(--text-meta); color:var(--ink-2); margin:var(--gap-2) 0 0;
+  padding-left:calc(8px + var(--gap-2)); line-height:1.45; }
+.note::before { content:""; position:absolute; left:0; top:.45em; width:8px; height:8px; border-radius:50%; background:var(--ink-3); }
+.note--ok { color:var(--ok-text); } .note--ok::before { background:var(--ok); }
+.note--warn { color:var(--warn-text); } .note--warn::before { background:var(--warn); }
+.note--err { color:var(--err-text); } .note--err::before { background:var(--err); }
+
+.field { display:grid; gap:var(--gap-1); }
+.field label { font-size:var(--text-meta); font-weight:500; }
+.field input { font:inherit; font-size:var(--text-body); min-height:var(--control-height); padding:0 var(--gap-3);
+  border:1px solid var(--ink-3); border-radius:var(--radius-control); background:var(--bg-2); color:var(--ink); width:100%; }
+.tabs { display:flex; flex-wrap:wrap; column-gap:var(--gap-4); border-bottom:1px solid var(--line-soft); }
+.tabs button { font:inherit; font-size:var(--text-body); background:none; border:0; color:var(--ink-2); padding:var(--gap-2) 0;
+  min-height:2.75rem; white-space:nowrap; border-bottom:2px solid transparent; cursor:pointer; }
+.tabs button[aria-selected="true"] { color:var(--ink); font-weight:500; border-bottom-color:var(--focus); }
+
+/* ---------- direction B: the page's opening answer, the one bold move ---------- */
+.verdict { display:grid; gap:var(--gap-1); }
+.verdict__line { font-family:var(--font-display); font-size:var(--text-display); font-weight:600; line-height:1.15; margin:0; letter-spacing:-.005em; }
+.verdict__sub { font-size:var(--text-body); color:var(--ink-2); margin:0; }
+.verdict__acts { display:flex; flex-wrap:wrap; gap:var(--gap-2); margin-top:var(--gap-3); }
+@container (max-width:700px) { .verdict__line { font-size:1.45rem; } }
+
+/* detail page head */
+.dhead { display:grid; gap:var(--gap-1); }
+.dhead__name { font-family:var(--font-display); font-size:var(--text-display); font-weight:600; margin:0; line-height:1.15; }
+.dhead__desc { font-size:var(--text-body); color:var(--ink-2); margin:0; }
+.dhead__meta { display:flex; flex-wrap:wrap; gap:var(--gap-2); align-items:center; margin-top:var(--gap-1); }
+.crumb { font-size:var(--text-body); color:var(--ink-2); display:inline-flex; align-items:center; gap:var(--gap-1); text-decoration:none; min-height:2.75rem; }
+.crumb:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:4px; }
+@container (max-width:700px) { .crumb { display:none; } .dhead__name { font-size:1.45rem; } }
+
+.vblock { display:grid; gap:var(--gap-2); }
+.vblock__line { margin:0; font-size:var(--text-label); font-weight:500; }
+.vblock__from { margin:0; font-size:var(--text-meta); color:var(--ink-2); line-height:1.45; overflow-wrap:anywhere; }
+.acts { display:flex; flex-wrap:wrap; gap:var(--gap-2); }
+
+/* direction A: card actions stay one row; More holds Uninstall */
+.acard { display:flex; align-items:center; gap:var(--gap-3); flex-wrap:wrap; min-height:var(--row-min); }
+.acard .row__text { flex:1 1 14rem; }
+.acard__meta { display:flex; flex-wrap:wrap; gap:var(--gap-2); align-items:baseline; font-size:var(--text-meta); color:var(--ink-2); margin-top:2px; }
+.acard .row__actions { margin-left:auto; }
+.more { min-width:2.75rem; justify-content:center; padding:0; }
+.status-strip { display:flex; align-items:center; gap:var(--gap-3); flex-wrap:wrap; }
+.status-strip p { margin:0; flex:1 1 14rem; font-size:var(--text-body); }
+
+/* direction C */
+.attn { border-left:3px solid var(--focus); }
+.attn--err { border-left-color:var(--err); }
+details.cx > summary { list-style:none; cursor:pointer; }
+details.cx > summary::-webkit-details-marker { display:none; }
+details.cx > summary:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:var(--radius-control); }
+.cx__body { padding:var(--gap-2) 0 var(--gap-2) calc(10px + var(--gap-3)); display:grid; gap:var(--gap-3); }
+.cx__body p { margin:0; font-size:var(--text-meta); color:var(--ink-2); line-height:1.45; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+</style>
+</head>
+<body>
+<main class="board">
+<h1>Settings › Plugins: three directions</h1>
+<p>Whole-page directions for the Plugins page (design doc: <code>docs/design/2026-12-08-plugins-page.md</code>). Every
+frame is drawn twice, Paper (light) above Backlit (dark). The household is the audit's: ICS calendar (update ready),
+Mealie 2.2.0 installed from a branch while the catalog has 2.1.0, Homey that can't start, a background plugin and two
+themes. Versions and names are placeholders.</p>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></symbol>
+</svg>
+
+<!-- ======================= A: fix it in place ======================= -->
+<template id="t-a1">
+  <section class="sec">
+    <h2>Updates</h2>
+    <div class="panel">
+      <div class="status-strip">
+        <p>1 update ready. <span style="color:var(--ink-2)">Checked today at 09:12.</span></p>
+        <button class="btn btn--sm">Check now</button>
+      </div>
+      <div class="srow">
+        <div class="srow__text"><p class="srow__label" id="a1auto">Update plugins automatically</p>
+          <p class="srow__desc">New versions install at night, between 03:00 and 05:00. A version that doesn't work is undone.</p></div>
+        <button class="switch" role="switch" aria-checked="false" aria-labelledby="a1auto"></button>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Installed</h2>
+    <div class="panel">
+      <div class="tabs" role="tablist" aria-label="Plugin kind"><button role="tab" aria-selected="true">All</button><button role="tab">Calendar</button><button role="tab">Photos</button><button role="tab">Web page &amp; app</button><button role="tab">Background</button></div>
+      <div class="acard">
+        <div class="row__text"><span class="row__name">ICS calendar</span>
+          <div class="acard__meta"><span class="tag">Calendar</span><span class="vers">v1.0.0</span><a class="link" href="#">Used by 1 source</a></div>
+          <p class="note">Version 1.1.0 is ready.</p></div>
+        <div class="row__actions">
+          <button class="btn btn--primary">Update to v1.1.0</button>
+          <button class="btn more" aria-label="More for ICS calendar"><svg width="20" height="20"><use href="#dots"/></svg></button>
+        </div>
+      </div>
+      <div class="acard">
+        <div class="row__text"><span class="row__name">Mealie</span>
+          <div class="acard__meta"><span class="tag">Web page &amp; app</span><span class="vers">v2.2.0</span><a class="link" href="#">Used by 1 source</a></div>
+          <p class="note">Newer than the catalog's 2.1.0. Installed from the branch cpl-14-mealie-layouts, which Calvin doesn't check for updates.</p></div>
+        <div class="row__actions">
+          <button class="btn">Settings</button>
+          <button class="btn more" aria-label="More for Mealie"><svg width="20" height="20"><use href="#dots"/></svg></button>
+        </div>
+      </div>
+      <div class="acard row--off">
+        <div class="row__text"><span class="row__name">Homey</span>
+          <div class="acard__meta"><span class="tag">Web page &amp; app</span><span class="vers">v1.3.0</span><span>1 source</span></div>
+          <p class="note note--err">Can't start: Homey answered "not allowed" (401). Check its API key in Content.</p></div>
+        <div class="row__actions">
+          <button class="btn">Try again</button>
+          <button class="btn more" aria-label="More for Homey"><svg width="20" height="20"><use href="#dots"/></svg></button>
+        </div>
+      </div>
+      <div class="acard">
+        <div class="row__text"><span class="row__name">Local photos</span>
+          <div class="acard__meta"><span class="tag">Photos</span><span class="vers">v1.0.0</span><a class="link" href="#">Used by 1 source</a></div>
+          <p class="note note--ok">Up to date.</p></div>
+        <div class="row__actions">
+          <button class="btn more" aria-label="More for Local photos"><svg width="20" height="20"><use href="#dots"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Install</h2>
+    <div class="panel">
+      <div class="field"><label for="a1q">Search the Calvin catalog</label><input id="a1q" type="search" placeholder="Weather, recipes, photos…" /></div>
+      <div class="row"><div class="row__text"><span class="row__name">Weather (Yr)</span><span class="row__state">The forecast for a place you choose.</span></div><button class="btn btn--primary">Install</button></div>
+      <div class="row"><div class="row__text"><span class="row__name">CalDAV</span><span class="row__state">Nextcloud, iCloud and other shared calendars.</span></div><button class="btn btn--primary">Install</button></div>
+      <div class="row"><div class="row__text"><span class="row__name">Mealie</span><span class="row__state">Installed. <a class="link" href="#">Show it above</a></span></div></div>
+      <div class="row"><div class="row__text"><span class="row__name">Install from a GitHub address or a file</span></div><svg class="row__chev"><use href="#chev"/></svg></div>
+    </div>
+  </section>
+</template>
+
+<!-- ======================= B: your plugins, a page each ======================= -->
+<template id="t-b1">
+  <section class="verdict" aria-labelledby="b1v">
+    <p class="verdict__line" id="b1v">1 update ready, 1 plugin can't start.</p>
+    <p class="verdict__sub">The rest are up to date. Checked today at 09:12.</p>
+    <div class="verdict__acts"><button class="btn">Check now</button></div>
+  </section>
+  <section class="sec">
+    <h2>Your plugins</h2>
+    <div class="panel">
+      <div class="row">
+        <a class="row__main" href="#b5"><span class="lamp lamp--warn" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">ICS calendar</span><span class="row__state">Update to 1.1.0 ready</span></span></a>
+        <div class="row__actions"><button class="btn btn--primary btn--sm">Update</button></div>
+      </div>
+      <div class="row row--off">
+        <a class="row__main" href="#b3"><span class="lamp lamp--err" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">Homey</span><span class="row__state t-err">Can't start: Homey answered "not allowed"</span></span>
+          <svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a>
+      </div>
+      <div class="row">
+        <a class="row__main" href="#b2"><span class="lamp lamp--ok" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">Mealie</span><span class="row__state">Newer than the catalog, from a branch</span></span>
+          <svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a>
+      </div>
+      <div class="row">
+        <a class="row__main" href="#"><span class="lamp lamp--ok" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">Local photos</span><span class="row__state">Up to date</span></span>
+          <svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a>
+      </div>
+      <div class="row">
+        <a class="row__main" href="#"><span class="lamp lamp--ok" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">System monitor</span><span class="row__state">Up to date. Works in the background</span></span>
+          <svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a>
+      </div>
+      <div class="row row--off">
+        <a class="row__main" href="#"><span class="lamp lamp--off" aria-hidden="true"></span>
+          <span class="row__text"><span class="row__name">Web page</span><span class="row__state">Turned off. Its 1 source isn't showing</span></span>
+          <svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <div class="srow" style="padding:0">
+      <a class="btn" href="#b4">Add a plugin</a>
+      <span style="flex:1"></span>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Themes</h2>
+    <p class="sec__lead">Choose one for a screen in Screens › Look.</p>
+    <div class="panel">
+      <div class="row"><a class="row__main" href="#"><span class="row__text"><span class="row__name">Fjord</span><span class="row__state">Up to date. Used on Kitchen</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="row"><a class="row__main" href="#"><span class="row__text"><span class="row__name">Evening</span><span class="row__state">Made here. Not used on a screen</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="row row--off"><a class="row__main" href="#"><span class="row__text"><span class="row__name">Midnight</span><span class="row__state t-warn">Needs a newer version to work with this Calvin</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="acts"><button class="btn">Make a theme</button><button class="btn">Add from a file</button></div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Updates</h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="srow__text"><p class="srow__label" id="b1auto">Update plugins automatically</p>
+          <p class="srow__desc">New versions install at night, between 03:00 and 05:00. A version that doesn't work is undone. Plugins that need extra Python packages get them too.</p></div>
+        <button class="switch" role="switch" aria-checked="false" aria-labelledby="b1auto"></button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="t-b2">
+  <a class="crumb" href="#b1"><svg width="18" height="18" aria-hidden="true"><use href="#back"/></svg>Plugins</a>
+  <header class="dhead">
+    <h2 class="dhead__name">Mealie</h2>
+    <p class="dhead__desc">Recipes and the week's meal plan from your Mealie server.</p>
+    <div class="dhead__meta"><span class="tag">Web page &amp; app</span><span class="vers" style="font-size:var(--text-meta);color:var(--ink-2)">2.2.0</span></div>
+  </header>
+  <section class="sec">
+    <h2>Version</h2>
+    <div class="panel">
+      <div class="vblock">
+        <p class="vblock__line">2.2.0, newer than the Calvin catalog's 2.1.0</p>
+        <p class="vblock__from">Installed from github.com/osterbergsimon/calvin-plugins, branch cpl-14-mealie-layouts. Calvin checks only the catalog for updates, so it can't tell you when this branch changes.</p>
+        <div class="acts"><button class="btn">Install again from this branch</button><button class="btn">Go back to the catalog's 2.1.0</button></div>
+      </div>
+      <p class="srow__desc" style="margin:0">Automatic updates leave it alone: they install only from the catalog.</p>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Where it shows</h2>
+    <div class="panel">
+      <div class="row"><a class="row__main" href="#"><span class="lamp lamp--ok" aria-hidden="true"></span><span class="row__text"><span class="row__name">Recipes</span><span class="row__state">On Kitchen › Home, bottom region</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="acts"><button class="btn">Add a source</button></div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Turn off or remove</h2>
+    <div class="panel">
+      <div class="srow">
+        <div class="srow__text"><p class="srow__label" id="b2on">Turned on</p>
+          <p class="srow__desc">Turned off, its 1 source stops showing and keeps its settings.</p></div>
+        <button class="switch" role="switch" aria-checked="true" aria-labelledby="b2on"></button>
+      </div>
+      <div class="srow">
+        <div class="srow__text"><p class="srow__desc" style="margin:0">Uninstalling removes Mealie and its 1 source.</p></div>
+        <button class="btn btn--danger">Uninstall Mealie</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="t-b3">
+  <a class="crumb" href="#b1"><svg width="18" height="18" aria-hidden="true"><use href="#back"/></svg>Plugins</a>
+  <header class="dhead">
+    <h2 class="dhead__name">Homey</h2>
+    <p class="dhead__desc">Devices and flows from Homey.</p>
+    <div class="dhead__meta"><span class="tag">Web page &amp; app</span><span class="vers" style="font-size:var(--text-meta);color:var(--ink-2)">1.3.0</span></div>
+  </header>
+  <div class="panel" role="status">
+    <div>
+      <p class="note note--err" style="margin:0"><strong>Homey can't start.</strong> Homey answered "not allowed" (401) when Calvin asked for your devices. Its API key is probably out of date.</p>
+      <div class="acts" style="margin-top:var(--gap-3)"><a class="btn btn--primary" href="#">Check the key in Content</a><button class="btn">Try again</button></div>
+    </div>
+  </div>
+  <section class="sec">
+    <h2>Version</h2>
+    <div class="panel"><div class="vblock"><p class="vblock__line">1.3.0, up to date</p><p class="vblock__from">From the Calvin catalog. Checked today at 09:12.</p></div></div>
+  </section>
+  <section class="sec">
+    <h2>Where it shows</h2>
+    <div class="panel">
+      <div class="row"><a class="row__main" href="#"><span class="lamp lamp--err" aria-hidden="true"></span><span class="row__text"><span class="row__name">Living room</span><span class="row__state t-err">Not showing: Homey can't start</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+    </div>
+  </section>
+</template>
+
+<template id="t-b4">
+  <a class="crumb" href="#b1"><svg width="18" height="18" aria-hidden="true"><use href="#back"/></svg>Plugins</a>
+  <header class="dhead"><h2 class="dhead__name">Add a plugin</h2><p class="dhead__desc">From the Calvin catalog. Calvin's own plugins, checked before they are listed.</p></header>
+  <div class="field"><label for="b4q">Search</label><input id="b4q" type="search" placeholder="Weather, recipes, photos…" /></div>
+  <div class="tabs" role="tablist" aria-label="Plugin kind"><button role="tab" aria-selected="true">All</button><button role="tab">Calendar</button><button role="tab">Photos</button><button role="tab">Web page &amp; app</button><button role="tab">Theme</button><button role="tab">Background</button></div>
+  <div class="panel">
+    <div class="row"><div class="row__text"><span class="row__name">Weather (Yr)</span><span class="row__state">The forecast for a place you choose.</span></div><button class="btn btn--primary btn--sm">Add</button></div>
+    <div class="row"><div class="row__text"><span class="row__name">CalDAV</span><span class="row__state">Nextcloud, iCloud and other shared calendars.</span></div><button class="btn btn--primary btn--sm">Add</button></div>
+    <div class="row"><div class="row__text"><span class="row__name">Google Photos</span><span class="row__state">An album you share from Google Photos.</span><p class="note">Needs Calvin 0.1.0-rc.4 or later.</p></div><button class="btn btn--sm" disabled style="color:var(--ink-3);background:var(--bg-0);cursor:not-allowed">Add</button></div>
+    <div class="row"><a class="row__main" href="#b2"><span class="row__text"><span class="row__name">Mealie</span><span class="row__state">Added. Open it</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+  </div>
+  <section class="sec">
+    <h2>Somewhere else</h2>
+    <p class="sec__lead">A plugin from anywhere else runs on your Calvin server with Calvin's rights. Add one only from someone you trust.</p>
+    <div class="panel">
+      <div class="row"><a class="row__main" href="#"><span class="row__text"><span class="row__name">From a GitHub address</span><span class="row__state">A repository and, if you need one, a branch</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="row"><a class="row__main" href="#"><span class="row__text"><span class="row__name">From a file</span><span class="row__state">A plugin's .zip, for a Calvin without internet</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+    </div>
+  </section>
+</template>
+
+<template id="t-b5">
+  <a class="crumb" href="#b1"><svg width="18" height="18" aria-hidden="true"><use href="#back"/></svg>Plugins</a>
+  <header class="dhead">
+    <h2 class="dhead__name">ICS calendar</h2>
+    <p class="dhead__desc">Subscribe to a calendar's .ics address.</p>
+    <div class="dhead__meta"><span class="tag">Calendar</span><span class="vers" style="font-size:var(--text-meta);color:var(--ink-2)">1.0.0</span></div>
+  </header>
+  <section class="sec">
+    <h2>Version</h2>
+    <div class="panel">
+      <div class="vblock">
+        <p class="vblock__line">1.0.0. Version 1.1.0 is ready</p>
+        <p class="vblock__from">From the Calvin catalog. Checked today at 09:12. Your source and its settings stay as they are.</p>
+        <div class="acts"><button class="btn btn--primary is-focus">Update to 1.1.0</button><button class="btn">Check now</button></div>
+      </div>
+      <div class="srow">
+        <div class="srow__text"><p class="srow__label" id="b5hold">Don't update this one automatically</p>
+          <p class="srow__desc">Only used while Update plugins automatically is on.</p></div>
+        <button class="switch" role="switch" aria-checked="false" aria-labelledby="b5hold"></button>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Settings</h2>
+    <div class="panel">
+      <div class="field"><label for="b5f">Check every (minutes)</label><input id="b5f" value="15" inputmode="numeric" /></div>
+      <div class="acts"><button class="btn">Save</button></div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Where it shows</h2>
+    <div class="panel">
+      <div class="row"><a class="row__main" href="#"><span class="lamp lamp--ok" aria-hidden="true"></span><span class="row__text"><span class="row__name">Family</span><span class="row__state">On every screen's calendar</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></a></div>
+      <div class="acts"><button class="btn">Add a source</button></div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Turn off or remove</h2>
+    <div class="panel">
+      <div class="srow"><div class="srow__text"><p class="srow__label" id="b5on">Turned on</p><p class="srow__desc">Turned off, its 1 source stops showing and keeps its settings.</p></div><button class="switch" role="switch" aria-checked="true" aria-labelledby="b5on"></button></div>
+      <div class="srow"><div class="srow__text"><p class="srow__desc" style="margin:0">Uninstalling removes ICS calendar and its 1 source.</p></div><button class="btn btn--danger">Uninstall ICS calendar</button></div>
+    </div>
+  </section>
+</template>
+
+<!-- ======================= C: needs you first ======================= -->
+<template id="t-c1">
+  <section class="sec">
+    <h2>Needs you</h2>
+    <div class="panel">
+      <div class="row attn">
+        <div class="row__text"><span class="row__name">ICS calendar</span><span class="row__state">Version 1.1.0 is ready. Your source keeps its settings.</span></div>
+        <button class="btn btn--primary btn--sm">Update</button>
+      </div>
+      <div class="row attn attn--err">
+        <div class="row__text"><span class="row__name">Homey</span><span class="row__state t-err">Can't start: Homey answered "not allowed" (401).</span></div>
+        <a class="btn btn--sm" href="#">Check the key</a>
+      </div>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Everything else is up to date</h2>
+    <p class="sec__lead">Checked today at 09:12. <a class="link" href="#">Check now</a></p>
+    <div class="panel">
+      <details class="cx" open>
+        <summary class="row"><span class="lamp lamp--ok" aria-hidden="true"></span><span class="row__text"><span class="row__name">Mealie</span><span class="row__state">2.2.0 from a branch, newer than the catalog</span></span><svg class="row__chev" style="transform:rotate(90deg)" aria-hidden="true"><use href="#chev"/></svg></summary>
+        <div class="cx__body">
+          <p>Installed from github.com/osterbergsimon/calvin-plugins, branch cpl-14-mealie-layouts. Calvin checks only the catalog for updates. Used by <a class="link" href="#">Recipes</a>.</p>
+          <div class="acts"><button class="btn btn--sm">Settings</button><button class="btn btn--sm">Go back to 2.1.0</button><button class="switch" role="switch" aria-checked="true" aria-label="Mealie turned on"></button><button class="btn btn--sm btn--danger">Uninstall</button></div>
+        </div>
+      </details>
+      <details class="cx"><summary class="row"><span class="lamp lamp--ok" aria-hidden="true"></span><span class="row__text"><span class="row__name">Local photos</span><span class="row__state">1.0.0. Used by 1 source</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></summary></details>
+      <details class="cx"><summary class="row"><span class="lamp lamp--ok" aria-hidden="true"></span><span class="row__text"><span class="row__name">System monitor</span><span class="row__state">0.4.0. Works in the background</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></summary></details>
+      <details class="cx"><summary class="row row--off"><span class="lamp lamp--off" aria-hidden="true"></span><span class="row__text"><span class="row__name">Web page</span><span class="row__state">Turned off</span></span><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></summary></details>
+    </div>
+  </section>
+  <section class="sec">
+    <h2>Add a plugin</h2>
+    <div class="panel">
+      <div class="field"><label for="c1q">Search the Calvin catalog</label><input id="c1q" type="search" placeholder="Weather, recipes, photos…" /></div>
+      <div class="row"><div class="row__text"><span class="row__name">Weather (Yr)</span><span class="row__state">The forecast for a place you choose.</span></div><button class="btn btn--primary btn--sm">Add</button></div>
+      <div class="row"><div class="row__text"><span class="row__name">Browse all 14 plugins</span></div><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></div>
+      <div class="row"><div class="row__text"><span class="row__name">From a GitHub address or a file</span></div><svg class="row__chev" aria-hidden="true"><use href="#chev"/></svg></div>
+    </div>
+  </section>
+</template>
+
+<div id="states"></div>
+</main>
+<script>
+// [id, where, phone title, title, note]
+const STATES = [
+  ["a1", "Plugins", "Plugins", "A. Fix it in place", "Today's two sections, kept. Each installed card states its update status in one line; the catalog lists only what isn't installed; Uninstall moves into More; a status strip and the automatic switch open the page."],
+  ["b1", "Plugins", "Plugins", "B1. Your plugins (recommended)", "The page opens with its answer, in the display face. One row per plugin with a lamp and its state; Update sits on the row. A row opens the plugin's page. Adding a plugin is its own page. Themes get their own list (calvin-dugi lane 3)."],
+  ["b2", "Plugins › Mealie", "Mealie", "B2. A plugin's page: installed from a branch", "The owner's Mealie: 2.2.0 from a branch while the catalog has 2.1.0. The page says where it came from and why Calvin can't see newer builds."],
+  ["b3", "Plugins › Homey", "Homey", "B3. A plugin's page: can't start", "The load error, in words, with the one thing to do. Its sources say they aren't showing."],
+  ["b4", "Plugins › Add a plugin", "Add a plugin", "B4. Add a plugin", "The catalog on its own page. Added plugins say so and open their page; P4 (needs a newer Calvin) is a disabled Add with the reason. GitHub and file sit below, with the warning once."],
+  ["b5", "Plugins › ICS calendar", "ICS calendar", "B5. A plugin's page: update ready", "Updates spec P1 and P7 on the plugin's own page. Focus shown on Update."],
+  ["c1", "Plugins", "Plugins", "C. Needs you first", "One page sorted by attention: what needs you, then everything else (each row opens in place), then add. No detail page."],
+];
+const only = new URLSearchParams(location.search).get("s");
+if (only) document.body.classList.add("one");
+const root = document.getElementById("states");
+const rail = ["Content", "Dashboard", "Screens", "Plugins", "System", "Security"];
+for (const [id, where, phone, title, note] of STATES) {
+  if (only && only !== id) continue;
+  const sec = document.createElement("section");
+  sec.className = "state"; sec.id = id;
+  sec.innerHTML = `<h2>${title}</h2><p>${note}</p><div class="pair"></div>`;
+  for (const mode of ["light", "dark"]) {
+    const frame = document.createElement("div");
+    frame.className = "frame" + (mode === "dark" ? " dark" : "");
+    frame.setAttribute("aria-label", `${title}, ${mode}`);
+    frame.setAttribute("role", "region");
+    const isDetail = where.includes("›");
+    frame.innerHTML = `
+      <div class="top">
+        <a class="btn btn--quiet top__back" href="#" aria-label="Back"><svg width="20" height="20" aria-hidden="true"><use href="#back"/></svg></a>
+        <span class="top__brand">CAL·VIN</span>
+        <span class="top__where" data-phone="${phone}" data-wide="${where}">${where}</span>
+        <button class="btn btn--primary">Done</button>
+      </div>
+      <div class="shell">
+        <nav class="rail" aria-label="Settings">${rail.map(r => `<a href="#"${r === "Plugins" ? ' aria-current="page"' : ""}>${r}</a>`).join("")}</nav>
+        <div class="content"></div>
+      </div>`;
+    frame.querySelector(".content").append(document.getElementById("t-" + id).content.cloneNode(true));
+    frame.querySelectorAll("[id]").forEach(el => { el.id = `${el.id}-${mode}`; });
+    frame.querySelectorAll("[for]").forEach(el => el.setAttribute("for", `${el.getAttribute("for")}-${mode}`));
+    frame.querySelectorAll("[aria-labelledby]").forEach(el => el.setAttribute("aria-labelledby", `${el.getAttribute("aria-labelledby")}-${mode}`));
+    sec.querySelector(".pair").append(frame);
+  }
+  root.append(sec);
+}
+// The phone shows the page's own name in the top bar (Settings' stack); a wide frame shows the trail.
+const fit = () => document.querySelectorAll(".top__where").forEach(el => {
+  el.textContent = el.closest(".frame").clientWidth <= 700 ? el.dataset.phone : el.dataset.wide;
+});
+fit(); addEventListener("resize", fit);
+document.body.dataset.ready = "1";
+</script>
+</body>
+</html>
