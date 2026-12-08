@@ -324,6 +324,9 @@ onUnmounted(() => {
      rounded settings panel's overflow:hidden). */
   z-index: var(--z-popover);
   display: flex;
+  box-sizing: border-box;
+  /* Clamped to the left margin, it keeps the same margin on the right. */
+  max-width: calc(100vw - 2rem);
   flex-direction: column;
   background: var(--bg-1);
   border: 1px solid var(--line);

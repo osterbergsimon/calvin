@@ -68,7 +68,6 @@ export function usePopoverPlacement({
     const panelWidth = panelEl?.offsetWidth || 0;
     if (panelWidth && r.right - panelWidth < margin) {
       style.left = `${margin}px`;
-      style.maxWidth = `${window.innerWidth - 2 * margin}px`;
     } else {
       style.right = `${Math.round(window.innerWidth - r.right)}px`;
     }
