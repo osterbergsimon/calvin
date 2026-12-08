@@ -7,9 +7,7 @@ describe("themeDraft", () => {
   it("starts from Calvin with every role set and no derived or screen-only keys", () => {
     const draft = draftFrom(null);
     for (const mode of ["light", "dark"]) {
-      expect(Object.keys(draft[mode]).sort()).toEqual(
-        [...ROLES, "shadow", "shadow-hover"].sort()
-      );
+      expect(Object.keys(draft[mode]).sort()).toEqual([...ROLES, "shadow", "shadow-hover"].sort());
     }
     expect(draft).toMatchObject({ id: null, font: null, textPercent: 100, corners: "soft" });
   });

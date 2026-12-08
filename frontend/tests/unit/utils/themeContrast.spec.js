@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fixtures from "../../../../backend/tests/fixtures/theme_contract_cases.json";
 import builtins from "../../../../backend/data/themes/builtin.json";
-import { PAIR_KEYS, checkPalette, readableInks, readableShade, withPairs } from "@/utils/themeContrast";
+import {
+  PAIR_KEYS,
+  checkPalette,
+  readableInks,
+  readableShade,
+  withPairs,
+} from "@/utils/themeContrast";
 import { draftFrom } from "@/utils/themeDraft";
 
 // The server's errors name keys (ink, ok-ink, ok-text); the editor names the
@@ -32,11 +38,7 @@ describe("the editor's guard", () => {
     for (const theme of [null, ...Object.values(builtins)]) {
       const draft = draftFrom(theme);
       const check = palette => checkPalette(readableInks(palette));
-      expect([theme?.name, check(draft.light), check(draft.dark)]).toEqual([
-        theme?.name,
-        [],
-        [],
-      ]);
+      expect([theme?.name, check(draft.light), check(draft.dark)]).toEqual([theme?.name, [], []]);
     }
   });
 
