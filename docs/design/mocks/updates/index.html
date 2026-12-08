@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Updates: plugins and kiosks</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<!--
+  Mocks for the updates design (spec: ../../../superpowers/specs/2026-12-08-updates-design.md, section 5).
+  Role tokens copied from frontend/src/styles/theme.css (Paper and Backlit). No new token or component:
+  every frame is today's PluginCard / SettingRow / InlineNote / ToggleSwitch / Button look.
+  ?s=<id> shows one state (p1 … p7, k1 … k6); no query shows them all.
+-->
+<style>
+:root {
+  --bg-0:#eef1f4; --bg-1:#ffffff; --bg-2:#ffffff; --line:#dde3e8; --line-soft:#e8edf1;
+  --ink:#1b242b; --ink-2:#5d6b75; --ink-3:#636e77; --focus:#e08a1e; --focus-ink:#1b242b;
+  --focus-ring:color-mix(in srgb,#e08a1e 75%,#1b242b);
+  --ok:#2e9e6b; --ok-text:#25674e; --warn:#b38f00; --warn-text:#7f6a0f; --err:#c0392b; --err-text:#76302b;
+  --font-ui:"IBM Plex Sans",system-ui,sans-serif; --font-data:"IBM Plex Mono",ui-monospace,monospace;
+  --text-caption:.75rem; --text-meta:.8rem; --text-body:.9rem; --text-label:1rem; --text-title:1.15rem;
+  --gap-1:.25rem; --gap-2:.5rem; --gap-3:.75rem; --gap-4:1rem; --gap-5:1.25rem; --gap-6:1.5rem;
+  --radius-control:8px; --radius-card:12px; --radius-panel:16px; --radius-round:999px;
+  --touch-target:2.75rem; --control-height:3rem;
+  color-scheme:light;
+}
+.dark {
+  --bg-0:#0e1316; --bg-1:#151c21; --bg-2:#1d262d; --line:#27313a; --line-soft:#1e272e;
+  --ink:#eaf0f3; --ink-2:#9aa7b0; --ink-3:#818d96; --focus:#f3b052; --focus-ink:#151c21; --focus-ring:#f3b052;
+  --ok:#5bd0a0; --ok-text:#9bdec5; --warn:#ffd84d; --warn-text:#ffd84d; --err:#ef6b5e; --err-text:#eda7a1;
+  color-scheme:dark;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:#d9dee3; font-family:var(--font-ui); color:#1b242b; }
+.board { padding:24px 16px; max-width:1240px; margin:0 auto; }
+h1 { font-size:1.4rem; font-weight:600; margin:0 0 8px; }
+.board > p { max-width:72ch; margin:0 0 16px; line-height:1.5; }
+section.state { margin:0 0 32px; }
+section.state > h2 { font-size:1.05rem; font-weight:600; margin:0 0 4px; }
+section.state > p { font-size:.9rem; margin:0 0 12px; max-width:72ch; line-height:1.45; color:#3d4a53; }
+.pair { display:grid; gap:16px; grid-template-columns:1fr; }
+@media (min-width:900px) { .pair { grid-template-columns:1fr 1fr; } }
+body.one .board > h1, body.one .board > p { display:none; }
+
+/* a settings page: bg-0 behind a panel of rows */
+.page { background:var(--bg-0); color:var(--ink); padding:var(--gap-4); border-radius:var(--radius-panel); min-width:0; }
+.page__title { font-size:var(--text-title); font-weight:600; margin:0 0 var(--gap-3); }
+.panel { background:var(--bg-1); border:1px solid var(--line); border-radius:var(--radius-panel); }
+.panel > * { padding:var(--gap-3) var(--gap-4); }
+.panel > * + * { border-top:1px solid var(--line-soft); }
+.panel + .panel { margin-top:var(--gap-4); }
+
+.srow { display:flex; align-items:center; justify-content:space-between; gap:var(--gap-4); flex-wrap:wrap; }
+.srow__text { flex:1 1 14rem; min-width:0; }
+.srow__label { font-size:var(--text-label); font-weight:500; margin:0; }
+.srow__desc { font-size:var(--text-meta); color:var(--ink-2); margin:var(--gap-1) 0 0; line-height:1.4; }
+
+/* a plugin card row (ListRow inside PluginCard) */
+.prow { display:flex; align-items:center; gap:var(--gap-3); flex-wrap:wrap; }
+.prow__body { flex:1 1 15rem; min-width:0; }
+.prow__name { font-size:var(--text-label); font-weight:500; margin:0 0 2px; }
+.prow__meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--gap-2); font-size:var(--text-meta); color:var(--ink-2); }
+.prow__ver { font-family:var(--font-data); font-size:var(--text-caption); color:var(--ink-3); }
+.prow__actions { flex:none; display:flex; align-items:center; gap:var(--gap-2); margin-left:auto; }
+.tag { display:inline-flex; font-size:var(--text-caption); font-weight:500; padding:1px var(--gap-2);
+  border-radius:var(--radius-control); border:1px solid var(--line); color:var(--ink-2); }
+.prow--off .prow__name { color:var(--ink-2); }
+
+/* InlineNote with a tone lamp */
+.note { position:relative; font-size:var(--text-meta); color:var(--ink-2); margin:var(--gap-2) 0 0;
+  padding-left:calc(8px + var(--gap-2)); line-height:1.45; }
+.note::before { content:""; position:absolute; left:0; top:.45em; width:8px; height:8px; border-radius:50%; background:var(--ink-3); }
+.note--ok { color:var(--ok-text); } .note--ok::before { background:var(--ok); }
+.note--warn { color:var(--warn-text); } .note--warn::before { background:var(--warn); }
+.note--err { color:var(--err-text); } .note--err::before { background:var(--err); }
+.note--plain { padding-left:0; } .note--plain::before { display:none; }
+.note a { color:inherit; text-decoration:underline; text-underline-offset:2px; font-weight:500;
+  padding-block:.6rem; }
+.note a:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:2px; }
+
+.btn { font:inherit; font-size:var(--text-body); font-weight:500; min-height:var(--control-height); padding:0 var(--gap-4);
+  border-radius:var(--radius-control); border:1px solid var(--line); background:var(--bg-2); color:var(--ink);
+  cursor:pointer; white-space:nowrap; }
+.btn--primary { background:var(--focus); color:var(--focus-ink); border-color:var(--focus); }
+.btn[disabled] { color:var(--ink-3); background:var(--bg-0); cursor:not-allowed; }
+.btn:focus-visible, .is-focus { outline:2px solid var(--focus-ring); outline-offset:2px; }
+
+/* ToggleSwitch look; role=switch on a button */
+.switch { flex:none; width:52px; height:30px; border-radius:var(--radius-round); background:var(--bg-0);
+  border:1px solid var(--ink-3); position:relative; padding:0; cursor:pointer; }
+.switch::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--ink-3); }
+.switch[aria-checked="true"] { background:var(--focus); border-color:var(--focus); }
+.switch[aria-checked="true"]::after { left:25px; background:var(--focus-ink); }
+.switch[disabled] { opacity:.5; cursor:not-allowed; }
+.switch:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+
+.vers { font-family:var(--font-data); font-variant-numeric:tabular-nums; }
+@media (prefers-reduced-motion:no-preference) { .switch::after { transition:left .15s; } }
+</style>
+</head>
+<body>
+<main class="board">
+<h1>Updates: plugins and kiosks</h1>
+<p>One frame per new state in Settings › Plugins and a screen's Software section, light (Paper) and dark
+(Backlit). The copy is the spec's section 5. Versions and names are placeholders.</p>
+
+<template id="t-p1">
+  <div class="panel">
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span class="tag">Service</span><span class="prow__ver">v2.1.0</span><span>Used by 1 source</span></div>
+      </div>
+      <div class="prow__actions">
+        <button class="switch" role="switch" aria-checked="true" aria-label="Enable Mealie"></button>
+        <button class="btn btn--primary is-focus">Update to v2.2.0</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p2">
+  <div class="panel">
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span class="tag">Service</span><span class="prow__ver">v2.1.0</span><span>Used by 1 source</span></div>
+        <p class="note">Version 2.2.0 needs a newer Calvin (0.1.0-rc.4 or later). <a href="#">Update Calvin</a></p>
+      </div>
+      <div class="prow__actions">
+        <button class="switch" role="switch" aria-checked="true" aria-label="Enable Mealie"></button>
+        <button class="btn">Settings</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p3">
+  <div class="panel">
+    <div class="prow prow--off">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span class="tag">Service</span><span class="prow__ver">v2.2.0</span></div>
+        <p class="note note--warn">Off until Calvin is updated. This version needs Calvin 0.1.0-rc.4 or later. Its sources are kept.</p>
+        <p class="note note--plain"><a href="#">Update Calvin</a> or <a href="#">Install 2.1.0 instead</a></p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p4">
+  <div class="panel">
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span>This week's meal plan from your Mealie server.</span></div>
+        <p class="note">Needs Calvin 0.1.0-rc.4 or later.</p>
+      </div>
+      <div class="prow__actions"><button class="btn" disabled aria-describedby="p4why">Add</button></div>
+    </div>
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Yr weather</p>
+        <div class="prow__meta"><span>The forecast for a place you choose.</span></div>
+      </div>
+      <div class="prow__actions"><button class="btn">Add</button></div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p5">
+  <div class="panel">
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span class="tag">Service</span><span class="prow__ver">v2.1.0</span><span>Used by 1 source</span></div>
+        <p class="note note--err" role="status">Couldn't update to 2.2.0, so 2.1.0 is still in use. Kitchen menu needs a value for Layout.</p>
+      </div>
+      <div class="prow__actions">
+        <button class="switch" role="switch" aria-checked="true" aria-label="Enable Mealie"></button>
+        <button class="btn">Try again</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p6">
+  <div class="panel">
+    <div class="prow">
+      <div class="prow__body">
+        <p class="prow__name">Mealie</p>
+        <div class="prow__meta"><span class="tag">Service</span><span class="prow__ver">v2.2.0</span><span>Used by 1 source</span></div>
+        <p class="note note--ok">Updated to 2.2.0 last night. <a href="#">Go back to 2.1.0</a></p>
+      </div>
+      <div class="prow__actions">
+        <button class="switch" role="switch" aria-checked="true" aria-label="Enable Mealie"></button>
+        <button class="btn">Settings</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="t-p7">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label" id="p7l">Update plugins automatically</p>
+        <p class="srow__desc">New versions install at night, between 03:00 and 05:00. A version that doesn't work is undone. Plugins that need extra Python packages get them too.</p>
+      </div>
+      <button class="switch is-focus" role="switch" aria-checked="true" aria-labelledby="p7l"></button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label" id="p7m">Don't update this one automatically</p>
+        <p class="srow__desc">Mealie stays at 2.1.0 until you press Update.</p>
+      </div>
+      <button class="switch" role="switch" aria-checked="false" aria-labelledby="p7m"></button>
+    </div>
+  </div>
+</template>
+
+<template id="t-k-auto">
+  <div class="srow">
+    <div class="srow__text">
+      <p class="srow__label" id="kauto">Update automatically</p>
+      <p class="srow__desc">At night, or while this screen is off. One screen goes first; the rest follow a day later.</p>
+    </div>
+    <button class="switch" role="switch" aria-checked="true" aria-labelledby="kauto"></button>
+  </div>
+</template>
+
+<template id="t-k1">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--plain">Kiosk software <span class="vers">a1b2c3d</span> · up to date</p>
+      </div>
+    </div>
+    <slot-auto></slot-auto>
+  </div>
+</template>
+
+<template id="t-k2">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--plain">Kiosk software <span class="vers">a1b2c3d</span> · <span class="vers">e4f5a6b</span> available</p>
+        <p class="note">It will install tonight.</p>
+      </div>
+      <button class="btn">Update now</button>
+    </div>
+    <slot-auto></slot-auto>
+  </div>
+</template>
+
+<template id="t-k3">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--plain">Kiosk software <span class="vers">a1b2c3d</span> · <span class="vers">e4f5a6b</span> available</p>
+        <p class="note">It will install after Hallway has run it for a day.</p>
+      </div>
+      <button class="btn">Update now</button>
+    </div>
+    <slot-auto></slot-auto>
+  </div>
+</template>
+
+<template id="t-k4">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--err">Update to <span class="vers">e4f5a6b</span> didn't settle, so this screen went back to <span class="vers">a1b2c3d</span>. It won't try that version again on its own.</p>
+      </div>
+      <button class="btn">Try again</button>
+    </div>
+    <slot-auto></slot-auto>
+  </div>
+</template>
+
+<template id="t-k5">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--plain">Kiosk software <span class="vers">a1b2c3d</span> · <span class="vers">e4f5a6b</span> available</p>
+      </div>
+      <button class="btn">Update</button>
+    </div>
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label" id="k5l">Update automatically</p>
+        <p class="note note--warn">This screen has no update key, so it can't check that updates come from your Calvin. It only updates when you press Update. <a href="#">How to add the key</a></p>
+      </div>
+      <button class="switch" role="switch" aria-checked="false" aria-labelledby="k5l" disabled></button>
+    </div>
+  </div>
+</template>
+
+<template id="t-k6">
+  <div class="panel">
+    <div class="srow">
+      <div class="srow__text">
+        <p class="srow__label">Kiosk software</p>
+        <p class="note note--plain">Kiosk software <span class="vers">e4f5a6b</span> · up to date</p>
+        <p class="note note--ok">Updated to <span class="vers">e4f5a6b</span> last night.</p>
+      </div>
+    </div>
+    <slot-auto></slot-auto>
+  </div>
+</template>
+
+<div id="states"></div>
+</main>
+<script>
+const STATES = [
+  ["p1", "Plugins", "P1 Update available", "Today's button, fixed to work. Focus shown on it."],
+  ["p2", "Plugins", "P2 A newer version needs a newer Calvin", "No update button; the note says why and where to go."],
+  ["p3", "Plugins", "P3 Turned off: needs a newer Calvin", "After a restore onto an older Calvin. Kept, off, sources kept; an older version is offered when the catalog has one."],
+  ["p4", "Add a plugin", "P4 Can't add from the catalog", "Add is disabled and the row says why. Other rows are unchanged."],
+  ["p5", "Plugins", "P5 Update didn't work", "The note names what is still running and the reason."],
+  ["p6", "Plugins", "P6 Updated", "Shown for 7 days; Go back while the old copy is kept."],
+  ["p7", "Plugins", "P7 Automatic updates", "Household switch at the top of Plugins (focus shown), and the per-plugin exception in its settings."],
+  ["k1", "Kitchen › Software", "K1 Automatic, up to date", "The new switch under today's line."],
+  ["k2", "Kitchen › Software", "K2 Waiting for its time", "A plain note under today's line; Update now skips the wait."],
+  ["k3", "Kitchen › Software", "K3 Waiting for the first screen", "Staged rollout: Hallway went first."],
+  ["k4", "Kitchen › Software", "K4 Went back", "The settle check failed; the previous software is running."],
+  ["k5", "Kitchen › Software", "K5 Can't update automatically", "No update key on the screen: the switch is off and disabled, the note says how to fix it."],
+  ["k6", "Kitchen › Software", "K6 Updated", "After an automatic update."],
+];
+const only = new URLSearchParams(location.search).get("s");
+if (only) document.body.classList.add("one");
+const root = document.getElementById("states");
+const auto = document.getElementById("t-k-auto");
+for (const [id, where, title, note] of STATES) {
+  if (only && only !== id) continue;
+  const sec = document.createElement("section");
+  sec.className = "state"; sec.id = id;
+  sec.innerHTML = `<h2>${title}</h2><p>${note}</p><div class="pair"></div>`;
+  for (const mode of ["light", "dark"]) {
+    const page = document.createElement("div");
+    page.className = "page" + (mode === "dark" ? " dark" : "");
+    page.innerHTML = `<p class="page__title">${where}</p>`;
+    page.append(document.getElementById("t-" + id).content.cloneNode(true));
+    page.querySelectorAll("slot-auto").forEach(s => s.replaceWith(auto.content.cloneNode(true)));
+    page.querySelectorAll("[id]").forEach(el => { el.id = `${el.id}-${mode}`; });
+    page.querySelectorAll("[aria-labelledby]").forEach(el => el.setAttribute("aria-labelledby", `${el.getAttribute("aria-labelledby")}-${mode}`));
+    page.querySelectorAll("[aria-describedby]").forEach(el => el.removeAttribute("aria-describedby"));
+    sec.querySelector(".pair").append(page);
+  }
+  root.append(sec);
+}
+document.body.dataset.ready = "1";
+</script>
+</body>
+</html>
