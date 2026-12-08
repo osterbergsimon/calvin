@@ -111,6 +111,7 @@
       </div>
       <Button
         v-if="!inUse"
+        class="theme-editor__action"
         :disabled="!canSave"
         :loading="saving"
         loading-label="Saving…"
@@ -119,7 +120,13 @@
       >
         Save
       </Button>
-      <Button variant="primary" :disabled="!canSave" data-test="theme-try" @click="emit('try')">
+      <Button
+        class="theme-editor__action"
+        variant="primary"
+        :disabled="!canSave"
+        data-test="theme-try"
+        @click="emit('try')"
+      >
         Save and try here
       </Button>
     </template>
@@ -312,6 +319,11 @@ const makeReadable = () => {
 .theme-editor__faint {
   font-size: var(--text-caption);
   color: var(--err-text);
+}
+
+/* The verdict can run to three lines; the buttons keep their own height. */
+.theme-editor__action {
+  align-self: center;
 }
 
 .theme-editor__verdict {

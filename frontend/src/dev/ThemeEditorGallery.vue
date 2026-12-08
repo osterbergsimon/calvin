@@ -77,8 +77,17 @@ if (state === "keep") {
 }
 </script>
 
+<style>
+/* A gallery shows no motion of its own, so a still picture is the real colour. */
+.dialog {
+  animation: none !important;
+}
+</style>
+
 <style scoped>
 .te-gallery {
+  min-height: 100vh;
+  background: var(--bg-0);
   padding: var(--gap-4);
   font-family: var(--font-ui);
   color: var(--ink);
