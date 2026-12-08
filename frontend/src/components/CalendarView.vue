@@ -16,15 +16,7 @@
       <div class="calendar-content">
         <!-- Always-visible header: month/year label, navigation + view switch -->
         <div ref="headerEl" class="calendar-header">
-          <div
-            class="calendar-header__label"
-            :class="{ 'calendar-header__label--holiday': dayViewHoliday }"
-          >
-            <span class="calendar-header__date">{{ currentMonthYear }}</span>
-            <span v-if="dayViewHoliday" class="calendar-header__holiday" :title="dayViewHoliday">
-              · {{ dayViewHoliday }}
-            </span>
-          </div>
+          <div class="calendar-header__label">{{ currentMonthYear }}</div>
           <!-- Always in the layout while a pointer exists, hidden until the region is
                focused: showing them on focus used to add a wrapped row and relayout
                the whole calendar (calvin-mbze). visibility:hidden also drops them
@@ -224,11 +216,13 @@
                     <div class="day-number">
                       {{ day.date.getDate() }}
                     </div>
-                    <!-- The day view names it in the date header above. -->
+                    <!-- The day view's one column is as wide as the region, so
+                         its name sits beside the number, never in the date
+                         header it would share with the controls. -->
                     <HolidayName
-                      v-if="isAgenda && holidayName(day)"
+                      v-if="holidayName(day)"
                       :name="holidayName(day)"
-                      layout="week"
+                      :layout="isAgenda ? 'week' : 'day'"
                     />
                     <!-- Agenda/day layouts keep the inline week chip (no row to label) -->
                     <div v-if="showWeekNumbers && isWeekStart(dayIndex)" class="week-number">
@@ -1074,9 +1068,6 @@ watch(
 // Days outside the month are dimmed: no highlight and no name there.
 const holidayName = day =>
   day.otherMonth ? "" : (holidayDays.value[localDateKey(day.date)]?.join(" · ") ?? "");
-const dayViewHoliday = computed(() =>
-  viewMode.value === "day" ? holidayName(calendarDays.value[0]) : ""
-);
 
 // Helper function to check if a day is the start of a week
 const isWeekStart = dayIndex => {
@@ -2027,35 +2018,6 @@ onActivated(() => {
 
 .calendar-grid.agenda-view .calendar-day.red-day .day-header {
   flex-wrap: wrap;
-}
-
-/* The holiday takes only the room the date leaves: `contain` keeps it out of
-   the label's width, so it can never push the controls onto a second row. */
-.calendar-header__label--holiday {
-  display: flex;
-  align-items: baseline;
-  gap: var(--gap-inline);
-}
-
-.calendar-header__holiday {
-  flex: 1 1 0;
-  min-width: 0;
-  contain: inline-size;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--holiday-ink);
-}
-
-/* On a phone the date fills the row, so the holiday takes its own line. */
-@media (--bp-phone) {
-  .calendar-header__label--holiday {
-    flex-wrap: wrap;
-  }
-
-  .calendar-header__holiday {
-    flex-basis: 100%;
-  }
 }
 
 /* Forced colours drop the red, so the number is underlined instead. */

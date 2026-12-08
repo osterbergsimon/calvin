@@ -204,9 +204,9 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis, hidden
   at phone width (the header's `title` keeps it). Week: up to two lines under the number, breaking at
-  spaces only, also hidden at phone width. The day view writes `· name` in the date header instead, on one
-  line in the room the date leaves (ellipsis, full name in `title`), so the header never grows
-  (at phone width it takes its own line under the date). Forced
+  spaces only, also hidden at phone width. Day: one line beside the number in the day column header, at every
+  width (ellipsis, full name in `title`). The date header never carries it: there it shares a row with the
+  controls and shrinks away on the wall, or adds a row on a phone when the answer arrives. Forced
   colours underline a holiday's number.
 - `HolidaySettings` — the Holidays and Region rows in Content › Calendar basics. Off is a country choice,
   not a toggle; the time zone's country is only suggested. Hidden when the server can't list countries.
@@ -494,3 +494,6 @@ specs mock every API route.
 - 2026-12-08 — CLV-546 review: holiday names never split inside a word; the phone week strip hides them
   like the phone month; the day header stays one row; days off by custom (`de_facto`: Sweden, Zurich) are
   marked.
+- 2026-12-08 — CLV-548: the day view's holiday name moves from the date header to the day column header,
+  so it is readable on the wall and no header grows. The settings row says "holidays and customary days
+  off".

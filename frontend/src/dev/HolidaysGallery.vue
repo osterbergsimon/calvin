@@ -61,6 +61,14 @@ const NAMES = [
   name("today", "Month cell, today", "Christmas Day", "month", true),
   name("week", "Week column", "Christmas Day", "week"),
   name("week-long", "Week column, long name", "Day following the Second Day of Christmas", "week"),
+  name("day", "Day column header (every width)", "Second Day of Christmas", "day"),
+  name(
+    "day-long",
+    "Day column header, long name",
+    "National Foundation Day · Chuseok · Day following the Second Day of Christmas",
+    "day"
+  ),
+  name("day-today", "Day column header, today", "Christmas Day", "day", true),
 ];
 
 const countries = [
@@ -123,6 +131,10 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--bg-1);
+}
+
+.holidays-gallery__cell--day {
+  width: 100%;
 }
 
 .holidays-gallery__cell--week {

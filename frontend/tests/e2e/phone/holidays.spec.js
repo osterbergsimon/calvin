@@ -44,6 +44,9 @@ test.describe("holidays", () => {
     await selectCategory(page, "Content");
     await openSection(page, "content-calendar-display");
 
+    await expect(
+      page.getByText("Marks holidays and customary days off on the calendar, with their names.")
+    ).toBeVisible();
     const holidays = page.getByRole("button", { name: "Holidays: Off" });
     await holidays.click();
     await page.getByRole("option", { name: "Sweden (your time zone)" }).click();
@@ -124,22 +127,52 @@ test.describe("holidays", () => {
     await expect(dayNamed(page, "Christmas Day").locator(".holiday-name")).toBeHidden();
   });
 
-  test("a holiday does not make the day header taller", async ({ page }) => {
-    await page.setViewportSize(KIOSK);
-    const header = page.locator(".calendar-header");
-    const day = { mode: "day", rolling: false };
-    await page.clock.setFixedTime(NOW);
-    await installApiMock(page, { config: holidayConfig(day) });
-    await page.goto(`/?kiosk=${KIOSK_ID}`);
-    await expect(header).toContainText("December 22");
-    const plain = (await header.boundingBox()).height;
+  // 22 December is a plain day; 26 December has Sweden's longest name that week.
+  const DAY = { mode: "day", rolling: false };
+  const SECOND_DAY = new Date("2026-12-26T20:00:00Z");
 
-    await page.clock.setFixedTime(new Date("2026-12-25T20:00:00Z"));
+  /** Height of both headers on a plain day, then on 26 December. */
+  async function dayHeaders(page, url) {
+    const heights = async () => ({
+      date: (await page.locator(".calendar-header").boundingBox()).height,
+      column: (await page.locator(".day-view .day-header").boundingBox()).height,
+    });
+    await page.clock.setFixedTime(NOW);
+    await installApiMock(page, { config: holidayConfig(DAY) });
+    await page.goto(url);
+    await expect(page.locator(".calendar-header")).toContainText("December 22");
+    const plain = await heights();
+    await page.clock.setFixedTime(SECOND_DAY);
     await page.reload();
-    const name = page.locator(".calendar-header__holiday");
-    await expect(name).toHaveAttribute("title", "Christmas Day");
-    expect((await header.boundingBox()).height).toBe(plain);
-  });
+    await expect(page.locator(".calendar-day.red-day")).toBeVisible();
+    return { plain, holiday: await heights() };
+  }
+
+  /** The name's shown width, and the width its first word needs. */
+  const firstWord = locator =>
+    locator.evaluate(el => {
+      const range = document.createRange();
+      range.setStart(el.firstChild, 0);
+      range.setEnd(el.firstChild, el.textContent.indexOf(" "));
+      return { shown: el.clientWidth, word: range.getBoundingClientRect().width };
+    });
+
+  for (const [screen, size, url] of [
+    ["wall panel", KIOSK, `/?kiosk=${KIOSK_ID}`],
+    ["phone", PHONE, "/"],
+  ]) {
+    test(`the ${screen} day view shows the name without growing a header`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const { plain, holiday } = await dayHeaders(page, url);
+      const name = page.locator(".day-view .day-header .holiday-name");
+      await expect(name).toBeVisible();
+      await expect(name).toHaveText("Second Day of Christmas");
+      const { shown, word } = await firstWord(name);
+      expect(word).toBeGreaterThan(0);
+      expect(shown).toBeGreaterThanOrEqual(word);
+      expect(holiday).toEqual(plain);
+    });
+  }
 
   test("forced colours still mark a holiday number", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
@@ -147,19 +180,5 @@ test.describe("holidays", () => {
     await openCalendar(page);
     const number = dayNamed(page, "Christmas Day").locator(".day-number");
     await expect(number).toHaveCSS("text-decoration-line", "underline");
-  });
-
-  test("the phone day header still shows the name", async ({ page }) => {
-    await page.setViewportSize(PHONE);
-    await page.clock.setFixedTime(NOW);
-    await installApiMock(page, { config: holidayConfig({ mode: "day", rolling: false }) });
-    await page.goto("/");
-    await page.clock.setFixedTime(new Date("2026-12-25T20:00:00Z"));
-    await page.reload();
-    const name = page.locator(".calendar-header__holiday");
-    await expect(name).toHaveText("· Christmas Day");
-    const width = await name.evaluate(el => ({ shown: el.clientWidth, needed: el.scrollWidth }));
-    expect(width.shown).toBeGreaterThanOrEqual(width.needed);
-    expect(width.needed).toBeGreaterThan(0);
   });
 });

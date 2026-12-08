@@ -110,13 +110,13 @@ describe.each(["America/Los_Angeles", "Europe/Stockholm"])("CalendarView holiday
     expect(wrapper.find(".holiday-name--week").text()).toBe("Christmas Eve");
   });
 
-  it("names the day in the day view's date header", async () => {
+  it("names the day in the day view's column header, not the date header", async () => {
     useCalendarStore().setCurrentDate(new Date(2026, 11, 25));
     const wrapper = await mountView({ mode: "day" });
-    expect(wrapper.find(".calendar-header__label").text()).toContain(
-      "· Christmas Day · Second name"
+    expect(wrapper.find(".calendar-header").text()).not.toContain("Christmas Day");
+    expect(wrapper.find(".day-header .holiday-name--day").text()).toBe(
+      "Christmas Day · Second name"
     );
     expect(marked(wrapper)).toEqual(["25"]);
-    expect(wrapper.find(".holiday-name").exists()).toBe(false);
   });
 });

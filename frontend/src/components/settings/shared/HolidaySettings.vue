@@ -3,7 +3,7 @@
   <template v-if="countries">
     <SettingRow
       label="Holidays"
-      description="Marks public holidays on the calendar, with their names."
+      description="Marks holidays and customary days off on the calendar, with their names."
     >
       <SelectPill
         :model-value="country"
