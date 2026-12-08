@@ -54,7 +54,7 @@ const name = (id, label, text, layout = "month", today = false) => ({
   today,
 });
 const NAMES = [
-  name("month", "Month cell", "Christmas Day"),
+  name("month", "Month cell (the name hides at phone width)", "Christmas Day"),
   name("long", "Month cell, long name", "Second Day of Christmas"),
   name("two", "Month cell, two holidays", "National Foundation Day · Chuseok"),
   name("today", "Month cell, today", "Christmas Day", "month", true),
