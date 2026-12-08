@@ -126,7 +126,10 @@ def describe_requirement(requires: Any) -> str:
     """The sentence a person reads; mirrored in frontend/src/utils/calvinRequirement.js."""
     if _parse(requires) is None:
         return "This plugin's version requirement can't be read."
-    clauses = [_CLAUSE.match(part.strip()).groups() for part in requires.split(",")]
+    # The versions as the plugin spells them, not in their PEP 440 form.
+    clauses = [
+        match.groups() for match in map(_CLAUSE.match, map(str.strip, requires.split(","))) if match
+    ]
     lower = next((version for operator, version in clauses if operator == ">="), None)
     upper = next((version for operator, version in clauses if operator == "<"), None)
     if lower and upper:
