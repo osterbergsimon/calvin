@@ -156,13 +156,14 @@
                     :class="{
                       'other-month': day.otherMonth,
                       today: day.isToday,
-                      weekend: isWeekend(day.date),
-                      'red-day': showRedDays && isRedDay(day.date),
+                      weekend: isWeekend(day.date) || !!holidayName(day),
+                      'red-day': !!holidayName(day),
                       'last-col': day.col === 6,
                     }"
                   >
-                    <div class="day-header">
+                    <div class="day-header" :title="holidayName(day) || undefined">
                       <div class="day-number">{{ day.date.getDate() }}</div>
+                      <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
                     </div>
                     <div class="mv-timed">
                       <CalendarTimedEvent
@@ -206,15 +207,23 @@
                       'other-month': day.otherMonth,
                       today: day.isToday,
                       'week-start': isWeekStart(dayIndex),
-                      weekend: isWeekend(day.date),
-                      'red-day': showRedDays && isRedDay(day.date),
+                      weekend: isWeekend(day.date) || !!holidayName(day),
+                      'red-day': !!holidayName(day),
                     },
                   ]"
                 >
-                  <div class="day-header">
+                  <div class="day-header" :title="holidayName(day) || undefined">
                     <div class="day-number">
                       {{ day.date.getDate() }}
                     </div>
+                    <!-- The day view's one column is as wide as the region, so
+                         its name sits beside the number, never in the date
+                         header it would share with the controls. -->
+                    <HolidayName
+                      v-if="holidayName(day)"
+                      :name="holidayName(day)"
+                      :layout="isAgenda ? 'week' : 'day'"
+                    />
                     <!-- Agenda/day layouts keep the inline week chip (no row to label) -->
                     <div v-if="showWeekNumbers && isWeekStart(dayIndex)" class="week-number">
                       {{ getWeekNumberForDay(dayIndex) }}
@@ -288,6 +297,8 @@ import DialogScrim from "./ui/DialogScrim.vue";
 import CalendarEventItem from "./CalendarEventItem.vue";
 import CalendarRibbon from "./CalendarRibbon.vue";
 import CalendarTimedEvent from "./CalendarTimedEvent.vue";
+import HolidayName from "./HolidayName.vue";
+import { useHolidaysStore } from "../stores/holidays";
 import { buildMonthWeeks } from "../composables/useMonthLayout";
 import { autoVisibleEventCount, DEFAULT_EVENT_ROW_HEIGHT } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
@@ -387,7 +398,6 @@ const maxVisibleEvents = computed(() =>
 );
 const weekStartDay = computed(() => configStore.weekStartDay ?? 1);
 const weekendDays = computed(() => configStore.weekendDays || [0, 6]);
-const showRedDays = computed(() => configStore.showRedDays || false);
 const rollingWeeks = computed(() => Math.min(12, Math.max(1, props.view?.weeks ?? 4)));
 const rollingDays = computed(() => Math.min(14, Math.max(1, props.view?.days ?? 7)));
 // Look-ahead weeks appended after a non-rolling month (0 = just the month).
@@ -1023,6 +1033,42 @@ const calendarDays = computed(() => {
   return windowDays;
 });
 
+// Public holidays (calvin-xlyk): asked for the dates on screen, and again when
+// they, the household's choice or the day change. Matched on local date keys.
+const holidaysStore = useHolidaysStore();
+const holidayDays = ref({});
+const holidayRequest = computed(() => {
+  const country = configStore.holidaysCountry;
+  if (!country) return null;
+  const days = calendarDays.value;
+  return {
+    country,
+    region: configStore.holidaysRegion,
+    start: localDateKey(days[0].date),
+    end: localDateKey(days[days.length - 1].date),
+  };
+});
+let holidaySequence = 0;
+let holidayChoice = "";
+watch(
+  () => JSON.stringify([holidayRequest.value, localDateKey(today.value)]),
+  async () => {
+    const request = holidayRequest.value;
+    const sequence = ++holidaySequence;
+    // Another country's days must not linger while the new answer loads.
+    const choice = request ? `${request.country}/${request.region}` : "";
+    if (choice !== holidayChoice) holidayDays.value = {};
+    holidayChoice = choice;
+    if (!request) return;
+    const found = await holidaysStore.fetchRange(request);
+    if (sequence === holidaySequence) holidayDays.value = found;
+  },
+  { immediate: true }
+);
+// Days outside the month are dimmed: no highlight and no name there.
+const holidayName = day =>
+  day.otherMonth ? "" : (holidayDays.value[localDateKey(day.date)]?.join(" · ") ?? "");
+
 // Helper function to check if a day is the start of a week
 const isWeekStart = dayIndex => {
   // First day of calendar is always a week start
@@ -1214,12 +1260,6 @@ const navigateMonth = direction => {
 const isWeekend = date => {
   const dayOfWeek = date.getDay();
   return weekendDays.value.includes(dayOfWeek);
-};
-
-// Helper function to check if a date is a red day (holiday)
-// Placeholder: holiday detection deferred until backend supports it
-const isRedDay = _date => {
-  return false;
 };
 
 // Get all events in a flat list for keyboard navigation
@@ -1938,17 +1978,14 @@ onActivated(() => {
 }
 
 /* Weekend styling - very subtle background tint */
-.calendar-day.weekend:not(.other-month) {
+.calendar-day.weekend:not(.other-month):not(.today) {
   background: color-mix(in srgb, var(--ink) 2%, transparent) !important;
 }
 
-/* Red day (holiday) styling */
-.calendar-day.red-day:not(.other-month) {
-  background: color-mix(in srgb, var(--err) 10%, transparent) !important;
-}
-
-.calendar-day.red-day:not(.other-month) .day-number {
-  color: var(--err-text);
+/* Public holiday: red number as on a printed calendar, on the weekend tint.
+   Today keeps its own number colour. */
+.calendar-day.red-day:not(.other-month):not(.today) .day-number {
+  color: var(--holiday-ink);
   font-weight: var(--weight-title);
 }
 
@@ -1971,6 +2008,23 @@ onActivated(() => {
   min-height: 1.2em;
   min-width: 0;
   width: 100%;
+}
+
+/* A holiday's name shares the header line with the number; in the week strip it
+   takes its own line under it. */
+.calendar-day.red-day .day-header {
+  align-items: baseline;
+}
+
+.calendar-grid.agenda-view .calendar-day.red-day .day-header {
+  flex-wrap: wrap;
+}
+
+/* Forced colours drop the red, so the number is underlined instead. */
+@media (forced-colors: active) {
+  .calendar-day.red-day:not(.other-month) .day-number {
+    text-decoration: underline;
+  }
 }
 
 .day-number {

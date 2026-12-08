@@ -10,6 +10,7 @@ from loguru import logger
 from pydantic import BaseModel, ValidationError
 
 from app.api.routes.config import ConfigUpdate, build_global_config
+from app.schemas.config_update import HOLIDAY_KEY_ALIASES, HOLIDAY_KEYS
 from app.security import kiosk_auth
 from app.security.admin_auth import get_admin_store, lock_kiosk_sessions
 from app.security.route_policy import (
@@ -195,6 +196,12 @@ def _checked_overrides(overrides: dict) -> None:
     """Refuse an oversized or wrongly typed layer before anything is written."""
     if len(json.dumps(overrides)) > _MAX_OVERRIDES_BYTES:
         raise HTTPException(status_code=400, detail="Overrides payload too large")
+    household = sorted((HOLIDAY_KEYS | HOLIDAY_KEY_ALIASES.keys()) & overrides.keys())
+    if household:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{', '.join(household)}: set for the household (Content), not per screen",
+        )
     # Type-check declared config keys via the shared update schema. Unknown keys
     # are still allowed (plugin and future settings), but a declared key with a
     # bad value is a 400 here instead of a stored value that breaks the screen.

@@ -8,6 +8,7 @@ import "../styles/fonts.js";
 import "../styles/base.css";
 import UiGallery from "./UiGallery.vue";
 import ScreensEditorsGallery from "./ScreensEditorsGallery.vue";
+import HolidaysGallery from "./HolidaysGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -19,9 +20,7 @@ const router = createRouter({
 // stores, exactly as it does in the app.
 // ?section=screens shows the Screens category's editors on their own page, so
 // the snapshot suite's baselines of the shared blocks stay as they are.
-const root =
-  new URLSearchParams(window.location.search).get("section") === "screens"
-    ? ScreensEditorsGallery
-    : UiGallery;
+const section = new URLSearchParams(window.location.search).get("section");
+const root = { screens: ScreensEditorsGallery, holidays: HolidaysGallery }[section] ?? UiGallery;
 
 createApp(root).use(createPinia()).use(router).mount("#gallery");

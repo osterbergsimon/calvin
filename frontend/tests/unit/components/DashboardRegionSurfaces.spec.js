@@ -32,7 +32,6 @@ describe("dashboard region surfaces", () => {
     const configStore = useConfigStore();
     configStore.showUI = false;
     configStore.showWeekNumbers = false;
-    configStore.showRedDays = false;
 
     const calendarStore = useCalendarStore();
     calendarStore.fetchSources = vi.fn().mockResolvedValue({ sources: [] });

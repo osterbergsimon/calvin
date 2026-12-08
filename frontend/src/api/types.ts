@@ -745,6 +745,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/holidays": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Holidays
+     * @description The household's public holidays between two dates (empty when off).
+     */
+    get: operations["get_holidays_api_holidays_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/holidays/countries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Holiday Countries
+     * @description The countries and regions the household can choose from.
+     */
+    get: operations["get_holiday_countries_api_holidays_countries_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/images/config": {
     parameters: {
       query?: never;
@@ -3252,6 +3292,10 @@ export interface components {
       gitBranch?: string | null;
       /** Gitrepourl */
       gitRepoUrl?: string | null;
+      /** Holidayscountry */
+      holidaysCountry?: string | null;
+      /** Holidaysregion */
+      holidaysRegion?: string | null;
       /** Hotcornerlongpressms */
       hotCornerLongPressMs?: number | null;
       /** Hotcorneropacity */
@@ -3308,8 +3352,6 @@ export interface components {
       screenPower?: ("schedule" | "always_on" | "external") | null;
       /** Selectedtheme */
       selectedTheme?: string | null;
-      /** Showreddays */
-      showRedDays?: boolean | null;
       /** Showui */
       showUI?: boolean | null;
       /** Showweeknumbers */
@@ -3427,6 +3469,29 @@ export interface components {
     HTTPValidationError: {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
+    };
+    /** Holiday */
+    Holiday: {
+      /** Date */
+      date: string;
+      /** Name */
+      name: string;
+    };
+    /** HolidayCountry */
+    HolidayCountry: {
+      /** Code */
+      code: string;
+      /** Name */
+      name: string;
+      /** Regions */
+      regions: components["schemas"]["HolidayRegion"][];
+    };
+    /** HolidayRegion */
+    HolidayRegion: {
+      /** Code */
+      code: string;
+      /** Name */
+      name: string;
     };
     /** InstallCode */
     InstallCode: {
@@ -5011,6 +5076,60 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+    };
+  };
+  get_holidays_api_holidays_get: {
+    parameters: {
+      query?: {
+        /** @description First date, YYYY-MM-DD */
+        start?: string | null;
+        /** @description Last date, YYYY-MM-DD (included) */
+        end?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Holiday"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_holiday_countries_api_holidays_countries_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HolidayCountry"][];
         };
       };
     };

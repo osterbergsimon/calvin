@@ -161,7 +161,8 @@ export function useConfigForm(initialConfig = {}) {
         weekStartDay: response.weekStartDay ?? response.week_start_day ?? 1,
         showWeekNumbers: response.showWeekNumbers ?? response.show_week_numbers ?? false,
         weekendDays: response.weekendDays ?? response.weekend_days ?? [0, 6],
-        showRedDays: response.showRedDays ?? response.show_red_days ?? false,
+        holidaysCountry: response.holidaysCountry ?? null,
+        holidaysRegion: response.holidaysRegion ?? null,
         maxVisibleEvents: response.maxVisibleEvents ?? response.max_visible_events ?? 4,
         // Theme
         themeMode: response.themeMode ?? response.theme_mode ?? "auto",

@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.services import holidays_service
 from app.utils.git_refs import validate_git_branch, validate_git_repo_url
 
 
@@ -152,6 +153,15 @@ class ClockBarDesign(BaseModel):
     vertical: ClockBarVerticalDesign | None = None
 
 
+HOLIDAY_KEY_ALIASES = {
+    "holidays_country": "holidaysCountry",
+    "holidays_region": "holidaysRegion",
+}
+HOLIDAY_KEYS = frozenset(HOLIDAY_KEY_ALIASES.values())
+# The retired "Highlight holidays" switch: dropped from writes and from storage.
+RETIRED_KEYS = ("showRedDays", "show_red_days")
+
+
 class ConfigUpdate(BaseModel):
     """Configuration update model."""
 
@@ -177,7 +187,10 @@ class ConfigUpdate(BaseModel):
     showWeekNumbers: bool | None = None  # Show week numbers in calendar
     weekendDays: list[int] | None = None  # Weekend days (e.g. [0, 6] for Sun+Sat)
     maxVisibleEvents: int | None = None  # Max events visible per day cell
-    showRedDays: bool | None = None  # Highlight holidays/red days
+    # Public holidays (calvin-xlyk). Household only; null means off / the whole
+    # country.
+    holidaysCountry: str | None = None
+    holidaysRegion: str | None = None
     uiSize: Literal["extra-compact", "compact", "default", "large", "extra-large"] | None = None
     themeMode: Literal["light", "dark", "auto", "time"] | None = None
     selectedTheme: str | None = None  # Selected custom theme ID (null = use themeMode)
@@ -249,6 +262,32 @@ class ConfigUpdate(BaseModel):
             if value is not None and value not in ("schedule", "always_on", "external"):
                 raise ValueError("screen_power: use schedule, always_on or external")
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fold_snake_case_holiday_keys(cls, data: Any) -> Any:
+        # The snake_case spellings are accepted but validated like the others.
+        if isinstance(data, dict):
+            for snake, camel in HOLIDAY_KEY_ALIASES.items():
+                if snake in data:
+                    data = dict(data)
+                    data.setdefault(camel, data.pop(snake))
+        return data
+
+    @model_validator(mode="after")
+    def _check_holiday_choice(self) -> ConfigUpdate:
+        country, region = self.holidaysCountry, self.holidaysRegion
+        if country is not None and not holidays_service.is_country(country):
+            raise ValueError("holidaysCountry: choose a country from the list")
+        # A region sent without a country is checked by the route against the
+        # stored one.
+        if (
+            region is not None
+            and "holidaysCountry" in self.model_fields_set
+            and not holidays_service.is_region(country, region)
+        ):
+            raise ValueError("holidaysRegion: choose a region of that country")
+        return self
 
     @model_validator(mode="after")
     def _check_floor_under_limit(self) -> ConfigUpdate:

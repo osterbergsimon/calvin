@@ -135,6 +135,7 @@ from app.api.routes import (  # noqa: E402
     config,
     demo,
     health,
+    holidays,
     images,
     keyboard,
     kiosk_pairing,
@@ -726,6 +727,7 @@ app.include_router(config.router, prefix="/api", tags=["config"])
 app.include_router(kiosks.router, prefix="/api", tags=["kiosks"])
 app.include_router(kiosk_pairing.router, prefix="/api", tags=["kiosks"])
 app.include_router(calendar.router, prefix="/api", tags=["calendar"])
+app.include_router(holidays.router, prefix="/api", tags=["calendar"])
 app.include_router(keyboard.router, prefix="/api", tags=["keyboard"])
 app.include_router(images.router, prefix="/api", tags=["images"])
 app.include_router(plugins.router, prefix="/api", tags=["plugins"])

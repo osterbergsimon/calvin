@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { setActivePinia, createPinia } from "pinia";
+import { useHolidaysStore } from "@/stores/holidays";
 import { mount } from "@vue/test-utils";
 import ContentSettings from "@/components/settings/categories/ContentSettings.vue";
 
@@ -20,10 +22,72 @@ const baseConfig = {
   showWeekNumbers: false,
   timeFormat: "24h",
   maxVisibleEvents: 4,
-  showRedDays: false,
 };
 
+const COUNTRIES = [
+  { code: "DE", name: "Germany", regions: [{ code: "BY", name: "Bayern" }] },
+  { code: "SE", name: "Sweden", regions: [] },
+];
+
 describe("ContentSettings", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    const holidays = useHolidaysStore();
+    holidays.loadCountries = vi.fn();
+    holidays.countries = COUNTRIES;
+  });
+
+  const mountContent = config =>
+    mount(ContentSettings, {
+      props: { config: { ...baseConfig, ...config } },
+      global: { stubs },
+    });
+  const pill = (wrapper, label) =>
+    wrapper.findAllComponents({ name: "SelectPill" }).find(p => p.props("ariaLabel") === label);
+  const labels = (wrapper, label) =>
+    pill(wrapper, label)
+      .props("options")
+      .map(o => o.label);
+
+  it("offers Off first, and no Region while Off", () => {
+    const wrapper = mountContent({ timezone: "UTC" });
+    expect(labels(wrapper, "Holidays")).toEqual(["Off", "Germany", "Sweden"]);
+    expect(pill(wrapper, "Region")).toBeUndefined();
+  });
+
+  it("suggests the time zone's country while Off, and saves it when chosen", () => {
+    const wrapper = mountContent({ timezone: "Europe/Stockholm" });
+    expect(labels(wrapper, "Holidays")[1]).toBe("Sweden (your time zone)");
+    expect(wrapper.emitted("update:config")).toBeUndefined();
+    const suggestion = pill(wrapper, "Holidays").props("options")[1].value;
+    pill(wrapper, "Holidays").vm.$emit("update:modelValue", suggestion);
+    expect(wrapper.emitted("update:config")).toEqual([
+      [{ holidaysCountry: "SE", holidaysRegion: null }],
+    ]);
+  });
+
+  it("drops the suggestion once a country is chosen", () => {
+    const wrapper = mountContent({ timezone: "Europe/Stockholm", holidaysCountry: "SE" });
+    expect(labels(wrapper, "Holidays")).toEqual(["Off", "Germany", "Sweden"]);
+    expect(pill(wrapper, "Region")).toBeUndefined();
+  });
+
+  it("shows Region with Whole country first, and a country change resets it", () => {
+    const wrapper = mountContent({ holidaysCountry: "DE", holidaysRegion: "BY" });
+    expect(labels(wrapper, "Region")).toEqual(["Whole country", "Bayern"]);
+    pill(wrapper, "Holidays").vm.$emit("update:modelValue", "SE");
+    expect(wrapper.emitted("update:config")).toEqual([
+      [{ holidaysCountry: "SE", holidaysRegion: null }],
+    ]);
+  });
+
+  it("hides both rows when the countries can't be listed", () => {
+    useHolidaysStore().countries = null;
+    const wrapper = mountContent({ holidaysCountry: "DE" });
+    expect(pill(wrapper, "Holidays")).toBeUndefined();
+    expect(pill(wrapper, "Region")).toBeUndefined();
+  });
+
   it("renders one section per thing you see; clock bar info sits with the clock bar", () => {
     const wrapper = mount(ContentSettings, { props: { config: baseConfig }, global: { stubs } });
     for (const id of [

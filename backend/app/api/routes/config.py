@@ -9,10 +9,15 @@ from fastapi import APIRouter, HTTPException, Request
 from loguru import logger
 
 from app.config import settings
-from app.schemas.config_update import PER_SCREEN_ONLY_KEYS, ConfigUpdate
+from app.schemas.config_update import (
+    HOLIDAY_KEYS,
+    PER_SCREEN_ONLY_KEYS,
+    RETIRED_KEYS,
+    ConfigUpdate,
+)
 from app.security.admin_auth import get_admin_store
 from app.security.route_policy import CONFIG_DISPLAY_KEYS, admin_error, is_admin
-from app.services import screen_power
+from app.services import holidays_service, screen_power
 from app.services.config_service import config_service
 from app.services.display_orientation_service import display_orientation_service
 from app.services.theme_installer import theme_installer
@@ -210,10 +215,11 @@ async def build_global_config() -> dict:
         config["weekendDays"] = [0, 6]  # Sunday + Saturday by default
     elif "weekend_days" in config and "weekendDays" not in config:
         config["weekendDays"] = config["weekend_days"]
-    if "showRedDays" not in config and "show_red_days" not in config:
-        config["showRedDays"] = False  # Don't highlight red days by default
-    elif "show_red_days" in config and "showRedDays" not in config:
-        config["showRedDays"] = config["show_red_days"]
+    for key in RETIRED_KEYS:
+        config.pop(key, None)
+    # Public holidays: absent means off (no country is ever chosen for them).
+    config["holidaysCountry"] = config.get("holidays_country")
+    config["holidaysRegion"] = config.get("holidays_region")
     if "maxVisibleEvents" not in config and "max_visible_events" not in config:
         config["maxVisibleEvents"] = 4  # Max 4 events per day cell by default
     elif "max_visible_events" in config and "maxVisibleEvents" not in config:
@@ -510,6 +516,32 @@ async def get_config():
     return await build_global_config()
 
 
+async def _apply_holiday_choice(update_dict: dict) -> None:
+    """Write the holiday keys and take them out of ``update_dict``.
+
+    Off is stored as no row (``set_value`` would store the text "None"), and a
+    country write clears the region unless the same write sends one.
+    """
+    if not HOLIDAY_KEYS & update_dict.keys():
+        return
+    region = update_dict.pop("holidaysRegion", None)
+    if "holidaysCountry" in update_dict:
+        country = update_dict.pop("holidaysCountry")
+        choices = {"holidays_country": country, "holidays_region": region}
+    else:
+        country = await config_service.get_value("holidays_country")
+        if region is not None and not holidays_service.is_region(country, region):
+            raise HTTPException(
+                status_code=422, detail="holidaysRegion: choose a region of that country"
+            )
+        choices = {"holidays_region": region}
+    for key, value in choices.items():
+        if value is None:
+            await config_service.delete_value(key)
+        else:
+            await config_service.set_value(key, value)
+
+
 @router.post("/config")
 async def update_config(config_update: ConfigUpdate, request: Request):
     """Update configuration."""
@@ -574,8 +606,10 @@ async def update_config(config_update: ConfigUpdate, request: Request):
         update_dict["weekend_days"] = update_dict.pop("weekendDays")
     if "maxVisibleEvents" in update_dict:
         update_dict["max_visible_events"] = update_dict.pop("maxVisibleEvents")
-    if "showRedDays" in update_dict:
-        update_dict["show_red_days"] = update_dict.pop("showRedDays")
+    for key in RETIRED_KEYS:
+        update_dict.pop(key, None)
+        await config_service.delete_value(key)
+    await _apply_holiday_choice(update_dict)
     if "uiSize" in update_dict:
         update_dict["ui_size"] = update_dict.pop("uiSize")
     if "themeMode" in update_dict:

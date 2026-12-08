@@ -46,6 +46,13 @@
           @update:model-value="v => emit('update:config', { weekendDays: v })"
         />
       </SettingRow>
+      <HolidaySettings
+        :countries="holidaysStore.countries"
+        :country="config.holidaysCountry ?? null"
+        :region="config.holidaysRegion ?? null"
+        :timezone="config.timezone || browserTimezone"
+        @update:config="patch => emit('update:config', patch)"
+      />
       <SettingRow
         label="Time format"
         description="Whether event times are shown in 24-hour or 12-hour format."
@@ -97,7 +104,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
 import SettingRow from "@/components/settings/shell/SettingRow.vue";
@@ -110,10 +117,18 @@ import CalendarSourcesTab from "@/components/settings/tabs/content/CalendarSourc
 import ImagesTab from "@/components/settings/tabs/content/ImagesTab.vue";
 import ShareLinksSection from "@/components/settings/tabs/content/ShareLinksSection.vue";
 import ServicesTab from "@/components/settings/tabs/content/ServicesTab.vue";
+import HolidaySettings from "@/components/settings/shared/HolidaySettings.vue";
+import { useHolidaysStore } from "@/stores/holidays";
 
 defineProps({ config: { type: Object, required: true } });
 const emit = defineEmits(["update:config"]);
 const route = useRoute();
+
+const holidaysStore = useHolidaysStore();
+onMounted(() => holidaysStore.loadCountries());
+// No household zone set means "the server's"; this device's is the nearest
+// thing the browser knows, and it only feeds a suggestion.
+const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // Plugins' "Used by n sources" links carry the provider id, so its rows pulse
 // once on arrival (§3.3).
