@@ -51,7 +51,7 @@ def is_country(code: object) -> bool:
 
 
 def is_region(country: object, region: object) -> bool:
-    return is_country(country) and isinstance(region, str) and region in _supported()[country]
+    return isinstance(country, str) and region in _supported().get(country, ())
 
 
 def _regions(code: str) -> list[dict[str, str]]:
@@ -85,7 +85,7 @@ def holidays_between(
     A country the package does not know gives nothing, and an unknown region
     the whole country: a stored value must never break the calendar.
     """
-    if not is_country(country):
+    if country is None or not is_country(country):
         return []
     subdivision = region if is_region(country, region) else None
     years = range(start.year, end.year + 1)
@@ -94,7 +94,7 @@ def holidays_between(
         calendar = holidays.country_holidays(
             country, subdiv=subdivision, years=years, language=ENGLISH
         )
-    found = []
+    found: list[dict[str, str]] = []
     for offset in range((end - start).days + 1):
         day = start + timedelta(days=offset)
         found.extend({"date": day.isoformat(), "name": name} for name in calendar.get_list(day))
