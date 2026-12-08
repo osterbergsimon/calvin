@@ -1405,6 +1405,28 @@
             ],
             "title": "Gitrepourl"
           },
+          "holidaysCountry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holidayscountry"
+          },
+          "holidaysRegion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holidaysregion"
+          },
           "hotCornerLongPressMs": {
             "anyOf": [
               {
@@ -1759,17 +1781,6 @@
               }
             ],
             "title": "Selectedtheme"
-          },
-          "showRedDays": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Showreddays"
           },
           "showUI": {
             "anyOf": [
@@ -2198,6 +2209,68 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Holiday": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ],
+        "title": "Holiday",
+        "type": "object"
+      },
+      "HolidayCountry": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/HolidayRegion"
+            },
+            "title": "Regions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "regions"
+        ],
+        "title": "HolidayCountry",
+        "type": "object"
+      },
+      "HolidayRegion": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "HolidayRegion",
         "type": "object"
       },
       "InstallCode": {
@@ -4813,6 +4886,106 @@
         "summary": "Test Db Health Check",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/holidays": {
+      "get": {
+        "description": "The household's public holidays between two dates (empty when off).",
+        "operationId": "get_holidays_api_holidays_get",
+        "parameters": [
+          {
+            "description": "First date, YYYY-MM-DD",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First date, YYYY-MM-DD",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last date, YYYY-MM-DD (included)",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last date, YYYY-MM-DD (included)",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Holiday"
+                  },
+                  "title": "Response Get Holidays Api Holidays Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Holidays",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/api/holidays/countries": {
+      "get": {
+        "description": "The countries and regions the household can choose from.",
+        "operationId": "get_holiday_countries_api_holidays_countries_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HolidayCountry"
+                  },
+                  "title": "Response Get Holiday Countries Api Holidays Countries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Holiday Countries",
+        "tags": [
+          "calendar"
         ]
       }
     },
