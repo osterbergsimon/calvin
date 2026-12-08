@@ -7,3 +7,4 @@ renderers /renderer-gallery.html
 screen-editors /ui-gallery.html?section=screens
 # Public holidays: the name mark and its settings rows.
 holidays /ui-gallery.html?section=holidays
+holidays-open /ui-gallery.html?section=holidays&open=1

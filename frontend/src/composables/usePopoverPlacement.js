@@ -68,6 +68,7 @@ export function usePopoverPlacement({
     const panelWidth = panelEl?.offsetWidth || 0;
     if (panelWidth && r.right - panelWidth < margin) {
       style.left = `${margin}px`;
+      style.maxWidth = `${window.innerWidth - 2 * margin}px`;
     } else {
       style.right = `${Math.round(window.innerWidth - r.right)}px`;
     }
@@ -77,7 +78,8 @@ export function usePopoverPlacement({
       style.top = `${Math.round(r.bottom + gap)}px`;
     }
     if (matchTriggerWidth) style.minWidth = `${Math.round(r.width)}px`;
-    popoverStyle.value = style;
+    // An unchanged placement writes nothing, so a re-place causes no re-render.
+    if (JSON.stringify(style) !== JSON.stringify(popoverStyle.value)) popoverStyle.value = style;
   };
 
   // Re-place against the trigger captured by the last place() call — bind to

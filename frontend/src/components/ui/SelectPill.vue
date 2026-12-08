@@ -174,6 +174,8 @@ const openList = () => {
   place(triggerEl);
   open.value = true;
   nextTick(() => {
+    // Now the panel has a width, so a trigger near the left edge is clamped.
+    place(triggerEl, menuEl);
     if (props.searchable) {
       searchEl.value?.focus();
       scrollActiveIntoView();

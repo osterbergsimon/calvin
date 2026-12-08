@@ -10,9 +10,11 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 import holidays
+from holidays.constants import PUBLIC
 from holidays.registry import COUNTRIES
 
 ENGLISH = "en_US"
+DE_FACTO = "de_facto"
 
 # Names the class name cannot spell (accents, hyphens, apostrophes).
 _NAME_OVERRIDES = {
@@ -90,10 +92,14 @@ def holidays_between(
     subdivision = region if is_region(country, region) else None
     years = range(start.year, end.year + 1)
     calendar = holidays.country_holidays(country, subdiv=subdivision, years=years)
+    options: dict = {}
     if ENGLISH in calendar.supported_languages:
-        calendar = holidays.country_holidays(
-            country, subdiv=subdivision, years=years, language=ENGLISH
-        )
+        options["language"] = ENGLISH
+    # Days off by custom (Sweden's Christmas Eve) belong on a family wall too.
+    if DE_FACTO in calendar.supported_categories:
+        options["categories"] = (PUBLIC, DE_FACTO)
+    if options:
+        calendar = holidays.country_holidays(country, subdiv=subdivision, years=years, **options)
     found: list[dict[str, str]] = []
     for offset in range((end - start).days + 1):
         day = start + timedelta(days=offset)

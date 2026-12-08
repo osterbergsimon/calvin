@@ -33,6 +33,7 @@
 </template>
 
 <script setup>
+import { onMounted } from "vue";
 import HolidayName from "@/components/HolidayName.vue";
 import HolidaySettings from "@/components/settings/shared/HolidaySettings.vue";
 import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
@@ -75,7 +76,16 @@ const SETTINGS = [
   settings("off", "Settings, off", {}),
   settings("country", "Settings, a country without regions", { country: "SE" }),
   settings("region", "Settings, a country with regions", { country: "DE", region: "BY" }),
+  settings("failed", "Settings, the countries can't be listed (no rows)", { countries: null }),
 ];
+
+// &open=1 opens the first country list, with the time zone's suggestion. Its
+// panel teleports to <body>, so the mode goes on the root as well.
+onMounted(() => {
+  if (!params.has("open")) return;
+  document.documentElement.classList.toggle("dark", preset.dark);
+  document.querySelector('[data-test="gallery-holiday-off"] button')?.click();
+});
 </script>
 
 <style scoped>

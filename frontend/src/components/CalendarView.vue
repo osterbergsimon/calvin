@@ -16,9 +16,12 @@
       <div class="calendar-content">
         <!-- Always-visible header: month/year label, navigation + view switch -->
         <div ref="headerEl" class="calendar-header">
-          <div class="calendar-header__label">
-            {{ currentMonthYear }}
-            <span v-if="dayViewHoliday" class="calendar-header__holiday">
+          <div
+            class="calendar-header__label"
+            :class="{ 'calendar-header__label--holiday': dayViewHoliday }"
+          >
+            <span class="calendar-header__date">{{ currentMonthYear }}</span>
+            <span v-if="dayViewHoliday" class="calendar-header__holiday" :title="dayViewHoliday">
               · {{ dayViewHoliday }}
             </span>
           </div>
@@ -2026,8 +2029,40 @@ onActivated(() => {
   flex-wrap: wrap;
 }
 
+/* The holiday takes only the room the date leaves: `contain` keeps it out of
+   the label's width, so it can never push the controls onto a second row. */
+.calendar-header__label--holiday {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-inline);
+}
+
 .calendar-header__holiday {
+  flex: 1 1 0;
+  min-width: 0;
+  contain: inline-size;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--holiday-ink);
+}
+
+/* On a phone the date fills the row, so the holiday takes its own line. */
+@media (--bp-phone) {
+  .calendar-header__label--holiday {
+    flex-wrap: wrap;
+  }
+
+  .calendar-header__holiday {
+    flex-basis: 100%;
+  }
+}
+
+/* Forced colours drop the red, so the number is underlined instead. */
+@media (forced-colors: active) {
+  .calendar-day.red-day:not(.other-month) .day-number {
+    text-decoration: underline;
+  }
 }
 
 .day-number {

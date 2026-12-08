@@ -7,7 +7,9 @@ calendar, with their names. Some countries also offer a **Region**. **Off** (the
   [`holidays`](https://pypi.org/project/holidays/) package: no network call and nothing to update by hand.
   New or changed holidays arrive with a Calvin update.
 - Names are in English where the package has them, otherwise in the country's own language.
-- Only public holidays are included. For school holidays, name days or your own days, add a calendar.
+- Public holidays are included, plus the days off by custom where the country lists them: Midsummer Eve,
+  Christmas Eve and New Year's Eve in Sweden, and three Sundays in Zurich (Easter, Pentecost and the
+  Federal Day of Thanksgiving). For school holidays, name days or your own days, add a calendar.
 - The choice is the same on every screen.
 
 ## API

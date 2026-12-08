@@ -10,6 +10,7 @@ defineProps({
   // Two holidays on one date arrive already joined.
   name: { type: String, required: true },
   // "month": one line beside the day number. "week": up to two lines under it.
+  // Neither shows at phone width.
   layout: { type: String, default: "month", validator: v => ["month", "week"].includes(v) },
 });
 </script>
@@ -47,14 +48,16 @@ defineProps({
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  overflow-wrap: break-word;
-  hyphens: auto;
+  /* Whole words only: a word too wide for the column ends in an ellipsis. */
+  overflow-wrap: normal;
+  hyphens: manual;
+  text-overflow: ellipsis;
 }
 
-/* Phone month cells are too narrow for a name: the red number marks the day,
-   and the header's title keeps the name. */
+/* Phone month and week cells are too narrow for a name: the red number marks
+   the day, and the header's title keeps the name. */
 @media (--bp-phone) {
-  .holiday-name--month {
+  .holiday-name {
     display: none;
   }
 }

@@ -83,4 +83,83 @@ test.describe("holidays", () => {
     const name = await christmas.locator(".holiday-name").boundingBox();
     expect(name.y).toBeGreaterThanOrEqual(number.y + number.height - 1);
   });
+
+  test("the phone country list opens inside the screen", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await installApiMock(page, { config: { timezone: "Europe/Stockholm" } });
+    await gotoSettings(page);
+    await expectSettingsReady(page);
+    await selectCategory(page, "Content");
+    await openSection(page, "content-calendar-display");
+    await page.getByRole("button", { name: "Holidays: Off" }).click();
+    await expect(page.getByRole("combobox", { name: "Search countries" })).toBeFocused();
+    const box = await page.getByRole("listbox").boundingBox();
+    // The popover keeps a 16px margin from the screen edges.
+    expect(box.x).toBeGreaterThanOrEqual(16);
+    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width - 16);
+  });
+
+  test("the week strip never breaks a name inside a word", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openCalendar(page, { mode: "week", rolling: false, days: 7 }, KIOSK_ID);
+    const broken = await page.locator(".holiday-name").evaluateAll(names =>
+      names.flatMap(el =>
+        [...el.textContent.matchAll(/\S+/g)]
+          .filter(word => {
+            const range = document.createRange();
+            range.setStart(el.firstChild, word.index);
+            range.setEnd(el.firstChild, word.index + word[0].length);
+            // A word on two lines has rects at two heights.
+            return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size > 1;
+          })
+          .map(word => word[0])
+      )
+    );
+    expect(broken).toEqual([]);
+  });
+
+  test("the phone week strip leaves the name to the title", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await openCalendar(page, { mode: "week", rolling: false, days: 7 });
+    await expect(dayNamed(page, "Christmas Day").locator(".holiday-name")).toBeHidden();
+  });
+
+  test("a holiday does not make the day header taller", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    const header = page.locator(".calendar-header");
+    const day = { mode: "day", rolling: false };
+    await page.clock.setFixedTime(NOW);
+    await installApiMock(page, { config: holidayConfig(day) });
+    await page.goto(`/?kiosk=${KIOSK_ID}`);
+    await expect(header).toContainText("December 22");
+    const plain = (await header.boundingBox()).height;
+
+    await page.clock.setFixedTime(new Date("2026-12-25T20:00:00Z"));
+    await page.reload();
+    const name = page.locator(".calendar-header__holiday");
+    await expect(name).toHaveAttribute("title", "Christmas Day");
+    expect((await header.boundingBox()).height).toBe(plain);
+  });
+
+  test("forced colours still mark a holiday number", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.setViewportSize(PHONE);
+    await openCalendar(page);
+    const number = dayNamed(page, "Christmas Day").locator(".day-number");
+    await expect(number).toHaveCSS("text-decoration-line", "underline");
+  });
+
+  test("the phone day header still shows the name", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.clock.setFixedTime(NOW);
+    await installApiMock(page, { config: holidayConfig({ mode: "day", rolling: false }) });
+    await page.goto("/");
+    await page.clock.setFixedTime(new Date("2026-12-25T20:00:00Z"));
+    await page.reload();
+    const name = page.locator(".calendar-header__holiday");
+    await expect(name).toHaveText("· Christmas Day");
+    const width = await name.evaluate(el => ({ shown: el.clientWidth, needed: el.scrollWidth }));
+    expect(width.shown).toBeGreaterThanOrEqual(width.needed);
+    expect(width.needed).toBeGreaterThan(0);
+  });
 });

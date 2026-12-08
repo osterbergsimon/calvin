@@ -203,12 +203,15 @@ status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1).
 tint and number colour; the name stays red. Days outside the month show nothing.
 
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis, hidden
-  at phone width (the header's `title` keeps it). Week: up to two lines under the number. The day view
-  writes `· name` in the date header instead.
+  at phone width (the header's `title` keeps it). Week: up to two lines under the number, breaking at
+  spaces only, also hidden at phone width. The day view writes `· name` in the date header instead, on one
+  line in the room the date leaves (ellipsis, full name in `title`), so the header never grows. Forced
+  colours underline a holiday's number.
 - `HolidaySettings` — the Holidays and Region rows in Content › Calendar basics. Off is a country choice,
   not a toggle; the time zone's country is only suggested. Hidden when the server can't list countries.
 
-Gallery: `/ui-gallery.html?section=holidays` (name states and the three settings states).
+Gallery: `/ui-gallery.html?section=holidays` (name states and the settings states; `&open=1` opens the
+country list).
 
 ### Theme shape
 
@@ -487,3 +490,6 @@ specs mock every API route.
 - 2026-12-08 — CLV-546: public holidays. New component token `--holiday-ink`; a holiday is a red number
   and name on the weekend tint, replacing the unused red cell wash. A today cell keeps its own tint on a
   weekend or holiday in every view.
+- 2026-12-08 — CLV-546 review: holiday names never split inside a word; the phone week strip hides them
+  like the phone month; the day header stays one row; days off by custom (`de_facto`: Sweden, Zurich) are
+  marked.

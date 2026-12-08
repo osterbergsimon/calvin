@@ -50,7 +50,7 @@ def test_two_holidays_on_one_date_come_back_as_two_entries():
 @pytest.mark.unit
 def test_range_spanning_a_year_change():
     days = holidays_service.holidays_between("SE", None, date(2026, 12, 26), date(2027, 1, 1))
-    assert [d["date"] for d in days] == ["2026-12-26", "2027-01-01"]
+    assert [d["date"] for d in days] == ["2026-12-26", "2026-12-31", "2027-01-01"]
 
 
 @pytest.mark.unit
@@ -60,3 +60,10 @@ def test_off_and_unknown_choices_give_nothing():
     # A stored value the package no longer knows must not break the calendar.
     assert holidays_service.holidays_between("XX", None, *span) == []
     assert holidays_service.holidays_between("SE", "ZZ", *span) != []
+
+
+@pytest.mark.unit
+def test_de_facto_days_off_are_marked_where_a_country_has_them():
+    # Swedish Christmas Eve is not a statutory holiday, but the household is off.
+    days = holidays_service.holidays_between("SE", None, date(2026, 12, 24), date(2026, 12, 24))
+    assert days == [{"date": "2026-12-24", "name": "Christmas Eve"}]
