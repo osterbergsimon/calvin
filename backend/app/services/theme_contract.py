@@ -286,9 +286,13 @@ def _check_pairs(check: ThemeCheck, mode_key: str, palette: dict[str, str]) -> N
     label = _mode_label(mode_key)
     background = _rgb(palette["bg-1"])
 
+    # Text is also drawn on controls (bg-2): inputs, calendar chips, notifications.
+    controls = _rgb(palette["bg-2"], background)
     for key in ("ink", "ink-2", "ink-3"):
         if contrast_ratio(_rgb(palette[key]), background) < AA_RATIO:
             check.errors.append(f"{key} is below AA on bg-1 in {label}")
+        elif contrast_ratio(_rgb(palette[key]), controls) < AA_RATIO:
+            check.errors.append(f"{key} is below AA on bg-2 in {label}")
 
     for tone in TONE_KEYS:
         tone_rgb = _rgb(palette[tone], background)

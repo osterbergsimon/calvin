@@ -114,6 +114,9 @@ function focusInitial() {
     root.querySelector(FOCUSABLE) ||
     root;
   target?.focus?.({ preventScroll: true });
+  // The target may sit below the panel's fold. The panel is fixed, so this
+  // scrolls the panel and never the page.
+  if (target !== root) target?.scrollIntoView?.({ block: "nearest" });
 }
 
 function restoreFocus() {

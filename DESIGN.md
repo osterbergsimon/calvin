@@ -292,6 +292,21 @@ fill the region.
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
 
+### Theme editor
+
+| Component | Gallery (`ui-gallery.html?section=theme-editor`) | States |
+| --- | --- | --- |
+| `ThemeEditorDialog` | (default), `&state=faint`, `in-use`, `elsewhere`, `saving`, `error` | easy to read, too faint (Save held), in use here (no plain Save), another screen's (Use on it, no trial), saving, refused |
+| `ThemePreview`, `ThemeActions`, `ThemeCardActions` | `&state=parts` | three corner presets; picker footer; under a made-here and an installed card |
+| `ThemeFileDialog` | `&state=file` | name already here |
+| `KeepLookBar` | `&state=keep` | counting down |
+
+Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
+ratios. Any theme applied to the screen this device shows (made, changed or picked) is tried for 15 s before
+anything is written; Enter keeps, any other key goes back. For another screen there is no trial, and the button
+says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
+to the picker's button. Text is checked on cards, page and Controls.
+
 ## Principles
 
 ### Plugin renderers
@@ -497,3 +512,10 @@ specs mock every API route.
 - 2026-12-08 — CLV-548: the day view's holiday name moves from the date header to the day column header,
   so it is readable on the wall and no header grows. The settings row says "holidays and customary days
   off".
+- 2026-12-08 — CLV-547 (calvin-dugi.2): the theme editor. Colours are edited by role, light and dark side by
+  side; "Save and try here" shows the look on this screen and writes nothing until Keep. No new tokens;
+  `ColourField` compact gained `triggerText` (the editor shows the colour code).
+- 2026-12-08 — CLV-547 review round: text must also reach 4.5:1 on Controls (`bg-2`); the trial covers picked
+  themes; on a phone each role's name sits above its Light and Dark codes.
+- 2026-12-08 — CLV-549: a `Popover` scrolls its initial focus target into view inside the panel, so focus is
+  never below the fold (the theme picker opens on the theme in use).

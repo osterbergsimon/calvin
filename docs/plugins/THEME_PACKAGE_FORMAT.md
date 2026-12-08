@@ -86,7 +86,7 @@ At **install** a package is rejected when:
 
 - a base colour is missing (the error names the key and mode);
 - a value does not parse as one of the allowed shapes;
-- `ink` / `ink-2` / `ink-3` is below AA on `bg-1`;
+- `ink` / `ink-2` / `ink-3` is below AA on `bg-1` or on `bg-2` (controls);
 - a `-text` pair is below AA on `bg-1`, or a `-ink` pair is below AA on its tone.
 
 The message is user-facing, for example:

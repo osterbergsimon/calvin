@@ -4,75 +4,76 @@
       <p>Loading themes…</p>
     </div>
     <div v-else class="theme-selection-grid" role="radiogroup" aria-label="Theme" @keydown="onKey">
-      <div
-        v-for="(theme, index) in themes"
-        :key="theme.id"
-        :ref="el => setCardRef(el, index)"
-        class="theme-selection-item"
-        :class="{
-          active: selectedThemeId === theme.id,
-          builtin: theme.is_builtin,
-          disabled: theme.selectable === false,
-        }"
-        role="radio"
-        :aria-checked="selectedThemeId === theme.id ? 'true' : 'false'"
-        :aria-disabled="theme.selectable === false ? 'true' : undefined"
-        :tabindex="cardTabIndex(index)"
-        :data-theme-id="theme.id"
-        @click="handleThemeSelect(theme)"
-        @keydown.enter.prevent="handleThemeSelect(theme)"
-        @keydown.space.prevent="handleThemeSelect(theme)"
-      >
+      <div v-for="(theme, index) in themes" :key="theme.id" class="theme-selection-cell">
         <div
-          class="theme-selection-preview"
-          :class="{ 'theme-selection-preview--pair': showBothModes }"
+          :ref="el => setCardRef(el, index)"
+          class="theme-selection-item"
+          :class="{
+            active: selectedThemeId === theme.id,
+            builtin: theme.is_builtin,
+            disabled: theme.selectable === false,
+          }"
+          role="radio"
+          :aria-checked="selectedThemeId === theme.id ? 'true' : 'false'"
+          :aria-disabled="theme.selectable === false ? 'true' : undefined"
+          :tabindex="cardTabIndex(index)"
+          :data-theme-id="theme.id"
+          @click="handleThemeSelect(theme)"
+          @keydown.enter.prevent="handleThemeSelect(theme)"
+          @keydown.space.prevent="handleThemeSelect(theme)"
         >
           <div
-            v-for="mode in previewModes"
-            :key="mode.label || 'single'"
-            class="theme-preview-mode"
+            class="theme-selection-preview"
+            :class="{ 'theme-selection-preview--pair': showBothModes }"
           >
-            <img
-              v-if="theme.preview_image && !showBothModes"
-              class="theme-preview-image"
-              :src="`/api/plugins/${theme.id}/preview`"
-              alt=""
-            />
-            <div v-else class="theme-preview-mini" :style="pageStyle(theme, mode.dark)">
-              <div class="mini-panel" :style="panelStyle(theme, mode.dark)">
-                <span
-                  class="mini-heading"
-                  :style="{ background: paletteFor(theme, mode.dark).ink }"
-                />
-                <span
-                  class="mini-line"
-                  :style="{ background: paletteFor(theme, mode.dark)['ink-3'] }"
-                />
-                <span class="mini-actions">
-                  <span class="mini-primary" :style="buttonStyle(theme, mode.dark)">Aa</span>
-                  <span class="mini-tag" :style="tagStyle(theme, mode.dark)">Tag</span>
-                </span>
+            <div
+              v-for="mode in previewModes"
+              :key="mode.label || 'single'"
+              class="theme-preview-mode"
+            >
+              <img
+                v-if="theme.preview_image && !showBothModes"
+                class="theme-preview-image"
+                :src="`/api/plugins/${theme.id}/preview`"
+                alt=""
+              />
+              <div v-else class="theme-preview-mini" :style="pageStyle(theme, mode.dark)">
+                <div class="mini-panel" :style="panelStyle(theme, mode.dark)">
+                  <span
+                    class="mini-heading"
+                    :style="{ background: paletteFor(theme, mode.dark).ink }"
+                  />
+                  <span
+                    class="mini-line"
+                    :style="{ background: paletteFor(theme, mode.dark)['ink-3'] }"
+                  />
+                  <span class="mini-actions">
+                    <span class="mini-primary" :style="buttonStyle(theme, mode.dark)">Aa</span>
+                    <span class="mini-tag" :style="tagStyle(theme, mode.dark)">Tag</span>
+                  </span>
+                </div>
               </div>
+              <span v-if="mode.label" class="theme-preview-caption">{{ mode.label }}</span>
             </div>
-            <span v-if="mode.label" class="theme-preview-caption">{{ mode.label }}</span>
+            <span v-if="selectedThemeId === theme.id" class="theme-selected-badge">
+              <svg class="theme-selected-badge__glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="mdiCheck" fill="currentColor" />
+              </svg>
+            </span>
           </div>
-          <span v-if="selectedThemeId === theme.id" class="theme-selected-badge">
-            <svg class="theme-selected-badge__glyph" viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="mdiCheck" fill="currentColor" />
-            </svg>
-          </span>
+          <div class="theme-selection-info">
+            <strong>{{ theme.name }}</strong>
+            <span class="theme-selection-mode">Light and dark</span>
+            <Tag v-if="theme.is_builtin" class="theme-badge-small">Built-in</Tag>
+            <span v-if="theme.selectable === false" class="theme-selection-error">
+              Needs an update to work with this Calvin.
+            </span>
+            <span v-else-if="hasHueWarning(theme)" class="theme-selection-warning">
+              Status colours may be hard to tell apart in this theme.
+            </span>
+          </div>
         </div>
-        <div class="theme-selection-info">
-          <strong>{{ theme.name }}</strong>
-          <span class="theme-selection-mode">Light and dark</span>
-          <Tag v-if="theme.is_builtin" class="theme-badge-small">Built-in</Tag>
-          <span v-if="theme.selectable === false" class="theme-selection-error">
-            Needs an update to work with this Calvin.
-          </span>
-          <span v-else-if="hasHueWarning(theme)" class="theme-selection-warning">
-            Status colours may be hard to tell apart in this theme.
-          </span>
-        </div>
+        <slot name="actions" :theme="theme" />
       </div>
     </div>
     <span v-if="showHelp" class="help-text" style="display: block; margin-top: 0.5rem"
@@ -167,6 +168,8 @@ const nextSelectable = (from, delta) => {
 };
 
 const onKey = event => {
+  // The buttons under a card keep their own arrow keys.
+  if (event.target.closest("a, button")) return;
   const horizontal = event.key === "ArrowRight" || event.key === "ArrowLeft";
   const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
   if (!horizontal && !vertical) return;
@@ -229,7 +232,15 @@ const hasHueWarning = theme =>
   margin-top: var(--space-sm);
 }
 
+.theme-selection-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  min-width: 0;
+}
+
 .theme-selection-item {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;

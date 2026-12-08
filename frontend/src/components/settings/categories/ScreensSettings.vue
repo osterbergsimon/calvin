@@ -89,6 +89,7 @@
       />
       <ScreenLookSection
         :config="config"
+        :kiosk="selectedKiosk"
         :overrides="overrides"
         :note="lookMsg"
         :row-note="lookNote"

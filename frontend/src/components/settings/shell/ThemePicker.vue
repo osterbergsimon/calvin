@@ -1,7 +1,14 @@
 <template>
-  <Popover v-model="open" label="Choose theme" role="dialog" @open="loadDark">
+  <Popover
+    v-model="open"
+    label="Choose theme"
+    role="dialog"
+    initial-focus="[role=radio][tabindex='0']"
+    @open="loadDark"
+  >
     <template #trigger="{ attrs }">
       <Button
+        ref="triggerButton"
         v-bind="attrs"
         class="theme-picker__trigger"
         variant="secondary"
@@ -24,16 +31,41 @@
         :show-both-modes="true"
         :show-help="false"
         @select="onSelect"
+      >
+        <template #actions="{ theme }">
+          <ThemeCardActions
+            v-if="!theme.is_builtin"
+            :theme="theme"
+            @change="act(() => studio.change(theme))"
+            @copy="act(() => studio.copy(theme))"
+          />
+        </template>
+      </ThemeSelector>
+      <ThemeActions
+        @make="act(() => studio.make(selectedThemeId))"
+        @add-file="file => act(() => studio.addFile(file))"
       />
     </div>
   </Popover>
+  <ThemeStudio
+    ref="studio"
+    :themes="themes"
+    :screen="screen"
+    :selected-theme-id="selectedThemeId"
+    @changed="loadThemes"
+    @select="id => emit('select', id)"
+    @focus-picker="focusTrigger"
+  />
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, inject, nextTick, onMounted, unref } from "vue";
 import ThemeSelector from "@/components/settings/specialized/ThemeSelector.vue";
 import Button from "@/components/ui/Button.vue";
 import Popover from "@/components/ui/Popover.vue";
+import ThemeActions from "@/components/settings/theme/ThemeActions.vue";
+import ThemeCardActions from "@/components/settings/theme/ThemeCardActions.vue";
+import ThemeStudio from "@/components/settings/theme/ThemeStudio.vue";
 import * as pluginsApi from "@/services/pluginsApi";
 
 // The theme picker is an anchored floating surface, so it uses the shared
@@ -46,7 +78,13 @@ const props = defineProps({
 
 const emit = defineEmits(["select"]);
 
+// Which screen the open Look is for, and whether this device shows it.
+const themeScreen = inject("themeScreen", { here: true, name: "" });
+const screen = computed(() => unref(themeScreen));
+
 const open = ref(false);
+const triggerButton = ref(null);
+const studio = ref(null);
 const themes = ref([]);
 const loading = ref(false);
 // The mini previews show the palette in the mode the screen is in right now.
@@ -62,7 +100,12 @@ const CALVIN_OPTION = {
   is_builtin: true,
   selectable: true,
 };
-const themesWithCalvin = computed(() => [CALVIN_OPTION, ...themes.value]);
+// Themes made here come first, as "yours".
+const themesWithCalvin = computed(() => [
+  ...themes.value.filter(t => t.made_here),
+  CALVIN_OPTION,
+  ...themes.value.filter(t => !t.made_here),
+]);
 const selectedThemeName = computed(() => {
   if (!props.selectedThemeId) return CALVIN_OPTION.name;
   if (loading.value && themes.value.length === 0) return "Loading themes…";
@@ -98,10 +141,22 @@ const loadDark = () => {
     typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 };
 
-const onSelect = id => {
-  // Calvin is "no theme overrides": the CSS defaults take over.
-  emit("select", id === CALVIN_ID ? null : id);
+const focusTrigger = () => triggerButton.value?.$el.focus({ preventScroll: true });
+
+// The editor is a dialog of its own: the picker closes under it. The tick lets
+// focus reach the trigger first, which is where the dialog gives it back.
+const act = async run => {
   open.value = false;
+  await nextTick();
+  run();
+};
+
+const onSelect = id => {
+  open.value = false;
+  // Calvin is "no theme overrides": the CSS defaults take over.
+  const next = id === CALVIN_ID ? null : id;
+  if (!screen.value.here || next === (props.selectedThemeId || null)) emit("select", next);
+  else studio.value.tryTheme(next);
 };
 
 onMounted(() => {
@@ -114,6 +169,13 @@ onMounted(() => {
   min-width: 17.5rem;
   max-width: calc(100vw - 2 * var(--gap-4));
   padding: var(--gap-3);
+}
+/* The wall's popover is short: one theme must still show whole. */
+.theme-picker__panel :deep(.theme-selection-item) {
+  padding: var(--gap-3);
+}
+.theme-picker__panel :deep(.theme-selection-grid) {
+  margin-top: 0;
 }
 .theme-picker__swatch {
   width: 1rem;

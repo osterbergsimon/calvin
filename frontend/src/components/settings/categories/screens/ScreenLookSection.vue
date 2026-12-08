@@ -33,11 +33,14 @@ import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
 import ScreenSettingRow from "@/components/settings/shared/ScreenSettingRow.vue";
 import { descriptorsForSection, rowAnchorId } from "@/utils/screenOverrides";
 import { useDescriptorRows } from "./useDescriptorRows";
-import { computed } from "vue";
+import { computed, provide } from "vue";
+import { getKioskId } from "@/utils/kioskId";
 import { useThemeFontNote } from "@/composables/useThemeFontNote";
 
 const props = defineProps({
   config: { type: Object, required: true },
+  // The screen these rows are for.
+  kiosk: { type: Object, default: null },
   overrides: { type: Object, required: true },
   // The page owns the message, so leaving a screen clears every section at once.
   note: { type: Object, required: true },
@@ -57,6 +60,15 @@ const { overridden, values, visible, set, reset } = useDescriptorRows(
 const fontNote = useThemeFontNote(
   computed(() => values.value.selectedTheme),
   { scope: "screen", overridden: computed(() => Boolean(overridden.value.typeTheme)) }
+);
+
+// A theme chosen here is tried first when this device is that screen.
+provide(
+  "themeScreen",
+  computed(() => ({
+    here: Boolean(props.kiosk) && getKioskId() === props.kiosk.id,
+    name: props.kiosk?.name || props.kiosk?.hostname || "this screen",
+  }))
 );
 
 const noteFor = key => {

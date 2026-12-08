@@ -424,7 +424,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, provide, ref } from "vue";
+import { useConfigStore } from "@/stores/config";
 import { useRouter } from "vue-router";
 import { mdiCheck } from "@mdi/js";
 import { useKiosksStore } from "@/stores/kiosks";
@@ -510,6 +511,16 @@ const pagesMsg = ref("");
 // override. The Default is not a screen, so it has no Screen now row.
 const router = useRouter();
 const kioskId = getKioskId();
+// A plain browser shows Default; a screen shows Default's theme unless it has
+// its own. Only then is a theme chosen here tried on this device first.
+const configStore = useConfigStore();
+provide(
+  "themeScreen",
+  computed(() => ({
+    here: !kioskId || !(configStore.screenOverrideKeys ?? []).includes("selectedTheme"),
+    name: "Default",
+  }))
+);
 const effScreenPower = computed(() => effectiveScreenMode({}, props.config));
 const screenPowerHint = computed(() => SCREEN_POWER_HINTS[effScreenPower.value] || "");
 const onKiosk = computed(
