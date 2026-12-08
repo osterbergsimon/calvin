@@ -273,6 +273,18 @@ fill the region.
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
 
+### Theme editor
+
+| Component | Gallery (`ui-gallery.html?section=theme-editor`) | States |
+| --- | --- | --- |
+| `ThemeEditorDialog` | (default), `&state=faint`, `in-use`, `saving`, `error` | easy to read, too faint (Save held), in use here (no plain Save), saving, refused |
+| `ThemePreview`, `ThemeActions` | `&state=parts` | three corner presets; none of your own, made here and installed |
+| `ThemeFileDialog` | `&state=file` | name already here |
+| `KeepLookBar` | `&state=keep` | counting down |
+
+Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
+ratios. A look is tried for 15 s before anything is saved; Enter keeps, any other key goes back.
+
 ## Principles
 
 ### Plugin renderers
@@ -469,3 +481,6 @@ specs mock every API route.
 - 2026-12-07 — CLV-542: a spotlight photo that fails to load is tried again after every successful
   poll, and the hero stays type only until the retried photo has loaded, so nothing jumps while it
   tries. No visual state is new.
+- 2026-12-08 — CLV-547 (calvin-dugi.2): the theme editor. Colours are edited by role, light and dark side by
+  side; "Save and try here" shows the look on this screen and writes nothing until Keep. No new tokens;
+  `ColourField` compact gained `triggerText` (the editor shows the colour code).

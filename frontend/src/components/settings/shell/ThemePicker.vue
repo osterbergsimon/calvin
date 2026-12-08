@@ -16,6 +16,13 @@
     </template>
 
     <div class="theme-picker__panel">
+      <ThemeActions
+        :themes="themes"
+        @make="act(() => studio.make(selectedThemeId))"
+        @add-file="file => act(() => studio.addFile(file))"
+        @change="theme => act(() => studio.change(theme))"
+        @copy="theme => act(() => studio.copy(theme))"
+      />
       <ThemeSelector
         :themes="themesWithCalvin"
         :selected-theme-id="selectedThemeId || CALVIN_ID"
@@ -27,6 +34,12 @@
       />
     </div>
   </Popover>
+  <ThemeStudio
+    ref="studio"
+    :themes="themes"
+    @changed="loadThemes"
+    @select="id => emit('select', id)"
+  />
 </template>
 
 <script setup>
@@ -34,6 +47,8 @@ import { ref, computed, onMounted } from "vue";
 import ThemeSelector from "@/components/settings/specialized/ThemeSelector.vue";
 import Button from "@/components/ui/Button.vue";
 import Popover from "@/components/ui/Popover.vue";
+import ThemeActions from "@/components/settings/theme/ThemeActions.vue";
+import ThemeStudio from "@/components/settings/theme/ThemeStudio.vue";
 import * as pluginsApi from "@/services/pluginsApi";
 
 // The theme picker is an anchored floating surface, so it uses the shared
@@ -47,6 +62,7 @@ const props = defineProps({
 const emit = defineEmits(["select"]);
 
 const open = ref(false);
+const studio = ref(null);
 const themes = ref([]);
 const loading = ref(false);
 // The mini previews show the palette in the mode the screen is in right now.
@@ -62,7 +78,12 @@ const CALVIN_OPTION = {
   is_builtin: true,
   selectable: true,
 };
-const themesWithCalvin = computed(() => [CALVIN_OPTION, ...themes.value]);
+// Themes made here come first, as "yours".
+const themesWithCalvin = computed(() => [
+  ...themes.value.filter(t => t.made_here),
+  CALVIN_OPTION,
+  ...themes.value.filter(t => !t.made_here),
+]);
 const selectedThemeName = computed(() => {
   if (!props.selectedThemeId) return CALVIN_OPTION.name;
   if (loading.value && themes.value.length === 0) return "Loading themes…";
@@ -96,6 +117,12 @@ const loadThemes = async () => {
 const loadDark = () => {
   dark.value =
     typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+};
+
+// The editor is a dialog of its own: the picker closes under it.
+const act = run => {
+  open.value = false;
+  run();
 };
 
 const onSelect = id => {

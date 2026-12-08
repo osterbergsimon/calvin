@@ -8,6 +8,7 @@ import "../styles/fonts.js";
 import "../styles/base.css";
 import UiGallery from "./UiGallery.vue";
 import ScreensEditorsGallery from "./ScreensEditorsGallery.vue";
+import ThemeEditorGallery from "./ThemeEditorGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -17,11 +18,9 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens shows the Screens category's editors on their own page, so
-// the snapshot suite's baselines of the shared blocks stay as they are.
-const root =
-  new URLSearchParams(window.location.search).get("section") === "screens"
-    ? ScreensEditorsGallery
-    : UiGallery;
+// ?section=screens and ?section=theme-editor show those editors on their own
+// page, so the snapshot suite's baselines of the shared blocks stay as they are.
+const sections = { screens: ScreensEditorsGallery, "theme-editor": ThemeEditorGallery };
+const root = sections[new URLSearchParams(window.location.search).get("section")] || UiGallery;
 
 createApp(root).use(createPinia()).use(router).mount("#gallery");

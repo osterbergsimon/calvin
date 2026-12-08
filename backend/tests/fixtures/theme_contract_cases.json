@@ -1,0 +1,182 @@
+{
+  "base": {
+    "bg-0": "#eef1f4",
+    "bg-1": "#ffffff",
+    "bg-2": "#ffffff",
+    "ink": "#1b242b",
+    "ink-2": "#5d6b75",
+    "ink-3": "#636e77",
+    "line": "#dde3e8",
+    "line-soft": "#e8edf1",
+    "focus": "#e08a1e",
+    "ok": "#2e9e6b",
+    "warn": "#b38f00",
+    "err": "#c0392b",
+    "shadow": "rgba(0, 0, 0, 0.1)",
+    "shadow-hover": "rgba(0, 0, 0, 0.15)"
+  },
+  "cases": [
+    {
+      "name": "calvin",
+      "change": {},
+      "errors": [],
+      "pairs": {
+        "focus-ink": "#1b242b",
+        "focus-text": "#a16922",
+        "ok-ink": "#1b242b",
+        "ok-text": "#2a835d",
+        "warn-ink": "#1b242b",
+        "warn-text": "#8b730b",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "faint main text",
+      "change": {
+        "ink": "#c0c4c8"
+      },
+      "errors": [
+        "focus-ink",
+        "focus-text",
+        "ink",
+        "ok-ink",
+        "ok-text",
+        "warn-ink",
+        "warn-text"
+      ],
+      "pairs": {
+        "focus-ink": "#ffffff",
+        "focus-text": "#c0c4c8",
+        "ok-ink": "#ffffff",
+        "ok-text": "#c0c4c8",
+        "warn-ink": "#ffffff",
+        "warn-text": "#c0c4c8",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "faint quiet text",
+      "change": {
+        "ink-3": "#a0a8ae"
+      },
+      "errors": [
+        "ink-3"
+      ],
+      "pairs": {
+        "focus-ink": "#1b242b",
+        "focus-text": "#a16922",
+        "ok-ink": "#1b242b",
+        "ok-text": "#2a835d",
+        "warn-ink": "#1b242b",
+        "warn-text": "#8b730b",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "mid accent no ink passes",
+      "change": {
+        "focus": "#767676",
+        "ink": "#444444",
+        "ink-2": "#555555",
+        "ink-3": "#555555"
+      },
+      "errors": [
+        "ok-ink",
+        "warn-ink"
+      ],
+      "pairs": {
+        "focus-ink": "#ffffff",
+        "focus-text": "#757575",
+        "ok-ink": "#ffffff",
+        "ok-text": "#35835f",
+        "warn-ink": "#444444",
+        "warn-text": "#89721a",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "pale accent",
+      "change": {
+        "focus": "#f2c230"
+      },
+      "errors": [],
+      "pairs": {
+        "focus-ink": "#1b242b",
+        "focus-text": "#86732e",
+        "ok-ink": "#1b242b",
+        "ok-text": "#2a835d",
+        "warn-ink": "#1b242b",
+        "warn-text": "#8b730b",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "dark cards",
+      "change": {
+        "bg-1": "#151c21",
+        "ink": "#eaf0f3",
+        "ink-2": "#9aa7b0",
+        "ink-3": "#818d96"
+      },
+      "errors": [],
+      "pairs": {
+        "focus-ink": "#151c21",
+        "focus-text": "#e08a1e",
+        "ok-ink": "#151c21",
+        "ok-text": "#2e9e6b",
+        "warn-ink": "#151c21",
+        "warn-text": "#b38f00",
+        "err-ink": "#eaf0f3",
+        "err-text": "#cb695f"
+      }
+    },
+    {
+      "name": "hsl and rgb",
+      "change": {
+        "ink": "rgb(27, 36, 43)",
+        "focus": "hsl(33, 76%, 50%)"
+      },
+      "errors": [],
+      "pairs": {
+        "focus-ink": "rgb(27, 36, 43)",
+        "focus-text": "#a16923",
+        "ok-ink": "rgb(27, 36, 43)",
+        "ok-text": "#2a835d",
+        "warn-ink": "rgb(27, 36, 43)",
+        "warn-text": "#8b730b",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    },
+    {
+      "name": "see-through ink",
+      "change": {
+        "ink": "#1b242b80"
+      },
+      "errors": [
+        "focus-ink",
+        "focus-text",
+        "ink",
+        "ok-ink",
+        "ok-text",
+        "warn-ink",
+        "warn-text"
+      ],
+      "pairs": {
+        "focus-ink": "#ffffff",
+        "focus-text": "#1b242b80",
+        "ok-ink": "#ffffff",
+        "ok-text": "#1b242b80",
+        "warn-ink": "#ffffff",
+        "warn-text": "#1b242b80",
+        "err-ink": "#ffffff",
+        "err-text": "#c0392b"
+      }
+    }
+  ]
+}

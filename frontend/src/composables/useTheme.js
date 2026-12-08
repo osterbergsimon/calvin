@@ -1,6 +1,7 @@
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useConfigStore } from "../stores/config";
 import { useThemesStore } from "../stores/themes";
+import { useLookTrialStore } from "../stores/lookTrial";
 import { kioskOverridesQueue } from "../utils/kioskOverridesQueue";
 import { cornerVars, DEFAULT_CORNERS } from "../styles/cornerPresets";
 import { themeShape } from "../styles/themeShape";
@@ -99,6 +100,23 @@ function clearCustomThemeVariables() {
   clearThemeShape();
 }
 
+/** Write one theme's palette for the mode, and its shape, onto <html>. */
+function paintTheme(theme, dark) {
+  const variables = { ...theme.variables, ...(dark ? theme.dark_mode || {} : {}) };
+  clearCustomThemeVariables();
+
+  const root = document.documentElement;
+  for (const [key, value] of Object.entries(variables)) {
+    // Colours only, allowlisted keys only. Role, spacing, radius, z-index
+    // and legacy names can never reach the page from a theme.
+    if (!THEME_VARIABLE_KEYS.includes(key)) continue;
+    if (typeof value !== "string" || !THEME_COLOUR_VALUE.test(value.trim())) continue;
+    root.style.setProperty(`--${key}`, value.trim());
+    appliedCustomThemeKeys.add(key);
+  }
+  applyThemeShape(theme);
+}
+
 /**
  * Composable for managing theme (dark mode and custom themes).
  * Supports manual toggle, time-based, system theme detection, and custom theme selection.
@@ -106,6 +124,13 @@ function clearCustomThemeVariables() {
 export function useTheme() {
   const configStore = useConfigStore();
   const themesStore = useThemesStore();
+  // A look being tried ("Keep this look?") is drawn over the saved choice.
+  const trialStore = useLookTrialStore();
+
+  const showTrial = () => {
+    paintTheme(trialStore.theme, isDark.value);
+    themesStore.setActiveTheme(trialStore.theme);
+  };
 
   // Theme modes: 'light', 'dark', 'auto' (system), 'time' (time-based)
   const themeMode = ref("auto"); // 'light' | 'dark' | 'auto' | 'time'
@@ -157,9 +182,12 @@ export function useTheme() {
   // Apply custom theme variables
   const applyCustomTheme = async themeId => {
     if (!normalizeThemeId(themeId) || typeof window === "undefined") return;
+    if (trialStore.theme) return showTrial();
 
     try {
       const theme = await themesStore.getTheme(themeId);
+      // A trial may have started while the theme was on its way.
+      if (trialStore.theme) return showTrial();
 
       // Load-time contract verdict from the backend. A theme that fails is
       // kept installed but is not selectable: fall back to Calvin's palette.
@@ -169,21 +197,7 @@ export function useTheme() {
         return;
       }
 
-      const variables = { ...theme.variables, ...(isDark.value ? theme.dark_mode || {} : {}) };
-      if (!variables || typeof variables !== "object") return;
-
-      clearCustomThemeVariables();
-
-      const root = document.documentElement;
-      for (const [key, value] of Object.entries(variables)) {
-        // Colours only, allowlisted keys only. Role, spacing, radius, z-index
-        // and legacy names can never reach the page from a theme.
-        if (!THEME_VARIABLE_KEYS.includes(key)) continue;
-        if (typeof value !== "string" || !THEME_COLOUR_VALUE.test(value.trim())) continue;
-        root.style.setProperty(`--${key}`, value.trim());
-        appliedCustomThemeKeys.add(key);
-      }
-      applyThemeShape(theme);
+      paintTheme(theme, isDark.value);
       themesStore.setActiveTheme(theme);
     } catch (err) {
       clearCustomThemeVariables();
@@ -202,6 +216,8 @@ export function useTheme() {
       html.classList.add("light");
       html.classList.remove("dark");
     }
+
+    if (trialStore.theme) return showTrial();
 
     // Apply custom theme if one is selected, otherwise use default theme variables
     if (selectedThemeId.value) {
@@ -376,6 +392,11 @@ export function useTheme() {
       if (version === previousVersion) return;
       await applyCustomTheme(id);
     }
+  );
+
+  watch(
+    () => trialStore.theme,
+    () => updateTheme()
   );
 
   watch([darkModeStart, darkModeEnd], async () => {

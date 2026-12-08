@@ -6,11 +6,11 @@
           <button
             type="button"
             class="colour-field__trigger"
-            :aria-label="`${label}: ${chosenName}`"
+            :aria-label="`${label}: ${triggerText || chosenName}`"
             v-bind="attrs"
           >
             <span class="colour-field__dot" :style="{ background: chosenBackground }" />
-            <span class="colour-field__trigger-label">{{ chosenName }}</span>
+            <span class="colour-field__trigger-label">{{ triggerText || chosenName }}</span>
             <span class="colour-field__chevron" aria-hidden="true">▾</span>
           </button>
         </template>
@@ -188,6 +188,9 @@ const props = defineProps({
   swatches: { type: Array, default: null },
   hint: { type: String, default: "" },
   compact: { type: Boolean, default: false },
+  // Compact only: words for the trigger in place of the colour's name (the
+  // theme editor shows the colour code).
+  triggerText: { type: String, default: "" },
 });
 
 const emit = defineEmits(["update:modelValue"]);

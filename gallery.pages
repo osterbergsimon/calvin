@@ -5,3 +5,9 @@ ui-gallery /ui-gallery.html
 renderers /renderer-gallery.html
 # The Screens category's editors, every state.
 screen-editors /ui-gallery.html?section=screens
+# The theme editor: open, with faint text, and the pieces around it.
+theme-editor /ui-gallery.html?section=theme-editor
+theme-editor-faint /ui-gallery.html?section=theme-editor&state=faint
+theme-editor-parts /ui-gallery.html?section=theme-editor&state=parts
+theme-editor-keep /ui-gallery.html?section=theme-editor&state=keep
+theme-editor-file /ui-gallery.html?section=theme-editor&state=file

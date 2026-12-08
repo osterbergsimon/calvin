@@ -12,6 +12,7 @@
     <OnScreenKeyboardLoader />
     <AdminSignInDialog />
     <PairingStrip />
+    <KeepLookBar />
   </div>
 </template>
 
@@ -26,6 +27,7 @@ import OnScreenKeyboardLoader from "./components/ui/OnScreenKeyboardLoader.vue";
 import AdminSignInDialog from "./components/auth/AdminSignInDialog.vue";
 import ConnectionStatus from "./components/ConnectionStatus.vue";
 import PairingStrip from "./components/PairingStrip.vue";
+import KeepLookBar from "./components/KeepLookBar.vue";
 import { useClockBarVisible } from "./composables/useClockBarVisible";
 // Drop retired per-browser values once, before anything reads the screen config
 import { removeRetiredBrowserSettings } from "./utils/screenSetting";
