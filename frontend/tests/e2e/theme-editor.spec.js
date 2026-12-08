@@ -301,6 +301,23 @@ test.describe("Theme editor", () => {
     await expect(card).toBeInViewport({ ratio: 1 });
   });
 
+  test("scrolls the card in use into view when the picker opens at 800x480", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await mockThemes(page);
+    await gotoSettings(page, "Screens", { kiosk: "wall" });
+    await page.locator('[data-test="screen-default-card"]').click();
+    await openPicker(page);
+    await savePlum(page);
+
+    // Plum is listed first, so Calvin, which is in use, starts below the fold.
+    await openPicker(page);
+    const inUse = page.locator('.popover__panel [role="radio"][tabindex="0"]');
+    await expect(inUse).toBeFocused();
+    await expect(inUse).toContainText("Calvin");
+    // Whole, give or take the fraction of a pixel a whole scrollTop leaves.
+    await expect(inUse).toBeInViewport({ ratio: 0.99 });
+  });
+
   for (const [name, viewport, query] of [
     ["390", { width: 390, height: 844 }, ""],
     ["a short browser", KIOSK, ""],

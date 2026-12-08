@@ -489,3 +489,5 @@ specs mock every API route.
   `ColourField` compact gained `triggerText` (the editor shows the colour code).
 - 2026-12-08 — CLV-547 review round: text must also reach 4.5:1 on Controls (`bg-2`); the trial covers picked
   themes; on a phone each role's name sits above its Light and Dark codes.
+- 2026-12-08 — CLV-549: a `Popover` scrolls its initial focus target into view inside the panel, so focus is
+  never below the fold (the theme picker opens on the theme in use).
