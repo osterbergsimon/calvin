@@ -110,6 +110,11 @@ secret for its cookie, the secret is in the browser's start URL. On that Pi it i
 visible on the local DevTools port while the browser starts and it is kept in the
 kiosk browser profile's history. It speaks for that one screen.
 
+It is not written to the journal and is not in the browser's command line: cog gets the
+start URL in `COG_URL`, Chromium opens a `0600` page in `/run/calvin-kiosk` that
+forwards to it, and both browsers' output is filtered to `clv_[redacted]`. To replace a
+secret, see [rotating a screen's secret](KIOSK_INSTALL.md).
+
 ## Kiosk agent self-update
 
 The kiosk's Python display-agent and its systemd units can be updated remotely

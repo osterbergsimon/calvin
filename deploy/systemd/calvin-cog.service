@@ -33,6 +33,10 @@ Environment="HOME=/home/calvin"
 # rotation is written by calvin-cog-panel.sh when the agent changes it.
 EnvironmentFile=-/etc/default/calvin-kiosk
 EnvironmentFile=-/etc/default/calvin-kiosk-cog
+# The start URL carries the screen's pairing secret (calvin-li7d). It goes to cog
+# in COG_URL, not argv (systemctl status prints argv), and cog's own
+# "<url> Load started" lines pass through sed, which blanks the secret before the
+# journal sees it. sed ignores the stop signals so it drains until cog exits.
 # renderer=gles is required for rotation: the default `modeset` renderer refuses
 # ("Renderer 'modeset' does not support rotation"). 0/1/2/3 = 0/90/180/270 .
 # --webprocess-failure=restart is the cog equivalent of the CDP crash watchdog:
@@ -46,11 +50,12 @@ ExecStart=/bin/bash -c 'url="$${CALVIN_BACKEND_URL%/}"; \
     secret=""; \
     [ -r "$${cred}" ] && secret="$$(cat "$${cred}" 2>/dev/null || true)"; \
     if [[ "$${secret}" =~ ^clv_kiosk_[A-Za-z0-9_-]{43}$$ ]]; then url="$${url}#pair=$${secret}"; fi; \
+    export COG_URL="$${url}"; \
     exec /usr/bin/cog \
       --platform=drm \
       --platform-params="renderer=gles,rotation=$${CALVIN_COG_ROTATION:-0}" \
       --webprocess-failure=restart \
-      "$${url}"'
+      > >(trap "" HUP INT TERM; exec sed -u -E "s/clv_(kiosk|pair)_[A-Za-z0-9_-]+/clv_[redacted]/g") 2>&1'
 # cog aborts on SIGTERM: SIGSEGV when it ran as root, SIGABRT as the calvin
 # user (upstream behaviour, harmless); treat both as a clean stop so a
 # screen-off does not look like a crash and restart-loop.

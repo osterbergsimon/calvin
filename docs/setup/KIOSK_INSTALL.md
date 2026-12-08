@@ -187,6 +187,21 @@ paired and the new pairing replaces the old one; Settings says the old pairing n
 longer works. **Unpair** on a screen's page makes the screen show a new code and stop
 reporting in until it is paired again.
 
+**Rotating a screen's secret.** Do this if the secret may have been seen, for example
+in a log. With the screen switched on:
+
+1. In **Settings → Screens**, open the screen and choose **Unpair**. The server stops
+   accepting the old secret at once.
+2. Within a minute the Pi replaces its own secret, restarts the browser and shows a new
+   code. Nothing needs to be run on the Pi.
+3. Type that code under **Pair a screen**.
+
+Kiosks updated from a version that logged the secret (the browser's start URL in
+`journalctl -u calvin-cog`) should be rotated once, after the update. The old lines stay
+in the journal but hold a secret that no longer works. To drop them anyway, this removes
+the Pi's **whole** journal history: `sudo journalctl --rotate && sudo journalctl
+--vacuum-time=1s`.
+
 **A stolen screen.** **Unpair** it at once: the server stops accepting its secret
 immediately, and the screen shows a new code within a minute. If it is not coming back,
 **Remove** it as well. Removing records its id, so an
