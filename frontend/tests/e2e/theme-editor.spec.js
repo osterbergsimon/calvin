@@ -207,6 +207,9 @@ test.describe("Theme editor", () => {
       buffer: Buffer.from("PK"),
     });
     await expect(page.locator('[data-test="theme-file-problem"]')).toContainText("already here");
+    // The message is set in the app's font, like the title above it.
+    const font = selector => page.locator(selector).evaluate(el => getComputedStyle(el).fontFamily);
+    expect(await font('[data-test="theme-file-problem"]')).toBe(await font(".dialog__title"));
     await page.getByRole("button", { name: "Add Plum 2" }).click();
     await expect(page.getByText("Plum 2 is added.", { exact: false })).toBeVisible();
     expect(uploads).toHaveLength(2);
@@ -337,16 +340,6 @@ test.describe("Theme editor", () => {
       document.documentElement.style.setProperty("--theme-text-scale", "1.1")
     );
     expect(await size()).toBeCloseTo(before, 1);
-  });
-
-  test("sets the file message in the app's font", async ({ page }) => {
-    await mockThemes(page);
-    await page.goto("/ui-gallery.html?section=theme-editor&state=file");
-    const font = locator => locator.evaluate(el => getComputedStyle(el).fontFamily);
-    await expect(page.locator('[data-test="theme-file-problem"]')).toBeVisible();
-    expect(await font(page.locator('[data-test="theme-file-problem"]'))).toBe(
-      await font(page.locator(".dialog__title"))
-    );
   });
 
   for (const [name, viewport] of [
