@@ -3,7 +3,7 @@
     <!-- Plugin Management -->
     <SettingsSection id="plugins-installed" title="Installed">
       <PluginManager
-        :plugins="plugins"
+        :plugins="installedCards"
         :instances="pluginInstances"
         :loading="loadingPlugins"
         :active-tab="activePluginTab"
@@ -21,6 +21,8 @@
         :show-theme-info="!hasInstalledThemes"
         :latest-versions="catalogUpdates"
         :updating-plugin="updatingPlugin"
+        :blocked-updates="catalogBlocked"
+        @open-updates="openUpdates"
         @tab-change="activePluginTab = $event"
         @toggle-expand="handleToggleExpand"
         @toggle-enabled="handleToggleEnabled"
@@ -145,6 +147,7 @@ import { scrollBehavior } from "@/utils/scrollIntoViewMotion";
 // Use composables
 const {
   plugins,
+  unloadedPlugins,
   pluginInstances,
   loadingPlugins,
   installingPlugin,
@@ -197,7 +200,9 @@ const uploading = ref(false);
 const uploadError = ref("");
 const uploadSuccess = ref("");
 
-// Computed for images
+// The Installed list also shows what the server did not load, with the reason.
+const installedCards = computed(() => [...plugins.value, ...(unloadedPlugins?.value || [])]);
+
 // Computed
 const hasInstalledThemes = computed(() => {
   return plugins.value.some(p => p.type === "theme" && p._installed);
@@ -217,19 +222,44 @@ const officialCatalog = computed(() => isOfficialCatalogRepo(catalogRepo.value))
 const catalogBranch = "main";
 const updatingPlugin = ref("");
 
-const catalogUpdates = computed(() => {
-  if (!officialCatalog.value) return {};
+// Newer catalog entries for installed plugins, split by whether this Calvin
+// can run them (the server says, as `compatible`).
+const newerEntries = computed(() => {
+  if (!officialCatalog.value) return [];
   const byId = Object.fromEntries(catalogPlugins.value.map(plugin => [plugin.id, plugin]));
-  const updates = {};
-  for (const plugin of plugins.value) {
-    if (!plugin._installed) continue;
-    const entry = byId[plugin.id];
-    if (entry && isNewerVersion(entry.version, plugin.version)) {
-      updates[plugin.id] = entry.version;
-    }
-  }
-  return updates;
+  return installedCards.value
+    .filter(plugin => plugin._installed)
+    .map(plugin => ({ plugin, entry: byId[plugin.id] }))
+    .filter(({ plugin, entry }) => entry && isNewerVersion(entry.version, plugin.version));
 });
+
+const catalogUpdates = computed(() =>
+  Object.fromEntries(
+    newerEntries.value
+      .filter(({ entry }) => entry.compatible !== false)
+      .map(({ plugin, entry }) => [plugin.id, entry.version])
+  )
+);
+
+// A plugin that is already off for this reason says so once, on its own card.
+const catalogBlocked = computed(() =>
+  Object.fromEntries(
+    newerEntries.value
+      .filter(({ plugin, entry }) => entry.compatible === false && !plugin.needs_calvin)
+      .map(({ plugin, entry }) => [
+        plugin.id,
+        {
+          version: entry.version,
+          requires: entry.requires_calvin,
+          updateHelps: Boolean(entry.calvin_update_helps),
+        },
+      ])
+  )
+);
+
+const openUpdates = () => {
+  router.replace({ query: { setting: "maintenance-updates" } });
+};
 
 // Pip security warning modal state
 const showPipWarningModal = ref(false);
@@ -385,6 +415,8 @@ const handleUpdate = async pluginId => {
       path: entry.path,
       repoUrl: catalogRepo.value,
       branch: catalogBranch,
+      // Without it the server answers "already installed".
+      force: true,
     });
   } finally {
     updatingPlugin.value = "";
@@ -494,7 +526,7 @@ const CONTENT_SECTION_BY_KIND = {
 };
 
 const openSourcesFor = pluginId => {
-  const plugin = plugins.value.find(p => p.id === pluginId);
+  const plugin = installedCards.value.find(p => p.id === pluginId);
   const section = CONTENT_SECTION_BY_KIND[pluginKindKey(plugin)] || "content-services";
   router.replace({ query: { setting: section, highlight: pluginId } });
 };
@@ -504,7 +536,7 @@ const openAppearance = () => {
 };
 
 const handleUninstall = (pluginId, pluginType) => {
-  const plugin = plugins.value.find(p => p.id === pluginId);
+  const plugin = installedCards.value.find(p => p.id === pluginId);
   const pluginName = plugin?.name || pluginId;
   const count = (pluginInstances.value[pluginId] || []).length;
   uninstallMessage.value = count

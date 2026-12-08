@@ -96,10 +96,12 @@ jobs:
         id: version
         run: |
           version=""
+          channel="develop"
           case "$GITHUB_REF" in
-            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}"; channel="" ;;
           esac
           echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
@@ -141,6 +143,7 @@ jobs:
           build-args: |
             VITE_API_URL=/api
             CALVIN_VERSION=${{ steps.version.outputs.value }}
+            CALVIN_CHANNEL=${{ steps.version.outputs.channel }}
             CALVIN_GIT_SHA=${{ steps.version.outputs.sha }}
           # Multi-arch only when pushing: amd64 for Unraid / servers, arm64
           # and arm/v7 for all-in-one Pis. PR builds stay amd64-only.
@@ -162,6 +165,7 @@ jobs:
           build-args: |
             VITE_API_URL=/api
             CALVIN_VERSION=${{ steps.version.outputs.value }}
+            CALVIN_CHANNEL=${{ steps.version.outputs.channel }}
             CALVIN_GIT_SHA=${{ steps.version.outputs.sha }}
           # The image from the step above, amd64-only and loaded locally so the
           # check can run inside it. The GHA cache makes this a cache hit.
@@ -215,10 +219,12 @@ jobs:
         id: version
         run: |
           version=""
+          channel="develop"
           case "$GITHUB_REF" in
-            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}"; channel="" ;;
           esac
           echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
@@ -235,6 +241,7 @@ jobs:
           build-args: |
             VITE_API_URL=/api
             CALVIN_VERSION=${{ steps.version.outputs.value }}
+            CALVIN_CHANNEL=${{ steps.version.outputs.channel }}
             CALVIN_GIT_SHA=${{ steps.version.outputs.sha }}
           platforms: linux/arm64,linux/arm/v7
           push: false

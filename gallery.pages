@@ -15,3 +15,5 @@ theme-editor-elsewhere /ui-gallery.html?section=theme-editor&state=elsewhere
 # Public holidays: the name mark and its settings rows.
 holidays /ui-gallery.html?section=holidays
 holidays-open /ui-gallery.html?section=holidays&open=1
+# Plugin cards and catalog rows that depend on the Calvin version.
+plugin-compat /ui-gallery.html?section=plugin-compat

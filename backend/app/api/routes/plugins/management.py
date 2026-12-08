@@ -16,11 +16,17 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.actions import describe_unknown
 from app.plugins.base import PluginType
+from app.plugins.compat import (
+    PluginNeedsNewerCalvinError,
+    check_requirement,
+    needs_newer_calvin_detail,
+    requirement_of,
+)
 from app.plugins.isolated_check import run_isolated_plugin_check
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager
 from app.plugins.registry.enable_policy import SEALED_REASON
-from app.plugins.registry.loader import load_plugin_types_for_single
+from app.plugins.registry.loader import load_plugin_instances, load_plugin_types_for_single
 from app.plugins.utils.instance_manager import apply_plugin_config_update
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
@@ -58,6 +64,25 @@ router = APIRouter()
 UNIVERSAL_TYPE_CONFIG_KEYS = frozenset({"display_order"})
 
 
+async def _rollback_install(plugin_id: str) -> None:
+    """Undo a failed install: a reinstall gets its old copy back."""
+    await run_installer_op(plugin_installer.rollback_install, plugin_id)
+    restored = plugin_installer.get_plugin_manifest(plugin_id)
+    if restored and not plugin_loader.installed_plugin_type_ids(plugin_id):
+        # The old copy was not running (broken, or off); record why again.
+        plugin_loader.unload_installed_plugin(plugin_id)
+        plugin_loader.load_installed_plugins()
+
+
+async def _finish_install(plugin_id: str, was_off: bool) -> None:
+    """The install passed its checks: drop the replaced copy."""
+    await run_installer_op(plugin_installer.finish_install, plugin_id)
+    if was_off:
+        # Its sources were kept while it could not load; start them again.
+        await load_plugin_types_for_single(plugin_id)
+        await load_plugin_instances()
+
+
 async def _check_plugin_in_child(plugin_id: str) -> None:
     """Import a freshly installed plugin in a child process before the server does.
 
@@ -69,7 +94,7 @@ async def _check_plugin_in_child(plugin_id: str) -> None:
     if not errors:
         return
     try:
-        await run_installer_op(plugin_installer.uninstall_plugin, plugin_id)
+        await _rollback_install(plugin_id)
     except Exception as cleanup_exc:  # noqa: BLE001
         logger.warning(
             "Failed to roll back plugin {} after the isolated check failed: {}",
@@ -334,6 +359,13 @@ async def get_installed_plugins():
         # Remove internal path from response
         for plugin in plugins:
             plugin.pop("_installed_path", None)
+            compat = check_requirement(requirement_of(plugin))
+            plugin["needs_calvin"] = (
+                None
+                if compat.met
+                else {"requires": compat.requires, "update_helps": compat.update_helps}
+            )
+            plugin["load_error"] = plugin_loader.get_load_error(plugin.get("id"))
 
         # Also include installed themes
         themes = theme_installer.get_installed_themes()
@@ -430,7 +462,7 @@ async def install_plugin(
             if validation_errors:
                 # Roll back: remove the broken plugin so the user can fix and retry.
                 try:
-                    await run_installer_op(plugin_installer.uninstall_plugin, installed_id)
+                    await _rollback_install(installed_id)
                 except Exception as cleanup_exc:  # noqa: BLE001
                     logger.warning(
                         "Failed to roll back invalid plugin {} after validation errors: {}",
@@ -463,6 +495,7 @@ async def install_plugin(
 
             # Register the plugin type now so it appears without a restart.
             await load_plugin_types_for_single(installed_id)
+            await _finish_install(installed_id, was_off=False)
             return {
                 "success": True,
                 "message": f"Plugin {manifest['id']} installed successfully",
@@ -471,6 +504,8 @@ async def install_plugin(
             }
         except HTTPException:
             raise
+        except PluginNeedsNewerCalvinError as e:
+            raise HTTPException(status_code=409, detail=needs_newer_calvin_detail(e)) from e
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:

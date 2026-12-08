@@ -58,22 +58,25 @@
                 {{ plugin.description }}
               </span>
             </span>
+            <InlineNote v-if="whyNot(plugin)" :id="whyId('catalog', plugin)" class="plugin-why">
+              {{ whyNot(plugin) }}
+            </InlineNote>
           </template>
 
           <template #actions>
             <template v-if="plugin._installed">
               <Button
-                v-if="hasUpdate(plugin)"
+                v-if="canUpdate(plugin)"
                 variant="primary"
                 :loading="installing"
                 loading-label="Installing…"
-                @click="handleInstallFromCatalog(plugin.path)"
+                @click="handleInstallFromCatalog(plugin.path, true)"
               >
                 Update
               </Button>
               <Tag v-else tone="ok" class="plugin-installed-badge">Installed</Tag>
               <Button
-                v-if="!hasUpdate(plugin) && canAddSource(plugin)"
+                v-if="!canUpdate(plugin) && canAddSource(plugin)"
                 variant="secondary"
                 @click="$emit('add-source', plugin.id)"
               >
@@ -82,10 +85,12 @@
             </template>
             <Button
               v-else
-              variant="primary"
+              :variant="isCompatible(plugin) ? 'primary' : 'secondary'"
               :loading="installing"
               loading-label="Installing…"
-              @click="handleInstallFromCatalog(plugin.path)"
+              :disabled="!isCompatible(plugin)"
+              :aria-describedby="whyNot(plugin) ? whyId('catalog', plugin) : undefined"
+              @click="handleInstallFromCatalog(plugin.path, false)"
             >
               Install
             </Button>
@@ -169,7 +174,7 @@
                 <input
                   type="checkbox"
                   :checked="isSelected(plugin.id)"
-                  :disabled="installing"
+                  :disabled="installing || !isCompatible(plugin)"
                   :aria-label="`Select ${plugin.name || plugin.id}`"
                   @change="handleToggleSelect(plugin.id)"
                 />
@@ -198,6 +203,9 @@
                   {{ plugin.description }}
                 </span>
               </span>
+              <InlineNote v-if="whyNot(plugin)" :id="whyId('github', plugin)" class="plugin-why">
+                {{ whyNot(plugin) }}
+              </InlineNote>
             </template>
 
             <template #actions>
@@ -206,7 +214,9 @@
                 variant="primary"
                 :loading="installing"
                 loading-label="Installing…"
-                @click="handleInstall(plugin.path)"
+                :disabled="!isCompatible(plugin)"
+                :aria-describedby="whyNot(plugin) ? whyId('github', plugin) : undefined"
+                @click="handleForceUpdate(plugin.path)"
               >
                 Update
               </Button>
@@ -215,6 +225,8 @@
                 variant="secondary"
                 :loading="installing"
                 loading-label="Installing…"
+                :disabled="!isCompatible(plugin)"
+                :aria-describedby="whyNot(plugin) ? whyId('github', plugin) : undefined"
                 title="Reinstall this plugin"
                 @click="handleForceUpdate(plugin.path)"
               >
@@ -225,6 +237,8 @@
                 variant="primary"
                 :loading="installing"
                 loading-label="Installing…"
+                :disabled="!isCompatible(plugin)"
+                :aria-describedby="whyNot(plugin) ? whyId('github', plugin) : undefined"
                 @click="handleInstall(plugin.path)"
               >
                 Install
@@ -305,7 +319,7 @@
                 <input
                   type="checkbox"
                   :checked="isSelected(plugin.id)"
-                  :disabled="installing"
+                  :disabled="installing || !isCompatible(plugin)"
                   :aria-label="`Select ${plugin.name || plugin.id}`"
                   @change="handleToggleSelect(plugin.id)"
                 />
@@ -330,6 +344,9 @@
                   {{ plugin.description }}
                 </span>
               </span>
+              <InlineNote v-if="whyNot(plugin)" :id="whyId('local', plugin)" class="plugin-why">
+                {{ whyNot(plugin) }}
+              </InlineNote>
             </template>
 
             <template #actions>
@@ -338,6 +355,8 @@
                 variant="secondary"
                 :loading="installing"
                 loading-label="Installing…"
+                :disabled="!isCompatible(plugin)"
+                :aria-describedby="whyNot(plugin) ? whyId('local', plugin) : undefined"
                 @click="handleInstallLocal(plugin.path, true)"
               >
                 Reinstall
@@ -347,6 +366,8 @@
                 variant="primary"
                 :loading="installing"
                 loading-label="Installing…"
+                :disabled="!isCompatible(plugin)"
+                :aria-describedby="whyNot(plugin) ? whyId('local', plugin) : undefined"
                 @click="handleInstallLocal(plugin.path, false)"
               >
                 Install
@@ -399,6 +420,7 @@ import Tabs from "@/components/ui/Tabs.vue";
 import Tag from "@/components/ui/Tag.vue";
 import TextField from "@/components/ui/TextField.vue";
 import * as pluginsApi from "@/services/pluginsApi";
+import { describeBlockedVersion, describeRequirement } from "@/utils/calvinRequirement";
 import { pluginKindFilters, pluginKindKey, pluginKindLabel } from "@/utils/pluginKind";
 import { isNewerVersion } from "@/utils/pluginVersions";
 import { isIconFile, pluginIconPath, pluginIconUrl } from "@/utils/pluginIcon";
@@ -526,6 +548,21 @@ const withoutTestFixtures = list => (props.devMode ? list : list.filter(p => !is
 const hasUpdate = plugin =>
   Boolean(plugin._installed) && isNewerVersion(plugin.version, plugin._installedVersion);
 
+// The server compares requirements.calvin with the running Calvin.
+const isCompatible = plugin => plugin.compatible !== false;
+
+const canUpdate = plugin => hasUpdate(plugin) && isCompatible(plugin);
+
+// Why this row cannot be installed or updated, if it cannot.
+const whyNot = plugin => {
+  if (isCompatible(plugin)) return "";
+  return hasUpdate(plugin)
+    ? describeBlockedVersion(plugin.version, plugin.requires_calvin)
+    : describeRequirement(plugin.requires_calvin);
+};
+
+const whyId = (list, plugin) => `plugin-why-${list}-${plugin.id}`;
+
 const canAddSource = plugin => ["calendar", "image", "service"].includes(plugin.type);
 
 // --- catalog panel ---------------------------------------------------------
@@ -571,12 +608,12 @@ const catalogLetter = plugin => (plugin.name || plugin.id || "?").charAt(0).toUp
 
 // Catalog rows install from the configured catalog only — never from whatever
 // repository happens to sit in the "another repository" fields.
-const handleInstallFromCatalog = pluginPath => {
+const handleInstallFromCatalog = (pluginPath, force) => {
   emit("install", {
     path: pluginPath,
     repoUrl: props.catalogRepoUrl,
     branch: props.catalogBranch || "main",
-    force: false,
+    force,
   });
 };
 
@@ -624,21 +661,23 @@ const activeTypePlugins = computed(() => {
 
 // Computed properties
 const selectedPlugins = computed(() => {
-  return filteredPlugins.value.filter(p => selectedPluginIds.value.has(p.id));
+  return filteredPlugins.value.filter(p => selectedPluginIds.value.has(p.id) && isCompatible(p));
 });
+
+const selectablePlugins = computed(() => activeTypePlugins.value.filter(isCompatible));
 
 const allSelected = computed(() => {
   return (
-    activeTypePlugins.value.length > 0 &&
-    activeTypePlugins.value.every(p => selectedPluginIds.value.has(p.id))
+    selectablePlugins.value.length > 0 &&
+    selectablePlugins.value.every(p => selectedPluginIds.value.has(p.id))
   );
 });
 
 const someSelected = computed(() => {
-  const selectedCount = activeTypePlugins.value.filter(p =>
+  const selectedCount = selectablePlugins.value.filter(p =>
     selectedPluginIds.value.has(p.id)
   ).length;
-  return selectedCount > 0 && selectedCount < activeTypePlugins.value.length;
+  return selectedCount > 0 && selectedCount < selectablePlugins.value.length;
 });
 
 // Methods
@@ -656,7 +695,7 @@ const handleToggleSelect = pluginId => {
 
 const handleSelectAll = event => {
   if (event.target.checked) {
-    activeTypePlugins.value.forEach(p => selectedPluginIds.value.add(p.id));
+    selectablePlugins.value.forEach(p => selectedPluginIds.value.add(p.id));
   } else {
     activeTypePlugins.value.forEach(p => selectedPluginIds.value.delete(p.id));
   }
@@ -843,6 +882,10 @@ watch(searchQuery, () => {
   color: var(--ink-2);
   font-size: var(--text-caption);
   font-family: var(--font-data);
+}
+
+.plugin-why {
+  margin-top: var(--gap-inline);
 }
 
 .install-disclosure {

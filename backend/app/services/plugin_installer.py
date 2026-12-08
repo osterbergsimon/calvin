@@ -12,8 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from loguru import logger
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
 
 from app.config import settings
+from app.plugins.compat import check_requirement, require_compatible, requirement_of
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
 from app.services.plugin_packages import (
     ensure_plugin_packages_dir,
@@ -44,6 +47,28 @@ def _is_within(base: Path, target: Path) -> bool:
         return target.resolve().is_relative_to(base.resolve())
     except (ValueError, OSError):
         return False
+
+
+# Where a reinstall keeps the copy it is replacing until the new one has loaded.
+# It has no plugin.json of its own, so nothing lists or loads it.
+REPLACED_DIR = ".replaced"
+
+
+def _package_name(requirement: str) -> str:
+    try:
+        return canonicalize_name(Requirement(requirement).name)
+    except InvalidRequirement:
+        return requirement
+
+
+def _compat_fields(manifest: dict[str, Any]) -> dict[str, Any]:
+    """What a catalog listing says about the plugin's required Calvin version."""
+    result = check_requirement(requirement_of(manifest))
+    return {
+        "requires_calvin": result.requires,
+        "compatible": result.met,
+        "calvin_update_helps": result.update_helps,
+    }
 
 
 class PluginInstaller:
@@ -155,27 +180,32 @@ class PluginInstaller:
             source_path: Path to plugin directory or zip file
             plugin_id: Optional plugin ID (if not provided, uses manifest ID)
             check_version: If True, checks for existing version and raises if older
-            force: If True, uninstalls existing plugin before installing
+            force: If True, replaces an existing plugin. The old copy is moved
+                aside, restored if this install fails, and kept until the caller
+                calls ``finish_install`` or ``rollback_install``.
 
         Returns:
             Plugin manifest dictionary
 
         Raises:
             ValueError: If plugin package is invalid or already installed
+            PluginNeedsNewerCalvinError: Before anything on disk changes
         """
         # Validate plugin package (for zip, this validates without extracting)
         manifest = self.validate_plugin_package(source_path)
 
         # Use provided plugin_id or manifest ID
         install_id = plugin_id or manifest["id"]
+        require_compatible(install_id, manifest)
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)
+        replacing = False
         if plugin_path.exists():
             if force:
-                # Force reinstall: uninstall existing plugin first
-                logger.info(f"Force installing plugin {install_id}, removing existing installation")
-                self.uninstall_plugin(install_id)
+                logger.info(f"Force installing plugin {install_id}, replacing the installed copy")
+                self._set_aside(install_id)
+                replacing = True
             else:
                 # Check version if requested
                 if check_version:
@@ -305,10 +335,95 @@ class PluginInstaller:
             # this attempt installed so a failed install doesn't leak them into
             # the shared venv (calvin-10s).
             if installed_packages:
-                self._uninstall_pip_requirements(installed_packages)
+                self._uninstall_unneeded(installed_packages, install_id, replacing)
             if plugin_path.exists():
                 shutil.rmtree(plugin_path, ignore_errors=True)
+            if replacing:
+                self._restore_replaced(install_id)
             raise ValueError(f"Failed to install plugin: {e}") from e
+
+    # ------------------------------------------------------------------
+    # Reinstall: keep the old copy until the new one has proved itself
+    # ------------------------------------------------------------------
+
+    def _replaced_path(self, plugin_id: str) -> Path:
+        return resolve_child_dir(self.plugins_dir / REPLACED_DIR, plugin_id)
+
+    def _replaced_manifest(self, plugin_id: str) -> dict[str, Any]:
+        try:
+            text = (self._replaced_path(plugin_id) / "plugin.json").read_text(encoding="utf-8")
+            manifest = json.loads(text)
+        except (OSError, ValueError):
+            return {}
+        return manifest if isinstance(manifest, dict) else {}
+
+    def _set_aside(self, plugin_id: str) -> None:
+        replaced = self._replaced_path(plugin_id)
+        replaced.parent.mkdir(exist_ok=True)
+        if replaced.exists():
+            shutil.rmtree(replaced)
+        self.get_plugin_path(plugin_id).rename(replaced)
+
+    def _restore_replaced(self, plugin_id: str) -> None:
+        plugin_path = self.get_plugin_path(plugin_id)
+        if plugin_path.exists():
+            shutil.rmtree(plugin_path)
+        self._replaced_path(plugin_id).rename(plugin_path)
+        self._remove_empty_replaced_dir()
+        write_dependency_stamp(self.plugins_dir)
+
+    def _remove_empty_replaced_dir(self) -> None:
+        try:
+            (self.plugins_dir / REPLACED_DIR).rmdir()
+        except OSError:
+            pass
+
+    def _uninstall_unneeded(self, packages: list[str], plugin_id: str, replacing: bool) -> None:
+        """Uninstall ``packages`` except those another copy or plugin still declares."""
+        needed = self._packages_required_by_others(plugin_id)
+        if replacing:
+            needed |= set(self._replaced_manifest(plugin_id).get("_installed_packages") or [])
+        names = {_package_name(pkg) for pkg in needed}
+        self._uninstall_pip_requirements(
+            [pkg for pkg in packages if _package_name(pkg) not in names]
+        )
+
+    def finish_install(self, plugin_id: str) -> None:
+        """The install passed its checks: drop the copy it replaced, if any."""
+        if not self._replaced_path(plugin_id).exists():
+            return
+        old = self._replaced_manifest(plugin_id).get("_installed_packages") or []
+        new = (self.get_plugin_manifest(plugin_id) or {}).get("_installed_packages") or []
+        still_needed = {
+            _package_name(pkg) for pkg in [*new, *self._packages_required_by_others(plugin_id)]
+        }
+        self._uninstall_pip_requirements(
+            [pkg for pkg in old if _package_name(pkg) not in still_needed]
+        )
+        shutil.rmtree(self._replaced_path(plugin_id), ignore_errors=True)
+        self._remove_empty_replaced_dir()
+        write_dependency_stamp(self.plugins_dir)
+
+    def rollback_install(self, plugin_id: str) -> None:
+        """The install failed its checks: put back what was there before it."""
+        if not self._replaced_path(plugin_id).exists():
+            self.uninstall_plugin(plugin_id)
+            return
+        new = (self.get_plugin_manifest(plugin_id) or {}).get("_installed_packages") or []
+        self._uninstall_unneeded(new, plugin_id, replacing=True)
+        self._restore_replaced(plugin_id)
+
+    def recover_interrupted_reinstalls(self) -> None:
+        """At start: a copy still set aside means its reinstall never finished."""
+        replaced_dir = self.plugins_dir / REPLACED_DIR
+        if not replaced_dir.is_dir():
+            return
+        for item in list(replaced_dir.iterdir()):
+            try:
+                logger.warning("Restoring plugin {}: its reinstall did not finish", item.name)
+                self._restore_replaced(item.name)
+            except (OSError, ValueError):
+                logger.exception("Could not restore plugin {}", item.name)
 
     def _install_pip_requirements(self, manifest: dict[str, Any]) -> list[str]:
         """Install Python packages declared in plugin.json under dependencies.packages.
@@ -635,6 +750,7 @@ class PluginInstaller:
                                 "catalog": catalog is not False,
                                 "keywords": keywords,
                                 "manifest": manifest,
+                                **_compat_fields(manifest),
                             }
                             plugins_list.append(plugin_entry)
                         except ValueError:
@@ -677,6 +793,7 @@ class PluginInstaller:
                         "catalog": True,
                         "keywords": keywords,
                         "manifest": manifest,
+                        **_compat_fields(manifest),
                     }
                     plugins_list.append(plugin_entry)
                 except ValueError:
@@ -715,38 +832,28 @@ class PluginInstaller:
         # Validate and install
         manifest = self._validate_plugin_directory(plugin_dir)
         install_id = plugin_id or manifest["id"]
+        require_compatible(install_id, manifest)
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)
-        if plugin_path.exists():
-            # Verify it's actually a valid installed plugin (not just a leftover directory)
-            existing_manifest = self.get_plugin_manifest(install_id)
-            if existing_manifest:
-                # Plugin is actually installed and valid
-                if force:
-                    # Force reinstall: uninstall existing plugin first
-                    logger.info(
-                        f"Force installing plugin {install_id}, removing existing installation"
-                    )
-                    self.uninstall_plugin(install_id)
-                else:
-                    raise ValueError(f"Plugin {install_id} is already installed")
-            elif force:
-                # No plugin.json: a crashed install's leftover, or not ours at
-                # all. Only remove it when the user explicitly forces (audit S1);
-                # get_plugin_path already confined it to the plugins dir.
-                logger.warning(
-                    f"Removing plugin directory without plugin.json for {install_id} (force)"
-                )
-                shutil.rmtree(plugin_path)
-            else:
+        if plugin_path.exists() and not self.get_plugin_manifest(install_id):
+            # No plugin.json: a crashed install's leftover, or not ours at
+            # all. Only remove it when the user explicitly forces (audit S1);
+            # get_plugin_path already confined it to the plugins dir.
+            if not force:
                 raise ValueError(
                     f"Plugin directory for {install_id} exists but has no plugin.json; "
                     "remove it or reinstall with force"
                 )
+            logger.warning(
+                f"Removing plugin directory without plugin.json for {install_id} (force)"
+            )
+            shutil.rmtree(plugin_path)
+        elif plugin_path.exists() and not force:
+            raise ValueError(f"Plugin {install_id} is already installed")
 
         # Install from directory
-        return self.install_plugin(plugin_dir, install_id, check_version=True, force=False)
+        return self.install_plugin(plugin_dir, install_id, check_version=True, force=force)
 
 
 # Global plugin installer instance

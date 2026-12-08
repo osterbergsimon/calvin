@@ -30,6 +30,7 @@ dependencies = [
     "databases>=0.9.0",
     "mcp>=1.12,<2",
     "holidays>=0.60,<1", # Offline public holidays (calvin-xlyk)
+    "packaging>=23", # Plugin requirements.calvin specifiers (calvin-nzhd.1)
 ]
 
 [project.optional-dependencies]

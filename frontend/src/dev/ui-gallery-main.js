@@ -10,6 +10,7 @@ import UiGallery from "./UiGallery.vue";
 import ScreensEditorsGallery from "./ScreensEditorsGallery.vue";
 import ThemeEditorGallery from "./ThemeEditorGallery.vue";
 import HolidaysGallery from "./HolidaysGallery.vue";
+import PluginCompatGallery from "./PluginCompatGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -24,6 +25,7 @@ const router = createRouter({
 const sections = {
   screens: ScreensEditorsGallery,
   holidays: HolidaysGallery,
+  "plugin-compat": PluginCompatGallery,
   "theme-editor": ThemeEditorGallery,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;

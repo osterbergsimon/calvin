@@ -1,11 +1,12 @@
 <template>
-  <div class="pc-card" :class="{ 'pc-card--off': !plugin.enabled && !isTheme }">
+  <!-- A card that did not load is not dimmed: its note must stay readable. -->
+  <div class="pc-card" :class="{ 'pc-card--off': !plugin.enabled && !isTheme && !didNotLoad }">
     <ListRow :name="plugin.name || plugin.id" class="pc-row">
       <template #meta>
         <span class="pc-meta-line">
           <Tag class="pc-badge">{{ kindLabel }}</Tag>
           <span v-if="plugin.version" class="pc-ver">v{{ plugin.version }}</span>
-          <span class="pc-summary">
+          <span v-if="!didNotLoad" class="pc-summary">
             <template v-if="isTheme && plugin.selectable === false">
               Needs an update to work with this Calvin.
             </template>
@@ -43,11 +44,38 @@
             </template>
           </span>
         </span>
+
+        <!-- One sentence on the row it is about (updates design §5). -->
+        <InlineNote v-if="plugin.needs_calvin" tone="warn" class="pc-note">
+          {{ offReason }}
+          <template v-if="plugin.needs_calvin.update_helps" #action>
+            <Button variant="link" size="sm" class="pc-updates-link" @click="$emit('open-updates')">
+              Update Calvin
+            </Button>
+          </template>
+        </InlineNote>
+        <template v-else-if="plugin.load_error">
+          <InlineNote tone="err" class="pc-note">
+            Couldn't start, so it's off. Its sources are kept.
+          </InlineNote>
+          <details class="pc-error">
+            <summary>What went wrong</summary>
+            <code>{{ plugin.load_error }}</code>
+          </details>
+        </template>
+        <InlineNote v-else-if="blockedUpdate" class="pc-note">
+          {{ describeBlockedVersion(blockedUpdate.version, blockedUpdate.requires) }}
+          <template v-if="blockedUpdate.updateHelps" #action>
+            <Button variant="link" size="sm" class="pc-updates-link" @click="$emit('open-updates')">
+              Update Calvin
+            </Button>
+          </template>
+        </InlineNote>
       </template>
 
       <template #actions>
         <ToggleSwitch
-          v-if="!isTheme"
+          v-if="!isTheme && !didNotLoad"
           :model-value="plugin.enabled"
           :aria-label="`Enable ${plugin.name}`"
           @update:model-value="$emit('toggle-enabled', plugin.id, $event)"
@@ -132,9 +160,11 @@
 import { computed } from "vue";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
+import InlineNote from "@/components/ui/InlineNote.vue";
 import ListRow from "@/components/ui/ListRow.vue";
 import Tag from "@/components/ui/Tag.vue";
 import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
+import { describeBlockedVersion, describeRequirement, lowerBound } from "@/utils/calvinRequirement";
 import { pluginKindLabel } from "@/utils/pluginKind";
 import { isNewerVersion } from "@/utils/pluginVersions";
 import PluginFieldRenderer from "../../PluginFieldRenderer.vue";
@@ -203,6 +233,12 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // { version, requires, updateHelps }: the catalog's newer version this
+  // Calvin cannot run.
+  blockedUpdate: {
+    type: Object,
+    default: null,
+  },
 });
 
 const emit = defineEmits([
@@ -218,6 +254,7 @@ const emit = defineEmits([
   "add-source",
   "open-appearance",
   "update",
+  "open-updates",
   "upload",
 ]);
 
@@ -226,6 +263,17 @@ const kindLabel = computed(() => pluginKindLabel(props.plugin));
 // Only a genuinely newer catalog version offers Update; an equal or older one
 // (a downgrade) does not.
 const showUpdate = computed(() => isNewerVersion(props.latestVersion, props.plugin.version));
+
+// Installed but not running: the server could not (or would not) load it.
+const didNotLoad = computed(() => Boolean(props.plugin.needs_calvin || props.plugin.load_error));
+
+const offReason = computed(() => {
+  const { requires, update_helps: updateHelps } = props.plugin.needs_calvin || {};
+  const lower = lowerBound(requires);
+  return updateHelps && lower
+    ? `Off until Calvin is updated. This version needs Calvin ${lower} or later. Its sources are kept.`
+    : `Off. ${describeRequirement(requires)} Its sources are kept.`;
+});
 
 const isTheme = computed(() => props.plugin.type === "theme");
 const isBackground = computed(() => props.plugin.type === "backend");
@@ -299,6 +347,33 @@ const handleCustomAction = action => emit("custom-action", props.plugin.id, acti
   font-family: var(--font-data);
   font-size: var(--text-caption);
   color: var(--ink-3);
+}
+
+.pc-note {
+  margin-top: var(--gap-inline);
+}
+
+.pc-error {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+.pc-error > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+
+.pc-error > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pc-error code {
+  font-family: var(--font-data);
+  overflow-wrap: anywhere;
 }
 
 .pc-chevron {

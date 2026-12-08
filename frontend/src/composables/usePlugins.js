@@ -11,6 +11,9 @@ import { logError, logWarn } from "../utils/logger";
 
 // Shared state (singleton pattern)
 const plugins = ref([]);
+// Installed plugins the server did not load (needs a newer Calvin, or broke).
+// Kept out of `plugins`, so no source picker offers them.
+const unloadedPlugins = ref([]);
 const pluginInstances = ref({});
 const pluginConfigs = ref({});
 const pluginDisplayOrders = ref({});
@@ -82,13 +85,37 @@ export function usePlugins() {
       ]);
 
       const allPlugins = pluginsResponse.plugins || [];
-      const installedIds = new Set((installedResponse.plugins || []).map(p => p.id));
+      const installed = installedResponse.plugins || [];
+      const installedById = Object.fromEntries(installed.map(p => [p.id, p]));
 
-      // Mark installed plugins
-      plugins.value = allPlugins.map(plugin => ({
-        ...plugin,
-        _installed: installedIds.has(plugin.id),
-      }));
+      // Mark installed plugins. The type list has no version of its own; the
+      // installed manifest does, and Update compares against it.
+      plugins.value = allPlugins.map(plugin => {
+        const manifest = installedById[plugin.id];
+        return manifest
+          ? { ...plugin, version: manifest.version ?? plugin.version, _installed: true }
+          : { ...plugin, _installed: false };
+      });
+
+      const loadedIds = new Set(allPlugins.map(p => p.id));
+      unloadedPlugins.value = installed
+        .filter(p => !loadedIds.has(p.id) && (p.needs_calvin || p.load_error))
+        .map(p => ({
+          id: p.id,
+          name: p.name,
+          type: p.type,
+          version: p.version,
+          needs_calvin: p.needs_calvin,
+          load_error: p.load_error,
+          enabled: false,
+          _installed: true,
+        }));
+      for (const plugin of unloadedPlugins.value) {
+        const response = await pluginsApi
+          .getPluginInstances(plugin.id)
+          .catch(() => ({ instances: [] }));
+        pluginInstances.value[plugin.id] = response.instances || [];
+      }
 
       // Load instances and configs for each plugin
       for (const plugin of plugins.value) {
@@ -150,6 +177,7 @@ export function usePlugins() {
     } catch (error) {
       logError("[usePlugins]", "Failed to load plugins:", error);
       plugins.value = [];
+      unloadedPlugins.value = [];
     } finally {
       loadingPlugins.value = false;
     }
@@ -882,6 +910,7 @@ export function usePlugins() {
   return {
     // State
     plugins,
+    unloadedPlugins,
     pluginInstances,
     pluginConfigs,
     pluginDisplayOrders,
