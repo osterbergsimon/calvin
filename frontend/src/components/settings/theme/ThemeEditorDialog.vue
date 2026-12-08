@@ -107,6 +107,7 @@
           Status colours may be hard to tell apart in this theme.
         </InlineNote>
         <InlineNote v-else tone="ok">Easy to read</InlineNote>
+        <InlineNote v-if="!draft?.name.trim()">Give it a name to save it.</InlineNote>
         <InlineNote v-if="error" tone="err">{{ error }}</InlineNote>
       </div>
       <Button

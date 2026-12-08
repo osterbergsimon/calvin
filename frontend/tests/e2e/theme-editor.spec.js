@@ -137,6 +137,14 @@ test.describe("Theme editor", () => {
     await expect.poll(() => rootVar(page, "--focus")).toBe("#8a4fa3");
   });
 
+  test("says why an unnamed theme cannot be saved", async ({ page }) => {
+    await mockThemes(page);
+    await openLook(page);
+    await page.locator('[data-test="theme-make"]').click();
+    await expect(page.locator('[data-test="theme-save"]')).toBeDisabled();
+    await expect(page.getByText("Give it a name to save it.")).toBeVisible();
+  });
+
   test("any other key goes back", async ({ page }) => {
     await mockThemes(page);
     await openLook(page);
