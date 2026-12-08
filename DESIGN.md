@@ -205,7 +205,8 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis, hidden
   at phone width (the header's `title` keeps it). Week: up to two lines under the number, breaking at
   spaces only, also hidden at phone width. The day view writes `· name` in the date header instead, on one
-  line in the room the date leaves (ellipsis, full name in `title`), so the header never grows. Forced
+  line in the room the date leaves (ellipsis, full name in `title`), so the header never grows
+  (at phone width it takes its own line under the date). Forced
   colours underline a holiday's number.
 - `HolidaySettings` — the Holidays and Region rows in Content › Calendar basics. Off is a country choice,
   not a toggle; the time zone's country is only suggested. Hidden when the server can't list countries.
