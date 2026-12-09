@@ -54,6 +54,9 @@ the pair clears 4.5:1 on any fill, custom and saved colours included.
 the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
 theme may set either, and a transparent tint leaves the edge alone.
 
+A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
+declared with `--today-tint`). `--bg-2` is the panel's own white in light Calvin, so it never marks a row.
+
 ## Type
 
 IBM Plex Sans Condensed for display roles, IBM Plex Sans for UI and body, IBM Plex Mono for data. The
@@ -206,6 +209,13 @@ a clock bar gets no weights: it is a statusbar layout.
   closes a `SelectPill`;
   a searchable list that opens upward keeps its height while you filter. Gallery:
   `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
+- `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
+  keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
+  that is both has ring and bar. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
+  `CanvasText` outline (`HighlightText` when it is also chosen). The chosen row is `forced-color-adjust: none` (the
+  rule for a forced-colours fill that carries text), so it sets `box-shadow: none` itself. Gallery:
+  `/ui-gallery.html?section=select-pill&state=same|apart[&theme=ocean&mode=dark]`; checked by
+  `SelectPillRows.spec.js` (unit, every built-in theme and mode) and `a11y/select-pill-rows.spec.js`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
 - `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. A chip
@@ -591,3 +601,8 @@ specs mock every API route.
   Gallery "Wall cell" entries are now a real 800x480 cell (76x58, list 28px); only the narrow entries (plus a
   focused and a today-focused one) show the squeezed row. The density e2e asserts on those fixed cells, so it
   fails before the fix on any font.
+- 2026-12-09 — calvin-eo7n: a SelectPill's keyboard and chosen rows were `--bg-2`, invisible in light Calvin and in
+  forced colours. New role token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
+  in forced colours.
+- 2026-12-09 — calvin-eo7n review 1: the chosen row's label sat on Chromium's Canvas plate in forced colours, a
+  blank box on the `Highlight` fill. The row now opts out of the adjustment; the a11y spec reads its pixels.

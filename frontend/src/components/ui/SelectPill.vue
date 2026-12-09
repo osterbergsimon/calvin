@@ -440,13 +440,50 @@ onUnmounted(removeListeners);
   color: var(--ink);
   cursor: pointer;
 }
+/* --bg-2 is the panel's own white in the light Calvin theme, so the rows take the
+   accent wash instead. A wash alone stays under 3:1 against a light panel, so
+   each state also has a mark: a ring on the keyboard's row, a bar on the chosen
+   row (both on one row: ring and bar). */
 .pill__opt:hover,
 .pill__opt[aria-selected="true"],
 .pill__opt--active {
-  background: var(--bg-2);
+  background: var(--row-tint);
+}
+.pill__opt--active {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+.pill__opt[aria-selected="true"] {
+  box-shadow: inset 4px 0 0 var(--focus-ring);
+}
+.pill__opt--active[aria-selected="true"] {
+  box-shadow:
+    inset 0 0 0 2px var(--focus-ring),
+    inset 4px 0 0 var(--focus-ring);
 }
 .pill__opt:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+
+/* Forced colours drops backgrounds and shadows: the chosen row is a Highlight
+   fill, the keyboard's row an inset outline (in the fill's own text colour when
+   it is also the chosen row). The chosen row opts out of the browser's
+   adjustment, which would lay a Canvas plate behind its label, so it also drops
+   the theme-coloured bar and ring itself. */
+@media (forced-colors: active) {
+  .pill__opt[aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
+  .pill__opt--active {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+  .pill__opt--active[aria-selected="true"] {
+    outline-color: HighlightText;
+    box-shadow: none;
+  }
 }
 </style>
