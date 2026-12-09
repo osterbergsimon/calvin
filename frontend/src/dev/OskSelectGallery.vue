@@ -39,6 +39,8 @@ for (const [key, value] of Object.entries(preset.vars)) {
 }
 document.documentElement.classList.toggle("dark", preset.dark);
 window.localStorage.setItem(OSK_MODE_STORAGE_KEY, "on");
+// No slide-in, so a shot cannot catch the keyboard half way up.
+document.documentElement.classList.add("osk-gallery-still");
 
 const COUNTRIES = [
   "Argentina",
@@ -66,6 +68,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+:global(.osk-gallery-still .calvin-osk) {
+  transition: none;
+}
+
 .osk-select-gallery {
   height: 100vh;
   overflow: hidden;

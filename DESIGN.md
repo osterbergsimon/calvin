@@ -185,7 +185,8 @@ a clock bar gets no weights: it is a statusbar layout.
   tests. Use these before a one-off.
 - `SelectPill`, `Popover` and `Menu` with the on-screen keyboard up: the floating list stays above it. It
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
-  has 160px of room. A tap on a key never closes a `SelectPill`. Gallery:
+  has 160px of room. A tap on a key, Hide included, never closes a `SelectPill`;
+  a searchable list that opens upward keeps its height while you filter. Gallery:
   `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.

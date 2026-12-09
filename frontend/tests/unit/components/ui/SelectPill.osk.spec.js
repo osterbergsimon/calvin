@@ -84,3 +84,71 @@ describe("SelectPill with the on-screen keyboard", () => {
     keyboard.remove();
   });
 });
+
+describe("SelectPill when the keyboard's Hide key is tapped", () => {
+  // Hide removes the keyboard on the press, so the click that ends the same
+  // tap lands on whatever is underneath.
+  const tapHide = async landsOn => {
+    const keyboard = document.createElement("div");
+    keyboard.className = "calvin-osk";
+    const key = keyboard.appendChild(document.createElement("button"));
+    document.body.appendChild(keyboard);
+    key.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    keyboard.remove();
+    setKeyboard(0);
+    await flushPromises();
+    landsOn().click();
+    await flushPromises();
+  };
+
+  it.each([
+    ["the page", () => document.body],
+    ["an option", () => document.querySelectorAll('[role="option"]')[1]],
+    ["the trigger", () => wrapper.find("button.pill").element],
+  ])("stays open with focus in the search field when the click lands on %s", async (_, el) => {
+    setKeyboard(216);
+    await openPill({ top: 48, bottom: 96 });
+    await tapHide(el);
+    expect(panel()).not.toBeNull();
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    expect(document.activeElement).toBe(document.querySelector(".pill__search-input"));
+  });
+
+  it("still closes on the next tap outside", async () => {
+    setKeyboard(216);
+    await openPill({ top: 48, bottom: 96 });
+    await tapHide(() => document.body);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.body.click();
+    await flushPromises();
+    expect(panel()).toBeNull();
+  });
+});
+
+describe("SelectPill list that opens upward", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // A 300px panel whose 240px list holds 600px of options.
+  const stubSizes = () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(600);
+  };
+
+  it("keeps its height, and so the search field's place, while filtering", async () => {
+    stubSizes();
+    await openPill({ top: 416, bottom: 464 });
+    expect(panel().style.height).toBe("660px"); // max-height caps it
+    const input = document.querySelector(".pill__search-input");
+    input.value = "nor";
+    input.dispatchEvent(new Event("input"));
+    await flushPromises();
+    expect(panel().style.height).toBe("660px");
+  });
+
+  it("leaves a list that opens downward to its content", async () => {
+    stubSizes();
+    await openPill({ top: 48, bottom: 96 });
+    expect(panel().style.height).toBe("");
+  });
+});

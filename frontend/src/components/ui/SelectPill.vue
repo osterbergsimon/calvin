@@ -22,7 +22,7 @@
       <span class="pill__cv" aria-hidden="true">▾</span>
     </button>
     <Teleport to="body">
-      <div v-if="open" ref="menuEl" class="pill__panel" data-floating-layer :style="popoverStyle">
+      <div v-if="open" ref="menuEl" class="pill__panel" data-floating-layer :style="panelStyle">
         <div v-if="searchable" class="pill__search">
           <input
             ref="searchEl"
@@ -108,11 +108,26 @@ const listEl = ref(null);
 const optRefs = ref([]);
 // The menu teleports to <body> to escape ancestor `overflow: hidden` (the rounded
 // settings panel), so it's placed with fixed viewport coords and pinned to the pill width.
-const { popoverStyle, place, reposition } = usePopoverPlacement({
+const { openUp, popoverStyle, place, reposition } = usePopoverPlacement({
   matchTriggerWidth: true,
   bottomInset: oskHeight,
 });
 let stopWatchingOsk = null;
+
+// An upward list hangs from its bottom edge, so shrinking as you type would move
+// the search field. It keeps the unfiltered list's height; max-height caps it.
+const fullHeight = ref(0);
+const panelStyle = computed(() =>
+  openUp.value && fullHeight.value
+    ? { ...popoverStyle.value, height: `${fullHeight.value}px` }
+    : popoverStyle.value
+);
+const measureFullHeight = () => {
+  const panel = menuEl.value;
+  const list = listEl.value;
+  if (!props.searchable || !panel || !list) return 0;
+  return panel.offsetHeight - list.clientHeight + list.scrollHeight;
+};
 
 const currentLabel = computed(
   () => props.displayLabel || props.options.find(o => o.value === props.modelValue)?.label || ""
@@ -152,10 +167,26 @@ const scrollActiveIntoView = () => {
   listEl.value?.children?.[activeIndex.value]?.scrollIntoView?.({ block: "nearest" });
 };
 
+// The path is fixed at dispatch, so it holds even if the key is redrawn by its
+// own tap.
+const onKeyboard = e => e.composedPath().some(el => el.classList?.contains("calvin-osk"));
+let pressedKeyboard = false;
+const onPointerDown = e => {
+  pressedKeyboard = onKeyboard(e);
+};
+// The Hide key removes the keyboard before its tap's click, which then lands on
+// the page, an option or the trigger. Swallow it before any of them sees it.
+const onClickCapture = e => {
+  if (pressedKeyboard && !onKeyboard(e)) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+  pressedKeyboard = false;
+};
+
 const handleClickOutside = e => {
-  // Typing on the on-screen keyboard is typing in the search field. The path is
-  // fixed at dispatch, so it holds even if the key is redrawn by its own tap.
-  if (e.composedPath().some(el => el.classList?.contains("calvin-osk"))) return;
+  // Typing on the on-screen keyboard is typing in the search field.
+  if (onKeyboard(e)) return;
   // The menu lives in <body> (teleported), so "inside" means either the pill root
   // or the teleported menu itself.
   const inside = rootEl.value?.contains(e.target) || menuEl.value?.contains(e.target);
@@ -171,13 +202,20 @@ const onKeyboardChange = () => {
   nextTick(scrollActiveIntoView);
 };
 
-const close = () => {
-  if (!open.value) return;
-  open.value = false;
+const removeListeners = () => {
   stopWatchingOsk?.();
+  pressedKeyboard = false;
+  document.removeEventListener("pointerdown", onPointerDown, true);
+  document.removeEventListener("click", onClickCapture, true);
   document.removeEventListener("click", handleClickOutside);
   window.removeEventListener("scroll", onReposition, true);
   window.removeEventListener("resize", onReposition);
+};
+
+const close = () => {
+  if (!open.value) return;
+  open.value = false;
+  removeListeners();
   nextTick(() => triggerEl.value?.focus());
 };
 
@@ -185,6 +223,7 @@ const openList = () => {
   const idx = props.options.findIndex(o => o.value === props.modelValue);
   activeIndex.value = idx >= 0 ? idx : 0;
   query.value = "";
+  fullHeight.value = 0;
   place(triggerEl);
   open.value = true;
   nextTick(() => {
@@ -196,6 +235,9 @@ const openList = () => {
     } else {
       optRefs.value[activeIndex.value]?.focus();
     }
+    fullHeight.value = measureFullHeight();
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("click", onClickCapture, true);
     document.addEventListener("click", handleClickOutside);
     window.addEventListener("scroll", onReposition, true);
     window.addEventListener("resize", onReposition);
@@ -282,12 +324,7 @@ const onSearchKey = e => {
   }
 };
 
-onUnmounted(() => {
-  stopWatchingOsk?.();
-  document.removeEventListener("click", handleClickOutside);
-  window.removeEventListener("scroll", onReposition, true);
-  window.removeEventListener("resize", onReposition);
-});
+onUnmounted(removeListeners);
 </script>
 
 <style scoped>
