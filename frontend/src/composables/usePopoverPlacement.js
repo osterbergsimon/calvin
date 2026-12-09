@@ -30,16 +30,25 @@ import { ref } from "vue";
  * room the popover covers its trigger instead of running under the keyboard.
  */
 
-/** The on-screen keyboard's height in px (0 while hidden), for `bottomInset`. */
+/**
+ * The bottom of the screen the on-screen keyboard takes, in px, for
+ * `bottomInset`: the keyboard's height while it is up, and while it is hidden
+ * the floating Keyboard button (its way back), measured from its top edge, so
+ * a list never runs under either.
+ */
 export const oskHeight = () => {
   if (typeof window === "undefined") return 0;
   const raw = getComputedStyle(document.documentElement).getPropertyValue("--osk-height");
-  return Number.parseFloat(raw) || 0;
+  const keyboard = Number.parseFloat(raw) || 0;
+  if (keyboard) return keyboard;
+  const button = document.querySelector(".osk-open")?.getBoundingClientRect();
+  return button && button.height > 0 ? Math.max(0, window.innerHeight - button.top) : 0;
 };
 
 /**
  * Calls `callback` when the on-screen keyboard may have appeared or hidden: it
- * changes --osk-height without resizing the window. Returns the stop function.
+ * changes --osk-height without resizing the window, and the Keyboard button
+ * comes and goes in <body>. Returns the stop function.
  */
 export function watchOskHeight(callback) {
   if (typeof MutationObserver !== "function") return () => {};
@@ -48,6 +57,7 @@ export function watchOskHeight(callback) {
     attributes: true,
     attributeFilter: ["style", "class"],
   });
+  observer.observe(document.body, { childList: true });
   return () => observer.disconnect();
 }
 export function usePopoverPlacement({

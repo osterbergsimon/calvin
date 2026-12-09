@@ -201,7 +201,9 @@ a clock bar gets no weights: it is a statusbar layout.
   tests. Use these before a one-off.
 - `SelectPill`, `Popover` and `Menu` with the on-screen keyboard up: the floating list stays above it. It
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
-  has 160px of room. A tap on a key, Hide included, never closes a `SelectPill`;
+  has 160px of room. While the keyboard is hidden, the floating Keyboard button's space is the bottom
+  inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
+  closes a `SelectPill`;
   a searchable list that opens upward keeps its height while you filter. Gallery:
   `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
@@ -584,6 +586,10 @@ specs mock every API route.
   list (`.mv-timed`) fills what the header leaves (`flex: 1 1 0`) and the smallest non-holiday cell's height,
   over the chip's height plus the list gap, sets the count for the whole grid, so a week's rows are even and
   "+N more" is what was cut. Rule: measure the room for content, never the content's own box.
+- 2026-12-09 — CLV-569 (calvin-9gjp.1): after Hide, the open list reserves the floating Keyboard button's
+  space as its bottom inset (`oskHeight`), and a tap on that button is keyboard input, not an outside click.
+  Chosen over hiding or moving the button: it is the only way back to the keyboard, so it stays put and the
+  list gives way. Rule: a floating control never covers an open list.
 - 2026-12-09 — CLV-566 (calvin-fi4p): a month cell whose header wraps (a "+N more" under the number) leaves a list
   of 16px (14px with today's border), shorter than the 24px row, so the row's bottom and today's title were
   clipped. The list is now a size container (`mv-timed`, height too) and a row in a list under 24px gives up its

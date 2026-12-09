@@ -85,6 +85,40 @@ describe("SelectPill with the on-screen keyboard", () => {
   });
 });
 
+describe("SelectPill with the floating Keyboard button up", () => {
+  let button;
+  afterEach(() => button?.remove());
+
+  // 800x480: the button is 48px tall, 16px off the bottom, so its top is y=416.
+  const showButton = () => {
+    button = document.createElement("button");
+    button.className = "osk-open";
+    button.getBoundingClientRect = () => ({ top: 416, bottom: 464, height: 48 });
+    document.body.appendChild(button);
+  };
+
+  it("keeps the list above the button", async () => {
+    showButton();
+    await openPill({ top: 48, bottom: 96 });
+    expect(lowestEdge()).toBeLessThanOrEqual(416);
+  });
+
+  it("makes room when the button appears after the list opened", async () => {
+    await openPill({ top: 48, bottom: 96 });
+    showButton();
+    await flushPromises();
+    expect(lowestEdge()).toBeLessThanOrEqual(416);
+  });
+
+  it("stays open when the button is tapped", async () => {
+    showButton();
+    await openPill({ top: 48, bottom: 96 });
+    button.click();
+    await flushPromises();
+    expect(panel()).not.toBeNull();
+  });
+});
+
 describe("SelectPill when the keyboard's Hide key is tapped", () => {
   // Hide removes the keyboard on the press, so the click that ends the same
   // tap lands on whatever is underneath.
