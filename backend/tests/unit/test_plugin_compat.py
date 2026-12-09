@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 import pytest
+from packaging.utils import canonicalize_name
 
 from app.plugins import compat
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
@@ -266,25 +267,39 @@ def fake_pip(installer, tmp_path, monkeypatch):
     for module in ("app.services.plugin_installer", "app.services.plugin_packages"):
         monkeypatch.setattr(f"{module}.plugin_packages_dir", lambda *a, **k: target)
 
-    def put(name, version):
-        for old in target.glob(f"{name}-*.dist-info"):
+    def dist_infos(name):
+        # Wheels write underscored dist-info dirs; callers pass canonical names.
+        return [
+            old
+            for old in target.glob("*.dist-info")
+            if canonicalize_name(old.name.removesuffix(".dist-info").rsplit("-", 1)[0])
+            == canonicalize_name(name)
+        ]
+
+    def put(name, version, requires=()):
+        for old in dist_infos(name):
             shutil.rmtree(old)
         info = target / f"{name}-{version}.dist-info"
         info.mkdir()
-        (info / "METADATA").write_text(f"Name: {name}\nVersion: {version}\n")
+        lines = [f"Name: {name}", f"Version: {version}", *(f"Requires-Dist: {r}" for r in requires)]
+        (info / "METADATA").write_text("\n".join(lines) + "\n")
 
     def run(cmd, **kwargs):
         if "uninstall" in cmd:
             for arg in cmd[cmd.index("uninstall") + 1 :]:
                 if arg.startswith(("-", "/")):
                     continue
-                for old in target.glob(f"{arg}-*.dist-info"):
+                for old in dist_infos(arg):
                     shutil.rmtree(old)
             return subprocess.CompletedProcess(cmd, 0, "", "")
         # "with-extra" pulls in a transitive package no plugin declares.
         if "with-extra" in cmd:
-            put("with-extra", "1.0")
+            put("with_extra", "1.0")
             put("transitive", "3.0")
+        # "other-dep" (another plugin's) depends on "other-sub".
+        if "other-dep" in cmd:
+            put("other_dep", "1.0", requires=["other-sub>=1"])
+            put("other_sub", "1.0")
         # "shared<2" resolves to 1.5, "shared>=2" to 2.0, "name==x" to x.
         for arg in cmd:
             if arg.startswith("shared"):
@@ -335,9 +350,30 @@ def test_undoing_a_reinstall_removes_transitive_packages_it_added(installer, tmp
     assert fake_pip() == [
         "shared-2.0.dist-info",
         "transitive-3.0.dist-info",
-        "with-extra-1.0.dist-info",
+        "with_extra-1.0.dist-info",
     ]
 
     installer.rollback_install("demo")
 
     assert fake_pip() == ["shared-1.5.dist-info"]
+
+
+@pytest.mark.unit
+def test_undoing_a_reinstall_keeps_packages_a_plugin_installed_meanwhile_needs(
+    installer, tmp_path, fake_pip
+):
+    reinstall_with_upgrade(installer, tmp_path, "with-extra")
+    # The install lock is released between the reinstall and its rollback, so
+    # another plugin can land in that gap and add packages to the shared target.
+    other = make_repo(
+        tmp_path, "other", plugin_id="other-plugin", dependencies={"packages": ["other-dep"]}
+    )
+    installer.install_plugin_from_repo(other, "other-plugin")
+
+    installer.rollback_install("demo")
+
+    assert fake_pip() == [
+        "other_dep-1.0.dist-info",
+        "other_sub-1.0.dist-info",
+        "shared-1.5.dist-info",
+    ]

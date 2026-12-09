@@ -386,10 +386,35 @@ class PluginInstaller:
             shutil.rmtree(plugin_path)
         self._replaced_path(plugin_id).rename(plugin_path)
         self._remove_empty_replaced_dir()
-        self._restore_versions(plugin_path / VERSIONS_FILE)
+        self._restore_versions(plugin_path / VERSIONS_FILE, plugin_id)
         write_dependency_stamp(self.plugins_dir)
 
-    def _restore_versions(self, versions_file: Path) -> None:
+    def _kept_by_others(self, plugin_id: str) -> set[str]:
+        """Names another installed plugin needs, plus their Requires-Dist closure."""
+        kept = {_package_name(pkg) for pkg in self._packages_required_by_others(plugin_id)}
+        target = plugin_packages_dir()
+        if not kept or not target.is_dir():
+            return kept
+        requires: dict[str, list[str]] = {}
+        for dist in metadata.distributions(path=[str(target)]):
+            names = []
+            for line in dist.requires or []:
+                try:
+                    req = Requirement(line)
+                except InvalidRequirement:
+                    continue
+                if req.marker is None or req.marker.evaluate({"extra": ""}):
+                    names.append(canonicalize_name(req.name))
+            requires[canonicalize_name(dist.metadata["Name"])] = names
+        pending = list(kept)
+        while pending:
+            for dep in requires.get(pending.pop(), []):
+                if dep not in kept:
+                    kept.add(dep)
+                    pending.append(dep)
+        return kept
+
+    def _restore_versions(self, versions_file: Path, plugin_id: str) -> None:
         """Reinstall the packages a reinstall changed or removed. Best-effort."""
         try:
             before = json.loads(versions_file.read_text(encoding="utf-8"))
@@ -398,8 +423,13 @@ class PluginInstaller:
             return
         now = _target_versions()
         # Packages pip pulled in as dependencies of the replacement were absent
-        # before it ran, so no other plugin needs them: remove them too.
-        self._uninstall_pip_requirements([name for name in now if name not in before])
+        # before it ran, so this plugin's rollback may remove them, unless a
+        # plugin installed since (the install lock is not held across the
+        # check) needs them or something they depend on.
+        kept = self._kept_by_others(plugin_id)
+        self._uninstall_pip_requirements(
+            [name for name in now if name not in before and name not in kept]
+        )
         pins = [
             f"{name}=={version}" for name, version in before.items() if now.get(name) != version
         ]
