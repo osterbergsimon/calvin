@@ -103,8 +103,8 @@
           :plugin-id="plugin.id"
           :actions="pluginActions"
           :saving="saving === plugin.id || saving === true"
-          :testing="typeof testing === 'object' && testing ? testing[plugin.id] || {} : {}"
-          :fetching="typeof fetching === 'object' && fetching ? fetching[plugin.id] || {} : {}"
+          :testing="testing"
+          :fetching="fetching"
           :save-status="saveStatus"
           :test-status="testStatus"
           :fetch-status="fetchStatus"
@@ -163,12 +163,12 @@ const props = defineProps({
     default: null,
   },
   testing: {
-    type: [Object, Boolean],
-    default: () => ({}),
+    type: Boolean,
+    default: false,
   },
   fetching: {
-    type: [Object, Boolean],
-    default: () => ({}),
+    type: Boolean,
+    default: false,
   },
   saveStatus: {
     type: Object,
