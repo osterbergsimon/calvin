@@ -67,6 +67,19 @@ const measureCells = page =>
     )
   );
 
+// The count follows a ResizeObserver, which settles over a frame or two (more on
+// WebKit): read the cells again until two reads agree.
+async function settledCells(page) {
+  let last = JSON.stringify(await measureCells(page));
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(100);
+    const now = JSON.stringify(await measureCells(page));
+    if (now === last) break;
+    last = now;
+  }
+  return JSON.parse(last);
+}
+
 function checkDensity(cells) {
   const all = cells.flat();
   for (const c of all) {
@@ -100,7 +113,7 @@ for (const [label, viewport] of [
       page,
     }) => {
       await openMonth(page);
-      const cells = await measureCells(page);
+      const cells = await settledCells(page);
       checkDensity(cells);
       const busy = cells.flat().find(c => c.day === 7);
       if (viewport.width === 1280) {
