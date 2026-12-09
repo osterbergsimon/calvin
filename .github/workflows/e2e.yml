@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   # calvin-645g: ~527 tests on one worker took ~19 minutes and hit the 20-minute
-  # cap. Four shards bring each one to roughly a quarter of that plus setup.
+  # cap. Six shards bring each one to roughly a sixth of that plus setup.
   desktop-e2e-shard:
-    name: Desktop E2E shard ${{ matrix.shard }}/4
+    name: Desktop E2E shard ${{ matrix.shard }}/6
     # Pin the runner: Playwright 1.57 has no support for ubuntu-26.04 yet
     # ("Playwright does not support chromium on ubuntu26.04-x64").
     runs-on: ubuntu-24.04
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Checkout code
@@ -55,7 +55,7 @@ jobs:
       # server. Host-acting routes are always intercepted, never sent.
       - name: Run desktop E2E
         working-directory: ./frontend
-        run: npx playwright test --project=chromium --project=webkit --shard=${{ matrix.shard }}/4
+        run: npx playwright test --project=chromium --project=webkit --shard=${{ matrix.shard }}/6
 
       - name: Upload Playwright report
         if: failure()
