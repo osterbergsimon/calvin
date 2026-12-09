@@ -111,10 +111,29 @@ test.describe("800x480 touch wall", () => {
       const box = await more.boundingBox();
       const x = box.x + box.width / 2 + dx;
       const y = box.y + box.height / 2 + dy;
+      const probe = await more.evaluate(
+        (el, [px, py]) => {
+          const box = n => {
+            const r = n.getBoundingClientRect();
+            const cs = getComputedStyle(n);
+            return `${n.tagName}.${n.className.split(" ")[0]} y=${r.y.toFixed(2)} h=${r.height.toFixed(2)} pos=${cs.position} z=${cs.zIndex}`;
+          };
+          const after = getComputedStyle(el, "::after");
+          const day = el.closest(".calendar-day");
+          return [
+            `stack: ${document.elementsFromPoint(px, py).slice(0, 6).map(box).join(" | ")}`,
+            `header: ${box(el.parentElement)} button: ${box(el)}`,
+            `list: ${box(day.querySelector(".mv-timed"))}`,
+            `after: top=${after.top} h=${after.height} transform=${after.transform}`,
+            `at -1/-3px: ${[1, 3].map(d => box(document.elementFromPoint(px, py - d))).join(" | ")}`,
+          ].join("\n");
+        },
+        [x, y]
+      );
       await page.touchscreen.tap(x, y);
       await expect(
         dialog,
-        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day`
+        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day\n${probe}`
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
