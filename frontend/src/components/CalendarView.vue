@@ -1186,12 +1186,19 @@ const observeDensityCell = () => {
   densityObserver?.disconnect();
   densityObserver = null;
   if (!cells.length) return;
-  const measure = () => {
-    const heights = cells.map(el => el.getBoundingClientRect().height).filter(h => h > 0);
-    if (!heights.length) return;
+  // The observer reports every cell on observe() and on each resize: keep the
+  // latest height per cell and size to the smallest.
+  const heights = new Map();
+  const measure = entries => {
+    for (const entry of entries) {
+      const h = entry.contentRect?.height;
+      if (h > 0) heights.set(entry.target ?? cells[0], h);
+      else heights.delete(entry.target ?? cells[0]);
+    }
+    if (!heights.size) return;
     // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
     const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
-    measuredCellHeight.value = Math.min(...heights) + gap;
+    measuredCellHeight.value = Math.min(...heights.values()) + gap;
     const chip = root.querySelector(".calendar-weeks .timed-event");
     const rowHeight = chip?.offsetHeight || chip?.getBoundingClientRect?.().height || 0;
     if (rowHeight > 0) measuredRowHeight.value = rowHeight + gap;
