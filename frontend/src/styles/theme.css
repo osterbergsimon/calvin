@@ -332,6 +332,13 @@
   --today-tint: color-mix(in srgb, var(--focus) 12%, var(--bg-1));
 }
 
+/* A list row that is chosen or under the keyboard (SelectPill). --bg-2 is the
+   panel's own white in light Calvin, so a row needs an accent wash to differ. */
+:root,
+.dark {
+  --row-tint: color-mix(in srgb, var(--focus) 16%, var(--bg-1));
+}
+
 /* Apply theme variables globally */
 body {
   background-color: var(--bg-0);
