@@ -2294,6 +2294,10 @@ onActivated(() => {
   align-items: baseline;
   flex-wrap: wrap;
   container: holiday-cell / inline-size;
+  /* Its own layer above the list: the "+N more" hit area reaches 6px into the
+     first row, and WebKit paints a size container below the later list. */
+  position: relative;
+  z-index: var(--z-raised);
 }
 /* A wrapped name must not push the day's first event out of a wall cell: with
    events to show the name keeps to one line, and a holiday in a narrow cell
