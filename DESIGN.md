@@ -546,3 +546,7 @@ specs mock every API route.
 - 2026-12-09 — CLV-564 (calvin-jua6): a busy wall month cell shows one readable title and its "+N more". The
   count moved from under the list to the day number's line (`MonthMoreCount`), and a timed row in a cell under
   ~104px (container `mv-timed`) drops its time. Rule: a month cell's count never takes list height.
+- 2026-12-09 — CLV-565 (calvin-49ev): a month cell's Auto density shows every row it has room for, not one. The
+  list (`.mv-timed`) fills what the header leaves (`flex: 1 1 0`) and the smallest non-holiday cell's height,
+  over the chip's height plus the list gap, sets the count for the whole grid, so a week's rows are even and
+  "+N more" is what was cut. Rule: measure the room for content, never the content's own box.

@@ -1171,26 +1171,40 @@ const monthWeeks = computed(() => {
   return result;
 });
 
-// Watch one rendered day cell for the Auto row fit. The first `.mv-timed` cell
-// without a holiday name is representative: every row in the month grid shares
-// the same height, and a name takes some of its cell's.
+// Watch the rendered day cells for the Auto row fit. `.mv-timed` fills what the
+// day header leaves (flex: 1 1 0), so its height is the room for rows, not the
+// rows' own height. Every row of the grid shares one height, so the smallest
+// cell sets the count: a cell whose header runs long (a "+N more" under the
+// number on a phone) must still fit its rows. A holiday cell is left out, its
+// name takes lines of its own.
 const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
-  const cell = calendarView.value?.querySelector?.(
-    ".calendar-weeks .calendar-day:not(.red-day) .mv-timed"
-  );
+  const root = calendarView.value;
+  const cells = [
+    ...(root?.querySelectorAll?.(".calendar-weeks .calendar-day:not(.red-day) .mv-timed") ?? []),
+  ];
   densityObserver?.disconnect();
   densityObserver = null;
-  if (!cell) return;
-  densityObserver = new ResizeObserver(entries => {
-    const box = entries[0]?.contentRect;
-    if (!box || !(box.height > 0)) return;
-    measuredCellHeight.value = box.height;
-    const chip = cell.querySelector(".timed-event");
+  if (!cells.length) return;
+  // The observer reports every cell on observe() and on each resize: keep the
+  // latest height per cell and size to the smallest.
+  const heights = new Map();
+  const measure = entries => {
+    for (const entry of entries) {
+      const h = entry.contentRect?.height;
+      if (h > 0) heights.set(entry.target ?? cells[0], h);
+      else heights.delete(entry.target ?? cells[0]);
+    }
+    if (!heights.size) return;
+    // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
+    const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
+    measuredCellHeight.value = Math.min(...heights.values()) + gap;
+    const chip = root.querySelector(".calendar-weeks .timed-event");
     const rowHeight = chip?.offsetHeight || chip?.getBoundingClientRect?.().height || 0;
-    if (rowHeight > 0) measuredRowHeight.value = rowHeight;
-  });
-  densityObserver.observe(cell);
+    if (rowHeight > 0) measuredRowHeight.value = rowHeight + gap;
+  };
+  densityObserver = new ResizeObserver(measure);
+  for (const el of cells) densityObserver.observe(el);
 };
 
 watch(
@@ -2241,6 +2255,9 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  /* Fill the cell below its header: the density observer measures this box, so
+     it must be the room for rows, not the height of the rows it holds. */
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
