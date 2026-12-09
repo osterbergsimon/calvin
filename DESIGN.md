@@ -196,6 +196,11 @@ a clock bar gets no weights: it is a statusbar layout.
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
   tests. Use these before a one-off.
+- `SelectPill`, `Popover` and `Menu` with the on-screen keyboard up: the floating list stays above it. It
+  flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
+  has 160px of room. A tap on a key, Hide included, never closes a `SelectPill`;
+  a searchable list that opens upward keeps its height while you filter. Gallery:
+  `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
 - `CalendarView` — month/week/day/agenda layout; it owns the day-cell clipping boundary. A chip
@@ -556,6 +561,8 @@ specs mock every API route.
 - 2026-12-09 — CLV-561 (calvin-azop): a Content source whose plugin can't start shows no switch and says so,
   instead of a switch that reads on. Rule: a control never shows a saved setting as what is happening when it
   is not.
+- 2026-12-09 — CLV-563 (calvin-9gjp): a floating list never opens under the on-screen keyboard, and typing on
+  that keyboard is typing in the list's search field.
 - 2026-12-09 — CLV-564 (calvin-jua6): a busy wall month cell shows one readable title and its "+N more". The
   count moved from under the list to the day number's line (`MonthMoreCount`), and a timed row in a cell under
   ~104px (container `mv-timed`) drops its time. Rule: a month cell's count never takes list height.
