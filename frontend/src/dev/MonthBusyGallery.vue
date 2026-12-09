@@ -26,6 +26,7 @@
         :class="{
           'is-wide': item.wide,
           'is-1280': item.w1280,
+          'is-narrow': item.narrow,
           'is-today': item.today,
           'is-holiday': item.holiday,
         }"
@@ -96,6 +97,15 @@ const CELLS = [
     day: 26,
     hidden: 2,
     holiday: "Second Day of Christmas",
+  }),
+  cell("wall-narrow", "Narrow wall cell (header wraps, list 16px): the row squeezes, title whole", {
+    narrow: true,
+    hidden: 2,
+  }),
+  cell("wall-narrow-today", "Narrow wall cell, today (bordered, list 14px)", {
+    narrow: true,
+    hidden: 2,
+    today: true,
   }),
   cell("w1280", "1280 cell, busy ordinary day", { w1280: true, hidden: 2 }),
   cell("w1280-holiday", "1280 cell, busy holiday: name in full under the number", {
@@ -170,6 +180,12 @@ const CELLS = [
   width: 114px;
   height: 110px;
 }
+/* A real 760x480 month cell: 66 x 58px, the header wraps under 56px of content. */
+.month-busy-gallery__cell.is-narrow {
+  width: 66px;
+  height: 58px;
+  padding-bottom: 0.3rem;
+}
 .month-busy-gallery__cell.is-wide {
   width: 11rem;
   height: 5.5rem;
@@ -207,9 +223,10 @@ const CELLS = [
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  container: mv-timed / inline-size;
+  container: mv-timed / size;
 }
 </style>

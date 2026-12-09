@@ -55,7 +55,9 @@ const measureCells = page =>
           const rows = [...c.querySelectorAll(".timed-event")].map(r => r.getBoundingClientRect());
           const more = c.querySelector(".month-more-count");
           const last = rows.at(-1);
+          const list = c.querySelector(".mv-timed").getBoundingClientRect();
           return {
+            clip: last ? last.bottom - list.bottom : 0,
             day: Number(c.querySelector(".day-number").textContent),
             shown: rows.length,
             hidden: more ? Number(more.textContent.match(/\d+/)[0]) : 0,
@@ -87,6 +89,12 @@ function checkDensity(cells) {
       COUNTS[c.day] ?? 0
     );
     expect(c.overflow, `day ${c.day}: its rows fit the cell`).toBeLessThanOrEqual(0.5);
+    // calvin-fi4p: the list clips what overflows it, so a row that ends below
+    // the list loses its bottom (the today cell's title was cut in half).
+    expect(
+      c.clip,
+      `day ${c.day}: its last row ends ${c.clip}px below its list`
+    ).toBeLessThanOrEqual(0.5);
     if (c.hidden > 0) {
       // No room left for one more row (plus its 2px gap and the cell's padding).
       expect(c.spare, `day ${c.day}: ${c.hidden} hidden above ${c.spare}px free`).toBeLessThan(
@@ -104,6 +112,10 @@ function checkDensity(cells) {
 for (const [label, viewport] of [
   ["1280x800", { width: 1280, height: 800 }],
   ["800x480 (the wall)", KIOSK],
+  // A wall a little narrower than 800 (a scrollbar, another font): the day
+  // number and its "+N more" no longer share a line, the header is 12px
+  // taller and the list has room for 16px of rows.
+  ["760x480 (a narrower wall)", { width: 760, height: 480 }],
   ["390x844", PHONE],
 ]) {
   test.describe(label, () => {
@@ -122,3 +134,59 @@ for (const [label, viewport] of [
     });
   });
 }
+
+// calvin-fi4p, the wall in both themes: no cell clips its row, today included.
+for (const scheme of ["light", "dark"]) {
+  test.describe(`800x480 ${scheme}`, () => {
+    test.use({ viewport: KIOSK, colorScheme: scheme });
+
+    test("no busy cell clips its row, today included", async ({ page }) => {
+      await openMonth(page);
+      const cells = (await settledCells(page)).flat();
+      const today = cells.find(c => c.day === 9);
+      expect(today.shown, "today shows its row").toBeGreaterThan(0);
+      for (const c of cells) expect(c.clip, `day ${c.day}`).toBeLessThanOrEqual(0.5);
+    });
+  });
+}
+
+// calvin-fi4p m1: with every rendered day a holiday there was no cell to
+// measure, and Auto kept the one row it starts with however roomy the cells.
+test.describe("a month that is all holidays", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("Auto still follows the cell height", async ({ page }) => {
+    const screens = structuredClone(sampleConfig.dashboardScreens);
+    screens.screens[0].layout.regions[0].view = { mode: "month", rolling: false };
+    await page.clock.setFixedTime(new Date("2021-02-10T11:00:00Z"));
+    await installApiMock(page, { config: { holidaysCountry: "SE", dashboardScreens: screens } });
+    await page.route("**/api/holidays**", route => {
+      const u = new URL(route.request().url());
+      const out = [];
+      for (let d = new Date(`${u.searchParams.get("start")}T12:00:00Z`); ; ) {
+        const date = d.toISOString().slice(0, 10);
+        if (date > u.searchParams.get("end")) break;
+        out.push({ date, name: "Holiday", local_name: "Holiday", types: ["Public"] });
+        d.setUTCDate(d.getUTCDate() + 1);
+      }
+      return route.fulfill({ json: out });
+    });
+    const events = Array.from({ length: 6 }, (_, i) => ({
+      id: `f${i}`,
+      title: `Event ${i + 1}`,
+      start: new Date(Date.UTC(2021, 1, 10, 6 + i)).toISOString(),
+      end: new Date(Date.UTC(2021, 1, 10, 7 + i)).toISOString(),
+      all_day: false,
+      color: "#275f86",
+    }));
+    await page.route("**/api/calendar/events**", route => route.fulfill({ json: { events } }));
+    await page.goto(`/?kiosk=${KIOSK_ID}`);
+    await expect(page.locator(".calendar-day.red-day").first()).toBeVisible();
+    await expect(page.locator(".calendar-weeks .timed-event").first()).toBeVisible();
+    const cells = (await settledCells(page)).flat();
+    const busy = cells.find(c => c.day === 10);
+    expect(busy.shown + busy.hidden).toBe(6);
+    expect(busy.shown, "a roomy cell shows more than the one starting row").toBeGreaterThan(1);
+    for (const c of cells) expect(c.clip, `day ${c.day}`).toBeLessThanOrEqual(0.5);
+  });
+});

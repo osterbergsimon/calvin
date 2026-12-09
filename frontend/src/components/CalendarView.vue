@@ -1175,17 +1175,20 @@ const monthWeeks = computed(() => {
 // day header leaves (flex: 1 1 0), so its height is the room for rows, not the
 // rows' own height. Every row of the grid shares one height, so the smallest
 // cell sets the count: a cell whose header runs long (a "+N more" under the
-// number on a phone) must still fit its rows. A holiday cell is left out, its
-// name takes lines of its own.
+// number on a phone, a holiday's name under it) must still fit its rows. Every
+// day cell counts, holidays too (calvin-fi4p): left out, their taller header
+// let the last row overrun the list, and a month of nothing but holidays had no
+// cell to measure.
 const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
   const root = calendarView.value;
-  const cells = [
-    ...(root?.querySelectorAll?.(".calendar-weeks .calendar-day:not(.red-day) .mv-timed") ?? []),
-  ];
+  const cells = [...(root?.querySelectorAll?.(".calendar-weeks .calendar-day .mv-timed") ?? [])];
   densityObserver?.disconnect();
   densityObserver = null;
-  if (!cells.length) return;
+  if (!cells.length) {
+    measuredCellHeight.value = 0;
+    return;
+  }
   // The observer reports every cell on observe() and on each resize: keep the
   // latest height per cell and size to the smallest.
   const heights = new Map();
@@ -1199,8 +1202,14 @@ const observeDensityCell = () => {
     // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
     const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
     measuredCellHeight.value = Math.min(...heights.values()) + gap;
-    const chip = root.querySelector(".calendar-weeks .timed-event");
-    const rowHeight = chip?.offsetHeight || chip?.getBoundingClientRect?.().height || 0;
+    // A chip squeezes itself into a short list (CalendarTimedEvent), so the
+    // tallest one is the row a roomy cell lays out.
+    const rowHeight = Math.max(
+      0,
+      ...[...root.querySelectorAll(".calendar-weeks .timed-event")].map(
+        chip => chip.offsetHeight || chip.getBoundingClientRect?.().height || 0
+      )
+    );
     if (rowHeight > 0) measuredRowHeight.value = rowHeight + gap;
   };
   densityObserver = new ResizeObserver(measure);
@@ -2263,7 +2272,7 @@ onActivated(() => {
   overflow: hidden;
   align-content: flex-start;
   /* CalendarTimedEvent drops its time when the cell is too narrow for a title. */
-  container: mv-timed / inline-size;
+  container: mv-timed / size;
 }
 
 /* Ribbon strip: a compact band in the seam between weeks. flex:none so it takes

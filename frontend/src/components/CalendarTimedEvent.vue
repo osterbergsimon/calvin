@@ -103,6 +103,20 @@ const handleFocus = () => emit("focus", props.event, props.date);
   white-space: nowrap;
 }
 
+/* A list shorter than the row (a wall cell whose header wraps leaves about 16px,
+   a bordered today cell 14px) would clip it: the row gives up its touch height,
+   its border and its padding and takes the line the list has, so the whole
+   title shows. The list is a size container, so this follows the room the cell
+   has and not a screen size. */
+@container mv-timed (height < 24px) {
+  .timed-event {
+    min-height: 0;
+    padding-block: 0;
+    border-block-width: 0;
+    line-height: 1;
+  }
+}
+
 /* A wall cell (about 70px) cannot hold dot, time and a readable title: the time
    goes first, since the row's title attribute and the detail panel carry it. */
 @container mv-timed (width < 6.5rem) {
