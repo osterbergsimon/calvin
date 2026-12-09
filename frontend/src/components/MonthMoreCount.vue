@@ -68,11 +68,12 @@ const label = computed(() => {
 .month-more-count::after {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
+  /* No transform: WebKit did not hit a translated pseudo-element below the
+     header, so a tap on the lower corners opened the first event. */
+  top: calc(50% - 12px);
+  left: min(0px, calc(50% - 12px));
   width: max(100%, 24px);
   height: 24px;
-  transform: translate(-50%, -50%);
 }
 
 /* The shared focus ring (docs/design/frontend-doctrine.md §5). */
