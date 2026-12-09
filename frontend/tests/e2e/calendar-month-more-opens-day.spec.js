@@ -107,8 +107,19 @@ test.describe("800x480 touch wall", () => {
       [-11, 11],
       [11, 11],
     ]) {
+      const under = await page.evaluate(
+        ([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          const r = el.getBoundingClientRect();
+          return `${el.tagName}.${el.className} y=${r.y} h=${r.height}`;
+        },
+        [cx + dx, cy + dy]
+      );
       await page.touchscreen.tap(cx + dx, cy + dy);
-      await expect(dialog, `a tap at ${dx},${dy} from the centre opens the day`).toBeVisible();
+      await expect(
+        dialog,
+        `a tap at ${dx},${dy} from the centre (${cx},${cy}; on ${under}) opens the day`
+      ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     }
@@ -134,6 +145,8 @@ test.describe("800x480 touch wall", () => {
       });
     expect(await onTop(title), "the title is painted above the clock bar").toBe(true);
     expect(await onTop(close), "the close control is painted above the clock bar").toBe(true);
+    // Measured once the dialog's 4px entrance has finished.
+    await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
     const before = await title.boundingBox();
     const last = dialog.locator(".day-sheet__event").last();
     await last.scrollIntoViewIfNeeded();

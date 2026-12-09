@@ -128,6 +128,6 @@ const whenOf = event => (event.all_day ? "All day" : formatEventStartTime(event)
    the bar painted over the title and the close control. While the list is open,
    the boxes around it rise above the bar. Not scoped: they are other components'. */
 #app :has(.day-sheet__list):not(.dialog-overlay, .dialog-overlay *) {
-  z-index: calc(var(--z-sticky) + 1);
+  z-index: var(--z-dialog);
 }
 </style>
