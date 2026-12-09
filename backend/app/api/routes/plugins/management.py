@@ -6,7 +6,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import APIRouter, Body, File, HTTPException, Query, UploadFile
@@ -37,10 +37,11 @@ from app.plugins.utils.secrets import (
     keep_stored_secrets,
     secret_keys_for_type,
 )
+from app.services import plugin_catalog
 from app.services.config_service import config_service
 from app.services.csp import get_sealed_mode
 from app.services.event_system import event_system
-from app.services.plugin_installer import plugin_installer, run_installer_op
+from app.services.plugin_installer import plugin_installer, read_origin, run_installer_op
 from app.services.theme_installer import theme_installer
 from app.services.validation import validate_plugin_id
 from app.utils.errors import internal_error
@@ -157,13 +158,26 @@ class NeedsCalvin(BaseModel):
     update_helps: bool
 
 
+class InstalledFrom(BaseModel):
+    kind: Literal["catalog", "github", "local", "zip"]
+    repo: str | None
+    ref: str | None
+
+
 class InstalledPluginEntry(BaseModel):
-    """A manifest, plus what the host says about it (themes carry neither field)."""
+    """A manifest, plus what the host says about it (themes carry none of these)."""
 
     model_config = ConfigDict(extra="allow")
 
     needs_calvin: NeedsCalvin | None = None
     load_error: str | None = None
+    error_message: str | None = None
+    installed_from: InstalledFrom | None = None
+
+
+class PluginUpdatesResponse(BaseModel):
+    checked_at: str | None
+    check_error: str | None
 
 
 class InstalledPluginListResponse(BaseModel):
@@ -379,6 +393,11 @@ async def get_installed_plugins():
     """
     try:
         plugins = plugin_installer.get_installed_plugins()
+        type_errors = {
+            row.type_id: row.error_message
+            for row in await PluginTypeDB.objects.all()
+            if row.error_message
+        }
         # Remove internal path from response
         for plugin in plugins:
             plugin.pop("_installed_path", None)
@@ -389,6 +408,14 @@ async def get_installed_plugins():
                 else {"requires": compat.requires, "update_helps": compat.update_helps}
             )
             plugin["load_error"] = plugin_loader.get_load_error(plugin.get("id"))
+            # A package that did not load has no types; its row carries its own id.
+            type_ids = plugin_loader.installed_plugin_type_ids(plugin.get("id")) or [
+                plugin.get("id")
+            ]
+            plugin["error_message"] = plugin["load_error"] or next(
+                (type_errors[t] for t in sorted(type_ids) if t in type_errors), None
+            )
+            plugin["installed_from"] = read_origin(plugin.pop("_installed_from", None))
 
         # Also include installed themes
         themes = theme_installer.get_installed_themes()
@@ -405,6 +432,25 @@ async def get_installed_plugins():
             "plugin_list_failed",
             "Could not list installed plugins. Check the server logs for details.",
             error=e,
+        ) from e
+
+
+@router.get("/plugins/updates", response_model=PluginUpdatesResponse)
+async def get_plugin_updates():
+    """When the plugin catalog was last read, and why the latest try failed."""
+    return plugin_catalog.check_state()
+
+
+@router.post("/plugins/updates/check", response_model=PluginUpdatesResponse)
+async def check_plugin_updates():
+    """Read the plugin catalog again, at most once a minute."""
+    try:
+        return await plugin_catalog.check_now()
+    except plugin_catalog.CheckTooSoonError as e:
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "rate_limited", "message": str(e), "retry_after": e.retry_after},
+            headers={"Retry-After": str(e.retry_after)},
         ) from e
 
 
@@ -467,7 +513,12 @@ async def install_plugin(
 
         # Install plugin
         try:
-            manifest = await run_installer_op(plugin_installer.install_plugin, temp_path, plugin_id)
+            manifest = await run_installer_op(
+                plugin_installer.install_plugin,
+                temp_path,
+                plugin_id,
+                installed_from={"kind": "zip"},
+            )
 
             # Validate it in a child interpreter first: the server must never
             # import an upload that errors, exits or hangs at import time.

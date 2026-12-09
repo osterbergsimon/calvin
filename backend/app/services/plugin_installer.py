@@ -57,6 +57,21 @@ REPLACED_DIR = ".replaced"
 VERSIONS_FILE = ".package-versions.json"
 
 
+ORIGIN_KINDS = ("catalog", "github", "local", "zip")
+
+
+def read_origin(value: Any) -> dict[str, str | None] | None:
+    """A stored ``_installed_from`` record, or None for anything else."""
+    if not isinstance(value, dict) or value.get("kind") not in ORIGIN_KINDS:
+        return None
+    repo, ref = value.get("repo"), value.get("ref")
+    return {
+        "kind": value["kind"],
+        "repo": repo if isinstance(repo, str) else None,
+        "ref": ref if isinstance(ref, str) else None,
+    }
+
+
 def _package_name(requirement: str) -> str:
     try:
         return canonicalize_name(Requirement(requirement).name)
@@ -186,6 +201,8 @@ class PluginInstaller:
         plugin_id: str | None = None,
         check_version: bool = True,
         force: bool = False,
+        installed_from: dict[str, Any] | None = None,
+        keep_recorded_origin: bool = False,
     ) -> dict[str, Any]:
         """
         Install a plugin from a directory or zip file.
@@ -197,6 +214,10 @@ class PluginInstaller:
             force: If True, replaces an existing plugin. The old copy is moved
                 aside, restored if this install fails, and kept until the caller
                 calls ``finish_install`` or ``rollback_install``.
+            installed_from: Where it came from (``kind``, ``repo``, ``ref``),
+                stored in the manifest.
+            keep_recorded_origin: Keep the record the source's manifest carries
+                (a backup restore). Otherwise a package's own claim is dropped.
 
         Returns:
             Plugin manifest dictionary
@@ -211,6 +232,10 @@ class PluginInstaller:
         # Use provided plugin_id or manifest ID
         install_id = plugin_id or manifest["id"]
         require_compatible(install_id, manifest)
+
+        # Only the host says where a plugin came from, never the package.
+        recorded = manifest.pop("_installed_from", None)
+        origin = read_origin(recorded if keep_recorded_origin else installed_from)
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)
@@ -330,6 +355,8 @@ class PluginInstaller:
             installed_packages = self._install_pip_requirements(manifest)
             if installed_packages:
                 manifest["_installed_packages"] = installed_packages
+            if origin:
+                manifest["_installed_from"] = origin
 
             # Save manifest
             manifest_path = plugin_path / "plugin.json"
@@ -879,7 +906,12 @@ class PluginInstaller:
         return result
 
     def install_plugin_from_repo(
-        self, repo_path: Path, plugin_path: str, plugin_id: str | None = None, force: bool = False
+        self,
+        repo_path: Path,
+        plugin_path: str,
+        plugin_id: str | None = None,
+        force: bool = False,
+        installed_from: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Install a specific plugin from a repository.
@@ -889,6 +921,7 @@ class PluginInstaller:
             plugin_path: Relative path to plugin directory within repo
             plugin_id: Optional plugin ID override
             force: If True, uninstalls existing plugin before installing
+            installed_from: Where it came from, see ``install_plugin``
 
         Returns:
             Plugin manifest dictionary
@@ -928,7 +961,13 @@ class PluginInstaller:
             raise ValueError(f"Plugin {install_id} is already installed")
 
         # Install from directory
-        return self.install_plugin(plugin_dir, install_id, check_version=True, force=force)
+        return self.install_plugin(
+            plugin_dir,
+            install_id,
+            check_version=True,
+            force=force,
+            installed_from=installed_from,
+        )
 
 
 # Global plugin installer instance

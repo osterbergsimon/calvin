@@ -2370,10 +2370,74 @@
         "title": "InstallCode",
         "type": "object"
       },
+      "InstalledFrom": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "catalog",
+              "github",
+              "local",
+              "zip"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo"
+          }
+        },
+        "required": [
+          "kind",
+          "repo",
+          "ref"
+        ],
+        "title": "InstalledFrom",
+        "type": "object"
+      },
       "InstalledPluginEntry": {
         "additionalProperties": true,
-        "description": "A manifest, plus what the host says about it (themes carry neither field).",
+        "description": "A manifest, plus what the host says about it (themes carry none of these).",
         "properties": {
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "installed_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstalledFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "load_error": {
             "anyOf": [
               {
@@ -3045,6 +3109,38 @@
           "plugin_id"
         ],
         "title": "PluginTypeConfigUpdateResponse",
+        "type": "object"
+      },
+      "PluginUpdatesResponse": {
+        "properties": {
+          "check_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Error"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "required": [
+          "checked_at",
+          "check_error"
+        ],
+        "title": "PluginUpdatesResponse",
         "type": "object"
       },
       "Preflight": {
@@ -7698,6 +7794,50 @@
           }
         },
         "summary": "Suggest Local Plugin Paths",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/plugins/updates": {
+      "get": {
+        "description": "When the plugin catalog was last read, and why the latest try failed.",
+        "operationId": "get_plugin_updates_api_plugins_updates_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginUpdatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Plugin Updates",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/plugins/updates/check": {
+      "post": {
+        "description": "Read the plugin catalog again, at most once a minute.",
+        "operationId": "check_plugin_updates_api_plugins_updates_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginUpdatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check Plugin Updates",
         "tags": [
           "plugins"
         ]

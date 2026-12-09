@@ -120,7 +120,7 @@ def test_install_route_runs_installer_off_the_loop(test_client, monkeypatch):
 
     seen: list[str] = []
 
-    def fake_install(path, plugin_id=None):
+    def fake_install(path, plugin_id=None, **kwargs):
         seen.append(threading.current_thread().name)
         raise ValueError("stop here")
 

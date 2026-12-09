@@ -1429,3 +1429,14 @@ def test_backup_round_trip_keeps_kiosk_removed_identical(test_client):
     doc = _doc(_export(test_client))
     row = next(c for c in doc["data"]["config"] if c["key"] == "kioskRemoved")
     assert json.loads(row["value"]) == ["kitchen", "hall"]
+
+
+def test_restore_keeps_where_each_plugin_was_installed_from(test_client, tmp_path):
+    created = _populate(test_client, tmp_path)
+    backup = _export(test_client)
+    _tear_down_to_fresh(test_client, created)
+
+    assert _restore(test_client, backup, mode="replace").status_code == 200
+
+    stored = plugin_installer.get_plugin_manifest(PLUGIN_ID)
+    assert stored["_installed_from"] == {"kind": "zip", "repo": None, "ref": None}
