@@ -760,7 +760,11 @@ async def kiosk_screen_sleep(kiosk_id: str, request: Request):
     # screen, which then keeps today's peer check (calvin-0xns).
     await kiosk_auth.require_screen_itself(request, kiosk_id)
     if not gated and not await kiosk_registry.kiosk_has_peer(kiosk_id, direct_peer_ip(request)):
-        raise HTTPException(status_code=403, detail="Only the kiosk itself can report this")
+        # Final for the agent, which does not retry this code (calvin-03us).
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "kiosk_unverified", "message": "Only the kiosk itself can report this"},
+        )
     lock_kiosk_sessions(kiosk_id)
     logger.info(f"Kiosk {kiosk_id!r} screen asleep: its admin sessions ended")
     return {"ok": True}
