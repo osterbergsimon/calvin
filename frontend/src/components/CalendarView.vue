@@ -2204,6 +2204,7 @@ onActivated(() => {
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;
   min-height: 0;
+  align-items: baseline;
   flex-wrap: wrap;
   container: holiday-cell / inline-size;
 }

@@ -63,7 +63,9 @@ defineProps({
 }
 
 /* A narrow month cell (about 110px, less its padding): the name takes the
-   line under the number. Tight leading keeps an event row on the wall. */
+   line under the number. Tight leading keeps an event row on the wall. A header
+   that also holds "+N more" (it precedes the name) gives the name that line at
+   a wider cell, so the name keeps about ten characters. */
 @container holiday-cell (width < 100px) {
   .holiday-name--month {
     flex: 0 0 100%;
@@ -83,7 +85,6 @@ defineProps({
     hyphens: manual;
   }
 }
-
 /* Phone month and week cells are too narrow for a name: the red number marks
    the day, and the header's title keeps the name. */
 @media (--bp-phone) {
@@ -95,6 +96,33 @@ defineProps({
   /* The label never outweighs the phone's smaller day number. */
   .holiday-name--day {
     font-size: var(--text-dense);
+  }
+}
+</style>
+
+<!-- Unscoped: the count is another component's element, and a scoped rule cannot
+     see it as a sibling. Same specificity as the rule above, so it comes after. -->
+<style>
+@container holiday-cell (width < 140px) {
+  .month-more-count ~ .holiday-name--month {
+    flex: 0 0 100%;
+    order: 3;
+    margin: -0.2rem 0 -0.15rem;
+    line-height: 1.1;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--holiday-lines, 2);
+    line-clamp: var(--holiday-lines, 2);
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+}
+
+/* ...and a phone cell still shows no name (the scoped phone rule above). */
+@media (--bp-phone) {
+  .month-more-count ~ .holiday-name--month {
+    display: none;
   }
 }
 </style>

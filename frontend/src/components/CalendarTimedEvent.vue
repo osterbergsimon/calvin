@@ -115,6 +115,14 @@ const handleFocus = () => emit("focus", props.event, props.date);
   }
 }
 
+/* A phone cell (about 30px) shows the dot alone: a title clipped to a 2px sliver
+   reads as a stray letter. The row's title attribute still names the event. */
+@container mv-timed (width < 2.5rem) {
+  .timed-title {
+    display: none;
+  }
+}
+
 .timed-event:hover {
   background: var(--bg-2);
 }

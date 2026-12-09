@@ -24,6 +24,7 @@ defineProps({
 .month-more-count {
   order: 2;
   flex: none;
+  align-self: baseline;
   margin: 0 0 0 auto;
   padding: 0 0 0 0.15rem;
   text-align: right;
@@ -35,11 +36,20 @@ defineProps({
   cursor: default;
 }
 
-/* A phone cell (about 30px) keeps the count and drops the word; so does a
+/* A phone cell (about 22px) keeps the count and drops the word; so does a
    two-digit count in a wall cell. The title still says "N more events". */
 @container holiday-cell (width < 3.5rem) {
   .month-more-count .more-word {
     display: none;
+  }
+
+  /* No room beside the number: a two-digit date and its count would wrap on
+     some days only and push those rows down. Every count takes the line under
+     the number instead, so a week's rows start level. */
+  .month-more-count {
+    flex: 0 0 100%;
+    padding: 0;
+    text-align: left;
   }
 }
 @container holiday-cell (width < 5rem) {

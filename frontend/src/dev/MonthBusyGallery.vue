@@ -1,7 +1,7 @@
 <!-- Dev-only: /ui-gallery.html?section=month-busy. A busy day's month cell
      (calvin-jua6): the number's line carries "+N more", the list keeps one
      readable title, and a holiday's name stays under the number. The cells are
-     stand-ins at the wall panel's measured size (70 x 57px) and at a wide size;
+     stand-ins at the measured sizes of a real month cell (800x480: 59px of header, 45px tall; 1280x800: 114 x 110px) and at a wide size;
      the rows, the count and the name are the real components. Fixed data. -->
 <template>
   <div
@@ -23,7 +23,12 @@
       <h2 class="month-busy-gallery__label">{{ item.label }}</h2>
       <div
         class="month-busy-gallery__cell"
-        :class="{ 'is-wide': item.wide, 'is-today': item.today, 'is-holiday': item.holiday }"
+        :class="{
+          'is-wide': item.wide,
+          'is-1280': item.w1280,
+          'is-today': item.today,
+          'is-holiday': item.holiday,
+        }"
         :style="item.wide ? undefined : { '--holiday-lines': 1 }"
       >
         <div class="month-busy-gallery__header" :title="item.holiday || undefined">
@@ -92,6 +97,19 @@ const CELLS = [
     hidden: 2,
     holiday: "Second Day of Christmas",
   }),
+  cell("w1280", "1280 cell, busy ordinary day", { w1280: true, hidden: 2 }),
+  cell("w1280-holiday", "1280 cell, busy holiday: name in full under the number", {
+    w1280: true,
+    day: 25,
+    hidden: 2,
+    holiday: "Christmas Day",
+  }),
+  cell("w1280-holiday-long", "1280 cell, busy holiday, long name", {
+    w1280: true,
+    day: 26,
+    hidden: 24,
+    holiday: "Second Day of Christmas",
+  }),
   cell("wide", "Wide cell, busy day: time, title, +2 more", {
     wide: true,
     hidden: 2,
@@ -133,19 +151,24 @@ const CELLS = [
   color: var(--ink-2);
 }
 
-/* The wall panel's day cell: about 70 x 57px, the padding of `.calendar-weeks .calendar-day`. */
+/* A real 800x480 month cell: 45px tall, its header 59px wide (the cell box measures 69px, but the header is what the components read), the padding of `.calendar-weeks .calendar-day`. */
 .month-busy-gallery__cell {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   box-sizing: border-box;
-  width: 71px;
-  height: 57.5px;
+  width: 70.6px;
+  height: 45px;
   padding: 0.2rem 0.3rem 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--bg-1);
+}
+/* A real 1280x800 month cell: 114 x 110px (measured). */
+.month-busy-gallery__cell.is-1280 {
+  width: 114px;
+  height: 110px;
 }
 .month-busy-gallery__cell.is-wide {
   width: 11rem;
@@ -162,7 +185,7 @@ const CELLS = [
   flex-wrap: wrap;
   flex-shrink: 0;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: baseline;
   width: 100%;
   min-height: 1.2em;
   min-width: 0;
