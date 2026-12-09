@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from loguru import logger
 
 from app.config import settings
+from app.plugins.compat import get_channel
 from app.schemas.config_update import (
     HOLIDAY_KEYS,
     PER_SCREEN_ONLY_KEYS,
@@ -495,6 +496,8 @@ async def build_global_config() -> dict:
     # get_revision checks CALVIN_GIT_SHA first and caches the git fallback, so
     # a Docker image with no git still reports its commit.
     config["version"] = get_version()
+    # "development" builds meet every plugin requirement (updates design §2.2).
+    config["channel"] = await asyncio.to_thread(get_channel)
     config["revision"] = await asyncio.to_thread(get_revision)
 
     # Add frontend version (from built HTML)

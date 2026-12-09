@@ -20,6 +20,13 @@ vi.mock("@/services/api", () => ({
 }));
 
 const pluginsRef = ref([]);
+const unloadedRef = ref([]);
+const replace = vi.fn();
+
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace }),
+}));
 const catalogPluginsRef = ref([]);
 const mockEnumerateCatalog = vi.fn(() => Promise.resolve(null));
 const mockInstallFromGitHub = vi.fn(() => Promise.resolve(["mealie"]));
@@ -27,6 +34,7 @@ const mockInstallFromGitHub = vi.fn(() => Promise.resolve(["mealie"]));
 vi.mock("@/composables", () => ({
   usePlugins: () => ({
     plugins: pluginsRef,
+    unloadedPlugins: unloadedRef,
     pluginInstances: ref({}),
     loadingPlugins: ref(false),
     installingPlugin: ref(false),
@@ -91,8 +99,8 @@ const stubs = {
   PluginInstaller: { name: "PluginInstaller", template: "<div />" },
   PluginManager: {
     name: "PluginManager",
-    props: ["latestVersions", "updatingPlugin"],
-    emits: ["update"],
+    props: ["plugins", "latestVersions", "blockedUpdates", "updatingPlugin"],
+    emits: ["update", "open-updates"],
     template: "<div />",
   },
   ConfirmModal: { template: "<div/>" },
@@ -119,6 +127,7 @@ describe("Plugins › Installed update", () => {
     setActivePinia(createPinia());
     pluginsRef.value = [installedMealie];
     catalogPluginsRef.value = [];
+    unloadedRef.value = [];
     vi.clearAllMocks();
     mockEnumerateCatalog.mockResolvedValue(null);
     mockInstallFromGitHub.mockResolvedValue(["mealie"]);
@@ -166,8 +175,49 @@ describe("Plugins › Installed update", () => {
       "https://github.com/osterbergsimon/calvin-plugins",
       "mealie",
       "main",
-      undefined
+      // Without force the server answers "already installed".
+      true
     );
+  });
+
+  it("offers no update, and says why, when the newer version needs a newer Calvin", async () => {
+    catalogPluginsRef.value = [
+      {
+        id: "mealie",
+        version: "2.0.0",
+        path: "mealie",
+        compatible: false,
+        requires_calvin: ">=0.1.0-rc.4",
+        calvin_update_helps: true,
+      },
+    ];
+    const w = await mounted();
+
+    const manager = w.findComponent({ name: "PluginManager" });
+    expect(manager.props("latestVersions")).toEqual({});
+    expect(manager.props("blockedUpdates")).toEqual({
+      mealie: { version: "2.0.0", requires: ">=0.1.0-rc.4", updateHelps: true },
+    });
+  });
+
+  it("lists a plugin that did not load beside the loaded ones", async () => {
+    unloadedRef.value = [{ id: "weather", name: "Weather", type: "service", _installed: true }];
+    const w = await mounted();
+
+    expect(
+      w
+        .findComponent({ name: "PluginManager" })
+        .props("plugins")
+        .map(p => p.id)
+    ).toEqual(["mealie", "weather"]);
+  });
+
+  it("opens System › Updates from a card", async () => {
+    const w = await mounted();
+
+    w.findComponent({ name: "PluginManager" }).vm.$emit("open-updates");
+
+    expect(replace).toHaveBeenCalledWith({ query: { setting: "maintenance-updates" } });
   });
 
   it("never offers updates from a non-official catalog setting", async () => {
