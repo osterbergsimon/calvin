@@ -36,7 +36,7 @@
           :name="row.name"
           :meta="rowMeta(row)"
           :selected="isHighlighted(row)"
-          :disabled="!row.enabled"
+          :disabled="!row.enabled && !row.loadError"
           :data-source-id="row.id"
         >
           <template #lead>
@@ -46,9 +46,21 @@
                 v-if="row.running !== undefined"
                 class="sl-dot"
                 :class="row.error ? 'sl-dot--err' : row.running ? 'sl-dot--on' : 'sl-dot--off'"
-                :title="row.error || (row.running ? 'Working' : 'Off')"
+                :title="dotTitle(row)"
               />
             </span>
+          </template>
+
+          <!-- Not dimmed and no switch: the saved setting is not what is happening. -->
+          <template v-if="row.loadError">
+            <InlineNote v-if="isLeftOff(row)" tone="warn">{{ row.loadError }}</InlineNote>
+            <template v-else>
+              <InlineNote tone="err">Couldn't start, so it's off. The source is kept.</InlineNote>
+              <details class="sl-error">
+                <summary>What went wrong</summary>
+                <code>{{ row.loadError }}</code>
+              </details>
+            </template>
           </template>
 
           <div v-if="$slots.meta" class="sl-meta"><slot name="meta" :row="row" /></div>
@@ -56,6 +68,7 @@
           <template #actions>
             <slot name="extra" :row="row" />
             <ToggleSwitch
+              v-if="!row.loadError"
               :model-value="!!row.enabled"
               :aria-label="`Show ${row.name}`"
               @update:model-value="v => $emit('toggle', row, v)"
@@ -112,6 +125,7 @@ import draggable from "vuedraggable";
 import Button from "@/components/ui/Button.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import IconButton from "@/components/ui/IconButton.vue";
+import InlineNote from "@/components/ui/InlineNote.vue";
 import ListRow from "@/components/ui/ListRow.vue";
 import Menu from "@/components/ui/Menu.vue";
 import Popover from "@/components/ui/Popover.vue";
@@ -181,7 +195,20 @@ const activeHighlight = ref("");
 // red) because it is destructive.
 const menuItems = [{ key: "remove", label: "Remove", danger: true }];
 
-const rowMeta = row => [{ text: row.error || providerLine(row), tone: row.error ? "err" : "" }];
+// A load error has its own note below the provider line.
+const rowMeta = row => {
+  const error = row.loadError ? null : row.error;
+  return [{ text: error || providerLine(row), tone: error ? "err" : "" }];
+};
+
+// Sealed mode leaves a plugin off on purpose, and its reason says what to do
+// (backend app/plugins/registry/enable_policy.py).
+const isLeftOff = row => row.loadError.startsWith("Not turned on:");
+
+const dotTitle = row => {
+  if (row.loadError) return isLeftOff(row) ? "Off" : "Couldn't start";
+  return row.error || (row.running ? "Working" : "Off");
+};
 
 const isHighlighted = row => {
   if (!activeHighlight.value) return false;
@@ -301,6 +328,25 @@ onBeforeUnmount(() => {
   gap: var(--gap-tight) var(--gap-inline);
   font-size: var(--text-meta);
   color: var(--ink-2);
+}
+
+.sl-error {
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+.sl-error summary {
+  min-height: var(--touch-target);
+  align-content: center;
+  cursor: pointer;
+}
+.sl-error summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sl-error code {
+  display: block;
+  font-family: var(--font-data);
+  overflow-wrap: anywhere;
 }
 
 .sl-more-glyph {

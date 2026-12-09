@@ -15,3 +15,5 @@ theme-editor-elsewhere /ui-gallery.html?section=theme-editor&state=elsewhere
 # Public holidays: the name mark and its settings rows.
 holidays /ui-gallery.html?section=holidays
 holidays-open /ui-gallery.html?section=holidays&open=1
+# Content source rows: on, off, can't start.
+sources /ui-gallery.html?section=sources
