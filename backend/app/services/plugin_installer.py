@@ -397,6 +397,9 @@ class PluginInstaller:
         except (OSError, ValueError):
             return
         now = _target_versions()
+        # Packages pip pulled in as dependencies of the replacement were absent
+        # before it ran, so no other plugin needs them: remove them too.
+        self._uninstall_pip_requirements([name for name in now if name not in before])
         pins = [
             f"{name}=={version}" for name, version in before.items() if now.get(name) != version
         ]

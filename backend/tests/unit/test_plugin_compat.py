@@ -274,6 +274,17 @@ def fake_pip(installer, tmp_path, monkeypatch):
         (info / "METADATA").write_text(f"Name: {name}\nVersion: {version}\n")
 
     def run(cmd, **kwargs):
+        if "uninstall" in cmd:
+            for arg in cmd[cmd.index("uninstall") + 1 :]:
+                if arg.startswith(("-", "/")):
+                    continue
+                for old in target.glob(f"{arg}-*.dist-info"):
+                    shutil.rmtree(old)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        # "with-extra" pulls in a transitive package no plugin declares.
+        if "with-extra" in cmd:
+            put("with-extra", "1.0")
+            put("transitive", "3.0")
         # "shared<2" resolves to 1.5, "shared>=2" to 2.0, "name==x" to x.
         for arg in cmd:
             if arg.startswith("shared"):
@@ -316,3 +327,17 @@ def test_a_reinstall_whose_pip_fails_midway_restores_the_old_versions(
 
     assert fake_pip() == ["shared-1.5.dist-info"]
     assert tree(installer.plugins_dir) == ["demo", "demo/plugin.json", "demo/plugin.py"]
+
+
+@pytest.mark.unit
+def test_undoing_a_reinstall_removes_transitive_packages_it_added(installer, tmp_path, fake_pip):
+    reinstall_with_upgrade(installer, tmp_path, "with-extra")
+    assert fake_pip() == [
+        "shared-2.0.dist-info",
+        "transitive-3.0.dist-info",
+        "with-extra-1.0.dist-info",
+    ]
+
+    installer.rollback_install("demo")
+
+    assert fake_pip() == ["shared-1.5.dist-info"]
