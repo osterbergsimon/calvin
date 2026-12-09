@@ -7,7 +7,8 @@
     :title="title"
     size="sm"
     close-label="Back to the month"
-    initial-focus=".day-sheet__event"
+    :initial-focus="initialFocus"
+    scroll-body
     @update:model-value="emit('update:modelValue', $event)"
     @close="emit('close')"
   >
@@ -18,6 +19,7 @@
           type="button"
           class="day-sheet__event"
           data-native-activation
+          :data-event-key="`${event.id}-${event.start}`"
           @click="emit('select', event)"
         >
           <span
@@ -42,6 +44,8 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   date: { type: Date, default: null },
   events: { type: Array, default: () => [] },
+  // The row to focus when the list reopens; "" (or a gone row) = the first.
+  focusKey: { type: String, default: "" },
 });
 const emit = defineEmits(["update:modelValue", "close", "select"]);
 
@@ -53,6 +57,9 @@ const title = computed(() =>
     : ""
 );
 const count = computed(() => `${props.events.length} event${props.events.length === 1 ? "" : "s"}`);
+const initialFocus = computed(() =>
+  props.focusKey ? `[data-event-key=${JSON.stringify(props.focusKey)}]` : ".day-sheet__event"
+);
 const whenOf = event => (event.all_day ? "All day" : formatEventStartTime(event) || "");
 </script>
 
@@ -112,5 +119,15 @@ const whenOf = event => (event.all_day ? "All day" : formatEventStartTime(event)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+</style>
+
+<style>
+/* The sheet is rendered inside its dashboard region, whose stacking contexts sit
+   under the clock bar (--z-sticky): the dialog's own layer cannot leave them, so
+   the bar painted over the title and the close control. While the list is open,
+   the boxes around it rise above the bar. Not scoped: they are other components'. */
+#app :has(.day-sheet__list):not(.dialog-overlay, .dialog-overlay *) {
+  z-index: calc(var(--z-sticky) + 1);
 }
 </style>

@@ -35,6 +35,7 @@ export const useCalendarStore = defineStore("calendar", () => {
   const selectedEvent = ref(null); // Currently selected/expanded event
   const selectedDate = ref(null); // The actual date that was selected (for multi-day events)
   const dayEvents = ref([]); // All events for the expanded day
+  const dayListOpen = ref(false); // A day's "+N more" list is open (calvin-5f30)
   const showAllDayEvents = ref(false); // Flag to show all events' details when expanding "today"
 
   const clearError = () => {
@@ -575,6 +576,7 @@ export const useCalendarStore = defineStore("calendar", () => {
     selectedDate,
     dayEvents,
     showAllDayEvents,
+    dayListOpen,
     fetchEvents,
     getEventsForSource,
     fetchSources,

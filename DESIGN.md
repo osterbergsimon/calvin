@@ -241,8 +241,11 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
   panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
-  focus to the count. The region's saved view mode is not touched. Gallery `?section=day-sheet` (and
-  `&state=long`): open, with an all-day event and a long title; the month-busy gallery adds the count focused.
+  focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
+  list scrolls (`Dialog` `scrollBody`); coming back from a panel focuses the row that was opened. The sheet sits
+  above the clock bar, and the mapped month keys do nothing while it is open. Gallery `?section=day-sheet` (and
+  `&state=long`, `&state=many`): open, with an all-day event, a long title and a scrolling 12-event day; the
+  month-busy gallery adds the count focused.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
   the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
@@ -607,3 +610,7 @@ specs mock every API route.
   region's saved view mode (and every screen showing it) for a peek. The 24×24 hit area is a pseudo-element, never a
   taller line, so PR #458/#460 density is unchanged. A control that needs Enter or Space for itself opts out of
   `KeyboardHandler` and the calendar's key handler with `data-native-activation`.
+- 2026-12-09 — CLV-570 review: a dialog rendered inside a dashboard region is trapped in the region's stacking
+  context, under the clock bar, whatever its `z-index`. The day list raises the boxes around it while open
+  (`#app :has(.day-sheet__list)`) and does not teleport, so it still turns with a flipped panel and hides with its
+  screen. A dialog with a long list sets `scrollBody`, so its title and close control never scroll away.

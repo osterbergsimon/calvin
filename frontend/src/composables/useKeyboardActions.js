@@ -453,6 +453,8 @@ export function useKeyboardActions() {
       // Note: Navigation preserves the selected event and keeps the modal open
       case "calendar_next":
       case "calendar_next_month": // Legacy name for backward compatibility
+        // The month must not move behind a day's open list (calvin-5f30).
+        if (calendarStore.dayListOpen) break;
         if (modeStore.currentMode === modeStore.MODES.CALENDAR || activeRegionKindIs("calendar")) {
           // Preserve selected event before navigation (modal stays open)
           const preservedEvent = calendarStore.selectedEvent;
@@ -494,6 +496,8 @@ export function useKeyboardActions() {
         break;
       case "calendar_prev":
       case "calendar_prev_month": // Legacy name for backward compatibility
+        // The month must not move behind a day's open list (calvin-5f30).
+        if (calendarStore.dayListOpen) break;
         if (modeStore.currentMode === modeStore.MODES.CALENDAR || activeRegionKindIs("calendar")) {
           // Preserve selected event before navigation (modal stays open)
           const preservedEvent = calendarStore.selectedEvent;

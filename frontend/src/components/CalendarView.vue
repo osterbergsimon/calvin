@@ -292,6 +292,7 @@
       :model-value="!!dayDate"
       :date="dayDate"
       :events="dayEvents"
+      :focus-key="openedKey"
       @update:model-value="value => !value && closeDay()"
       @select="openEventFromDay"
     />
@@ -1444,12 +1445,15 @@ const selectEvent = (event, dayDate) => {
 };
 
 // The day a "+N more" opened (calvin-5f30). Picking an event from its list shows
-// the event's panel; closing the panel returns to the list (`resumeDay`).
+// the event's panel; closing the panel returns to the list (`resumeDay`), on the
+// row that was opened (`openedKey`).
 const dayDate = ref(null);
+const openedKey = ref("");
 let resumeDay = null;
 const dayEvents = computed(() => (dayDate.value ? getEventsForDate(dayDate.value) : []));
 const dayLabel = date => date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 const openDay = date => {
+  openedKey.value = "";
   dayDate.value = new Date(date);
 };
 const closeDay = () => {
@@ -1457,11 +1461,28 @@ const closeDay = () => {
   resumeDay = null;
 };
 const openEventFromDay = event => {
+  openedKey.value = `${event.id}-${event.start}`;
   resumeDay = dayDate.value;
   const date = dayDate.value;
   dayDate.value = null;
   selectEvent(event, date);
 };
+
+// The panel can also be closed from outside (the mapped calendar_collapse key
+// clears the store), which must not leave a return to the list behind.
+watch(
+  () => calendarStore.selectedEvent,
+  event => {
+    if (!event) resumeDay = null;
+  }
+);
+// The mapped month keys stand down while the list is open (useKeyboardActions).
+watch(dayDate, date => {
+  calendarStore.dayListOpen = !!date;
+});
+onUnmounted(() => {
+  if (dayDate.value) calendarStore.dayListOpen = false;
+});
 
 const closeEventDetail = () => {
   calendarStore.clearSelectedEvent();

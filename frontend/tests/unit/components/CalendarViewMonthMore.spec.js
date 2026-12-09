@@ -158,4 +158,57 @@ describe("CalendarView month '+N more' opens the day", () => {
     expect(useCalendarStore().selectedEvent).toBeNull();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
+
+  const openRow = async (day, index) => {
+    await day.find(".month-more-count").trigger("click");
+    await flushPromises();
+    document.querySelectorAll(".day-sheet__event")[index].click();
+    await flushPromises();
+  };
+  const escapePanel = async () => {
+    w.vm.$el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+  };
+
+  // The mapped calendar_collapse key clears the store directly, not through the panel.
+  it("forgets the return to the list when something else closes the panel", async () => {
+    const day = await mountMonth();
+    await openRow(day, 1);
+    const cal = useCalendarStore();
+    cal.clearSelectedEvent();
+    await flushPromises();
+    cal.selectEvent(cal.events[0], new Date(2026, 6, 15));
+    await flushPromises();
+    await escapePanel();
+    expect(cal.selectedEvent).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("puts focus back on the row that was opened, and on the first row for a new open", async () => {
+    const day = await mountMonth();
+    await openRow(day, 1);
+    await escapePanel();
+    const rows = () => document.querySelectorAll(".day-sheet__event");
+    expect(document.activeElement).toBe(rows()[1]);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+    await day.find(".month-more-count").trigger("click");
+    await flushPromises();
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it("tells the store while the list is open, so the mapped month keys can stand down", async () => {
+    const day = await mountMonth();
+    const cal = useCalendarStore();
+    await day.find(".month-more-count").trigger("click");
+    await flushPromises();
+    expect(cal.dayListOpen).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+    expect(cal.dayListOpen).toBe(false);
+    await day.find(".month-more-count").trigger("click");
+    await flushPromises();
+    w.unmount();
+    expect(cal.dayListOpen).toBe(false);
+  });
 });

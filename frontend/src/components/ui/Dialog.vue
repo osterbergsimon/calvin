@@ -16,6 +16,7 @@
         :class="{
           'dialog--sm': size === 'sm',
           'dialog--wide': wide,
+          'dialog--scroll-body': scrollBody,
           'dialog--full': size === 'full',
           'dialog--bleed': size === 'full' && bleed,
         }"
@@ -227,6 +228,8 @@ const props = defineProps({
   closeLabel: { type: String, default: "Close" },
   // Blur the scrim behind a large editor sheet (Full effects only).
   scrimBlur: { type: Boolean, default: false },
+  // A long list: the header stays put and only the body scrolls.
+  scrollBody: { type: Boolean, default: false },
   // Optional selector for the control that should take focus first.
   initialFocus: { type: String, default: "" },
 });
@@ -404,6 +407,16 @@ onBeforeUnmount(() => {
 /* A short confirm. */
 .dialog--sm {
   width: min(24rem, 100%);
+}
+
+.dialog--scroll-body {
+  overflow: hidden;
+}
+
+.dialog--scroll-body .dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--gap-3);
 }
 
 /* The full-size editor sheet: as large as the space above the OSK allows,

@@ -412,3 +412,60 @@ describe("KeyboardHandler leaves native activation to opted-in buttons (calvin-5
     wrapper.unmount();
   });
 });
+
+// calvin-5f30: the opt-out sits after capture mode and the combo tracking.
+describe("KeyboardHandler opt-out does not hide keys from capture or the combo", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const enterOn = (target, type = "keydown") =>
+    target.dispatchEvent(
+      new KeyboardEvent(type, { code: "Enter", key: "Enter", bubbles: true, cancelable: true })
+    );
+
+  it("lets a settings remap capture Enter from an opted-in control", async () => {
+    const { useKeyboardStore } = await import("@/stores/keyboard");
+    const wrapper = await mountCombo();
+    const store = useKeyboardStore();
+    store.captureActive = true;
+    const handled = vi.spyOn(store, "handleCaptureKey").mockImplementation(() => {});
+    const button = document.body.appendChild(document.createElement("button"));
+    button.setAttribute("data-native-activation", "");
+    enterOn(button);
+    expect(handled).toHaveBeenCalledWith("KEY_ENTER");
+    store.captureActive = false;
+    button.remove();
+    wrapper.unmount();
+  });
+
+  it("counts Enter on an opted-in control towards the reboot combo", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({});
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          rebootComboKey1: "KEY_ENTER",
+          rebootComboKey2: "KEY_7",
+          rebootComboDuration: 1000,
+        }),
+      })
+    );
+    const wrapper = mount(KeyboardHandler, { global: { stubs: { NotificationSystem: true } } });
+    await flushPromises();
+    const button = document.body.appendChild(document.createElement("button"));
+    button.setAttribute("data-native-activation", "");
+    enterOn(button);
+    press("Digit7");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(post).toHaveBeenCalledWith("/system/reboot");
+    enterOn(button, "keyup");
+    release("Digit7");
+    button.remove();
+    wrapper.unmount();
+    post.mockRestore();
+  });
+});

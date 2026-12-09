@@ -1,7 +1,8 @@
 <!-- Dev-only: /ui-gallery.html?section=day-sheet. What a month day's "+N more"
      opens (calvin-5f30): the day's full list in the shared Dialog, open, with
      five events and an all-day one. `?state=long` adds the longest title
-     the list has to clip. Fixed data. -->
+     the list has to clip; `?state=many` a 12-event day, whose
+     list scrolls under the fixed header. Fixed data. -->
 <template>
   <div
     class="day-sheet-gallery"
@@ -46,6 +47,9 @@ const events = [
   ev("d", "Dinner", 18, { color: "#8a3a2b" }),
   ...(params.get("state") === "long"
     ? [ev("e", "A very long title that has to be clipped by the list rather than wrap", 20)]
+    : []),
+  ...(params.get("state") === "many"
+    ? Array.from({ length: 7 }, (_, i) => ev(`m${i}`, `Errand ${i + 1}`, 19 + Math.floor((i * 5) / 7)))
     : []),
 ];
 </script>

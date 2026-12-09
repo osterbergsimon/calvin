@@ -27,14 +27,12 @@ const EVENTS = Array.from({ length: 5 }, (_, i) =>
   timed(`a${i}`, `Busy day event ${i + 1}`, 23, 8 + i * 2)
 );
 
-async function openMonth(page) {
+async function openMonth(page, events = EVENTS) {
   const screens = structuredClone(sampleConfig.dashboardScreens);
   screens.screens[0].layout.regions[0].view = { mode: "month", rolling: false };
   await page.clock.setFixedTime(NOW);
   await installApiMock(page, { config: { holidaysCountry: "SE", dashboardScreens: screens } });
-  await page.route("**/api/calendar/events**", route =>
-    route.fulfill({ json: { events: EVENTS } })
-  );
+  await page.route("**/api/calendar/events**", route => route.fulfill({ json: { events } }));
   await page.goto(`/?kiosk=${KIOSK_ID}`);
   await expect(page.locator(".calendar-day.red-day").first()).toBeVisible();
 }
@@ -87,42 +85,76 @@ test.describe("800x480 touch wall", () => {
     await expect(page.getByRole("dialog", { name: /23 December/ })).toBeVisible();
   });
 
-  test("the hit area is at least 24x24 and the line keeps its height", async ({
-    page,
-    browserName,
-  }) => {
+  test("the hit area is at least 24x24 and the line keeps its height", async ({ page }) => {
     await openMonth(page);
     const more = moreOf(page);
     const m = await more.boundingBox();
     expect(m.height, "the count's own line stays the dense 12px").toBeLessThanOrEqual(16);
-    // Every engine: the pseudo-element that carries the hit area is 24x24 at least.
     const pseudo = await more.evaluate(el => {
       const cs = getComputedStyle(el, "::after");
       return [parseFloat(cs.width), parseFloat(cs.height)];
     });
     expect(pseudo[0]).toBeGreaterThanOrEqual(24);
     expect(pseudo[1]).toBeGreaterThanOrEqual(24);
-    // Hit-testing the corners is checked in Chromium; WebKit's elementFromPoint
-    // paints this size container's header differently and CI cannot show why.
-    test.skip(browserName === "webkit", "pseudo-element hit-testing differs in WebKit");
+    // Real taps at the corners of a 22x22 box around the count, in both engines:
+    // what the wall's WebKit does with a finger, not what elementFromPoint says.
     const cx = m.x + m.width / 2;
     const cy = m.y + m.height / 2;
-    const hits = await more.evaluate(
-      (el, [x, y]) =>
-        [
-          [x - 11, y - 11],
-          [x + 11, y - 11],
-          [x - 11, y + 11],
-          [x + 11, y + 11],
-        ].map(([px, py]) => el.contains(document.elementFromPoint(px, py))),
-      [cx, cy]
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    for (const [dx, dy] of [
+      [-11, -11],
+      [11, -11],
+      [-11, 11],
+      [11, 11],
+    ]) {
+      await page.touchscreen.tap(cx + dx, cy + dy);
+      await expect(dialog, `a tap at ${dx},${dy} from the centre opens the day`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
+
+  // Design review: on a busy day the clock bar painted over the sheet's title and
+  // close control, and the whole sheet scrolled them away.
+  test("a 12-event day keeps its title and close control in view", async ({ page }) => {
+    const many = Array.from({ length: 12 }, (_, i) => timed(`m${i}`, `Many ${i + 1}`, 23, 7 + i));
+    await openMonth(page, many);
+    await moreOf(page).tap();
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    await expect(dialog).toBeVisible();
+    const title = dialog.getByRole("heading", { name: /23 December/ });
+    const close = dialog.getByRole("button", { name: "Back to the month" });
+    // Hit-testing skips inert boxes, and the clock bar behind a dialog is inert:
+    // lift that so the test sees what is painted on top.
+    const onTop = locator =>
+      locator.evaluate(el => {
+        document.querySelectorAll("[inert]").forEach(n => n.removeAttribute("inert"));
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+    expect(await onTop(title), "the title is painted above the clock bar").toBe(true);
+    expect(await onTop(close), "the close control is painted above the clock bar").toBe(true);
+    const before = await title.boundingBox();
+    const last = dialog.locator(".day-sheet__event").last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    expect((await title.boundingBox()).y, "the header stays while the list scrolls").toBeCloseTo(
+      before.y,
+      0
     );
-    expect(hits, "all four corners of a 22x22 box around the count hit the button").toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect(await dialog.evaluate(el => el.scrollTop)).toBe(0);
+    await close.tap();
+    await expect(dialog).toBeHidden();
+  });
+
+  test("coming back from an event focuses the row that was opened", async ({ page }) => {
+    await openMonth(page);
+    await moreOf(page).tap();
+    const row = page.getByRole("button", { name: /Busy day event 3/ });
+    await row.tap();
+    await expect(page.locator(".event-detail-panel")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(row).toBeFocused();
   });
 });
 

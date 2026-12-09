@@ -319,6 +319,15 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
         return [d.getFullYear(), d.getMonth(), d.getDate()];
       };
 
+      // calvin-5f30: the month must not move behind a day's open list.
+      it.each(["calendar_next", "calendar_prev", "generic_next", "generic_prev"])(
+        "%s does nothing while a day's list is open",
+        action => {
+          useCalendarStore().dayListOpen = true;
+          expect(shiftFrom(new Date(2026, 9, 15), action)).toEqual([2026, 9, 15]);
+        }
+      );
+
       it("Jan 31 -> next month is February, not March", () => {
         expect(shiftFrom(new Date(2026, 0, 31), "calendar_next")).toEqual([2026, 1, 28]);
       });
