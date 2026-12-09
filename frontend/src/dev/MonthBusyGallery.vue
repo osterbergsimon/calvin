@@ -1,7 +1,7 @@
 <!-- Dev-only: /ui-gallery.html?section=month-busy. A busy day's month cell
      (calvin-jua6): the number's line carries "+N more", the list keeps one
      readable title, and a holiday's name stays under the number. The cells are
-     stand-ins at the measured sizes of a real month cell (800x480: 59px of header, 45px tall; 1280x800: 114 x 110px) and at a wide size;
+     stand-ins at the measured sizes of a real month cell (800x480: about 76 x 58px, header on one line, list 28px; 1280x800: 114 x 110px) and at a wide size;
      the rows, the count and the name are the real components. Fixed data. -->
 <template>
   <div
@@ -102,10 +102,21 @@ const CELLS = [
     narrow: true,
     hidden: 2,
   }),
+  cell("wall-narrow-focus", "Narrow wall cell, row focused (1px ring, clear of the title)", {
+    narrow: true,
+    hidden: 2,
+    focused: "a",
+  }),
   cell("wall-narrow-today", "Narrow wall cell, today (bordered, list 14px)", {
     narrow: true,
     hidden: 2,
     today: true,
+  }),
+  cell("wall-narrow-today-focus", "Narrow wall cell, today, row focused", {
+    narrow: true,
+    hidden: 2,
+    today: true,
+    focused: "a",
   }),
   cell("w1280", "1280 cell, busy ordinary day", { w1280: true, hidden: 2 }),
   cell("w1280-holiday", "1280 cell, busy holiday: name in full under the number", {
@@ -167,9 +178,9 @@ const CELLS = [
   flex-direction: column;
   gap: 0.15rem;
   box-sizing: border-box;
-  width: 70.6px;
-  height: 45px;
-  padding: 0.2rem 0.3rem 0;
+  width: 76px;
+  height: 58px;
+  padding: 0.2rem 0.3rem 0.3rem;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);

@@ -104,16 +104,18 @@ const handleFocus = () => emit("focus", props.event, props.date);
 }
 
 /* A list shorter than the row (a wall cell whose header wraps leaves about 16px,
-   a bordered today cell 14px) would clip it: the row gives up its touch height,
-   its border and its padding and takes the line the list has, so the whole
-   title shows. The list is a size container, so this follows the room the cell
-   has and not a screen size. */
+   a bordered today cell 14px) would clip it: the row gives up its minimum
+   height, its border and its padding and takes the list's whole height (the
+   cell's tap target), with a line tall enough (1.2) for the descenders, since
+   the title clips its overflow for the ellipsis. The list is a size container,
+   so this follows the room the cell has and not a screen size. */
 @container mv-timed (height < 24px) {
   .timed-event {
+    height: 100cqh;
     min-height: 0;
     padding-block: 0;
     border-block-width: 0;
-    line-height: 1;
+    line-height: 1.2;
   }
 }
 
@@ -201,6 +203,29 @@ const handleFocus = () => emit("focus", props.event, props.date);
   .timed-event:focus.selected::after,
   .timed-event.focused.selected::after {
     border-color: Canvas;
+  }
+}
+
+/* A squeezed row (list under 24px) shows its focus as a 1px ring: the 2px one
+   would sit on the title. Below the focus rules above, so it wins. */
+@container mv-timed (height < 24px) {
+  .timed-event:focus,
+  .timed-event.focused {
+    outline-width: 1px;
+    outline-offset: -1px;
+  }
+}
+
+/* A squeezed row's focus in forced colours: the 4px Highlight band would cover
+   the title, so a 1px outline and the row's inline-start border show it. */
+@media (forced-colors: active) {
+  @container mv-timed (height < 24px) {
+    .timed-event:focus,
+    .timed-event.focused {
+      outline-width: 1px;
+      outline-offset: -1px;
+      border-inline-start-color: Highlight;
+    }
   }
 }
 </style>

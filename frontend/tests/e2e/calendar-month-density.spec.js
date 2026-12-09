@@ -62,6 +62,12 @@ const measureCells = page =>
             shown: rows.length,
             hidden: more ? Number(more.textContent.match(/\d+/)[0]) : 0,
             rowH: rows[0]?.height ?? 0,
+            // The title clips its overflow for the ellipsis: a line shorter
+            // than its glyphs cuts the descenders (g, j, p, q, y).
+            titleCut: Math.max(
+              0,
+              ...[...c.querySelectorAll(".timed-title")].map(t => t.scrollHeight - t.clientHeight)
+            ),
             spare: last ? box.bottom - last.bottom : box.height,
             overflow: last ? last.bottom - box.bottom : 0,
           };
@@ -70,13 +76,15 @@ const measureCells = page =>
   );
 
 // The count follows a ResizeObserver, which settles over a frame or two (more on
-// WebKit): read the cells again until two reads agree.
+// WebKit): read the cells again until four reads 100ms apart agree. A test that
+// waits for a particular state asserts it with expect.poll instead.
 async function settledCells(page) {
   let last = JSON.stringify(await measureCells(page));
-  for (let i = 0; i < 40; i++) {
+  let same = 0;
+  for (let i = 0; i < 60 && same < 3; i++) {
     await page.waitForTimeout(100);
     const now = JSON.stringify(await measureCells(page));
-    if (now === last) break;
+    same = now === last ? same + 1 : 0;
     last = now;
   }
   return JSON.parse(last);
@@ -95,6 +103,7 @@ function checkDensity(cells) {
       c.clip,
       `day ${c.day}: its last row ends ${c.clip}px below its list`
     ).toBeLessThanOrEqual(0.5);
+    expect(c.titleCut, `day ${c.day}: its title keeps its descenders`).toBeLessThanOrEqual(0);
     if (c.hidden > 0) {
       // No room left for one more row (plus its 2px gap and the cell's padding).
       expect(c.spare, `day ${c.day}: ${c.hidden} hidden above ${c.spare}px free`).toBeLessThan(
@@ -183,10 +192,75 @@ test.describe("a month that is all holidays", () => {
     await page.goto(`/?kiosk=${KIOSK_ID}`);
     await expect(page.locator(".calendar-day.red-day").first()).toBeVisible();
     await expect(page.locator(".calendar-weeks .timed-event").first()).toBeVisible();
+    // The count follows the cell's height over several frames (WebKit shows a
+    // clipped row on the way): wait for the state, not for a quiet moment.
+    const day10 = async () => (await measureCells(page)).flat().find(c => c.day === 10);
+    await expect
+      .poll(async () => {
+        const c = await day10();
+        return c.shown > 1 && c.clip <= 0.5;
+      })
+      .toBe(true);
     const cells = (await settledCells(page)).flat();
     const busy = cells.find(c => c.day === 10);
     expect(busy.shown + busy.hidden).toBe(6);
     expect(busy.shown, "a roomy cell shows more than the one starting row").toBeGreaterThan(1);
     for (const c of cells) expect(c.clip, `day ${c.day}`).toBeLessThanOrEqual(0.5);
+  });
+});
+
+// calvin-fi4p m2: the gallery's fixed 66x58 cells give a list of 16px (14px for
+// today) whatever the font, so these fail before the fix on any machine, which
+// the 760/800 viewports above only do where the header happens to wrap.
+test.describe("the gallery's narrow wall cells", () => {
+  for (const scheme of ["light", "dark"]) {
+    test(`row and title fit the list, the focus ring clears the title (${scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/ui-gallery.html?section=month-busy");
+      const ids = [
+        "wall-narrow",
+        "wall-narrow-today",
+        "wall-narrow-focus",
+        "wall-narrow-today-focus",
+      ];
+      await expect(page.locator(`[data-test="gallery-month-busy-${ids[0]}"]`)).toBeVisible();
+      for (const id of ids) {
+        const m = await page.evaluate(id => {
+          const item = document.querySelector(`[data-test="gallery-month-busy-${id}"]`);
+          const list = item.querySelector(".month-busy-gallery__timed").getBoundingClientRect();
+          const row = item.querySelector(".timed-event");
+          const r = row.getBoundingClientRect();
+          const t = item.querySelector(".timed-title");
+          return {
+            listH: list.height,
+            rowH: r.height,
+            over: r.bottom - list.bottom,
+            titleCut: t.scrollHeight - t.clientHeight,
+            ring: parseFloat(getComputedStyle(row).outlineWidth) || 0,
+            focused: row.matches(":focus, .focused"),
+          };
+        }, id);
+        expect(m.listH, id).toBeLessThan(24);
+        expect(m.over, `${id}: row ends inside its list`).toBeLessThanOrEqual(0.5);
+        expect(m.rowH, `${id}: the row takes the list's height`).toBeGreaterThanOrEqual(
+          m.listH - 0.5
+        );
+        expect(m.titleCut, `${id}: the title keeps its descenders`).toBeLessThanOrEqual(0);
+        if (m.focused) expect(m.ring, `${id}: a 1px ring`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
+  test("forced colours: a focused squeezed row keeps a thin ring", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.goto("/ui-gallery.html?section=month-busy");
+    const row = page
+      .locator(`[data-test="gallery-month-busy-wall-narrow-focus"]`)
+      .locator(".timed-event");
+    await expect(row).toBeVisible();
+    const ring = await row.evaluate(e => parseFloat(getComputedStyle(e).outlineWidth));
+    expect(ring, "the Highlight band is no thicker than 1px").toBeLessThanOrEqual(1);
   });
 });
