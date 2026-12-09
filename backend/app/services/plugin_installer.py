@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,7 @@ from app.services.validation import (
     validate_plugin_type,
     validate_zip_structure,
 )
+from app.utils.git_refs import validate_git_branch
 
 
 def _is_within(base: Path, target: Path) -> bool:
@@ -60,16 +62,44 @@ VERSIONS_FILE = ".package-versions.json"
 ORIGIN_KINDS = ("catalog", "github", "local", "zip")
 
 
+# The only repo address an origin may name: a GitHub repo, rebuilt as
+# ``plugin_catalog.github_origin`` writes it (no credentials, path or query).
+_GITHUB_REPO_RE = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
+
+
+def _github_repo(repo: Any) -> str | None:
+    match = _GITHUB_REPO_RE.fullmatch(repo) if isinstance(repo, str) else None
+    if match is None or any(set(part) == {"."} for part in match.groups()):
+        return None
+    return repo
+
+
+def _branch(ref: Any) -> str | None:
+    if not isinstance(ref, str) or not ref:
+        return None
+    try:
+        return validate_git_branch(ref)
+    except ValueError:
+        return None
+
+
 def read_origin(value: Any) -> dict[str, str | None] | None:
-    """A stored ``_installed_from`` record, or None for anything else."""
+    """A stored ``_installed_from`` record, or None for anything else.
+
+    A restored backup's record is read as-is from its manifest, so nothing in it
+    is trusted: ``repo`` is kept only as a plain GitHub repo address for
+    ``catalog`` and ``github`` (else the record is dropped), ``ref`` only as a
+    valid branch name, and ``local`` and ``zip`` keep neither.
+    """
     if not isinstance(value, dict) or value.get("kind") not in ORIGIN_KINDS:
         return None
-    repo, ref = value.get("repo"), value.get("ref")
-    return {
-        "kind": value["kind"],
-        "repo": repo if isinstance(repo, str) else None,
-        "ref": ref if isinstance(ref, str) else None,
-    }
+    kind = value["kind"]
+    if kind in ("local", "zip"):
+        return {"kind": kind, "repo": None, "ref": None}
+    repo = _github_repo(value.get("repo"))
+    if repo is None:
+        return None
+    return {"kind": kind, "repo": repo, "ref": _branch(value.get("ref"))}
 
 
 def _package_name(requirement: str) -> str:

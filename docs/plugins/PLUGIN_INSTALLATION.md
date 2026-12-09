@@ -201,8 +201,11 @@ curl -X DELETE "http://localhost:8000/api/plugins/installed/{plugin_id}"
   before Calvin recorded it (or copied in by hand). `kind` is `catalog` (the
   `main` or `master` branch of the configured catalog repository), `github` (any
   other repository or branch), `local` (a folder, dev mode) or `zip` (an upload).
-  `repo` and `ref` are set for `catalog` and `github` only. A backup restore
-  keeps the record. Themes carry neither this nor `error_message`.
+  `repo` and `ref` are set for `catalog` and `github` only: `repo` is always
+  `https://github.com/<owner>/<repo>` and `ref` a branch name or `null`. A backup
+  restore keeps the record only in that shape (one whose `repo` is anything else
+  reads as `null`). `GET /api/plugins/installed/{plugin_id}` carries the same
+  field. Themes carry neither this nor `error_message`.
 - `error_message`: why the plugin cannot load or was kept off, or `null`.
 
 ### Checking the catalog

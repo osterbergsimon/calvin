@@ -613,6 +613,7 @@ async def get_installed_plugin(plugin_id: str):
     manifest = plugin_installer.get_plugin_manifest(plugin_id)
     if not manifest:
         raise HTTPException(status_code=404, detail=f"Plugin {plugin_id} not found")
+    manifest["installed_from"] = read_origin(manifest.pop("_installed_from", None))
     return manifest
 
 
