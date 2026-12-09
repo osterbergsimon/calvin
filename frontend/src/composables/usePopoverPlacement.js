@@ -25,8 +25,31 @@ import { ref } from "vue";
  * min-width to the trigger (for menus that should be at least as wide as their pill).
  * `bottomInset` reserves space at the bottom of the viewport — the on-screen
  * keyboard publishes its height as `--osk-height`, so a popover never opens
- * underneath it.
+ * underneath it. While that space is reserved, a trigger behind the keyboard is
+ * treated as sitting at its top edge, and when neither side has `minHeight` of
+ * room the popover covers its trigger instead of running under the keyboard.
  */
+
+/** The on-screen keyboard's height in px (0 while hidden), for `bottomInset`. */
+export const oskHeight = () => {
+  if (typeof window === "undefined") return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--osk-height");
+  return Number.parseFloat(raw) || 0;
+};
+
+/**
+ * Calls `callback` when the on-screen keyboard may have appeared or hidden: it
+ * changes --osk-height without resizing the window. Returns the stop function.
+ */
+export function watchOskHeight(callback) {
+  if (typeof MutationObserver !== "function") return () => {};
+  const observer = new MutationObserver(() => callback());
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["style", "class"],
+  });
+  return () => observer.disconnect();
+}
 export function usePopoverPlacement({
   minHeight = 160,
   flipThreshold = 240,
@@ -52,14 +75,26 @@ export function usePopoverPlacement({
     const el = t && "value" in t ? t.value : t;
     if (!el || typeof el.getBoundingClientRect !== "function") return;
     const r = el.getBoundingClientRect();
-    const viewportBottom = window.innerHeight - inset();
-    const spaceBelow = viewportBottom - r.bottom - margin;
-    const spaceAbove = r.top - margin;
-    const up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
+    const reserved = inset();
+    const viewportBottom = window.innerHeight - reserved;
+    // A trigger behind the keyboard anchors at the keyboard's top edge.
+    const top = reserved ? Math.min(r.top, viewportBottom) : r.top;
+    const bottom = reserved ? Math.min(r.bottom, viewportBottom) : r.bottom;
+    const spaceBelow = viewportBottom - bottom - margin;
+    const spaceAbove = top - margin;
+    let up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
+    const room = Math.round(up ? spaceAbove : spaceBelow);
+    // No side has room above the keyboard: sit on it and cover the trigger.
+    const cover = reserved > 0 && room < minHeight;
+    if (cover) up = true;
     openUp.value = up;
     const style = {
       position: "fixed",
-      maxHeight: `${Math.max(minHeight, Math.round(up ? spaceAbove : spaceBelow))}px`,
+      maxHeight: `${
+        cover
+          ? Math.round(Math.min(minHeight, viewportBottom - gap - margin))
+          : Math.max(minHeight, room)
+      }px`,
     };
     // Right-aligned to the trigger (the original in-flow `right: 0` anchor). A
     // trigger near the left edge would push a wider panel off-screen, so then
@@ -72,9 +107,9 @@ export function usePopoverPlacement({
       style.right = `${Math.round(window.innerWidth - r.right)}px`;
     }
     if (up) {
-      style.bottom = `${Math.round(window.innerHeight - r.top + gap)}px`;
+      style.bottom = `${Math.round(window.innerHeight - (cover ? viewportBottom : top) + gap)}px`;
     } else {
-      style.top = `${Math.round(r.bottom + gap)}px`;
+      style.top = `${Math.round(bottom + gap)}px`;
     }
     if (matchTriggerWidth) style.minWidth = `${Math.round(r.width)}px`;
     // An unchanged placement writes nothing, so a re-place causes no re-render.
