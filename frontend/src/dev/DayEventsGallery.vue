@@ -49,7 +49,9 @@ const events = [
     ? [ev("e", "A very long title that has to be clipped by the list rather than wrap", 20)]
     : []),
   ...(params.get("state") === "many"
-    ? Array.from({ length: 7 }, (_, i) => ev(`m${i}`, `Errand ${i + 1}`, 19 + Math.floor((i * 5) / 7)))
+    ? Array.from({ length: 7 }, (_, i) =>
+        ev(`m${i}`, `Errand ${i + 1}`, 19 + Math.floor((i * 5) / 7))
+      )
     : []),
 ];
 </script>
