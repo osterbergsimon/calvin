@@ -202,10 +202,12 @@ A holiday is a red day number with its name, on the weekend tint; never a red ce
 status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1). Today keeps its border,
 tint and number colour; the name stays red. Days outside the month show nothing.
 
-- `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis, hidden
-  at phone width (the header's `title` keeps it). Week: up to two lines under the number, breaking at
+- `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
+  cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
+  the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
+  Hidden at phone width (the header's `title` keeps it). Week: up to two lines under the number, breaking at
   spaces only, also hidden at phone width. Day: one line beside the number in the day column header, at every
-  width (ellipsis, full name in `title`). The date header never carries it: there it shares a row with the
+  width (ellipsis, full name in `title`), in `--text-dense` on a phone so it is never larger than the number. The date header never carries it: there it shares a row with the
   controls and shrinks away on the wall, or adds a row on a phone when the answer arrives. Forced
   colours underline a holiday's number.
 - `HolidaySettings` — the Holidays and Region rows in Content › Calendar basics. Off is a country choice,
@@ -527,6 +529,9 @@ specs mock every API route.
   themes; on a phone each role's name sits above its Light and Dark codes.
 - 2026-12-08 — CLV-549: a `Popover` scrolls its initial focus target into view inside the panel, so focus is
   never below the fold (the theme picker opens on the theme in use).
+- 2026-12-09 — CLV-562: a narrow month cell (the 800×480 wall) puts the holiday name under the day number.
+  Events outrank the name: with timed events it keeps to one line. The phone day view's name uses
+  `--text-dense`.
 - 2026-12-09 — CLV-561 (calvin-azop): a Content source whose plugin can't start shows no switch and says so,
   instead of a switch that reads on. Rule: a control never shows a saved setting as what is happening when it
   is not.

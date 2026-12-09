@@ -15,11 +15,15 @@
       <h2 class="holidays-gallery__label">{{ item.label }}</h2>
       <div
         class="holidays-gallery__cell"
-        :class="[`holidays-gallery__cell--${item.layout}`, { 'is-today': item.today }]"
+        :class="[
+          `holidays-gallery__cell--${item.layout}`,
+          { 'is-today': item.today, 'is-narrow': item.narrow, 'has-events': item.events },
+        ]"
         :title="item.name"
       >
         <span class="holidays-gallery__number">25</span>
         <HolidayName :name="item.name" :layout="item.layout" />
+        <span v-if="item.events" class="holidays-gallery__event">18:00 Dinner</span>
       </div>
     </section>
 
@@ -59,6 +63,19 @@ const NAMES = [
   name("long", "Month cell, long name", "Second Day of Christmas"),
   name("two", "Month cell, two holidays", "National Foundation Day · Chuseok"),
   name("today", "Month cell, today", "Christmas Day", "month", true),
+  {
+    ...name("narrow", "Narrow month cell, name under the number", "Christmas Day"),
+    narrow: true,
+  },
+  {
+    ...name("narrow-long", "Narrow month cell, long name", "Day following Christmas Day"),
+    narrow: true,
+  },
+  {
+    ...name("narrow-events", "Narrow month cell on a day with events", "New Year's Eve"),
+    narrow: true,
+    events: true,
+  },
   name("week", "Week column", "Christmas Day", "week"),
   name("week-long", "Week column, long name", "Day following the Second Day of Christmas", "week"),
   name("day", "Day column header (every width)", "Second Day of Christmas", "day"),
@@ -131,6 +148,30 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--bg-1);
+}
+
+/* Month cells are the name's container, as the calendar's day header is. */
+.holidays-gallery__cell--month {
+  flex-wrap: wrap;
+  width: 11rem;
+  container: holiday-cell / inline-size;
+}
+
+.holidays-gallery__cell--month.is-narrow {
+  width: 4.375rem;
+  padding: var(--gap-1);
+}
+
+.holidays-gallery__cell.has-events {
+  --holiday-lines: 1;
+}
+
+.holidays-gallery__event {
+  flex: 0 0 100%;
+  overflow: hidden;
+  font-size: var(--text-dense);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .holidays-gallery__cell--day {
