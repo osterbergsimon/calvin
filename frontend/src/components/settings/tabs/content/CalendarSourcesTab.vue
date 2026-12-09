@@ -142,6 +142,7 @@ const rows = computed(() =>
       enabled: source.enabled !== false,
       running: instance.running,
       error: plugin.error_message || null,
+      loadError: plugin.error_message || null,
       summary: getInstanceSummary(plugin, instance),
       source,
       plugin,

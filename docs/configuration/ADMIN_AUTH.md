@@ -109,7 +109,11 @@ The screen going to sleep also ends the kiosk's sessions: the display agent
 reports it (`POST /api/kiosks/{id}/screen-sleep`, or `POST /api/screen-sleep` on
 an all-in-one kiosk), retrying a failed report a few times. The per-kiosk route
 accepts it only from an address that kiosk's own polls came from, and the local
-one only from loopback, so someone else on the network cannot sign a kiosk out; turning the display
+one only from loopback, so someone else on the network cannot sign a kiosk out.
+A paired screen proves itself with its own secret instead. An unpaired kiosk that
+reaches Calvin through a reverse proxy has neither, so its report is refused; the
+agent notes that once, does not retry, and the idle limit still applies. Turning
+the display
 off from Calvin does the same; and when a display timeout is set the idle limit is
 never longer than it. A restart of Calvin forgets a reported sleep, and the idle
 limit still applies. A display check started on the kiosk holds its session until
