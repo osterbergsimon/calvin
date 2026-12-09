@@ -458,6 +458,39 @@ def test_post_screen_sleep_without_a_kiosk_id_uses_the_local_endpoint(monkeypatc
     assert seen["url"] == "http://s:8000/api/screen-sleep"
 
 
+def test_pairing_while_the_screen_stays_off_re_arms_the_sleep_report(monkeypatch):
+    """A refusal is final only while unpaired: pairing must send the report."""
+    monkeypatch.setattr(agent, "now_in", lambda c: datetime(2026, 7, 11, 23, 0))  # always off
+    monkeypatch.setattr(agent, "apply_on", lambda on: "test")
+    monkeypatch.setattr(agent, "restart_kiosk_browsers", lambda: None)
+    states = iter(["unpaired", "paired", "paired"])
+    calls = []
+    monkeypatch.setattr(agent, "post_screen_sleep", lambda url: calls.append(url) or True)
+
+    class FakePairing:
+        state = "unknown"
+
+        def ensure_secret(self):
+            return False
+
+        def on_config(self, cfg, now, auth_sent=True):
+            self.state = "paired" if next(states) == "paired" else "pairing"
+            return False
+
+        def step(self, url):
+            return False
+
+    agent.run(
+        "http://x",
+        900,
+        fetch=lambda url: _cfg(),
+        sleep=lambda s: None,
+        iterations=3,
+        pairing=FakePairing(),
+    )
+    assert len(calls) == 2  # the refused one, then one after pairing
+
+
 def test_a_failed_screen_sleep_report_is_retried_a_few_times_then_dropped(monkeypatch):
     cfg = _cfg()
     monkeypatch.setattr(agent, "now_in", lambda c: datetime(2026, 7, 11, 23, 0))  # always off
@@ -476,6 +509,48 @@ def test_a_failed_screen_sleep_report_is_retried_a_few_times_then_dropped(monkey
     monkeypatch.setattr(agent, "post_screen_sleep", lambda url: calls.append(url) and False)
     agent.run("http://x", 900, fetch=lambda url: cfg, sleep=lambda s: None, iterations=20)
     assert len(calls) == agent.SCREEN_SLEEP_ATTEMPTS  # bounded
+
+
+def _refusing_opener(status, body):
+    class Opener:
+        @staticmethod
+        def urlopen(request, timeout=None):
+            raise urllib.error.HTTPError(
+                request.full_url, status, "refused", {}, io.BytesIO(json.dumps(body).encode())
+            )
+
+    return Opener
+
+
+@pytest.mark.parametrize(
+    "status, code", [(403, "kiosk_unverified"), (401, "kiosk_unpaired")]
+)
+def test_a_refused_unpaired_screen_sleep_report_is_final_and_noted_once(
+    monkeypatch, status, code
+):
+    """calvin-03us: retrying cannot change the answer, and it is not a failure."""
+    monkeypatch.setenv("CALVIN_KIOSK_ID", "hall-1")
+    monkeypatch.setattr(agent, "_noted_sleep_refusal", False, raising=False)
+    lines = []
+    monkeypatch.setattr(agent, "log", lines.append)
+    opener = _refusing_opener(status, {"detail": {"code": code}})
+
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is True
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is True
+
+    assert len(lines) == 1
+    assert "Pair" in lines[0]
+    assert "failed" not in lines[0]
+
+
+def test_an_unexplained_403_on_a_screen_sleep_report_is_still_a_failure(monkeypatch):
+    monkeypatch.setenv("CALVIN_KIOSK_ID", "hall-1")
+    lines = []
+    monkeypatch.setattr(agent, "log", lines.append)
+    opener = _refusing_opener(403, {"detail": "blocked by a proxy rule"})
+
+    assert agent.post_screen_sleep("http://s:8000", opener=opener) is False
+    assert "report failed" in lines[0]
 
 
 def test_main_uses_default_refresh_unless_overridden(monkeypatch):

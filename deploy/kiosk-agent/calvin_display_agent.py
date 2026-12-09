@@ -1841,6 +1841,12 @@ def post_display_check(backend_url, payload, *, kiosk_id=None, opener=None):
 # often briefly unreachable exactly when a screen goes to sleep.
 SCREEN_SLEEP_ATTEMPTS = 5
 
+# The server's answers for "I cannot tell that this report is from that screen":
+# an unpaired screen behind a reverse proxy, or one that must be paired first.
+# Asking again cannot change them (calvin-03us).
+_SLEEP_REFUSALS = ("kiosk_unverified", "kiosk_unpaired")
+_noted_sleep_refusal = False
+
 
 def post_screen_sleep(backend_url, *, opener=None):
     """Tell the server this kiosk's screen went to sleep (calvin-q4o8).
@@ -1848,7 +1854,9 @@ def post_screen_sleep(backend_url, *, opener=None):
     The server then ends the kiosk's admin sessions, so a signed-in Settings page
     does not wait on the screen for the next visitor. A kiosk with an id reports
     to its own route; the all-in-one display (no id) to the local one. Never raises.
+    True means there is nothing left to retry: accepted, or refused for good.
     """
+    global _noted_sleep_refusal
     kiosk_id = os.environ.get("CALVIN_KIOSK_ID", "").strip()
     base = backend_url.rstrip("/")
     if kiosk_id:
@@ -1860,6 +1868,18 @@ def post_screen_sleep(backend_url, *, opener=None):
         with _request(url, data=b"", method="POST", opener=opener) as response:
             return 200 <= getattr(response, "status", 200) < 300
     except (OSError, ValueError) as e:
+        if (
+            isinstance(e, urllib.error.HTTPError)
+            and _http_error_code(e) in _SLEEP_REFUSALS
+        ):
+            if not _noted_sleep_refusal:
+                _noted_sleep_refusal = True
+                log(
+                    "screen sleep: not reported, the server cannot verify this "
+                    "screen. Pair it in Settings > Screens; until then a sign-in "
+                    "here ends by its idle limit."
+                )
+            return True
         log(f"screen sleep: report failed ({e})")
         return False
 
@@ -3240,6 +3260,7 @@ def run(
             # reconciled: no pairing trouble may skip turning the display on or
             # off for this poll (review M1). It is isolated from the loop for the
             # same reason; only the exception class is logged (never a secret).
+            was_paired = pairing.state == "paired"
             try:
                 # An "unpaired" answer counts only when the request it answers
                 # actually carried the bearer (review M2).
@@ -3278,6 +3299,9 @@ def run(
             if prev != last:
                 log(f"display -> {'ON' if last else 'OFF'}")
                 sleep_attempts = SCREEN_SLEEP_ATTEMPTS if last is False else 0
+            elif last is False and not was_paired and pairing.state == "paired":
+                # A report refused while unpaired can be accepted now.
+                sleep_attempts = SCREEN_SLEEP_ATTEMPTS
             if sleep_attempts > 0 and last is False:
                 sleep_attempts = 0 if post_screen_sleep(backend_url) else sleep_attempts - 1
             secs = seconds_to_next_boundary(cfg, now)
