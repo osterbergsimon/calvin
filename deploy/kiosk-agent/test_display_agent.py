@@ -458,6 +458,39 @@ def test_post_screen_sleep_without_a_kiosk_id_uses_the_local_endpoint(monkeypatc
     assert seen["url"] == "http://s:8000/api/screen-sleep"
 
 
+def test_pairing_while_the_screen_stays_off_re_arms_the_sleep_report(monkeypatch):
+    """A refusal is final only while unpaired: pairing must send the report."""
+    monkeypatch.setattr(agent, "now_in", lambda c: datetime(2026, 7, 11, 23, 0))  # always off
+    monkeypatch.setattr(agent, "apply_on", lambda on: "test")
+    monkeypatch.setattr(agent, "restart_kiosk_browsers", lambda: None)
+    states = iter(["unpaired", "paired", "paired"])
+    calls = []
+    monkeypatch.setattr(agent, "post_screen_sleep", lambda url: calls.append(url) or True)
+
+    class FakePairing:
+        state = "unknown"
+
+        def ensure_secret(self):
+            return False
+
+        def on_config(self, cfg, now, auth_sent=True):
+            self.state = "paired" if next(states) == "paired" else "pairing"
+            return False
+
+        def step(self, url):
+            return False
+
+    agent.run(
+        "http://x",
+        900,
+        fetch=lambda url: _cfg(),
+        sleep=lambda s: None,
+        iterations=3,
+        pairing=FakePairing(),
+    )
+    assert len(calls) == 2  # the refused one, then one after pairing
+
+
 def test_a_failed_screen_sleep_report_is_retried_a_few_times_then_dropped(monkeypatch):
     cfg = _cfg()
     monkeypatch.setattr(agent, "now_in", lambda c: datetime(2026, 7, 11, 23, 0))  # always off

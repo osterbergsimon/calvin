@@ -3260,6 +3260,7 @@ def run(
             # reconciled: no pairing trouble may skip turning the display on or
             # off for this poll (review M1). It is isolated from the loop for the
             # same reason; only the exception class is logged (never a secret).
+            was_paired = pairing.state == "paired"
             try:
                 # An "unpaired" answer counts only when the request it answers
                 # actually carried the bearer (review M2).
@@ -3298,6 +3299,9 @@ def run(
             if prev != last:
                 log(f"display -> {'ON' if last else 'OFF'}")
                 sleep_attempts = SCREEN_SLEEP_ATTEMPTS if last is False else 0
+            elif last is False and not was_paired and pairing.state == "paired":
+                # A report refused while unpaired can be accepted now.
+                sleep_attempts = SCREEN_SLEEP_ATTEMPTS
             if sleep_attempts > 0 and last is False:
                 sleep_attempts = 0 if post_screen_sleep(backend_url) else sleep_attempts - 1
             secs = seconds_to_next_boundary(cfg, now)
