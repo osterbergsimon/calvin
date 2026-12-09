@@ -2207,19 +2207,13 @@ onActivated(() => {
   container: holiday-cell / inline-size;
 }
 /* A wrapped name must not push the day's first event out of a wall cell: with
-   events to show the name keeps to one line, and a holiday gives up its bottom padding and gap, and in a narrow cell the number
-   sits on a tight line. */
+   events to show the name keeps to one line, and a holiday gives up its bottom
+   padding. */
 .calendar-weeks .calendar-day.red-day {
   padding-bottom: 0;
-  gap: 0;
 }
 .calendar-weeks .calendar-day:has(.timed-event, .event-overflow-indicator) {
   --holiday-lines: 1;
-}
-@container holiday-cell (width < 100px) {
-  .calendar-weeks .calendar-day.red-day .day-number {
-    line-height: 1.1;
-  }
 }
 .calendar-weeks .calendar-day .day-number {
   font-family: var(--font-data);

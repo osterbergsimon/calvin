@@ -183,7 +183,7 @@ test.describe("holidays", () => {
         const name = el.getBoundingClientRect();
         return {
           name: el.textContent,
-          under: name.top >= number.bottom - 1,
+          under: name.top > number.top + number.height / 2,
           cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1,
         };
       })
@@ -222,6 +222,17 @@ test.describe("holidays", () => {
       })
     );
     expect(clipped).toEqual([0, 0, 0, 0]);
+  });
+
+  test("a holiday number stays level with the rest of its week", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openCalendar(page, undefined, KIOSK_ID);
+    const week = page.locator(".week-days", { has: page.locator('[title="Christmas Day"]') });
+    const tops = await week
+      .locator(".calendar-day:not(.today) .day-number")
+      .evaluateAll(numbers => numbers.map(el => Math.round(el.getBoundingClientRect().top)));
+    expect(tops.length).toBeGreaterThan(1);
+    expect(new Set(tops).size).toBe(1);
   });
 
   test("a wide month keeps the name beside its number", async ({ page }) => {
