@@ -22,7 +22,8 @@ const timed = (id, title, day, hour) => ({
   color: "#275f86",
 });
 
-// 23 is an ordinary day, 25 is a holiday: both carry three timed events.
+// 23 is an ordinary day, 25 is a holiday: both carry more timed events than any
+// of the sizes below fits (calvin-49ev: Auto now fits every row a cell has room for).
 const EVENTS = [
   timed("a1", "Lunch with Maria", 23, 9),
   timed("a2", "Dentist", 23, 13),
@@ -30,10 +31,13 @@ const EVENTS = [
   timed("b1", "Christmas lunch", 25, 12),
   timed("b2", "Carols", 25, 15),
   timed("b3", "Dinner", 25, 18),
+  ...Array.from({ length: 9 }, (_, i) => timed(`a${i + 4}`, `Extra ${i + 1}`, 23, 6 + i)),
+  ...Array.from({ length: 9 }, (_, i) => timed(`b${i + 4}`, `Extra ${i + 1}`, 25, 6 + i)),
   // Single and double digit dates, with and without a holiday, for the phone rows.
   timed("c1", "One", 9, 9),
   timed("c2", "Two", 9, 13),
   timed("c3", "Three", 9, 18),
+  ...Array.from({ length: 9 }, (_, i) => timed(`c${i + 4}`, `Extra ${i + 1}`, 9, 4 + i)),
   timed("d1", "One", 15, 9),
   timed("d2", "Two", 15, 13),
   timed("d3", "Three", 15, 18),
@@ -110,7 +114,7 @@ for (const [label, day] of [
     }
     // Shown plus hidden is everything the day has.
     const hidden = Number((await more.innerText()).match(/\d+/)[0]);
-    expect((await rows.count()) + hidden).toBe(3);
+    expect((await rows.count()) + hidden).toBe(12);
   });
 }
 
