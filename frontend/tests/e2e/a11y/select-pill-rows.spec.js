@@ -65,7 +65,12 @@ const painted = async page => {
       const data = ctx.getImageData(x, y, width, height).data;
       const label = [];
       for (let i = 0; i < data.length; i += 4) label.push([data[i], data[i + 1], data[i + 2]]);
-      return { fill: rgb(bitmap.width - 12, middle), edge: rgb(2, middle), corner: rgb(x, y), label };
+      return {
+        fill: rgb(bitmap.width - 12, middle),
+        edge: rgb(2, middle),
+        corner: rgb(x, y),
+        label,
+      };
     },
     [shot, at]
   );
