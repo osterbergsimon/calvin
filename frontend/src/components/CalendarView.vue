@@ -2360,10 +2360,6 @@ onActivated(() => {
   min-height: 0;
   overflow: hidden;
   align-content: flex-start;
-  /* The rows stay in a layer of their own under the day's header, whose "+N
-     more" hit area reaches into the first row (calvin-5f30). */
-  position: relative;
-  isolation: isolate;
   /* CalendarTimedEvent drops its time when the cell is too narrow for a title. */
   container: mv-timed / size;
 }

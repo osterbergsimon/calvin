@@ -98,8 +98,9 @@ test.describe("800x480 touch wall", () => {
     expect(pseudo[1]).toBeGreaterThanOrEqual(24);
     // Real taps at the corners of a 22x22 box around the count, in both engines:
     // what the wall's WebKit does with a finger, not what elementFromPoint says.
-    const cx = m.x + m.width / 2;
-    const cy = m.y + m.height / 2;
+    // The box is read again for each corner, after the fonts are in: the month
+    // can still settle after the first paint, and a stale box taps a row.
+    await page.evaluate(() => document.fonts.ready);
     const dialog = page.getByRole("dialog", { name: /23 December/ });
     for (const [dx, dy] of [
       [-11, -11],
@@ -107,18 +108,13 @@ test.describe("800x480 touch wall", () => {
       [-11, 11],
       [11, 11],
     ]) {
-      const under = await page.evaluate(
-        ([x, y]) => {
-          const el = document.elementFromPoint(x, y);
-          const r = el.getBoundingClientRect();
-          return `${el.tagName}.${el.className} y=${r.y} h=${r.height}`;
-        },
-        [cx + dx, cy + dy]
-      );
-      await page.touchscreen.tap(cx + dx, cy + dy);
+      const box = await more.boundingBox();
+      const x = box.x + box.width / 2 + dx;
+      const y = box.y + box.height / 2 + dy;
+      await page.touchscreen.tap(x, y);
       await expect(
         dialog,
-        `a tap at ${dx},${dy} from the centre (${cx},${cy}; on ${under}) opens the day`
+        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day`
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
