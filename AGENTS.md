@@ -26,10 +26,16 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   or `CALVIN_PLUGINS_DIR`, and skips without one. A skipped contract test is not a pass; say so.
 - Frontend: `npm run lint`, `npx prettier --check "src/**/*.{js,jsx,vue,json,css}"`,
   `npm run type-check`, `npx vitest run`, `npm run build` (its postbuild step enforces the bundle budget).
+  CI's pre-commit runs Prettier on `frontend/tests/**` too, not only `src/**`; check both.
 - After an API schema change, run `npm run gen:api` and commit `frontend/src/api/types.ts`
   (CI fails if it is stale). The generated file is not hand-edited.
-- UI change: `npm run test:e2e:a11y`. Docs change: `mkdocs build --strict` (command in CONTRIBUTING.md).
-  `scripts/` change: `cd scripts && bats tests/` (needs bats).
+- UI change: `npm run test:e2e:a11y`. Docs change: `mkdocs build --strict` (command in
+  CONTRIBUTING.md). It needs `uv sync --extra docs` in `backend/` first, which Orca's worktree
+  setup does not install; run `uv run --directory backend -- mkdocs build --strict
+  --config-file <repo>/mkdocs.yml`.
+- `scripts/` change: `cd scripts && bats tests/` (needs bats). systemd unescapes backslashes
+  inside a quoted `ExecStart`; the unit simulations in `scripts/tests` do not, so test escapes
+  on a real unit or by hand.
 - Before opening a PR: `scripts/check-commit-attribution.sh origin/develop..HEAD`.
 
 **Do not run.**
@@ -41,8 +47,17 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   `reboot-calvin.sh` and `restart-calvin-services.sh` change or reboot the host.
   Run their bats tests only.
 
+**Host storage.** Build output, archive copies, scratch venvs and caches go on
+`/mnt/storage/build-cache/calvin` (shared caches in `/mnt/storage/cache`), never on `/home`.
+
 **Playwright.** The e2e suite starts a Vite dev server on port 5173. Set
 `E2E_PORT=<free port>` so parallel runs do not clash, and run one e2e project at a time.
+Local runs need `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright`: the repo's Playwright 1.57
+wants chromium-1200, while the environment default path holds chromium-1217, which does not
+match. design-shots run from the repo root needs
+`DESIGN_SHOTS_PLAYWRIGHT='npx --prefix frontend --no-install playwright'`.
+The Desktop E2E CI job sits near its 20-minute cap (calvin-645g): a cancelled run with no
+failed test hit that cap, not a failure.
 
 **Private data.** Never read, print or commit `data/`, `backend/data/` (DB, images, plugins,
 `kiosk-signing.key`, `setup-code.txt`), `docker/.env`, `.env*`, `.beads/` or `.dolt/`.
