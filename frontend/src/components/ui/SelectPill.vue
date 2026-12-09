@@ -467,11 +467,15 @@ onUnmounted(removeListeners);
 
 /* Forced colours drops backgrounds and shadows: the chosen row is a Highlight
    fill, the keyboard's row an inset outline (in the fill's own text colour when
-   it is also the chosen row). */
+   it is also the chosen row). The chosen row opts out of the browser's
+   adjustment, which would lay a Canvas plate behind its label, so it also drops
+   the theme-coloured bar and ring itself. */
 @media (forced-colors: active) {
   .pill__opt[aria-selected="true"] {
+    forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+    box-shadow: none;
   }
   .pill__opt--active {
     outline: 2px solid CanvasText;
@@ -479,6 +483,7 @@ onUnmounted(removeListeners);
   }
   .pill__opt--active[aria-selected="true"] {
     outline-color: HighlightText;
+    box-shadow: none;
   }
 }
 </style>

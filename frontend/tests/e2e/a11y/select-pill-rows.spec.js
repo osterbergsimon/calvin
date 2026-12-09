@@ -31,6 +31,50 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+/**
+ * What the chosen row actually paints, which computed styles cannot show:
+ * Chromium's forced colours lays a Canvas plate behind text. Returns the fill
+ * (the row's empty right side), the corner of the label's box, a pixel on the
+ * leading edge, and the best contrast of any label pixel against the fill.
+ */
+const painted = async page => {
+  const row = page.locator('.pill__opt[aria-selected="true"]');
+  const at = await row.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return {
+      x: Math.ceil(text.left - box.left) + 1,
+      y: Math.ceil(text.top - box.top) + 1,
+      width: Math.floor(text.width) - 2,
+      height: Math.floor(text.height) - 2,
+    };
+  });
+  const shot = (await row.screenshot()).toString("base64");
+  const pixels = await page.evaluate(
+    async ([png, { x, y, width, height }]) => {
+      const bitmap = await createImageBitmap(
+        await (await fetch(`data:image/png;base64,${png}`)).blob()
+      );
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      const rgb = (px, py) => Array.from(ctx.getImageData(px, py, 1, 1).data).slice(0, 3);
+      const middle = Math.floor(bitmap.height / 2);
+      const data = ctx.getImageData(x, y, width, height).data;
+      const label = [];
+      for (let i = 0; i < data.length; i += 4) label.push([data[i], data[i + 1], data[i + 2]]);
+      return { fill: rgb(bitmap.width - 12, middle), edge: rgb(2, middle), corner: rgb(x, y), label };
+    },
+    [shot, at]
+  );
+  return {
+    ...pixels,
+    inkContrast: Math.max(...pixels.label.map(p => contrast(p, pixels.fill))),
+  };
+};
+
 /** Painted styles of the panel, the keyboard row and the chosen row. */
 const rows = page =>
   page.evaluate(() => {
@@ -129,6 +173,15 @@ for (const { name, size } of SIZES) {
         expect(r.active.outline).toBe("solid 2px");
         expect(r.active.outlineColor).not.toBe(r.panel.background);
         expect(r.plain.outline).not.toBe("solid 2px");
+      });
+
+      test("the chosen row's label is painted on the fill, not on a plate", async ({ page }) => {
+        await page.emulateMedia({ forcedColors: "active", colorScheme: mode });
+        await open(page, { state: "apart", theme: "calvin", mode });
+        const paint = await painted(page);
+        expect(paint.corner, "no plate behind the label").toEqual(paint.fill);
+        expect(paint.inkContrast, "the label shows on the fill").toBeGreaterThanOrEqual(4.5);
+        expect(paint.edge, "no theme-coloured bar on the system fill").toEqual(paint.fill);
       });
 
       test("a row that is both keeps its outline readable on the fill", async ({ page }) => {
