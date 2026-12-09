@@ -9,8 +9,10 @@
 defineProps({
   // Two holidays on one date arrive already joined.
   name: { type: String, required: true },
-  // "month": one line beside the day number. "week": up to two lines under it.
-  // Neither shows at phone width. "day": one line beside the number, always.
+  // "month": one line beside the day number, or up to two under it in a narrow
+  // cell (the parent is the `holiday-cell` container). "week": up to two lines
+  // under it. Neither shows at phone width. "day": one line beside the number,
+  // always.
   layout: { type: String, default: "month", validator: v => ["month", "week", "day"].includes(v) },
 });
 </script>
@@ -60,12 +62,35 @@ defineProps({
   text-overflow: ellipsis;
 }
 
+/* A narrow month cell (about 110px, less its padding): the name takes the
+   line under the number. Tight leading keeps an event row on the wall. */
+@container holiday-cell (width < 100px) {
+  .holiday-name--month {
+    flex: 0 0 100%;
+    margin-left: 0;
+    line-height: 1.1;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    /* The cell lowers this to 1 when the day has events to show. */
+    -webkit-line-clamp: var(--holiday-lines, 2);
+    line-clamp: var(--holiday-lines, 2);
+    overflow-wrap: normal;
+    hyphens: manual;
+  }
+}
+
 /* Phone month and week cells are too narrow for a name: the red number marks
    the day, and the header's title keeps the name. */
 @media (--bp-phone) {
   .holiday-name--month,
   .holiday-name--week {
     display: none;
+  }
+
+  /* The label never outweighs the phone's smaller day number. */
+  .holiday-name--day {
+    font-size: var(--text-dense);
   }
 }
 </style>
