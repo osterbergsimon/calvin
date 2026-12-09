@@ -169,7 +169,12 @@ const scrollActiveIntoView = () => {
 
 // The path is fixed at dispatch, so it holds even if the key is redrawn by its
 // own tap.
-const onKeyboard = e => e.composedPath().some(el => el.classList?.contains("calvin-osk"));
+// The floating Keyboard button counts as the keyboard: it brings the keyboard
+// back for the search field, so the list stays open.
+const onKeyboard = e =>
+  e
+    .composedPath()
+    .some(el => el.classList?.contains("calvin-osk") || el.classList?.contains("osk-open"));
 let pressedKeyboard = false;
 const onPointerDown = e => {
   pressedKeyboard = onKeyboard(e);
