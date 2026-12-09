@@ -93,6 +93,18 @@ const onKeyDown = async event => {
     return;
   }
 
+  // Enter and Space on a button that opts in are the browser's own click (a month
+  // day's "+N more"): a key mapped to an action must not swallow them.
+  if (
+    (event.code === "Enter" ||
+      event.code === "Space" ||
+      event.key === "Enter" ||
+      event.key === " ") &&
+    event.target?.closest?.("[data-native-activation]")
+  ) {
+    return;
+  }
+
   const keyCode = normalizeKeyCode(event);
 
   // Capture mode (settings remap): swallow the key, bind it, dispatch nothing.

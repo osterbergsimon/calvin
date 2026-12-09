@@ -372,3 +372,43 @@ describe("KeyboardHandler reboot combo (CLV-9 §7)", () => {
     wrapper.unmount();
   });
 });
+
+describe("KeyboardHandler leaves native activation to opted-in buttons (calvin-5f30)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not swallow Enter or Space on a data-native-activation control, even when mapped", async () => {
+    const { useKeyboardStore } = await import("@/stores/keyboard");
+    stubComboConfig();
+    const wrapper = mount(KeyboardHandler, {
+      global: {
+        stubs: {
+          NotificationSystem: { template: "<div />", methods: { showKeyboardFeedback() {} } },
+        },
+      },
+    });
+    await flushPromises();
+    const store = useKeyboardStore();
+    store.mappings = { KEY_ENTER: "calendar_next", KEY_SPACE: "calendar_next" };
+    const button = document.createElement("button");
+    button.setAttribute("data-native-activation", "");
+    document.body.appendChild(button);
+    const plain = document.createElement("div");
+    document.body.appendChild(plain);
+    for (const [code, target, prevented] of [
+      ["Enter", button, false],
+      ["Space", button, false],
+      ["Enter", plain, true],
+    ]) {
+      const ev = new KeyboardEvent("keydown", { code, key: code, bubbles: true, cancelable: true });
+      target.dispatchEvent(ev);
+      await flushPromises();
+      expect(ev.defaultPrevented).toBe(prevented);
+      window.dispatchEvent(new KeyboardEvent("keyup", { code, key: code }));
+    }
+    button.remove();
+    plain.remove();
+    wrapper.unmount();
+  });
+});
