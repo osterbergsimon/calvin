@@ -250,6 +250,14 @@ plugin's own message is never drawn. The empty and failure keys (`empty_text`, `
 (calvin-phkx, PR #443). The photo comes through Calvin's cached plugin image
 route (`ServicePlugin.fetch_image`), never from the plugin's own server.
 
+### Content source rows
+
+[SourceList](frontend/src/components/settings/specialized/SourceList.vue), gallery
+`/ui-gallery.html?section=sources`: on, off, can't start (reason folded and open), left off by sealed mode. A
+source whose plugin can't start has no switch and is not dimmed; an `err` note says "Couldn't start, so it's
+off. The source is kept." and "What went wrong" holds the reason. Sealed mode's reason is itself the note
+(`warn`). The saved on/off setting is never written by these states.
+
 ### Screens settings
 
 [ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
@@ -519,3 +527,6 @@ specs mock every API route.
   themes; on a phone each role's name sits above its Light and Dark codes.
 - 2026-12-08 — CLV-549: a `Popover` scrolls its initial focus target into view inside the panel, so focus is
   never below the fold (the theme picker opens on the theme in use).
+- 2026-12-09 — CLV-561 (calvin-azop): a Content source whose plugin can't start shows no switch and says so,
+  instead of a switch that reads on. Rule: a control never shows a saved setting as what is happening when it
+  is not.

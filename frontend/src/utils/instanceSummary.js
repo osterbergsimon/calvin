@@ -49,6 +49,8 @@ export const buildSourceRow = (plugin, instance, extra = {}) => ({
   enabled: instance.enabled !== false,
   running: instance.running,
   error: plugin.error_message || instance.error_message || null,
+  // Set when the plugin itself can't start; `enabled` stays the saved setting.
+  loadError: plugin.error_message || null,
   summary: getInstanceSummary(plugin, instance),
   instance,
   plugin,
