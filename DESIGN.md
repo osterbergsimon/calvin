@@ -139,6 +139,18 @@ a clock bar gets no weights: it is a statusbar layout.
 
 ## Components
 
+### Plugins and the Calvin version
+
+- `PluginCard` (`frontend/src/components/settings/specialized/PluginCard.vue`) — a state is one sentence
+  on the card it is about, an `InlineNote` under the meta line: neutral when a newer version needs a newer
+  Calvin, warn when the add-on is off for that reason, err when it couldn't start (with a closed "What went
+  wrong"). A card that did not load has no switch, keeps Uninstall and is not dimmed (the note must stay
+  readable). "Update Calvin" shows only when a newer Calvin would help.
+- Catalog and repository rows (`PluginInstaller.vue`) — an entry this Calvin can't run keeps its row,
+  disables Install (secondary, no orange), and says why in a neutral `InlineNote` tied to the button with
+  `aria-describedby`.
+- Gallery: `/ui-gallery.html?section=plugin-compat` (`PluginCompatGallery.vue`).
+
 ### Calendar and shared blocks
 
 - `CalendarEventItem` (`frontend/src/components/CalendarEventItem.vue`) — event chip in the week/agenda
@@ -542,6 +554,7 @@ specs mock every API route.
   themes; on a phone each role's name sits above its Light and Dark codes.
 - 2026-12-08 — CLV-549: a `Popover` scrolls its initial focus target into view inside the panel, so focus is
   never below the fold (the theme picker opens on the theme in use).
+- 2026-12-08 — CLV-552: plugin cards and catalog rows say the required Calvin version in one `InlineNote`; no new token or component.
 - 2026-12-09 — CLV-562: a narrow month cell (the 800×480 wall) puts the holiday name under the day number.
   Events outrank the name: with timed events it keeps to one line. The phone day view's name uses
   `--text-dense`.

@@ -108,9 +108,13 @@ RUN mkdir -p /var/lib/calvin/db /var/lib/calvin/images /var/lib/calvin/plugins
 # app.__version__ when a develop build has no release version.
 ARG CALVIN_VERSION=
 ARG CALVIN_GIT_SHA=
+# "develop" marks a development image, which meets every plugin's
+# requirements.calvin (app/plugins/compat.py). Empty for a release (v*) image.
+ARG CALVIN_CHANNEL=
 
 ENV CALVIN_DATA_DIR=/var/lib/calvin \
     CALVIN_VERSION=${CALVIN_VERSION} \
+    CALVIN_CHANNEL=${CALVIN_CHANNEL} \
     CALVIN_GIT_SHA=${CALVIN_GIT_SHA} \
     KIOSK_BUNDLE_DIR=/app/kiosk-bundle \
     CALVIN_PORT=8000 \

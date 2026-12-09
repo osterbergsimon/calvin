@@ -10,6 +10,7 @@ import UiGallery from "./UiGallery.vue";
 import ScreensEditorsGallery from "./ScreensEditorsGallery.vue";
 import ThemeEditorGallery from "./ThemeEditorGallery.vue";
 import HolidaysGallery from "./HolidaysGallery.vue";
+import PluginCompatGallery from "./PluginCompatGallery.vue";
 import SourcesGallery from "./SourcesGallery.vue";
 import OskSelectGallery from "./OskSelectGallery.vue";
 import MonthBusyGallery from "./MonthBusyGallery.vue";
@@ -27,6 +28,7 @@ const router = createRouter({
 const sections = {
   screens: ScreensEditorsGallery,
   holidays: HolidaysGallery,
+  "plugin-compat": PluginCompatGallery,
   "month-busy": MonthBusyGallery,
   sources: SourcesGallery,
   "osk-select": OskSelectGallery,

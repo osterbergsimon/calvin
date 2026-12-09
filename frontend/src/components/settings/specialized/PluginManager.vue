@@ -48,6 +48,8 @@
         :upload-success="uploadSuccess"
         :latest-version="(latestVersions || {})[plugin.id] || ''"
         :updating="updatingPlugin === plugin.id"
+        :blocked-update="blockedUpdates[plugin.id] || null"
+        @open-updates="emit('open-updates')"
         @toggle-expand="handleToggleExpand"
         @toggle-enabled="handleToggleEnabled"
         @uninstall="handleUninstall"
@@ -150,6 +152,11 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // plugin id -> newer catalog version this Calvin cannot run.
+  blockedUpdates: {
+    type: Object,
+    default: () => ({}),
+  },
 });
 
 const emit = defineEmits([
@@ -166,6 +173,7 @@ const emit = defineEmits([
   "add-source",
   "open-appearance",
   "update",
+  "open-updates",
   "upload",
 ]);
 
