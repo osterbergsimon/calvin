@@ -1175,10 +1175,13 @@ const monthWeeks = computed(() => {
 });
 
 // Watch one rendered day cell for the Auto row fit. The first `.mv-timed` cell
-// is representative: every row in the month grid shares the same height.
+// without a holiday name is representative: every row in the month grid shares
+// the same height, and a name takes some of its cell's.
 const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
-  const cell = calendarView.value?.querySelector?.(".calendar-weeks .mv-timed");
+  const cell = calendarView.value?.querySelector?.(
+    ".calendar-weeks .calendar-day:not(.red-day) .mv-timed"
+  );
   densityObserver?.disconnect();
   densityObserver = null;
   if (!cell) return;
@@ -1194,7 +1197,7 @@ const observeDensityCell = () => {
 };
 
 watch(
-  [isMonthView, monthWeeks, eventDensity],
+  [isMonthView, monthWeeks, eventDensity, holidayDays],
   async () => {
     if (!isMonthView.value) {
       densityObserver?.disconnect();
@@ -2170,6 +2173,7 @@ onActivated(() => {
   flex: 1;
   min-height: 0;
   border-bottom: 1px solid var(--line);
+  container: week-days / inline-size;
 }
 .week-days.has-spine {
   grid-template-columns: var(--spine-w) 1fr 1fr 1fr 1fr 1fr 1fr 1fr;
@@ -2198,9 +2202,31 @@ onActivated(() => {
   border-radius: var(--radius-control);
   background: var(--today-tint) !important;
 }
+/* The header measures the cell for HolidayName, which drops to its own line
+   when the cell is narrow. */
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;
   min-height: 0;
+  flex-wrap: wrap;
+  container: holiday-cell / inline-size;
+}
+/* A wrapped name must not push the day's first event out of a wall cell: with
+   events to show the name keeps to one line, and a holiday in a narrow cell
+   gives up its bottom padding. A cell cannot query its own width, so the row is
+   measured: seven cells whose headers fall under HolidayName's 100px (plus
+   their padding and border), and the week spine when shown. */
+@container week-days (width < calc(7 * (100px + 0.6rem + 1px))) {
+  .calendar-weeks .week-days:not(.has-spine) > .calendar-day.red-day {
+    padding-bottom: 0;
+  }
+}
+@container week-days (width < calc(7 * (100px + 0.6rem + 1px) + 1.6rem)) {
+  .calendar-weeks .week-days.has-spine > .calendar-day.red-day {
+    padding-bottom: 0;
+  }
+}
+.calendar-weeks .calendar-day:has(.timed-event, .event-overflow-indicator) {
+  --holiday-lines: 1;
 }
 .calendar-weeks .calendar-day .day-number {
   font-family: var(--font-data);

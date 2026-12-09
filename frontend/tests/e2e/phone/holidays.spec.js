@@ -37,6 +37,19 @@ async function openCalendar(page, view = { mode: "month", rolling: false }, kios
 const dayNamed = (page, name) => page.locator(`.calendar-day .day-header[title="${name}"]`);
 
 test.describe("holidays", () => {
+  test("only a narrow month cell gives up its bottom padding to a holiday", async ({ page }) => {
+    const padding = () =>
+      page
+        .locator(".calendar-weeks .calendar-day.red-day")
+        .first()
+        .evaluate(el => getComputedStyle(el).paddingBottom);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openCalendar(page, undefined, KIOSK_ID);
+    await expect.poll(padding).toBe("4.8px");
+    await page.setViewportSize({ width: 800, height: 480 });
+    await expect.poll(padding).toBe("0px");
+  });
+
   test("choosing the suggested country saves it", async ({ page, consoleErrors }) => {
     const api = await installApiMock(page, { config: { timezone: "Europe/Stockholm" } });
     await gotoSettings(page);
@@ -173,6 +186,87 @@ test.describe("holidays", () => {
       expect(holiday).toEqual(plain);
     });
   }
+
+  /** Where each visible month name sits, and whether any of it is cut off. */
+  const monthNames = page =>
+    page.locator(".calendar-day.red-day .day-header").evaluateAll(headers =>
+      headers.map(header => {
+        const number = header.querySelector(".day-number").getBoundingClientRect();
+        const el = header.querySelector(".holiday-name");
+        const name = el.getBoundingClientRect();
+        return {
+          name: el.textContent,
+          under: name.top > number.top + number.height / 2,
+          cut: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1,
+        };
+      })
+    );
+
+  test("the wall panel month puts the name under its number, readable", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openCalendar(page, undefined, KIOSK_ID);
+    const names = await monthNames(page);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter(n => !n.under)).toEqual([]);
+    // Only the longest name of the month may end in an ellipsis.
+    const cut = names.filter(n => n.cut && n.name !== "Second Day of Christmas");
+    expect(cut).toEqual([]);
+  });
+
+  test("a wrapped name leaves the day's first event whole", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await page.clock.setFixedTime(NOW);
+    await installApiMock(page, { config: holidayConfig({ mode: "month", rolling: false }) });
+    const events = [24, 25, 26, 31].map(day => ({
+      id: String(day),
+      title: "Family lunch",
+      source: "s",
+      start: `2026-12-${day}T10:00:00-08:00`,
+      end: `2026-12-${day}T11:00:00-08:00`,
+    }));
+    await page.route("**/api/calendar/events*", route => route.fulfill({ json: { events } }));
+    await page.goto(`/?kiosk=${KIOSK_ID}`);
+    const rows = page.locator(".calendar-day.red-day .timed-event");
+    await expect(rows).toHaveCount(4);
+    const clipped = await rows.evaluateAll(found =>
+      found.map(row => {
+        const list = row.parentElement.getBoundingClientRect();
+        return Math.max(0, Math.round(row.getBoundingClientRect().bottom - list.bottom));
+      })
+    );
+    expect(clipped).toEqual([0, 0, 0, 0]);
+  });
+
+  test("a holiday number stays level with the rest of its week", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openCalendar(page, undefined, KIOSK_ID);
+    const week = page.locator(".week-days", { has: page.locator('[title="Christmas Day"]') });
+    const tops = await week
+      .locator(".calendar-day:not(.today) .day-number")
+      .evaluateAll(numbers => numbers.map(el => Math.round(el.getBoundingClientRect().top)));
+    expect(tops.length).toBeGreaterThan(1);
+    expect(new Set(tops).size).toBe(1);
+  });
+
+  test("a wide month keeps the name beside its number", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openCalendar(page);
+    const names = await monthNames(page);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter(n => n.under)).toEqual([]);
+  });
+
+  test("a phone day view's name is no larger than its number", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.clock.setFixedTime(new Date("2026-12-26T20:00:00Z"));
+    await installApiMock(page, { config: holidayConfig({ mode: "day", rolling: false }) });
+    await page.goto("/");
+    const size = selector =>
+      page
+        .locator(`.day-view .day-header ${selector}`)
+        .evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(await size(".holiday-name")).toBeLessThanOrEqual(await size(".day-number"));
+  });
 
   test("forced colours still mark a holiday number", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
