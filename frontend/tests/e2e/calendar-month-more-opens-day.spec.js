@@ -98,43 +98,46 @@ test.describe("800x480 touch wall", () => {
     expect(pseudo[1]).toBeGreaterThanOrEqual(24);
     // Real taps at the corners of a 22x22 box around the count, in both engines:
     // what the wall's WebKit does with a finger, not what elementFromPoint says.
+    // The box is read again for each corner, after the fonts are in: the month
+    // can still settle after the first paint, and a stale box taps a row.
     await page.evaluate(() => document.fonts.ready);
-    const scope = ".calendar-weeks .calendar-day";
-    const variants = {
-      base: "",
-      noTransform: `${scope} .month-more-count::after{transform:none!important;top:calc(50% - 12px)!important;left:min(0px,calc(50% - 12px))!important}`,
-      headerBox: `${scope} .day-header{padding-bottom:5px!important;margin-bottom:-5px!important}`,
-      noContainer: `${scope} .day-header{container-type:normal!important}`,
-      listIsolate: `${scope} .mv-timed{position:relative!important;isolation:isolate!important}`,
-      listUnder: `${scope} .mv-timed{position:relative!important;z-index:0!important}`,
-      rowStatic: `${scope} .timed-event{position:static!important}`,
-      buttonTall: `${scope} .month-more-count{padding-block:6px!important;margin-block:-6px!important}`,
-    };
-    const report = [];
-    for (const [name, css] of Object.entries(variants)) {
-      const line = await more.evaluate((el, css) => {
-        const style = document.head.appendChild(document.createElement("style"));
-        style.textContent = css;
-        const r = el.getBoundingClientRect();
-        const cx = r.x + r.width / 2;
-        const cy = r.y + r.height / 2;
-        const hits = [
-          [-11, -11],
-          [11, -11],
-          [-11, 11],
-          [11, 11],
-          [0, 11],
-        ].map(([x, y]) => (el.contains(document.elementFromPoint(cx + x, cy + y)) ? 1 : 0));
-        const row = el
-          .closest(".calendar-day")
-          .querySelector(".timed-event")
-          .getBoundingClientRect();
-        style.remove();
-        return `${hits.join("")} cy=${cy.toFixed(2)} h=${r.height.toFixed(2)} row=${row.y.toFixed(2)}`;
-      }, css);
-      report.push(`VARIANT ${name} ${line}`);
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    for (const [dx, dy] of [
+      [-11, -11],
+      [11, -11],
+      [-11, 11],
+      [11, 11],
+    ]) {
+      const box = await more.boundingBox();
+      const x = box.x + box.width / 2 + dx;
+      const y = box.y + box.height / 2 + dy;
+      const probe = await more.evaluate(
+        (el, [px, py]) => {
+          const box = n => {
+            const r = n.getBoundingClientRect();
+            const cs = getComputedStyle(n);
+            return `${n.tagName}.${n.className.split(" ")[0]} y=${r.y.toFixed(2)} h=${r.height.toFixed(2)} pos=${cs.position} z=${cs.zIndex}`;
+          };
+          const after = getComputedStyle(el, "::after");
+          const day = el.closest(".calendar-day");
+          return [
+            `stack: ${document.elementsFromPoint(px, py).slice(0, 6).map(box).join(" | ")}`,
+            `header: ${box(el.parentElement)} button: ${box(el)}`,
+            `list: ${box(day.querySelector(".mv-timed"))}`,
+            `after: top=${after.top} h=${after.height} transform=${after.transform}`,
+            `at -1/-3px: ${[1, 3].map(d => box(document.elementFromPoint(px, py - d))).join(" | ")}`,
+          ].join("\n");
+        },
+        [x, y]
+      );
+      await page.touchscreen.tap(x, y);
+      await expect(
+        dialog,
+        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day\n${probe}`
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
     }
-    expect(report.join("\n")).toBe("");
   });
 
   // Design review: on a busy day the clock bar painted over the sheet's title and
