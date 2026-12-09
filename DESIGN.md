@@ -624,6 +624,7 @@ specs mock every API route.
   context, under the clock bar, whatever its `z-index`. The day list raises the boxes around it while open
   (`#app :has(.day-sheet__list)`) and does not teleport, so it still turns with a flipped panel and hides with its
   screen. A dialog with a long list sets `scrollBody`, so its title and close control never scroll away.
+  A pseudo-element hit area is placed without a `transform`: WebKit did not hit a translated one below its header.
 - 2026-12-09 — calvin-eo7n: a SelectPill's keyboard and chosen rows were `--bg-2`, invisible in light Calvin and in
   forced colours. New role token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
   in forced colours.
