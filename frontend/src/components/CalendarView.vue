@@ -163,6 +163,9 @@
                   >
                     <div class="day-header" :title="holidayName(day) || undefined">
                       <div class="day-number">{{ day.date.getDate() }}</div>
+                      <!-- On the number's line, not under the list: a wall cell has room
+                           for one event row, and a count below it was clipped. -->
+                      <MonthMoreCount v-if="day.hiddenCount > 0" :count="day.hiddenCount" />
                       <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
                     </div>
                     <div class="mv-timed">
@@ -177,13 +180,6 @@
                         @click="selectEvent"
                         @focus="() => setMonthFocus(item.focusKey)"
                       />
-                      <div
-                        v-if="day.hiddenCount > 0"
-                        class="event-overflow-indicator"
-                        :title="`${day.hiddenCount} more event${day.hiddenCount > 1 ? 's' : ''}`"
-                      >
-                        +{{ day.hiddenCount }} more
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -298,6 +294,7 @@ import CalendarEventItem from "./CalendarEventItem.vue";
 import CalendarRibbon from "./CalendarRibbon.vue";
 import CalendarTimedEvent from "./CalendarTimedEvent.vue";
 import HolidayName from "./HolidayName.vue";
+import MonthMoreCount from "./MonthMoreCount.vue";
 import { useHolidaysStore } from "../stores/holidays";
 import { buildMonthWeeks } from "../composables/useMonthLayout";
 import { autoVisibleEventCount, DEFAULT_EVENT_ROW_HEIGHT } from "@/utils/calendarDensity";
@@ -1174,27 +1171,44 @@ const monthWeeks = computed(() => {
   return result;
 });
 
-// Watch one rendered day cell for the Auto row fit. The first `.mv-timed` cell
-// is representative: every row in the month grid shares the same height.
+// Watch the rendered day cells for the Auto row fit. `.mv-timed` fills what the
+// day header leaves (flex: 1 1 0), so its height is the room for rows, not the
+// rows' own height. Every row of the grid shares one height, so the smallest
+// cell sets the count: a cell whose header runs long (a "+N more" under the
+// number on a phone) must still fit its rows. A holiday cell is left out, its
+// name takes lines of its own.
 const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
-  const cell = calendarView.value?.querySelector?.(".calendar-weeks .mv-timed");
+  const root = calendarView.value;
+  const cells = [
+    ...(root?.querySelectorAll?.(".calendar-weeks .calendar-day:not(.red-day) .mv-timed") ?? []),
+  ];
   densityObserver?.disconnect();
   densityObserver = null;
-  if (!cell) return;
-  densityObserver = new ResizeObserver(entries => {
-    const box = entries[0]?.contentRect;
-    if (!box || !(box.height > 0)) return;
-    measuredCellHeight.value = box.height;
-    const chip = cell.querySelector(".timed-event");
+  if (!cells.length) return;
+  // The observer reports every cell on observe() and on each resize: keep the
+  // latest height per cell and size to the smallest.
+  const heights = new Map();
+  const measure = entries => {
+    for (const entry of entries) {
+      const h = entry.contentRect?.height;
+      if (h > 0) heights.set(entry.target ?? cells[0], h);
+      else heights.delete(entry.target ?? cells[0]);
+    }
+    if (!heights.size) return;
+    // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
+    const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
+    measuredCellHeight.value = Math.min(...heights.values()) + gap;
+    const chip = root.querySelector(".calendar-weeks .timed-event");
     const rowHeight = chip?.offsetHeight || chip?.getBoundingClientRect?.().height || 0;
-    if (rowHeight > 0) measuredRowHeight.value = rowHeight;
-  });
-  densityObserver.observe(cell);
+    if (rowHeight > 0) measuredRowHeight.value = rowHeight + gap;
+  };
+  densityObserver = new ResizeObserver(measure);
+  for (const el of cells) densityObserver.observe(el);
 };
 
 watch(
-  [isMonthView, monthWeeks, eventDensity],
+  [isMonthView, monthWeeks, eventDensity, holidayDays],
   async () => {
     if (!isMonthView.value) {
       densityObserver?.disconnect();
@@ -2170,6 +2184,7 @@ onActivated(() => {
   flex: 1;
   min-height: 0;
   border-bottom: 1px solid var(--line);
+  container: week-days / inline-size;
 }
 .week-days.has-spine {
   grid-template-columns: var(--spine-w) 1fr 1fr 1fr 1fr 1fr 1fr 1fr;
@@ -2198,9 +2213,32 @@ onActivated(() => {
   border-radius: var(--radius-control);
   background: var(--today-tint) !important;
 }
+/* The header measures the cell for HolidayName, which drops to its own line
+   when the cell is narrow. */
 .calendar-weeks .calendar-day .day-header {
   margin-bottom: 0;
   min-height: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  container: holiday-cell / inline-size;
+}
+/* A wrapped name must not push the day's first event out of a wall cell: with
+   events to show the name keeps to one line, and a holiday in a narrow cell
+   gives up its bottom padding. A cell cannot query its own width, so the row is
+   measured: seven cells whose headers fall under HolidayName's 100px (plus
+   their padding and border), and the week spine when shown. */
+@container week-days (width < calc(7 * (100px + 0.6rem + 1px))) {
+  .calendar-weeks .week-days:not(.has-spine) > .calendar-day.red-day {
+    padding-bottom: 0;
+  }
+}
+@container week-days (width < calc(7 * (100px + 0.6rem + 1px) + 1.6rem)) {
+  .calendar-weeks .week-days.has-spine > .calendar-day.red-day {
+    padding-bottom: 0;
+  }
+}
+.calendar-weeks .calendar-day:has(.timed-event, .event-overflow-indicator) {
+  --holiday-lines: 1;
 }
 .calendar-weeks .calendar-day .day-number {
   font-family: var(--font-data);
@@ -2217,18 +2255,15 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  /* Fill the cell below its header: the density observer measures this box, so
+     it must be the room for rows, not the height of the rows it holds. */
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   align-content: flex-start;
-}
-.mv-timed .event-overflow-indicator {
-  text-align: left;
-  background: transparent;
-  padding: 0.05rem 0.1rem;
-  font-family: var(--font-data);
-  font-size: var(--text-dense);
-  letter-spacing: 0.02em;
+  /* CalendarTimedEvent drops its time when the cell is too narrow for a title. */
+  container: mv-timed / inline-size;
 }
 
 /* Ribbon strip: a compact band in the seam between weeks. flex:none so it takes

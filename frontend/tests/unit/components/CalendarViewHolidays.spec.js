@@ -64,6 +64,33 @@ describe.each(["America/Los_Angeles", "Europe/Stockholm"])("CalendarView holiday
     expect(day.classes()).toContain("weekend");
   });
 
+  // A holiday's name takes height from its cell, so it can't stand for the rest.
+  it("fits event rows to a cell without a holiday name", async () => {
+    const observed = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(el) {
+          observed.push(el);
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    // June 2026 starts on a Monday, so the grid's first cell is the 1st.
+    useCalendarStore().setCurrentDate(new Date(2026, 5, 15));
+    fetchRange.mockResolvedValue({ "2026-06-01": ["A holiday"] });
+    const wrapper = mount(CalendarView, {
+      props: { sourceIds: [], regionId: "r1", view: { mode: "month", rolling: false } },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const cell = observed.filter(el => el.classList.contains("mv-timed")).at(-1);
+    expect(cell.closest(".calendar-day").classList.contains("red-day")).toBe(false);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it("asks for exactly the dates on screen", async () => {
     await mountView();
     expect(fetchRange).toHaveBeenCalledWith({

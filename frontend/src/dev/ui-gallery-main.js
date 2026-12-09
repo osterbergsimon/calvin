@@ -11,6 +11,8 @@ import ScreensEditorsGallery from "./ScreensEditorsGallery.vue";
 import ThemeEditorGallery from "./ThemeEditorGallery.vue";
 import HolidaysGallery from "./HolidaysGallery.vue";
 import PluginCompatGallery from "./PluginCompatGallery.vue";
+import SourcesGallery from "./SourcesGallery.vue";
+import MonthBusyGallery from "./MonthBusyGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -20,12 +22,14 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, ?section=holidays and ?section=theme-editor show those pieces
+// ?section=screens, holidays, month-busy, sources and theme-editor show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
   holidays: HolidaysGallery,
   "plugin-compat": PluginCompatGallery,
+  "month-busy": MonthBusyGallery,
+  sources: SourcesGallery,
   "theme-editor": ThemeEditorGallery,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;

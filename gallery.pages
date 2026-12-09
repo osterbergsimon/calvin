@@ -17,3 +17,7 @@ holidays /ui-gallery.html?section=holidays
 holidays-open /ui-gallery.html?section=holidays&open=1
 # Plugin cards and catalog rows that depend on the Calvin version.
 plugin-compat /ui-gallery.html?section=plugin-compat
+# Content source rows: on, off, can't start.
+sources /ui-gallery.html?section=sources
+# A busy day's month cell at the wall panel's size and a wide one: +N more, one title, a holiday name.
+month-busy /ui-gallery.html?section=month-busy

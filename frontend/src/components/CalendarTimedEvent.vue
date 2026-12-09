@@ -103,6 +103,26 @@ const handleFocus = () => emit("focus", props.event, props.date);
   white-space: nowrap;
 }
 
+/* A wall cell (about 70px) cannot hold dot, time and a readable title: the time
+   goes first, since the row's title attribute and the detail panel carry it. */
+@container mv-timed (width < 6.5rem) {
+  .timed-time {
+    display: none;
+  }
+
+  .timed-event {
+    gap: 0.2rem;
+  }
+}
+
+/* A phone cell (about 30px) shows the dot alone: a title clipped to a 2px sliver
+   reads as a stray letter. The row's title attribute still names the event. */
+@container mv-timed (width < 2.5rem) {
+  .timed-title {
+    display: none;
+  }
+}
+
 .timed-event:hover {
   background: var(--bg-2);
 }
