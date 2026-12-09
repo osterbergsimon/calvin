@@ -172,7 +172,10 @@ a clock bar gets no weights: it is a statusbar layout.
   opts out of the browser's adjustment (`forced-color-adjust: none`) and is drawn as the opaque
   `SelectedItem` / `SelectedItemText` pair, because the adjusted text sits on a Canvas plate that hides
   a label of the fill's own text colour; `calendar-header-forced-colours.spec.js` reads the pixels.
-- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
+- `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows (a timed row in a list
+  under 24px tall, container `mv-timed` by height, drops its min height, border and padding and takes the list's
+  whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
+  plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
   long title, light event colour, one day (narrow); timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
@@ -226,7 +229,7 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   header (phone) and for a two-digit count in a wall cell; `title` says "N more events". A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
-  long holiday name; wide busy and holiday.
+  long holiday name; narrow wall (list 16px) and its today (14px); wide busy and holiday.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
   the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
@@ -570,3 +573,15 @@ specs mock every API route.
   list (`.mv-timed`) fills what the header leaves (`flex: 1 1 0`) and the smallest non-holiday cell's height,
   over the chip's height plus the list gap, sets the count for the whole grid, so a week's rows are even and
   "+N more" is what was cut. Rule: measure the room for content, never the content's own box.
+- 2026-12-09 — CLV-566 (calvin-fi4p): a month cell whose header wraps (a "+N more" under the number) leaves a list
+  of 16px (14px with today's border), shorter than the 24px row, so the row's bottom and today's title were
+  clipped. The list is now a size container (`mv-timed`, height too) and a row in a list under 24px gives up its
+  min height, border and padding. Chosen over trimming wall padding because it holds for any font or width, and
+  the 24px touch row stays wherever there is room. Auto density now measures every day cell, holidays included
+  (a holiday header's extra height overran the last row by 1–2px; a month of only holidays measured nothing).
+- 2026-12-09 — CLV-566 review fixes: the squeezed row (list under 24px) fills the list (`height: 100cqh`) and
+  uses line-height 1.2, not 1, because `.timed-title` clips its overflow and cut g/j/p/q/y; its focus ring is 1px
+  at offset -1px (forced colours: 1px plus a Highlight inline-start border) since a 2–4px ring covered the title.
+  Gallery "Wall cell" entries are now a real 800x480 cell (76x58, list 28px); only the narrow entries (plus a
+  focused and a today-focused one) show the squeezed row. The density e2e asserts on those fixed cells, so it
+  fails before the fix on any font.
