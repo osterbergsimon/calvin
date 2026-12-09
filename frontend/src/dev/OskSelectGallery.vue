@@ -60,26 +60,10 @@ const COUNTRIES = [
 ].map(name => ({ value: name, label: name }));
 const country = ref("Sweden");
 const row = ref(null);
-// ?state=hidden: the keyboard was put away with its Hide key, so the list is
-// still open and the floating Keyboard button is up.
-const hidden = params.get("state") === "hidden";
-
-const pressHide = async () => {
-  for (let tries = 0; tries < 50; tries++) {
-    const key = document.querySelector('.calvin-osk [data-skbtn="{hide}"]');
-    if (key) {
-      key.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
-      key.click();
-      return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-};
 
 onMounted(async () => {
   await nextTick();
   row.value.querySelector("button").click();
-  if (hidden) await pressHide();
 });
 </script>
 
