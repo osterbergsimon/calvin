@@ -1175,10 +1175,13 @@ const monthWeeks = computed(() => {
 });
 
 // Watch one rendered day cell for the Auto row fit. The first `.mv-timed` cell
-// is representative: every row in the month grid shares the same height.
+// without a holiday name is representative: every row in the month grid shares
+// the same height, and a name takes some of its cell's.
 const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
-  const cell = calendarView.value?.querySelector?.(".calendar-weeks .mv-timed");
+  const cell = calendarView.value?.querySelector?.(
+    ".calendar-weeks .calendar-day:not(.red-day) .mv-timed"
+  );
   densityObserver?.disconnect();
   densityObserver = null;
   if (!cell) return;
@@ -1194,7 +1197,7 @@ const observeDensityCell = () => {
 };
 
 watch(
-  [isMonthView, monthWeeks, eventDensity],
+  [isMonthView, monthWeeks, eventDensity, holidayDays],
   async () => {
     if (!isMonthView.value) {
       densityObserver?.disconnect();
