@@ -47,6 +47,7 @@ describe("SourceList: a source whose plugin can't start", () => {
     expect(wrapper.find('[role="switch"]').exists()).toBe(false);
     expect(wrapper.text()).toContain(SEALED);
     expect(wrapper.text()).not.toContain("Couldn't start");
+    expect(wrapper.find(".sl-dot").classes()).toContain("sl-dot--off");
   });
 
   it("leaves a source of a working plugin with its switch", () => {

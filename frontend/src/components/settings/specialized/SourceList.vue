@@ -45,7 +45,7 @@
               <span
                 v-if="row.running !== undefined"
                 class="sl-dot"
-                :class="row.error ? 'sl-dot--err' : row.running ? 'sl-dot--on' : 'sl-dot--off'"
+                :class="dotClass(row)"
                 :title="dotTitle(row)"
               />
             </span>
@@ -204,6 +204,12 @@ const rowMeta = row => {
 // Sealed mode leaves a plugin off on purpose, and its reason says what to do
 // (backend app/plugins/registry/enable_policy.py).
 const isLeftOff = row => row.loadError.startsWith("Not turned on:");
+
+const dotClass = row => {
+  if (row.loadError) return isLeftOff(row) ? "sl-dot--off" : "sl-dot--err";
+  if (row.error) return "sl-dot--err";
+  return row.running ? "sl-dot--on" : "sl-dot--off";
+};
 
 const dotTitle = row => {
   if (row.loadError) return isLeftOff(row) ? "Off" : "Couldn't start";
