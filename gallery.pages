@@ -17,3 +17,7 @@ holidays /ui-gallery.html?section=holidays
 holidays-open /ui-gallery.html?section=holidays&open=1
 # Content source rows: on, off, can't start.
 sources /ui-gallery.html?section=sources
+# A searchable SelectPill open with the on-screen keyboard up.
+osk-select-top /ui-gallery.html?section=osk-select&at=top
+osk-select-middle /ui-gallery.html?section=osk-select&at=middle
+osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom

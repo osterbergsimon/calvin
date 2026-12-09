@@ -21,7 +21,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { usePopoverPlacement } from "@/composables/usePopoverPlacement";
+import { oskHeight, usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 // The one small floating surface (docs/design/frontend-doctrine.md §3): it is
 // anchored to its trigger, flips above when the viewport runs out below, closes
@@ -61,12 +61,6 @@ let opener = null;
 let listening = false;
 let restoreOnClose = true;
 let closing = false;
-
-const oskHeight = () => {
-  if (typeof window === "undefined") return 0;
-  const raw = getComputedStyle(document.documentElement).getPropertyValue("--osk-height");
-  return Number.parseFloat(raw) || 0;
-};
 
 const { popoverStyle, openUp, place, reposition } = usePopoverPlacement({
   bottomInset: oskHeight,
@@ -141,7 +135,7 @@ function onDocumentKeydown(event) {
 
 // Re-place while the trigger moves and when the on-screen keyboard appears or
 // hides (it changes --osk-height without necessarily resizing the window).
-let oskObserver = null;
+let stopWatchingOsk = null;
 
 function listen() {
   if (listening) return;
@@ -149,13 +143,7 @@ function listen() {
   document.addEventListener("keydown", onDocumentKeydown);
   window.addEventListener("scroll", reposition, true);
   window.addEventListener("resize", reposition);
-  if (typeof MutationObserver === "function" && typeof document !== "undefined") {
-    oskObserver = new MutationObserver(reposition);
-    oskObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["style", "class"],
-    });
-  }
+  stopWatchingOsk = watchOskHeight(reposition);
   listening = true;
 }
 
@@ -165,8 +153,8 @@ function unlisten() {
   document.removeEventListener("keydown", onDocumentKeydown);
   window.removeEventListener("scroll", reposition, true);
   window.removeEventListener("resize", reposition);
-  oskObserver?.disconnect();
-  oskObserver = null;
+  stopWatchingOsk?.();
+  stopWatchingOsk = null;
   listening = false;
 }
 

@@ -75,7 +75,7 @@
 
 <script setup>
 import { ref, computed, watch, onUnmounted, nextTick } from "vue";
-import { usePopoverPlacement } from "@/composables/usePopoverPlacement";
+import { oskHeight, usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 let _counter = 0;
 const listboxId = `selectpill-lb-${++_counter}-${Math.random().toString(36).slice(2, 7)}`;
@@ -108,7 +108,11 @@ const listEl = ref(null);
 const optRefs = ref([]);
 // The menu teleports to <body> to escape ancestor `overflow: hidden` (the rounded
 // settings panel), so it's placed with fixed viewport coords and pinned to the pill width.
-const { popoverStyle, place, reposition } = usePopoverPlacement({ matchTriggerWidth: true });
+const { popoverStyle, place, reposition } = usePopoverPlacement({
+  matchTriggerWidth: true,
+  bottomInset: oskHeight,
+});
+let stopWatchingOsk = null;
 
 const currentLabel = computed(
   () => props.displayLabel || props.options.find(o => o.value === props.modelValue)?.label || ""
@@ -149,6 +153,9 @@ const scrollActiveIntoView = () => {
 };
 
 const handleClickOutside = e => {
+  // Typing on the on-screen keyboard is typing in the search field. The path is
+  // fixed at dispatch, so it holds even if the key is redrawn by its own tap.
+  if (e.composedPath().some(el => el.classList?.contains("calvin-osk"))) return;
   // The menu lives in <body> (teleported), so "inside" means either the pill root
   // or the teleported menu itself.
   const inside = rootEl.value?.contains(e.target) || menuEl.value?.contains(e.target);
@@ -158,9 +165,16 @@ const handleClickOutside = e => {
 // Keep the fixed-position menu glued to its trigger as the settings panel scrolls.
 const onReposition = () => reposition();
 
+// The keyboard can shrink the list after it first scrolled to the highlight.
+const onKeyboardChange = () => {
+  reposition();
+  nextTick(scrollActiveIntoView);
+};
+
 const close = () => {
   if (!open.value) return;
   open.value = false;
+  stopWatchingOsk?.();
   document.removeEventListener("click", handleClickOutside);
   window.removeEventListener("scroll", onReposition, true);
   window.removeEventListener("resize", onReposition);
@@ -185,6 +199,9 @@ const openList = () => {
     document.addEventListener("click", handleClickOutside);
     window.addEventListener("scroll", onReposition, true);
     window.addEventListener("resize", onReposition);
+    stopWatchingOsk = watchOskHeight(onKeyboardChange);
+    // The keyboard may have come up for the search field before the watch began.
+    onKeyboardChange();
   });
 };
 
@@ -266,6 +283,7 @@ const onSearchKey = e => {
 };
 
 onUnmounted(() => {
+  stopWatchingOsk?.();
   document.removeEventListener("click", handleClickOutside);
   window.removeEventListener("scroll", onReposition, true);
   window.removeEventListener("resize", onReposition);
