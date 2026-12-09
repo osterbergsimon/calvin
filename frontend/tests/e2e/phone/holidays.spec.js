@@ -37,6 +37,19 @@ async function openCalendar(page, view = { mode: "month", rolling: false }, kios
 const dayNamed = (page, name) => page.locator(`.calendar-day .day-header[title="${name}"]`);
 
 test.describe("holidays", () => {
+  test("only a narrow month cell gives up its bottom padding to a holiday", async ({ page }) => {
+    const padding = () =>
+      page
+        .locator(".calendar-weeks .calendar-day.red-day")
+        .first()
+        .evaluate(el => getComputedStyle(el).paddingBottom);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openCalendar(page, undefined, KIOSK_ID);
+    await expect.poll(padding).toBe("4.8px");
+    await page.setViewportSize({ width: 800, height: 480 });
+    await expect.poll(padding).toBe("0px");
+  });
+
   test("choosing the suggested country saves it", async ({ page, consoleErrors }) => {
     const api = await installApiMock(page, { config: { timezone: "Europe/Stockholm" } });
     await gotoSettings(page);

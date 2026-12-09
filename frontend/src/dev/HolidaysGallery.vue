@@ -23,6 +23,7 @@
       >
         <span class="holidays-gallery__number">25</span>
         <HolidayName :name="item.name" :layout="item.layout" />
+        <span v-if="item.events" class="holidays-gallery__event">18:00 Dinner</span>
       </div>
     </section>
 
@@ -163,6 +164,14 @@ onMounted(() => {
 
 .holidays-gallery__cell.has-events {
   --holiday-lines: 1;
+}
+
+.holidays-gallery__event {
+  flex: 0 0 100%;
+  overflow: hidden;
+  font-size: var(--text-dense);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .holidays-gallery__cell--day {
