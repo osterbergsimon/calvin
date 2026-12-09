@@ -156,3 +156,60 @@ describe("PluginCard update (§3.3)", () => {
     expect(button.attributes("disabled")).toBeDefined();
   });
 });
+
+describe("PluginCard and the required Calvin version (calvin-nzhd.1)", () => {
+  const blocked = { version: "2.2.0", requires: ">=0.1.0-rc.4", updateHelps: true };
+  const off = (over = {}) =>
+    service({
+      enabled: false,
+      version: "2.2.0",
+      needs_calvin: { requires: ">=0.1.0-rc.4", update_helps: true },
+      ...over,
+    });
+
+  it("says a newer version needs a newer Calvin and offers no update", async () => {
+    const w = mountCard(service({ version: "2.1.0" }), [], { blockedUpdate: blocked });
+
+    expect(normalized(w.find(".pc-note").text())).toContain(
+      "Version 2.2.0 needs a newer Calvin (0.1.0-rc.4 or later)."
+    );
+    expect(w.find(".pc-btn--update").exists()).toBe(false);
+    await w.find(".pc-updates-link").trigger("click");
+    expect(w.emitted("open-updates")).toHaveLength(1);
+  });
+
+  it("says why the add-on is off, keeps Uninstall and drops the switch", () => {
+    const w = mountCard(off(), [{ id: "a" }]);
+
+    expect(w.find(".pc-note").classes()).toContain("inline-note--warn");
+    expect(normalized(w.find(".pc-note").text())).toContain(
+      "Off until Calvin is updated. This version needs Calvin 0.1.0-rc.4 or later. Its sources are kept."
+    );
+    expect(w.find(".pc-updates-link").text()).toBe("Update Calvin");
+    expect(w.findComponent({ name: "ToggleSwitch" }).exists()).toBe(false);
+    expect(w.find(".pc-btn--danger").exists()).toBe(true);
+    expect(w.find(".pc-summary").exists()).toBe(false);
+    // Dimming the card would take the warning below 4.5:1.
+    expect(w.find(".pc-card--off").exists()).toBe(false);
+  });
+
+  it("does not offer Update Calvin when a newer Calvin is not the answer", () => {
+    const w = mountCard(off({ needs_calvin: { requires: "<0.1.0", update_helps: false } }));
+
+    expect(normalized(w.find(".pc-note").text())).toBe(
+      "Off. Needs a Calvin older than 0.1.0. Its sources are kept."
+    );
+    expect(w.find(".pc-updates-link").exists()).toBe(false);
+  });
+
+  it("shows any other load error with what went wrong", () => {
+    const w = mountCard(service({ enabled: false, load_error: "RuntimeError: broken" }));
+
+    expect(w.find(".pc-note").classes()).toContain("inline-note--err");
+    expect(normalized(w.find(".pc-note").text())).toContain(
+      "Couldn't start, so it's off. Its sources are kept."
+    );
+    expect(w.find("details").text()).toContain("RuntimeError: broken");
+    expect(w.findComponent({ name: "ToggleSwitch" }).exists()).toBe(false);
+  });
+});

@@ -10,14 +10,18 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Body, HTTPException
 from loguru import logger
+from pydantic import BaseModel, ConfigDict
 
 from app.api.routes.plugins.management import (
     _check_plugin_in_child,
+    _finish_install,
     _require_valid_id,
+    _rollback_install,
     _validate_just_installed_plugin,
 )
 from app.api.routes.plugins.themes import _register_theme_in_db
 from app.config import settings
+from app.plugins.compat import PluginNeedsNewerCalvinError, needs_newer_calvin_detail
 from app.plugins.loader import plugin_loader
 from app.plugins.registry.loader import load_plugin_types_for_single
 from app.services.plugin_installer import plugin_installer, run_installer_op
@@ -27,7 +31,34 @@ from app.utils.errors import internal_error
 router = APIRouter()
 
 
-@router.post("/plugins/github/enumerate")
+class CatalogPluginEntry(BaseModel):
+    """A plugin a source offers, with what its required Calvin version means here."""
+
+    model_config = ConfigDict(extra="allow")
+
+    requires_calvin: Any
+    compatible: bool
+    calvin_update_helps: bool
+
+
+class LocalEnumerateResponse(BaseModel):
+    success: bool
+    local_path: str
+    plugins: list[CatalogPluginEntry]
+    themes: list[dict[str, Any]]
+
+
+class GitHubEnumerateResponse(BaseModel):
+    success: bool
+    repo_url: str
+    branch: str
+    branch_switched: bool
+    has_manifest: bool
+    plugins: list[CatalogPluginEntry]
+    themes: list[dict[str, Any]]
+
+
+@router.post("/plugins/github/enumerate", response_model=GitHubEnumerateResponse)
 async def enumerate_plugins_from_github(
     request: dict[str, Any] = Body(...),
 ):
@@ -297,6 +328,7 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
 
                 # Validate in a child interpreter before the server imports it.
                 installed_id = manifest["id"]
+                was_off = plugin_loader.get_needs_calvin(installed_id) is not None
                 await _check_plugin_in_child(installed_id)
 
                 # Reload plugins to include the newly installed one
@@ -317,7 +349,7 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                 validation_errors = _validate_just_installed_plugin(installed_id)
                 if validation_errors:
                     try:
-                        await run_installer_op(plugin_installer.uninstall_plugin, installed_id)
+                        await _rollback_install(installed_id)
                     except Exception as cleanup_exc:  # noqa: BLE001
                         logger.warning(
                             f"Failed to roll back invalid plugin {installed_id} "
@@ -331,6 +363,7 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                 actual_branch = "master" if branch_switched else branch
                 # Register the plugin type now so it appears without a restart.
                 await load_plugin_types_for_single(manifest["id"])
+                await _finish_install(installed_id, was_off)
                 return {
                     "success": True,
                     "message": f"Plugin {manifest['id']} installed successfully from {repo_url}",
@@ -348,6 +381,8 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                 )
         except HTTPException:
             raise
+        except PluginNeedsNewerCalvinError as e:
+            raise HTTPException(status_code=409, detail=needs_newer_calvin_detail(e)) from e
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
@@ -416,7 +451,7 @@ async def suggest_local_plugin_paths():
     return {"suggestions": suggestions}
 
 
-@router.post("/plugins/local/enumerate")
+@router.post("/plugins/local/enumerate", response_model=LocalEnumerateResponse)
 async def enumerate_plugins_from_local(request: dict[str, Any] = Body(...)):
     """
     Enumerate available plugins from a local directory (dev mode only).
@@ -521,6 +556,7 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
 
             # Validate in a child interpreter before the server imports it.
             installed_id = manifest["id"]
+            was_off = plugin_loader.get_needs_calvin(installed_id) is not None
             await _check_plugin_in_child(installed_id)
 
             try:
@@ -534,7 +570,7 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
             validation_errors = _validate_just_installed_plugin(installed_id)
             if validation_errors:
                 try:
-                    await run_installer_op(plugin_installer.uninstall_plugin, installed_id)
+                    await _rollback_install(installed_id)
                 except Exception as cleanup_exc:  # noqa: BLE001
                     logger.warning(
                         f"Failed to roll back invalid plugin {installed_id} "
@@ -546,6 +582,7 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
                 raise HTTPException(status_code=400, detail=detail)
 
             await load_plugin_types_for_single(manifest["id"])
+            await _finish_install(installed_id, was_off)
             return {
                 "success": True,
                 "message": f"Plugin {manifest['id']} installed successfully",
@@ -557,6 +594,8 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
                 status_code=400,
                 detail=f"Neither plugin.json nor theme.json found in {plugin_path}",
             )
+    except PluginNeedsNewerCalvinError as e:
+        raise HTTPException(status_code=409, detail=needs_newer_calvin_detail(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:

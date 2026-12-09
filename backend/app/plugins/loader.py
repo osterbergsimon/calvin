@@ -18,6 +18,7 @@ from typing import Any
 from loguru import logger
 
 from app.plugins.base import BasePlugin, PluginType
+from app.plugins.compat import check_requirement, requirement_of
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION, PluginMetadata
 from app.plugins.protocols import BackendPlugin, CalendarPlugin, ImagePlugin, ServicePlugin
 from app.services.plugin_installer import plugin_installer
@@ -111,6 +112,8 @@ class PluginLoader:
         self._loaded_modules: set[str] = set()
         # installed plugin id -> human-readable load error (for install-time surfacing)
         self._load_errors: dict[str, str] = {}
+        # installed plugin id -> the unmet requirements.calvin that kept it off
+        self._needs_calvin: dict[str, Any] = {}
 
     # ------------------------------------------------------------------
     # Discovery
@@ -276,6 +279,19 @@ class PluginLoader:
                 logger.error("Skipping installed plugin {}: {}", plugin_id, message)
                 continue
 
+            # Not imported, never removed: its files, instances and their
+            # config stay, and the next start on a newer Calvin loads it.
+            compat = check_requirement(requirement_of(plugin_manifest))
+            if not compat.met:
+                self._needs_calvin[plugin_id] = compat.requires
+                self._load_errors[plugin_id] = f"needs_calvin: {compat.requires}"
+                logger.error(
+                    "Skipping installed plugin {}: needs_calvin {}", plugin_id, compat.requires
+                )
+                continue
+            if self._needs_calvin.pop(plugin_id, None) is not None:
+                self._load_errors.pop(plugin_id, None)
+
             module_name = f"installed_plugin_{plugin_id}"
             if module_name in self._loaded_modules:
                 continue
@@ -316,7 +332,12 @@ class PluginLoader:
             self._types.pop(type_id, None)
         self._loaded_modules.discard(module_name)
         self._load_errors.pop(plugin_id, None)
+        self._needs_calvin.pop(plugin_id, None)
         sys.modules.pop(module_name, None)
+
+    def get_needs_calvin(self, plugin_id: str) -> Any:
+        """The unmet requirement that keeps an installed plugin off, if any."""
+        return self._needs_calvin.get(plugin_id)
 
     def get_load_error(self, plugin_id: str) -> str | None:
         """Get the recorded load error for an installed plugin, if any."""
@@ -334,6 +355,7 @@ class PluginLoader:
         self.load_plugins_from_package("app.plugins.image")
         self.load_plugins_from_package("app.plugins.service")
 
+        plugin_installer.recover_interrupted_reinstalls()
         self.load_installed_plugins()
 
     # ------------------------------------------------------------------

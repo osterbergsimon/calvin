@@ -193,12 +193,23 @@ regenerates this file — don't edit it by hand there.
 ```json
 {
   "requirements": {
+    "calvin": ">=0.1.0-rc.4",
     "config_required": true,
     "permissions": ["network"]
   }
 }
 ```
 
+- **`calvin`** (string, optional): the Calvin versions the plugin runs on.
+  Only `>=` and `<` clauses, comma-separated, with versions spelled as Calvin
+  spells its own: `">=0.1.0-rc.4"` or `">=0.2.0, <0.4.0"`. Absent means any
+  Calvin that speaks `api_version` 1. Release candidates count
+  (`rc.3 < rc.4 < rc.10 < 0.1.0 < 0.1.1-rc.1`). Anything else (`==`, `~=`, `^`,
+  an unparsable version) is read as not met. When it is not met, an install is
+  refused with `409 plugin_needs_newer_calvin` before anything on disk changes,
+  and an installed copy is kept but not loaded: its files, sources and their
+  settings stay. Development builds (develop images, checkouts off a release
+  tag) meet every requirement.
 - **`config_required`** (bool, default `false`): the plugin needs
   configuration before it can do anything useful.
 - **`permissions`** (array): informational permission tags (e.g. `"network"`,
