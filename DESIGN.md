@@ -163,7 +163,8 @@ a clock bar gets no weights: it is a statusbar layout.
 - `CalendarRibbon` / `CalendarTimedEvent` — month-view all-day ribbons and timed rows; gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
   long title, light event colour, one day (narrow); timed rows: default, focused,
-  selected, focused+selected, long title). `.calendar-weeks` and the day's list clip, so every mark is painted
+  selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
+  dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
   `--bg-1` band, selection a `--bg-1` band then the `--select-ring` (the chip's mix), and both keep the focus
   ring and band with a 1px selection line. In forced colours focus is a solid 4px `Highlight` outline and
@@ -202,6 +203,13 @@ A holiday is a red day number with its name, on the weekend tint; never a red ce
 status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1). Today keeps its border,
 tint and number colour; the name stays red. Days outside the month show nothing.
 
+- `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
+  (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
+  row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
+  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". A holiday's name
+  stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
+  `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
+  long holiday name; wide busy and holiday.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
   the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
@@ -535,3 +543,6 @@ specs mock every API route.
 - 2026-12-09 — CLV-561 (calvin-azop): a Content source whose plugin can't start shows no switch and says so,
   instead of a switch that reads on. Rule: a control never shows a saved setting as what is happening when it
   is not.
+- 2026-12-09 — CLV-564 (calvin-jua6): a busy wall month cell shows one readable title and its "+N more". The
+  count moved from under the list to the day number's line (`MonthMoreCount`), and a timed row in a cell under
+  ~104px (container `mv-timed`) drops its time. Rule: a month cell's count never takes list height.

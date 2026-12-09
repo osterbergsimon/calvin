@@ -163,6 +163,9 @@
                   >
                     <div class="day-header" :title="holidayName(day) || undefined">
                       <div class="day-number">{{ day.date.getDate() }}</div>
+                      <!-- On the number's line, not under the list: a wall cell has room
+                           for one event row, and a count below it was clipped. -->
+                      <MonthMoreCount v-if="day.hiddenCount > 0" :count="day.hiddenCount" />
                       <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
                     </div>
                     <div class="mv-timed">
@@ -177,13 +180,6 @@
                         @click="selectEvent"
                         @focus="() => setMonthFocus(item.focusKey)"
                       />
-                      <div
-                        v-if="day.hiddenCount > 0"
-                        class="event-overflow-indicator"
-                        :title="`${day.hiddenCount} more event${day.hiddenCount > 1 ? 's' : ''}`"
-                      >
-                        +{{ day.hiddenCount }} more
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -298,6 +294,7 @@ import CalendarEventItem from "./CalendarEventItem.vue";
 import CalendarRibbon from "./CalendarRibbon.vue";
 import CalendarTimedEvent from "./CalendarTimedEvent.vue";
 import HolidayName from "./HolidayName.vue";
+import MonthMoreCount from "./MonthMoreCount.vue";
 import { useHolidaysStore } from "../stores/holidays";
 import { buildMonthWeeks } from "../composables/useMonthLayout";
 import { autoVisibleEventCount, DEFAULT_EVENT_ROW_HEIGHT } from "@/utils/calendarDensity";
@@ -2247,14 +2244,8 @@ onActivated(() => {
   min-height: 0;
   overflow: hidden;
   align-content: flex-start;
-}
-.mv-timed .event-overflow-indicator {
-  text-align: left;
-  background: transparent;
-  padding: 0.05rem 0.1rem;
-  font-family: var(--font-data);
-  font-size: var(--text-dense);
-  letter-spacing: 0.02em;
+  /* CalendarTimedEvent drops its time when the cell is too narrow for a title. */
+  container: mv-timed / inline-size;
 }
 
 /* Ribbon strip: a compact band in the seam between weeks. flex:none so it takes

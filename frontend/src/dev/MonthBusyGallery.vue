@@ -1,0 +1,192 @@
+<!-- Dev-only: /ui-gallery.html?section=month-busy. A busy day's month cell
+     (calvin-jua6): the number's line carries "+N more", the list keeps one
+     readable title, and a holiday's name stays under the number. The cells are
+     stand-ins at the wall panel's measured size (70 x 57px) and at a wide size;
+     the rows, the count and the name are the real components. Fixed data. -->
+<template>
+  <div
+    class="month-busy-gallery"
+    :class="{ dark: preset.dark }"
+    :style="preset.vars"
+    data-theme="calvin"
+    :data-mode="preset.dark ? 'dark' : 'light'"
+    data-test="month-busy-gallery"
+  >
+    <h1 class="month-busy-gallery__title">Calvin month day cell</h1>
+
+    <section
+      v-for="item in CELLS"
+      :key="item.id"
+      class="month-busy-gallery__item"
+      :data-test="`gallery-month-busy-${item.id}`"
+    >
+      <h2 class="month-busy-gallery__label">{{ item.label }}</h2>
+      <div
+        class="month-busy-gallery__cell"
+        :class="{ 'is-wide': item.wide, 'is-today': item.today, 'is-holiday': item.holiday }"
+        :style="item.wide ? undefined : { '--holiday-lines': 1 }"
+      >
+        <div class="month-busy-gallery__header" :title="item.holiday || undefined">
+          <div class="month-busy-gallery__number">{{ item.day }}</div>
+          <MonthMoreCount v-if="item.hidden" :count="item.hidden" />
+          <HolidayName v-if="item.holiday" :name="item.holiday" />
+        </div>
+        <div class="month-busy-gallery__timed">
+          <CalendarTimedEvent
+            v-for="ev in item.events"
+            :key="ev.id"
+            :event="ev"
+            :date="DATE"
+            :is-focused="item.focused === ev.id"
+          />
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import HolidayName from "@/components/HolidayName.vue";
+import MonthMoreCount from "@/components/MonthMoreCount.vue";
+import CalendarTimedEvent from "@/components/CalendarTimedEvent.vue";
+import { galleryTheme } from "./galleryThemes.js";
+
+const params = new URLSearchParams(window.location.search);
+const preset = galleryTheme(
+  "calvin",
+  params.get("mode") ??
+    params.get("theme") ??
+    (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+);
+
+const DATE = new Date(2026, 11, 25);
+const ev = (id, title, hour) => ({
+  id,
+  title,
+  start: new Date(2026, 11, 25, hour).toISOString(),
+  end: new Date(2026, 11, 25, hour + 1).toISOString(),
+  all_day: false,
+  color: "#275f86",
+});
+const THREE = [
+  ev("a", "Lunch with Maria", 9),
+  ev("b", "Dentist", 13),
+  ev("c", "Choir practice", 18),
+];
+const ONE = [ev("a", "Lunch with Maria", 9)];
+
+const cell = (id, label, rest) => ({ id, label, day: 23, events: THREE.slice(0, 1), ...rest });
+const CELLS = [
+  cell("wall", "Wall cell, busy day: one title, +2 more", { hidden: 2 }),
+  cell("wall-quiet", "Wall cell, one event: no count", { events: ONE }),
+  cell("wall-many", "Wall cell, two-digit count (the word drops)", { hidden: 12 }),
+  cell("wall-today", "Wall cell, today", { hidden: 2, today: true }),
+  cell("wall-focus", "Wall cell, row focused", { hidden: 2, focused: "a" }),
+  cell("wall-holiday", "Wall cell, holiday: name under the number", {
+    day: 25,
+    hidden: 2,
+    holiday: "Christmas Day",
+  }),
+  cell("wall-holiday-long", "Wall cell, holiday with a long name", {
+    day: 26,
+    hidden: 2,
+    holiday: "Second Day of Christmas",
+  }),
+  cell("wide", "Wide cell, busy day: time, title, +2 more", {
+    wide: true,
+    hidden: 2,
+    events: THREE.slice(0, 2),
+  }),
+  cell("wide-holiday", "Wide cell, holiday: name beside the number", {
+    wide: true,
+    day: 25,
+    hidden: 2,
+    holiday: "Christmas Day",
+    events: THREE.slice(0, 2),
+  }),
+];
+</script>
+
+<style scoped>
+.month-busy-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  justify-items: start;
+  align-content: start;
+  gap: var(--gap-section);
+  min-height: 100vh;
+  padding: var(--gap-4);
+  background: var(--bg-0);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.month-busy-gallery__title {
+  grid-column: 1 / -1;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+}
+
+.month-busy-gallery__label {
+  margin-bottom: var(--gap-2);
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+/* The wall panel's day cell: about 70 x 57px, the padding of `.calendar-weeks .calendar-day`. */
+.month-busy-gallery__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  box-sizing: border-box;
+  width: 71px;
+  height: 57.5px;
+  padding: 0.2rem 0.3rem 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+}
+.month-busy-gallery__cell.is-wide {
+  width: 11rem;
+  height: 5.5rem;
+  padding-bottom: 0.3rem;
+}
+.month-busy-gallery__cell.is-today {
+  border-color: var(--today-edge);
+  background: var(--today-tint);
+}
+
+.month-busy-gallery__header {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 1.2em;
+  min-width: 0;
+  container: holiday-cell / inline-size;
+}
+.month-busy-gallery__number {
+  flex-shrink: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+}
+.is-today .month-busy-gallery__number {
+  color: var(--focus-text);
+  font-weight: var(--weight-title);
+}
+
+.month-busy-gallery__timed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container: mv-timed / inline-size;
+}
+</style>

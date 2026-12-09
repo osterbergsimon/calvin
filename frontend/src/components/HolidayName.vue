@@ -67,6 +67,8 @@ defineProps({
 @container holiday-cell (width < 100px) {
   .holiday-name--month {
     flex: 0 0 100%;
+    /* After a "+N more" on the number's line. */
+    order: 3;
     /* Into the number's leading and the cell's gap, so the number stays level
        with its neighbours and an event row still fits. */
     margin: -0.2rem 0 -0.15rem;

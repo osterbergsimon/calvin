@@ -103,6 +103,18 @@ const handleFocus = () => emit("focus", props.event, props.date);
   white-space: nowrap;
 }
 
+/* A wall cell (about 70px) cannot hold dot, time and a readable title: the time
+   goes first, since the row's title attribute and the detail panel carry it. */
+@container mv-timed (width < 6.5rem) {
+  .timed-time {
+    display: none;
+  }
+
+  .timed-event {
+    gap: 0.2rem;
+  }
+}
+
 .timed-event:hover {
   background: var(--bg-2);
 }
