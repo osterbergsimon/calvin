@@ -238,10 +238,24 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 - `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
   (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
-  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". A holiday's name
+  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". It is a real
+  `<button>` (calvin-5f30) named "N more events on 26 December", opening that day's list (`DayEventsSheet`). Its
+  hit area is 24×24px at least, from an `::after` centred on the 12px line (6px past it above and below, `z-index: var(--z-raised)`
+  over the first row's top edge) so the line, and the month's density, stay as they were; the shared 2px
+  `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
+  (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
   long holiday name; narrow wall (list 16px) and its today (14px); wide busy and holiday.
+- `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
+  the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
+  "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
+  panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
+  focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
+  list scrolls (`Dialog` `scrollBody`); coming back from a panel focuses the row that was opened. The sheet sits
+  above the clock bar, and the mapped month keys do nothing while it is open. Gallery `?section=day-sheet` (and
+  `&state=long`, `&state=many`): open, with an all-day event, a long title and a scrolling 12-event day; the
+  month-busy gallery adds the count focused.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
   the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
@@ -601,6 +615,16 @@ specs mock every API route.
   Gallery "Wall cell" entries are now a real 800x480 cell (76x58, list 28px); only the narrow entries (plus a
   focused and a today-focused one) show the squeezed row. The density e2e asserts on those fixed cells, so it
   fails before the fix on any font.
+- 2026-12-09 — CLV-570 (calvin-5f30): a month day's "+N more" is a button that opens that day's list
+  (`DayEventsSheet`, in the shared `Dialog`). The existing day view was not reused: picking it would rewrite the
+  region's saved view mode (and every screen showing it) for a peek. The 24×24 hit area is a pseudo-element, never a
+  taller line, so PR #458/#460 density is unchanged. A control that needs Enter or Space for itself opts out of
+  `KeyboardHandler` and the calendar's key handler with `data-native-activation`.
+- 2026-12-09 — CLV-570 review: a dialog rendered inside a dashboard region is trapped in the region's stacking
+  context, under the clock bar, whatever its `z-index`. The day list raises the boxes around it while open
+  (`#app :has(.day-sheet__list)`) and does not teleport, so it still turns with a flipped panel and hides with its
+  screen. A dialog with a long list sets `scrollBody`, so its title and close control never scroll away.
+  A pseudo-element hit area is placed without a `transform`: WebKit did not hit a translated one below its header.
 - 2026-12-09 — calvin-eo7n: a SelectPill's keyboard and chosen rows were `--bg-2`, invisible in light Calvin and in
   forced colours. New role token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
   in forced colours.

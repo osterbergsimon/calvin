@@ -25,6 +25,10 @@ osk-select-middle /ui-gallery.html?section=osk-select&at=middle
 osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom
 # A busy day's month cell at the wall panel's size and a wide one: +N more, one title, a holiday name.
 month-busy /ui-gallery.html?section=month-busy
+# What a month day's +N more opens: the day's full list, open, and with a title too long for it.
+day-sheet /ui-gallery.html?section=day-sheet
+day-sheet-long /ui-gallery.html?section=day-sheet&state=long
+day-sheet-many /ui-gallery.html?section=day-sheet&state=many
 # A searchable SelectPill's rows: the chosen row and the keyboard's row, on one entry and apart.
 select-pill-same /ui-gallery.html?section=select-pill&state=same
 select-pill-apart /ui-gallery.html?section=select-pill&state=apart
