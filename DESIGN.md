@@ -212,9 +212,10 @@ a clock bar gets no weights: it is a statusbar layout.
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
   has 160px of room. While the keyboard is hidden, the floating Keyboard button's space is the bottom
   inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
-  closes a `SelectPill`;
+  closes a `SelectPill`, `Popover` or `Menu` (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
-  `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
+  `/ui-gallery.html?section=osk-select&at=top|middle|bottom`, and a `Popover` with a text field at
+  `/ui-gallery.html?section=osk-popover`.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
   that is both has ring and bar. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
@@ -636,6 +637,8 @@ specs mock every API route.
   in forced colours.
 - 2026-12-09 — calvin-eo7n review 1: the chosen row's label sat on Chromium's Canvas plate in forced colours, a
   blank box on the `Highlight` fill. The row now opts out of the adjustment; the a11y spec reads its pixels.
+- 2026-12-10 — CLV-574 (calvin-p862): typing on the on-screen keyboard is never a tap outside a floating
+  surface. `SelectPill` and `Popover` share one test for it.
 - 2026-12-10 — calvin-w3v5: all-day events drew a day early west of UTC (and a one-day event read as a two-day
   range east of it), because the API's UTC-midnight dates were read with local getters. Rule: an all-day date is a
   calendar date; read it with `utils/eventDays.js`, never `new Date(start).getDate()`. Same for a bare
