@@ -27,6 +27,8 @@ osk-select-middle /ui-gallery.html?section=osk-select&at=middle
 osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom
 # A Popover holding a text field, open with the on-screen keyboard up.
 osk-popover /ui-gallery.html?section=osk-popover
+# The same, low enough that the panel opens upward.
+osk-popover-low /ui-gallery.html?section=osk-popover&at=low
 # A busy day's month cell at the wall panel's size and a wide one: +N more, one title, a holiday name.
 month-busy /ui-gallery.html?section=month-busy
 # What a month day's +N more opens: the day's full list, open, and with a title too long for it.

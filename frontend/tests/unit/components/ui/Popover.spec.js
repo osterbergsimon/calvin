@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
@@ -23,6 +23,10 @@ describe("Popover panel CSS", () => {
       STYLE.indexOf("}", STYLE.indexOf(".popover__panel {"))
     );
     expect(rule).toMatch(/position:\s*fixed/);
+  });
+
+  it("keeps the panel's padding clear around a field scrolled into view", () => {
+    expect(STYLE).toMatch(/scroll-padding-block:\s*var\(--gap-3\)/);
   });
 });
 
@@ -201,6 +205,41 @@ describe("Popover", () => {
     await nextTick();
     // 768 - 300 leaves 468px: only 26px below the trigger, so flip above.
     expect(w.find(".popover__panel").attributes("style")).toContain("bottom:");
+    document.documentElement.style.removeProperty("--osk-height");
+  });
+
+  // calvin-qzki: the keyboard appears after the field took focus, the panel
+  // shrinks, and the field would be left below its edge.
+  it("scrolls the focused field back into view when the panel shrinks", async () => {
+    // A real teleport: the stub re-renders the panel and drops its focus.
+    const w = mount(Popover, {
+      props: { modelValue: false, label: "More actions" },
+      slots: { trigger: triggerSlot, default: '<input class="field" />' },
+      attachTo: document.body,
+    });
+    wrappers.push(w);
+    w.find(".popover").element.getBoundingClientRect = () => ({
+      top: 400,
+      bottom: 430,
+      left: 100,
+      right: 220,
+      width: 120,
+      height: 30,
+    });
+    await w.setProps({ modelValue: true });
+    await nextTick();
+    await nextTick();
+    await nextTick();
+    const field = document.querySelector(".field");
+    expect(document.activeElement).toBe(field);
+    const scrolled = vi.fn();
+    field.scrollIntoView = scrolled;
+
+    document.documentElement.style.setProperty("--osk-height", "300px");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await nextTick();
+
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
     document.documentElement.style.removeProperty("--osk-height");
   });
 });
