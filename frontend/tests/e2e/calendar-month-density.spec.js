@@ -268,21 +268,35 @@ test.describe("the gallery's narrow wall cells", () => {
   }
 
   // calvin-ohmr: a real 800x480 holiday cell (days 25 and 26) has a list of
-  // 27.8px under its two-line header, so its row is the full 24px one.
-  test("the wall's holiday cells show the 24px row", async ({ page }) => {
-    await page.goto("/ui-gallery.html?section=month-busy");
-    for (const id of ["wall-holiday", "wall-holiday-long"]) {
-      const item = page.locator(`[data-test="gallery-month-busy-${id}"]`);
-      await expect(item).toBeVisible();
-      const m = await item.evaluate(el => ({
-        listH: el.querySelector(".month-busy-gallery__timed").getBoundingClientRect().height,
-        rowH: el.querySelector(".timed-event").getBoundingClientRect().height,
-      }));
-      expect(m.listH, id).toBeGreaterThan(27);
-      expect(m.listH, id).toBeLessThan(28.5);
-      expect(m.rowH, id).toBeCloseTo(24, 0);
-    }
-  });
+  // 27.8px under its two-line header, so its row is the full 24px one. Its red
+  // number and name are there whatever the width the gallery is viewed at.
+  for (const width of [1280, 390]) {
+    test(`the wall's holiday cells are the real ones, viewed at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/ui-gallery.html?section=month-busy");
+      for (const id of ["wall-holiday", "wall-holiday-long"]) {
+        const item = page.locator(`[data-test="gallery-month-busy-${id}"]`);
+        await expect(item).toBeVisible();
+        await expect(item.locator(".holiday-name"), id).toBeVisible();
+        const m = await item.evaluate(el => {
+          const number = getComputedStyle(el.querySelector(".month-busy-gallery__number"));
+          const name = getComputedStyle(el.querySelector(".holiday-name"));
+          return {
+            listH: el.querySelector(".month-busy-gallery__timed").getBoundingClientRect().height,
+            rowH: el.querySelector(".timed-event").getBoundingClientRect().height,
+            numberInk: number.color,
+            numberWeight: Number(number.fontWeight),
+            holidayInk: name.color,
+          };
+        });
+        expect(m.listH, id).toBeGreaterThan(27);
+        expect(m.listH, id).toBeLessThan(28.5);
+        expect(m.rowH, id).toBeCloseTo(24, 0);
+        expect(m.numberInk, `${id}: the number is in the holiday ink`).toBe(m.holidayInk);
+        expect(m.numberWeight, `${id}: at the title weight`).toBeGreaterThanOrEqual(600);
+      }
+    });
+  }
 
   test("forced colours: a focused squeezed row keeps a thin ring", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });

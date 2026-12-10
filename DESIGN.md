@@ -612,7 +612,7 @@ specs mock every API route.
   Chosen over hiding or moving the button: it is the only way back to the keyboard, so it stays put and the
   list gives way. Rule: a floating control never covers an open list.
 - 2026-12-09 — CLV-566 (calvin-fi4p): a month cell whose header wraps (a "+N more" under the number) leaves a list
-  of about 16px, shorter than the 24px row, so the row's bottom and today's title were
+  of 16px (14px with today's border), shorter than the 24px row, so the row's bottom and today's title were
   clipped. The list is now a size container (`mv-timed`, height too) and a row in a list under 24px gives up its
   min height, border and padding. Chosen over trimming wall padding because it holds for any font or width, and
   the 24px touch row stays wherever there is room. Auto density now measures every day cell, holidays included
@@ -648,5 +648,7 @@ specs mock every API route.
   `YYYY-MM-DD` in any renderer goes through `parseDateValue` (`utils/eventDays.js`).
 - 2026-12-10 — calvin-ohmr: the gallery's `wall-holiday` and `wall-holiday-long` entries are the real 800x480
   holiday cell (no bottom padding, list 27.8px, 24px row); they had been squeezing a row the wall does not.
+  The gallery's wall cells keep the name at phone width, where `HolidayName` would drop it, and holiday numbers
+  are in `--holiday-ink` at the title weight, as on the wall.
   Rule: a descender guard measures the title's line height against its font size (at least 1.15), since a
   clipped line's box and scroll heights are equal.

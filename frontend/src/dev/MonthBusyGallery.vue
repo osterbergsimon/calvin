@@ -201,8 +201,8 @@ const CELLS = [
   color: var(--ink-2);
 }
 
-/* A real 800x480 month cell: its header is 59px wide (the cell box measures
-   69px, but the header is what the components read), with the padding of
+/* The stand-in for an 800x480 month cell: 76 x 58px with a 64.4px header, a
+   little wider than the real one (header 59.9px), with the padding of
    `.calendar-weeks .calendar-day`. */
 .month-busy-gallery__cell {
   display: flex;
@@ -228,7 +228,7 @@ const CELLS = [
   height: 58px;
   padding-bottom: 0.3rem;
 }
-/* The wall's holiday cell, as the real one: no bottom padding, and 2px taller
+/* The wall's holiday cell, as the real one: no bottom padding, and 1.5px taller
    to make up the border a real week cell has no top or bottom of. */
 .month-busy-gallery__cell.is-holiday:not(.is-wide, .is-1280) {
   height: 59.5px;
@@ -262,6 +262,10 @@ const CELLS = [
   font-weight: var(--weight-strong);
   color: var(--ink-2);
 }
+.is-holiday:not(.is-today) .month-busy-gallery__number {
+  color: var(--holiday-ink);
+  font-weight: var(--weight-title);
+}
 .is-today .month-busy-gallery__number {
   color: var(--focus-text);
   font-weight: var(--weight-title);
@@ -276,5 +280,14 @@ const CELLS = [
   min-height: 0;
   overflow: hidden;
   container: mv-timed / size;
+}
+
+/* HolidayName drops its name at phone width by the viewport. The wall's cells
+   are fixed-size stand-ins for the 800x480 wall, which shows it, so they keep
+   it however narrow the gallery is viewed. */
+@media (--bp-phone) {
+  .month-busy-gallery__cell:not(.is-wide, .is-1280) :deep(.holiday-name--month) {
+    display: -webkit-box;
+  }
 }
 </style>
