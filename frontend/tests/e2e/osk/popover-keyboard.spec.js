@@ -3,10 +3,17 @@
  * keyboard is used, and still closes on a real outside tap and on Escape.
  *
  * Runs in `osk-webkit` and `osk-chromium`, both with touch. The gallery page
- * needs no backend.
+ * needs no backend; the Settings case runs the app against the API mock.
  */
 
 import { expect, test } from "@playwright/test";
+import { installApiMock } from "../phone/fixtures/api-mock.js";
+import {
+  expectSettingsReady,
+  gotoSettings,
+  openSection,
+  selectCategory,
+} from "../phone/fixtures/navigation.js";
 
 test.use({ viewport: { width: 800, height: 480 }, hasTouch: true });
 
@@ -49,15 +56,17 @@ test("a tap outside still closes the popover", async ({ page }) => {
   await expect(panel).toHaveCount(0);
 });
 
-test("Escape still closes the popover", async ({ page }) => {
+test("Escape still closes the popover and gives focus back to the trigger", async ({ page }) => {
   const { panel } = await open(page);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
+  await expect(page.locator(".colour-field__trigger")).toBeFocused();
 });
 
 test("a panel opened upward shows the focused field whole", async ({ page }) => {
   const { panel, field } = await open(page, "&at=low");
   await expect(panel).toHaveClass(/popover__panel--above/);
+  await expect(page.locator(".osk-popover-gallery__title")).toHaveText(/: row low on the screen$/);
   // The field, its focus ring and the picker's padding below it are all inside.
   await expect
     .poll(async () => {
@@ -67,7 +76,7 @@ test("a panel opened upward shows the focused field whole", async ({ page }) => 
     .toBeGreaterThanOrEqual(8);
 });
 
-// Reopen as a person does, so the popover has an opener to give focus back to.
+// Reopen by tap, as a person does.
 const openByTap = async page => {
   const { panel, field } = await open(page);
   await page.keyboard.press("Escape");
@@ -99,5 +108,37 @@ test("after Hide, closing the popover takes the Keyboard button with it", async 
   await expect(page.locator(".osk-open")).toBeVisible();
   await page.locator(".osk-popover-gallery__title").tap();
   await expect(panel).toHaveCount(0);
+  await expect(page.locator(".osk-open")).toHaveCount(0);
+});
+
+// The gallery cannot show this one: its keyboard mounts with the page, so the
+// keyboard's keydown listener runs before the popover's. The app loads the
+// keyboard when the first field is focused (OnScreenKeyboardLoader). With that
+// field inside a popover, Escape reaches the popover first, and the keyboard's
+// hide() then cancels the focus check that would drop the Keyboard button.
+test("in Settings, Escape from the first field typed into leaves no Keyboard button", async ({
+  page,
+}) => {
+  await installApiMock(page);
+  // 800x480 without a kiosk counts as a phone, where Auto shows no keyboard.
+  await page.addInitScript(() => localStorage.setItem("calvin-osk-mode", "on"));
+  await gotoSettings(page);
+  await expectSettingsReady(page);
+  await selectCategory(page, "Content");
+  await openSection(page, "content-calendars");
+
+  const trigger = page.locator(".content-settings .colour-field__trigger").first();
+  // Centred first: the settings pane scrolls under its own header.
+  await trigger.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await trigger.tap();
+  const panel = page.locator(".popover__panel");
+  await panel.getByRole("button", { name: /Custom/ }).tap();
+  await panel.locator("input:not([type='radio'])").tap();
+  await expect(page.locator(".osk.osk--shown")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".osk.osk--shown")).toHaveCount(0);
   await expect(page.locator(".osk-open")).toHaveCount(0);
 });
