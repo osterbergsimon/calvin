@@ -612,7 +612,7 @@ specs mock every API route.
   Chosen over hiding or moving the button: it is the only way back to the keyboard, so it stays put and the
   list gives way. Rule: a floating control never covers an open list.
 - 2026-12-09 — CLV-566 (calvin-fi4p): a month cell whose header wraps (a "+N more" under the number) leaves a list
-  of 16px (14px with today's border), shorter than the 24px row, so the row's bottom and today's title were
+  of about 16px, shorter than the 24px row, so the row's bottom and today's title were
   clipped. The list is now a size container (`mv-timed`, height too) and a row in a list under 24px gives up its
   min height, border and padding. Chosen over trimming wall padding because it holds for any font or width, and
   the 24px touch row stays wherever there is room. Auto density now measures every day cell, holidays included
@@ -620,9 +620,9 @@ specs mock every API route.
 - 2026-12-09 — CLV-566 review fixes: the squeezed row (list under 24px) fills the list (`height: 100cqh`) and
   uses line-height 1.2, not 1, because `.timed-title` clips its overflow and cut g/j/p/q/y; its focus ring is 1px
   at offset -1px (forced colours: 1px plus a Highlight inline-start border) since a 2–4px ring covered the title.
-  Gallery "Wall cell" entries are now a real 800x480 cell (76x58, list 28px); only the narrow entries (plus a
-  focused and a today-focused one) show the squeezed row. The density e2e asserts on those fixed cells, so it
-  fails before the fix on any font.
+  Gallery "Wall cell" entries stand in for an 800x480 cell (76x58, list 26.4px); only the narrow entries (plus a
+  focused and a today-focused one, list 14.5px) show the squeezed row. The density e2e asserts on those fixed
+  cells, so it fails before the fix on any font.
 - 2026-12-09 — CLV-570 (calvin-5f30): a month day's "+N more" is a button that opens that day's list
   (`DayEventsSheet`, in the shared `Dialog`). The existing day view was not reused: picking it would rewrite the
   region's saved view mode (and every screen showing it) for a peek. The 24×24 hit area is a pseudo-element, never a
@@ -646,3 +646,7 @@ specs mock every API route.
   `YYYY-MM-DD` in a plugin's `date_format`.
 - 2026-12-10 — calvin-efyr.1: the weather forecast labelled each day a day early west of UTC. A plugin's bare
   `YYYY-MM-DD` in any renderer goes through `parseDateValue` (`utils/eventDays.js`).
+- 2026-12-10 — calvin-ohmr: the gallery's `wall-holiday` and `wall-holiday-long` entries are the real 800x480
+  holiday cell (no bottom padding, list 27.8px, 24px row); they had been squeezing a row the wall does not.
+  Rule: a descender guard measures the title's line height against its font size (at least 1.15), since a
+  clipped line's box and scroll heights are equal.
