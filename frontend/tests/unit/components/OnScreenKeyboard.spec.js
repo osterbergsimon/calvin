@@ -330,6 +330,69 @@ describe("OnScreenKeyboard", () => {
       expect(vmValue("target")).toBe(input);
     });
 
+    // calvin-qzki: a closing popover removes its field, and WebKit sends no
+    // focus event for that.
+    it("drops the Keyboard button when the dismissed field leaves the page", async () => {
+      setTouchPoints(5);
+      mountOsk();
+      const input = addInput();
+      await focus(input);
+      await key("{hide}");
+      expect(document.querySelector(".osk-open")).not.toBeNull();
+
+      input.remove();
+      await waitForFrame();
+
+      expect(document.querySelector(".osk-open")).toBeNull();
+    });
+
+    it("hides when the field it types into leaves the page", async () => {
+      setTouchPoints(5);
+      mountOsk();
+      const input = addInput();
+      await focus(input);
+
+      input.remove();
+      await waitForFrame();
+
+      expect(isShown()).toBe(false);
+      expect(document.querySelector(".osk-open")).toBeNull();
+    });
+
+    // The outside tap that closes a popover removes the field on pointerdown;
+    // the click's hide() cancels the focus check queued in between.
+    it("leaves no Keyboard button when the tap that removed the field hides it", async () => {
+      setTouchPoints(5);
+      mountOsk();
+      const input = addInput();
+      const outside = addContainer();
+      await focus(input);
+
+      input.blur();
+      input.remove();
+      outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      outside.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await waitForFrame();
+
+      expect(isShown()).toBe(false);
+      expect(document.querySelector(".osk-open")).toBeNull();
+    });
+
+    it("moves to the field that replaces a removed one", async () => {
+      setTouchPoints(5);
+      mountOsk();
+      const input = addInput();
+      await focus(input);
+
+      input.remove();
+      const next = addInput();
+      await focus(next);
+      await waitForFrame();
+
+      expect(isShown()).toBe(true);
+      expect(vmValue("target")).toBe(next);
+    });
+
     it("ignores the Hide tap even when the Keyboard button moves under the finger", async () => {
       setTouchPoints(5);
       mountOsk();

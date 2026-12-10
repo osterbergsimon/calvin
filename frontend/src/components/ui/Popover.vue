@@ -114,6 +114,17 @@ function focusInitial() {
   if (target !== root) target?.scrollIntoView?.({ block: "nearest" });
 }
 
+// The panel shrinks when the on-screen keyboard appears after a field took
+// focus; bring that field back inside it.
+function revealFocused() {
+  const active = document.activeElement;
+  if (active !== panelEl.value && panelEl.value?.contains(active)) {
+    active.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
+watch(() => popoverStyle.value.maxHeight, revealFocused, { flush: "post" });
+
 function restoreFocus() {
   const target = opener;
   opener = null;
@@ -209,6 +220,8 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 2 * var(--gap-4));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A field scrolled into view keeps the content's padding around it. */
+  scroll-padding-block: var(--gap-3);
   color: var(--ink);
   background: var(--bg-1);
   border: 1px solid var(--line);

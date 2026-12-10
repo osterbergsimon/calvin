@@ -215,7 +215,9 @@ a clock bar gets no weights: it is a statusbar layout.
   closes a `SelectPill`, `Popover` or `Menu` (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
   `/ui-gallery.html?section=osk-select&at=top|middle|bottom`, and a `Popover` with a text field at
-  `/ui-gallery.html?section=osk-popover`.
+  `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
+  its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
+  field leaves the page.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
   that is both has ring and bar. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
@@ -646,6 +648,8 @@ specs mock every API route.
   `YYYY-MM-DD` in a plugin's `date_format`.
 - 2026-12-10 — calvin-efyr.1: the weather forecast labelled each day a day early west of UTC. A plugin's bare
   `YYYY-MM-DD` in any renderer goes through `parseDateValue` (`utils/eventDays.js`).
+- 2026-12-10 — CLV-579 (calvin-qzki): a floating panel keeps its focused field whole when the keyboard shrinks
+  it, and no Keyboard button outlives its field.
 - 2026-12-10 — calvin-ohmr: the gallery's `wall-holiday` and `wall-holiday-long` entries are the real 800x480
   holiday cell (no bottom padding, list 27.8px, 24px row); they had been squeezing a row the wall does not.
   The gallery's wall cells keep the name at phone width, where `HolidayName` would drop it, and holiday numbers

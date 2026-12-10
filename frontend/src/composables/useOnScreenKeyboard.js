@@ -924,6 +924,18 @@ export function useOnScreenKeyboard() {
     scrollTargetIntoView(target.value);
   };
 
+  // A field can leave the page with no focus event at all (WebKit), or with one
+  // whose pending check a tap's hide() then cancels. Either way nothing is left
+  // to type into, so neither may the Keyboard button be (calvin-qzki).
+  let removalObserver = null;
+  const onDomRemoval = () => {
+    const el = focusedTarget.value;
+    if (!el || el.isConnected) return;
+    focusedTarget.value = null;
+    // Hides the keyboard, or moves to the field that took the removed one's place.
+    scheduleHideCheck();
+  };
+
   const route = inject(routeLocationKey, null);
   let stopRouteWatch = null;
 
@@ -941,6 +953,10 @@ export function useOnScreenKeyboard() {
     // to. Open for it here (calvin-0fm6).
     if (active && canShowFor(active)) showFor(active);
     publishHeight();
+    if (typeof MutationObserver === "function") {
+      removalObserver = new MutationObserver(onDomRemoval);
+      removalObserver.observe(document.body, { childList: true, subtree: true });
+    }
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("click", onClick, true);
@@ -970,6 +986,8 @@ export function useOnScreenKeyboard() {
   const stop = () => {
     if (!started) return;
     started = false;
+    removalObserver?.disconnect();
+    removalObserver = null;
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("click", onClick, true);
