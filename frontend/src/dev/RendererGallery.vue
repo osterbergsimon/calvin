@@ -3,99 +3,123 @@
     <div class="gallery" :data-theme="theme">
       <h1 class="gallery__heading">Renderer gallery — {{ theme }}</h1>
 
-      <!-- statusbar strip -->
-      <div class="gallery__bar">
-        <span class="gallery__clock">21:47</span>
-        <SchemaRenderer
-          :schema="fixtures.statusRow.schema"
-          :data="fixtures.statusRow.data"
-          context="statusbar"
-        />
-      </div>
+      <!-- weather-forecast: every state with fixed, past dates, so no label
+           depends on the clock ("Today" and "Tomorrow" are pinned in
+           WeatherForecastDates.spec.js). ?section=weather-forecast shows this
+           alone. -->
+      <template v-if="section === 'weather-forecast'">
+        <section
+          v-for="state in weatherStates"
+          :key="state.id"
+          class="gallery__panel gallery__panel--weather"
+          :data-test="`gallery-weather-forecast-${state.id}`"
+        >
+          <header class="gallery__panel-header">weather-forecast: {{ state.title }}</header>
+          <div class="gallery__panel-body">
+            <SchemaRenderer :schema="state.schema" :data="state.data" />
+          </div>
+        </section>
+      </template>
 
-      <!-- A crowded bar (CLV-514): at 260 px a tile below the four-character
-           floor drops with its divider, while the short whole "2°" stays. -->
-      <p class="gallery__caption">
-        Status bar at 260 px: an unreadable value drops its whole tile; a short whole value stays.
-      </p>
-      <GalleryNarrowBar>
-        <span class="gallery__clock">21:47</span>
-        <div class="gallery__tiles">
+      <template v-else>
+        <!-- statusbar strip -->
+        <div class="gallery__bar">
+          <span class="gallery__clock">21:47</span>
           <SchemaRenderer
-            v-for="tile in fixtures.statusCrowded"
-            :key="tile.label"
-            :schema="tile.schema"
-            :data="tile.data"
+            :schema="fixtures.statusRow.schema"
+            :data="fixtures.statusRow.data"
             context="statusbar"
           />
         </div>
-      </GalleryNarrowBar>
 
-      <div class="gallery__grid">
-        <section
-          v-for="f in panels"
-          :key="f.title"
-          class="gallery__panel focus-panel-mock"
-          :class="{ 'gallery__panel--wide': f.wide }"
-        >
-          <header class="gallery__panel-header">{{ f.title }}</header>
-          <div class="gallery__panel-body">
-            <SchemaRenderer :schema="f.schema" :data="f.data" :context="f.context || 'panel'" />
+        <!-- A crowded bar (CLV-514): at 260 px a tile below the four-character
+           floor drops with its divider, while the short whole "2°" stays. -->
+        <p class="gallery__caption">
+          Status bar at 260 px: an unreadable value drops its whole tile; a short whole value stays.
+        </p>
+        <GalleryNarrowBar>
+          <span class="gallery__clock">21:47</span>
+          <div class="gallery__tiles">
+            <SchemaRenderer
+              v-for="tile in fixtures.statusCrowded"
+              :key="tile.label"
+              :schema="tile.schema"
+              :data="tile.data"
+              context="statusbar"
+            />
           </div>
-        </section>
-      </div>
+        </GalleryNarrowBar>
 
-      <!-- spotlight reads its own size (a container query), so each state is
+        <div class="gallery__grid">
+          <section
+            v-for="f in panels"
+            :key="f.title"
+            class="gallery__panel focus-panel-mock"
+            :class="{ 'gallery__panel--wide': f.wide }"
+          >
+            <header class="gallery__panel-header">{{ f.title }}</header>
+            <div class="gallery__panel-body">
+              <SchemaRenderer :schema="f.schema" :data="f.data" :context="f.context || 'panel'" />
+            </div>
+          </section>
+        </div>
+
+        <!-- spotlight reads its own size (a container query), so each state is
            drawn in a stage of a fixed size: the wide region (two columns), the
            800x480 wall's region (short: 2:1 photo, one line per day) and a
            narrow region (stacked). -->
-      <section class="gallery__spotlight" data-test="gallery-spotlight">
-        <h2 class="gallery__section-title">spotlight</h2>
-        <div class="gallery__stages">
-          <figure
-            v-for="stage in spotlightStages"
-            :key="stage.id"
-            class="gallery__stage"
-            :class="`gallery__stage--${stage.size}`"
-            :data-test="`gallery-spotlight-${stage.id}`"
-          >
-            <figcaption class="gallery__caption">{{ stage.label }}</figcaption>
-            <div class="gallery__panel gallery__stage-panel focus-panel-mock">
-              <div class="gallery__stage-body">
-                <SchemaRenderer :schema="spotlight.schema" :data="stage.data" plugin-id="gallery" />
+        <section class="gallery__spotlight" data-test="gallery-spotlight">
+          <h2 class="gallery__section-title">spotlight</h2>
+          <div class="gallery__stages">
+            <figure
+              v-for="stage in spotlightStages"
+              :key="stage.id"
+              class="gallery__stage"
+              :class="`gallery__stage--${stage.size}`"
+              :data-test="`gallery-spotlight-${stage.id}`"
+            >
+              <figcaption class="gallery__caption">{{ stage.label }}</figcaption>
+              <div class="gallery__panel gallery__stage-panel focus-panel-mock">
+                <div class="gallery__stage-body">
+                  <SchemaRenderer
+                    :schema="spotlight.schema"
+                    :data="stage.data"
+                    plugin-id="gallery"
+                  />
+                </div>
               </div>
-            </div>
-          </figure>
-        </div>
-      </section>
+            </figure>
+          </div>
+        </section>
 
-      <!-- card-grid: every state it has (calvin-phkx). Open the page with forced
+        <!-- card-grid: every state it has (calvin-phkx). Open the page with forced
            colours on to see the today border and lamps there. -->
-      <section
-        v-for="state in cardGridStates"
-        :key="state.id"
-        class="gallery__panel gallery__panel--cards"
-        :class="`gallery__panel--${state.id}`"
-        :data-test="`gallery-card-grid-${state.id}`"
-      >
-        <header class="gallery__panel-header">card-grid: {{ state.title }}</header>
-        <div class="gallery__panel-body">
-          <SchemaRenderer :schema="state.schema" :data="state.data" />
-        </div>
-      </section>
+        <section
+          v-for="state in cardGridStates"
+          :key="state.id"
+          class="gallery__panel gallery__panel--cards"
+          :class="`gallery__panel--${state.id}`"
+          :data-test="`gallery-card-grid-${state.id}`"
+        >
+          <header class="gallery__panel-header">card-grid: {{ state.title }}</header>
+          <div class="gallery__panel-body">
+            <SchemaRenderer :schema="state.schema" :data="state.data" />
+          </div>
+        </section>
 
-      <!-- switch-grid acts, so it gets a stub runner instead of the API:
+        <!-- switch-grid acts, so it gets a stub runner instead of the API:
            Lamp A/B switch, Fan C fails to reach the hub, Plug E is refused. -->
-      <section class="gallery__panel gallery__panel--switch" data-test="gallery-switch-grid">
-        <header class="gallery__panel-header">switch-grid</header>
-        <div class="gallery__panel-body">
-          <SwitchGrid
-            :schema="switchGrid.schema"
-            :data="switchGrid.data"
-            :run-action="galleryRunAction"
-          />
-        </div>
-      </section>
+        <section class="gallery__panel gallery__panel--switch" data-test="gallery-switch-grid">
+          <header class="gallery__panel-header">switch-grid</header>
+          <div class="gallery__panel-body">
+            <SwitchGrid
+              :schema="switchGrid.schema"
+              :data="switchGrid.data"
+              :run-action="galleryRunAction"
+            />
+          </div>
+        </section>
+      </template>
     </div>
   </div>
 </template>
@@ -108,6 +132,7 @@ import GalleryNarrowBar from "./GalleryNarrowBar.vue";
 // ?theme=dark / ?theme=light renders a single theme (handy for screenshots)
 const themeParam = new URLSearchParams(window.location.search).get("theme");
 const themes = themeParam ? [themeParam] : ["light", "dark"];
+const section = new URLSearchParams(window.location.search).get("section");
 
 const svgImage =
   "data:image/svg+xml;utf8," +
@@ -573,6 +598,30 @@ const panels = [
     data: {},
   },
 ];
+const weather = panels.find(f => f.title === "weather-forecast");
+const weatherStates = [
+  { id: "full", title: "current and forecast", data: weather.data },
+  {
+    id: "forecast-only",
+    title: "forecast only",
+    data: { forecast: weather.data.forecast },
+  },
+  {
+    id: "long",
+    title: "long descriptions",
+    data: {
+      forecast: weather.data.forecast.map(day => ({
+        ...day,
+        desc: "heavy sleet showers and thunder",
+      })),
+    },
+    forecast: { ...weather.schema.forecast, description_path: "$.desc" },
+  },
+  { id: "error", title: "failed fetch", data: { error: "gallery fixture" } },
+].map(({ forecast, ...state }) => ({
+  ...state,
+  schema: forecast ? { ...weather.schema, forecast } : weather.schema,
+}));
 </script>
 
 <style scoped>
@@ -748,6 +797,11 @@ const panels = [
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.gallery__panel--weather {
+  max-width: 1400px;
+  margin-top: 1.5rem;
 }
 
 .gallery__panel--switch {
