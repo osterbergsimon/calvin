@@ -22,25 +22,11 @@
 import { nextTick, onMounted, ref } from "vue";
 import SelectPill from "@/components/ui/SelectPill.vue";
 import OnScreenKeyboard from "@/components/ui/OnScreenKeyboard.vue";
-import { OSK_MODE_STORAGE_KEY } from "@/composables/useOnScreenKeyboard";
-import { galleryTheme } from "./galleryThemes.js";
+import { setupOskGalleryStage } from "./oskGalleryStage.js";
 
 const params = new URLSearchParams(window.location.search);
 const at = ["top", "middle", "bottom"].includes(params.get("at")) ? params.get("at") : "middle";
-const preset = galleryTheme(
-  "calvin",
-  params.get("mode") ??
-    params.get("theme") ??
-    (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-);
-// The list and the keyboard teleport to <body>, so the theme goes on the root.
-for (const [key, value] of Object.entries(preset.vars)) {
-  document.documentElement.style.setProperty(key, value);
-}
-document.documentElement.classList.toggle("dark", preset.dark);
-window.localStorage.setItem(OSK_MODE_STORAGE_KEY, "on");
-// No slide-in, so a shot cannot catch the keyboard half way up.
-document.documentElement.classList.add("osk-gallery-still");
+setupOskGalleryStage(params);
 
 const COUNTRIES = [
   "Argentina",

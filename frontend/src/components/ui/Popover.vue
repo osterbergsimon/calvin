@@ -21,6 +21,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { createHideClickGuard, isKeyboardTap } from "@/composables/useKeyboardTaps";
 import { oskHeight, usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 // The one small floating surface (docs/design/frontend-doctrine.md §3): it is
@@ -124,6 +125,8 @@ function onDocumentPointerDown(event) {
   // A control inside the panel (a select) teleports its own menu to <body>; a
   // poke on that menu belongs to this interaction, not to "outside".
   if (event.target?.closest?.("[data-floating-layer]")) return;
+  // Typing on the on-screen keyboard is typing in the panel's field.
+  if (isKeyboardTap(event)) return;
   close("outside");
 }
 
@@ -136,11 +139,13 @@ function onDocumentKeydown(event) {
 // Re-place while the trigger moves and when the on-screen keyboard appears or
 // hides (it changes --osk-height without necessarily resizing the window).
 let stopWatchingOsk = null;
+const hideClickGuard = createHideClickGuard();
 
 function listen() {
   if (listening) return;
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
   document.addEventListener("keydown", onDocumentKeydown);
+  hideClickGuard.start();
   window.addEventListener("scroll", reposition, true);
   window.addEventListener("resize", reposition);
   stopWatchingOsk = watchOskHeight(reposition);
@@ -151,6 +156,7 @@ function unlisten() {
   if (!listening) return;
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   document.removeEventListener("keydown", onDocumentKeydown);
+  hideClickGuard.stop();
   window.removeEventListener("scroll", reposition, true);
   window.removeEventListener("resize", reposition);
   stopWatchingOsk?.();
