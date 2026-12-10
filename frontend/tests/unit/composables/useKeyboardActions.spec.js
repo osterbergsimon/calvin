@@ -606,8 +606,13 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
       const placeholderEvent = {
         id: `placeholder-${today.getTime()}`,
         title: "No events",
-        start: today.toISOString(),
-        end: new Date(today.getTime() + 24 * 60 * 60 * 1000 - 1).toISOString(),
+        // The shape the placeholder is made in: today's date in UTC (calvin-w3v5).
+        start: new Date(
+          Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+        ).toISOString(),
+        end: new Date(
+          Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1) - 1
+        ).toISOString(),
         all_day: true,
       };
 

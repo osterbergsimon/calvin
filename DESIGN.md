@@ -198,6 +198,12 @@ a clock bar gets no weights: it is a statusbar layout.
   `gallery-event-detail-panel`: single day (nothing else scheduled), all day, multi-day range and
   long title/link/description in a 390px stage (358px panel), plus single day and long in a
   full-row stage on screens wider than 600px.
+- All-day dates (`frontend/src/utils/eventDays.js`) — an all-day event is a run of calendar dates, not an
+  instant. The API sends its days as UTC midnights; every surface (month ribbons, week and day cells, the day
+  list, the detail panel, keyboard navigation, the store's day list) reads them through `eventDayRange`, so the
+  event lands on its own date in every zone. A plugin's bare `YYYY-MM-DD` formats as that date too
+  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall`, `&state=detail`): the real month
+  view on events in the API's shape; shoot it with `TZ=Pacific/Honolulu` to see a zone west of UTC.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
@@ -633,3 +639,7 @@ specs mock every API route.
   blank box on the `Highlight` fill. The row now opts out of the adjustment; the a11y spec reads its pixels.
 - 2026-12-10 — CLV-574 (calvin-p862): typing on the on-screen keyboard is never a tap outside a floating
   surface. `SelectPill` and `Popover` share one test for it.
+- 2026-12-10 — calvin-w3v5: all-day events drew a day early west of UTC (and a one-day event read as a two-day
+  range east of it), because the API's UTC-midnight dates were read with local getters. Rule: an all-day date is a
+  calendar date; read it with `utils/eventDays.js`, never `new Date(start).getDate()`. Same for a bare
+  `YYYY-MM-DD` in a plugin's `date_format`.

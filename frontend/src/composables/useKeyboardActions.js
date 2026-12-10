@@ -15,6 +15,12 @@ import {
   getLeafRegions,
 } from "../utils/layout";
 import { addMonths } from "../utils/dateMath";
+import {
+  allDayBoundsFor,
+  eventCoversDay,
+  eventFirstDay,
+  isMultiDayEvent,
+} from "../utils/eventDays";
 
 // Back-compat: stored mappings from before py5 (vocabulary unfreeze) may still
 // carry the old `mode_*` action values. The three jump actions were renamed to
@@ -128,84 +134,23 @@ export function useKeyboardActions() {
     }
   };
 
-  // Helper to get calendar date components
-  const getDateComponents = (date, useUTC = false) => {
-    const d = new Date(date);
-    if (useUTC) {
-      return {
-        year: d.getUTCFullYear(),
-        month: d.getUTCMonth(),
-        day: d.getUTCDate(),
-      };
-    } else {
-      return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate() };
-    }
-  };
-
-  // Helper to compare date components
-  const compareDateComponents = (date1, date2) => {
-    if (date1.year !== date2.year) return date1.year - date2.year;
-    if (date1.month !== date2.month) return date1.month - date2.month;
-    return date1.day - date2.day;
-  };
-
-  // Helper to check if an event is multi-day
-  const isEventMultiDay = event => {
-    const eventStart = new Date(event.start);
-    const eventEnd = new Date(event.end);
-    if (event.all_day) {
-      const durationMs = eventEnd.getTime() - eventStart.getTime();
-      const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
-      return durationDays > 0;
-    } else {
-      const eStartComponents = getDateComponents(eventStart, false);
-      const eEndComponents = getDateComponents(eventEnd, false);
-      return compareDateComponents(eStartComponents, eEndComponents) !== 0;
-    }
-  };
-
-  // Helper to get events for a specific date (handles multi-day events)
+  // Helper to get events for a specific date (handles multi-day events). An
+  // event's calendar days come from utils/eventDays.js: an all-day event's
+  // dates are UTC dates, not local instants (calvin-w3v5).
   // Returns events sorted in the same order as the calendar store
   const getEventsForDate = date => {
     if (!calendarStore.events || calendarStore.events.length === 0) return [];
 
-    const dateComponents = getDateComponents(date, false);
-
     return calendarStore.events
-      .filter(event => {
-        const eventStart = new Date(event.start);
-        const eventEnd = new Date(event.end);
-
-        if (event.all_day) {
-          // All-day events: compare calendar date components
-          const eStartComponents = getDateComponents(eventStart, false);
-          const durationMs = eventEnd.getTime() - eventStart.getTime();
-          const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
-          const eEndDate = new Date(eventStart);
-          eEndDate.setDate(eventStart.getDate() + durationDays);
-          const eEndComponents = getDateComponents(eEndDate, false);
-
-          const startCompare = compareDateComponents(eStartComponents, dateComponents);
-          const endCompare = compareDateComponents(dateComponents, eEndComponents);
-          return startCompare <= 0 && endCompare <= 0;
-        } else {
-          // Timed events: check if event overlaps with the date
-          const eStartComponents = getDateComponents(eventStart, false);
-          const eEndComponents = getDateComponents(eventEnd, false);
-
-          const startCompare = compareDateComponents(eStartComponents, dateComponents);
-          const endCompare = compareDateComponents(dateComponents, eEndComponents);
-          return startCompare <= 0 && endCompare <= 0;
-        }
-      })
+      .filter(event => eventCoversDay(event, date))
       .sort((a, b) => {
         // Sort events in the same order as CalendarView and calendar store:
         // 1. Multi-day events first
         // 2. Then all-day events before timed events
         // 3. Then by start time (earlier first)
 
-        const aIsMultiDay = isEventMultiDay(a);
-        const bIsMultiDay = isEventMultiDay(b);
+        const aIsMultiDay = isMultiDayEvent(a);
+        const bIsMultiDay = isMultiDayEvent(b);
 
         // Multi-day events first
         if (aIsMultiDay && !bIsMultiDay) return -1;
@@ -294,10 +239,10 @@ export function useKeyboardActions() {
     } else if (calendarStore.dayEvents && calendarStore.dayEvents.length > 0) {
       // Fallback: use the first event in dayEvents
       const firstDayEvent = calendarStore.dayEvents[0];
-      currentDate = new Date(firstDayEvent.start);
+      currentDate = eventFirstDay(firstDayEvent);
     } else {
       // Last fallback: use selected event's start date
-      currentDate = new Date(calendarStore.selectedEvent.start);
+      currentDate = eventFirstDay(calendarStore.selectedEvent);
     }
 
     // Start from the next day
@@ -331,10 +276,10 @@ export function useKeyboardActions() {
     } else if (calendarStore.dayEvents && calendarStore.dayEvents.length > 0) {
       // Fallback: use the first event in dayEvents
       const firstDayEvent = calendarStore.dayEvents[0];
-      currentDate = new Date(firstDayEvent.start);
+      currentDate = eventFirstDay(firstDayEvent);
     } else {
       // Last fallback: use selected event's start date
-      currentDate = new Date(calendarStore.selectedEvent.start);
+      currentDate = eventFirstDay(calendarStore.selectedEvent);
     }
 
     // Start from the previous day
@@ -574,53 +519,10 @@ export function useKeyboardActions() {
             targetDate.setHours(0, 0, 0, 0);
           }
 
-          // Helper to get calendar date components
-          const getDateComponents = date => {
-            const d = new Date(date);
-            return {
-              year: d.getFullYear(),
-              month: d.getMonth(),
-              day: d.getDate(),
-            };
-          };
-
-          // Helper to compare date components
-          const compareDateComponents = (date1, date2) => {
-            if (date1.year !== date2.year) return date1.year - date2.year;
-            if (date1.month !== date2.month) return date1.month - date2.month;
-            return date1.day - date2.day;
-          };
-
-          const targetComponents = getDateComponents(targetDate);
-
           // Get all events for the target date (including multi-day events that span it)
-          const targetEvents = calendarStore.events.filter(event => {
-            const eventStart = new Date(event.start);
-            const eventEnd = new Date(event.end);
-
-            if (event.all_day) {
-              // All-day events: compare calendar date components
-              const eStartComponents = getDateComponents(eventStart);
-              const durationMs = eventEnd.getTime() - eventStart.getTime();
-              const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
-              const eEndDate = new Date(eventStart);
-              eEndDate.setDate(eventStart.getDate() + durationDays);
-              const eEndComponents = getDateComponents(eEndDate);
-
-              const startCompare = compareDateComponents(eStartComponents, targetComponents);
-
-              const endCompare = compareDateComponents(targetComponents, eEndComponents);
-              return startCompare <= 0 && endCompare <= 0;
-            } else {
-              // Timed events: check if event overlaps with target date
-              const eStartComponents = getDateComponents(eventStart);
-              const eEndComponents = getDateComponents(eventEnd);
-
-              const startCompare = compareDateComponents(eStartComponents, targetComponents);
-              const endCompare = compareDateComponents(targetComponents, eEndComponents);
-              return startCompare <= 0 && endCompare <= 0;
-            }
-          });
+          const targetEvents = calendarStore.events.filter(event =>
+            eventCoversDay(event, targetDate)
+          );
 
           if (targetEvents.length > 0) {
             // Set flag to show all events' details
@@ -634,8 +536,8 @@ export function useKeyboardActions() {
             const placeholderEvent = {
               id: `placeholder-${targetDate.getTime()}`,
               title: "No events",
-              start: targetDate.toISOString(),
-              end: new Date(targetDate.getTime() + 24 * 60 * 60 * 1000 - 1).toISOString(), // End of day
+              // An all-day day in the API's shape, so it reads as targetDate in every zone
+              ...allDayBoundsFor(targetDate),
               all_day: true,
               location: null,
               description: null,
