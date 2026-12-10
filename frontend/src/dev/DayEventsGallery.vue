@@ -2,7 +2,8 @@
      opens (calvin-5f30): the day's full list in the shared Dialog, open, with
      five events and an all-day one. `?state=long` adds the longest title
      the list has to clip; `?state=many` a 12-event day, whose
-     list scrolls under the fixed header. Fixed data. -->
+     list scrolls under the fixed header; `?state=scrolled` that day part-way
+     down. Fixed data. -->
 <template>
   <div
     class="day-sheet-gallery"
@@ -18,6 +19,7 @@
 </template>
 
 <script setup>
+import { nextTick, onMounted } from "vue";
 import DayEventsSheet from "@/components/DayEventsSheet.vue";
 import { galleryTheme } from "./galleryThemes.js";
 
@@ -48,12 +50,25 @@ const events = [
   ...(params.get("state") === "long"
     ? [ev("e", "A very long title that has to be clipped by the list rather than wrap", 20)]
     : []),
-  ...(params.get("state") === "many"
+  ...(["many", "scrolled"].includes(params.get("state"))
     ? Array.from({ length: 7 }, (_, i) =>
         ev(`m${i}`, `Errand ${i + 1}`, 19 + Math.floor((i * 5) / 7))
       )
     : []),
+  // Enough rows that a phone's taller sheet scrolls too.
+  ...(params.get("state") === "scrolled"
+    ? Array.from({ length: 8 }, (_, i) => ev(`s${i}`, `Visit ${i + 1}`, 23))
+    : []),
 ];
+
+// `?state=scrolled`: the 12-event day part-way down, the header's edge showing.
+onMounted(async () => {
+  if (params.get("state") !== "scrolled") return;
+  await nextTick();
+  await document.fonts?.ready;
+  const body = document.querySelector(".dialog__body");
+  if (body) body.scrollTop = 120;
+});
 </script>
 
 <style scoped>
