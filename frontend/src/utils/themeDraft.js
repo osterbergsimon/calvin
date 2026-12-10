@@ -133,6 +133,7 @@ export function scopedThemeVars(palette, corners) {
     "--focus-edge": `color-mix(in srgb, ${focus} 75%, transparent)`,
     "--today-edge": full["today-edge"] ?? focus,
     "--today-tint": full["today-tint"] ?? `color-mix(in srgb, ${focus} 12%, ${card})`,
+    "--row-tint": `color-mix(in srgb, ${focus} 16%, ${card})`,
     ...cornerVars(corners),
   };
 }

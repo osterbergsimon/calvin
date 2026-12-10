@@ -88,6 +88,29 @@ describe("SelectPill rows: styles", () => {
   });
 });
 
+describe("SelectPill rows: hover wash", () => {
+  const HOVER =
+    /\.pill__opt:where\(:hover\)\s*\{\s*background:\s*color-mix\(in srgb, var\(--ink\) (\d+)%, var\(--bg-1\)\);/;
+  const share = Number(STYLE.match(HOVER)?.[1]) / 100;
+  const tintShare =
+    Number(THEME_CSS.match(/--row-tint:\s*color-mix\(in srgb, var\(--focus\) (\d+)%/)?.[1]) / 100;
+
+  it("is ink over the panel, so it carries no accent, and ships no gallery hook", () => {
+    expect(STYLE).toMatch(HOVER);
+    expect(SOURCE).not.toContain("data-hover");
+  });
+
+  for (const { id, mode, vars } of palettes()) {
+    it(`${id} ${mode}: shows on the panel, fainter than the row tint`, () => {
+      const panel = parse(vars["bg-1"]);
+      const hover = contrast(mix(parse(vars.ink), panel, share), panel);
+      const tint = contrast(mix(parse(vars.focus), panel, tintShare), panel);
+      expect(hover, "hover on panel").toBeGreaterThanOrEqual(1.1);
+      expect(hover, "hover below tint").toBeLessThan(tint);
+    });
+  }
+});
+
 describe("SelectPill rows: contrast", () => {
   const share =
     Number(THEME_CSS.match(/--row-tint:\s*color-mix\(in srgb, var\(--focus\) (\d+)%/)?.[1]) / 100;
