@@ -195,6 +195,34 @@ curl "http://localhost:8000/api/plugins/installed/{plugin_id}"
 curl -X DELETE "http://localhost:8000/api/plugins/installed/{plugin_id}"
 ```
 
+`GET /api/plugins/installed` gives each plugin, besides its manifest:
+
+- `installed_from`: `{"kind", "repo", "ref"}`, or `null` for a plugin installed
+  before Calvin recorded it (or copied in by hand). `kind` is `catalog` (the
+  `main` or `master` branch of the configured catalog repository), `github` (any
+  other repository or branch), `local` (a folder, dev mode) or `zip` (an upload).
+  `repo` and `ref` are set for `catalog` and `github` only: `repo` is always
+  `https://github.com/<owner>/<repo>` and `ref` a branch name or `null`. A backup
+  restore keeps the record only in that shape (one whose `repo` is anything else
+  reads as `null`). `GET /api/plugins/installed/{plugin_id}` carries the same
+  field. Themes carry neither this nor `error_message`.
+- `error_message`: why the plugin cannot load or was kept off, or `null`.
+
+### Checking the catalog
+
+```bash
+# When the catalog was last read
+curl "http://localhost:8000/api/plugins/updates"
+# -> {"checked_at": "2026-12-09T08:12:00+00:00", "check_error": null}
+
+# Read it again now (admin; once a minute, then 429 with Retry-After)
+curl -X POST "http://localhost:8000/api/plugins/updates/check" -H "Authorization: Bearer <admin key>"
+```
+
+`checked_at` is the last successful read. A failed one sets `check_error` and
+keeps the earlier copy, stored in `<data dir>/plugin-catalog.json`. Nothing
+reads the catalog on a schedule yet.
+
 ## Plugin Discovery at Startup
 
 Installed plugins are also loaded on application startup:

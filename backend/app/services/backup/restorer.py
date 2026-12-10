@@ -269,7 +269,9 @@ async def _install_packages(loaded: LoadedBackup, plan: dict[str, Any], out: _Ou
             continue
         try:
             # Sync and may run pip: keep it off the event loop.
-            await asyncio.to_thread(plugin_installer.install_plugin, source, package_id)
+            await asyncio.to_thread(
+                plugin_installer.install_plugin, source, package_id, keep_recorded_origin=True
+            )
         except Exception as exc:
             out.errors.append(f"Plugin {package_id} could not be installed: {exc}")
             continue
