@@ -429,11 +429,11 @@ describe("Calendar Store", () => {
       const event = {
         id: "1",
         title: "Test Event",
-        start: "2024-01-15T10:00:00Z",
-        end: "2024-01-15T11:00:00Z",
+        start: new Date(2024, 0, 15, 10).toISOString(),
+        end: new Date(2024, 0, 15, 11).toISOString(),
         all_day: false,
       };
-      const selectedDay = new Date("2024-01-15");
+      const selectedDay = new Date(2024, 0, 15);
 
       store.events = [event];
       store.selectEvent(event, selectedDay);

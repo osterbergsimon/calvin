@@ -96,7 +96,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
 
   describe("Event navigation within day", () => {
     it("should navigate to next event within the same day", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -126,7 +126,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to previous event within the same day", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -156,10 +156,10 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to first event of next day when on last event", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
-      const tomorrow = new Date("2024-01-16");
+      const tomorrow = new Date(2024, 0, 16);
       tomorrow.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -189,10 +189,10 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to last event of previous day when on first event", () => {
-      const today = new Date("2024-01-16");
+      const today = new Date(2024, 0, 16);
       today.setHours(0, 0, 0, 0);
 
-      const yesterday = new Date("2024-01-15");
+      const yesterday = new Date(2024, 0, 15);
       yesterday.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -232,7 +232,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
 
   describe("Generic next/prev action resolution", () => {
     it("should resolve generic_next to calendar_next_event when event detail panel is open", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -262,7 +262,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should resolve generic_prev to calendar_prev_event when event detail panel is open", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -565,7 +565,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should use sorted order when navigating events", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
