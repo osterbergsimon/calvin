@@ -14,11 +14,12 @@ vi.mock("qrcode", () => ({
 }));
 
 const NOW = new Date("2026-11-01T12:00:00Z");
+// Dates read off the screen are built as local time, so the day is the same in every zone.
 const link = (over = {}) => ({
   id: "l1",
   name: "Grandma",
   folder: "Guests",
-  createdAt: "2026-10-30T09:00:00Z",
+  createdAt: new Date(2026, 9, 30, 9).toISOString(),
   lastUsedAt: null,
   expiresAt: null,
   expired: false,

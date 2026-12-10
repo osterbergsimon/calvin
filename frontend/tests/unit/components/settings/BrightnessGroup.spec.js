@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import BrightnessGroup from "@/components/settings/shared/BrightnessGroup.vue";
 
+// Dates read off the screen are built as local time, so the day is the same in every zone.
 const FINDINGS = {
   ddc: true,
   writes: true,
-  checkedAt: "2026-11-04T10:00:00Z",
+  checkedAt: new Date(2026, 10, 4, 10).toISOString(),
   limit: null,
 };
 const READINGS = [
@@ -115,7 +116,7 @@ describe("BrightnessGroup rows", () => {
         displayCheck: {
           ...FINDINGS,
           powerTrouble: {
-            at: "2026-11-06T17:33:00Z",
+            at: new Date(2026, 10, 6, 17, 33).toISOString(),
             step: "read",
             level: null,
             panelLevel: 74,
@@ -137,7 +138,7 @@ describe("BrightnessGroup rows", () => {
         displayCheck: {
           ...FINDINGS,
           powerTrouble: {
-            at: "2026-11-06T17:33:00Z",
+            at: new Date(2026, 10, 6, 17, 33).toISOString(),
             step: "read",
             level: null,
             kind: "under-voltage",
@@ -158,7 +159,7 @@ describe("BrightnessGroup rows", () => {
         displayCheck: {
           ...FINDINGS,
           powerTrouble: {
-            at: "2026-11-06T17:33:00Z",
+            at: new Date(2026, 10, 6, 17, 33).toISOString(),
             step: "write",
             level: 12,
             kind: "under-voltage",
@@ -184,7 +185,7 @@ describe("BrightnessGroup rows", () => {
         displayCheck: {
           ...FINDINGS,
           powerTrouble: {
-            at: "2026-11-06T17:33:00Z",
+            at: new Date(2026, 10, 6, 17, 33).toISOString(),
             step: "preflight",
             level: null,
             kind: "under-voltage",
