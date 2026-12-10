@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { setActivePinia, createPinia } from "pinia";
 import { vi } from "vitest";
 vi.mock("vue-router", () => ({
@@ -195,6 +196,56 @@ describe("CalendarView month '+N more' opens the day", () => {
     await day.find(".month-more-count").trigger("click");
     await flushPromises();
     expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  // calvin-kt49: the list reopened after an event has no opener of its own.
+  const closeByEscape = () =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  const closeByControl = () =>
+    document.querySelector('[role="dialog"] [aria-label="Back to the month"]').click();
+
+  it.each([
+    ["Escape", closeByEscape],
+    ["Back to the month", closeByControl],
+  ])("returns focus to the count after visiting an event (%s)", async (_, closeList) => {
+    const day = await mountMonth();
+    const count = day.find(".month-more-count").element;
+    await openRow(day, 1);
+    await escapePanel();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+    closeList();
+    await vi.waitFor(() => expect(document.activeElement).toBe(count));
+  });
+
+  it("returns focus to the calendar view when the count is gone", async () => {
+    const day = await mountMonth();
+    await openRow(day, 1);
+    // The panel's own Close button goes away with focus on it, so the list that
+    // reopens was opened from <body>.
+    const close = document.querySelector('button[aria-label="Close"]');
+    close.focus();
+    close.click();
+    await flushPromises();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+    const cal = useCalendarStore();
+    cal.events = [cal.events[0]];
+    cal.eventsBySourceKey["__all__"] = cal.events;
+    await flushPromises();
+    expect(w.find(".month-more-count").exists()).toBe(false);
+    closeByEscape();
+    await vi.waitFor(() => expect(document.activeElement).toBe(w.find(".calendar-view").element));
+  });
+
+  it("leaves focus in a list opened again before the last close has placed it", async () => {
+    const day = await mountMonth();
+    const count = day.find(".month-more-count").element;
+    await day.find(".month-more-count").trigger("click");
+    await flushPromises();
+    closeByEscape();
+    await nextTick();
+    count.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(document.querySelectorAll(".day-sheet__event")[0]);
   });
 
   it("tells the store while the list is open, so the mapped month keys can stand down", async () => {

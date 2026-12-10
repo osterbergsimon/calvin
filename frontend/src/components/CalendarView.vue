@@ -169,6 +169,7 @@
                         v-if="day.hiddenCount > 0"
                         :count="day.hiddenCount"
                         :date="day.date"
+                        :data-day-more="day.date.getTime()"
                         @open="openDay(day.date)"
                       />
                       <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
@@ -251,6 +252,7 @@
                       :title="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''}`"
                       :aria-label="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''} on ${dayLabel(day.date)}`"
                       data-native-activation
+                      :data-day-more="day.date.getTime()"
                       @click="openDay(day.date)"
                     >
                       +{{ getOverflowCount(day.events) }} more
@@ -1406,15 +1408,35 @@ const selectEvent = (event, dayDate) => {
 const dayDate = ref(null);
 const openedKey = ref("");
 let resumeDay = null;
+let focusTimer = null;
 const dayEvents = computed(() => (dayDate.value ? getEventsForDate(dayDate.value) : []));
 const dayLabel = date => date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 const openDay = date => {
+  clearTimeout(focusTimer);
   openedKey.value = "";
   dayDate.value = new Date(date);
 };
+// The Dialog returns focus to whatever had it when the list opened, which is
+// <body> for a list reopened from an event's panel (calvin-kt49). So the day's
+// count is looked up here, as it is now: it may be a new button, or gone.
+const focusDayCount = date => {
+  const count = calendarView.value?.querySelector(`[data-day-more="${date.getTime()}"]`);
+  (count || calendarView.value)?.focus();
+};
 const closeDay = () => {
+  const date = dayDate.value;
   dayDate.value = null;
   resumeDay = null;
+  if (!date) return;
+  // A task later: after the Dialog's own restore. A list open again, or focus
+  // gone to another control, is left alone. The view itself is not one: the
+  // restore lands there when it was the list's opener.
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => {
+    const active = document.activeElement;
+    const unplaced = !active || active === document.body || active === calendarView.value;
+    if (unplaced && !dayDate.value) focusDayCount(date);
+  }, 0);
 };
 const openEventFromDay = event => {
   openedKey.value = `${event.id}-${event.start}`;
@@ -1437,6 +1459,7 @@ watch(dayDate, date => {
   calendarStore.dayListOpen = !!date;
 });
 onUnmounted(() => {
+  clearTimeout(focusTimer);
   if (dayDate.value) calendarStore.dayListOpen = false;
 });
 
