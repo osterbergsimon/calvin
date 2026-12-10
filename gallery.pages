@@ -36,9 +36,11 @@ day-sheet /ui-gallery.html?section=day-sheet
 day-sheet-long /ui-gallery.html?section=day-sheet&state=long
 day-sheet-many /ui-gallery.html?section=day-sheet&state=many
 day-sheet-scrolled /ui-gallery.html?section=day-sheet&state=scrolled
-# A searchable SelectPill's rows: the chosen row and the keyboard's row, on one entry and apart.
+# A searchable SelectPill's rows: the chosen row and the keyboard's row, on one entry and apart, and a hovered third row.
 select-pill-same /ui-gallery.html?section=select-pill&state=same
 select-pill-apart /ui-gallery.html?section=select-pill&state=apart
+select-pill-hover /ui-gallery.html?section=select-pill&state=hover
+select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=sunset
 # The real month view with all-day events as the API sends them (calvin-w3v5): 1280x800, the 800x480 wall, a day's detail.
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall

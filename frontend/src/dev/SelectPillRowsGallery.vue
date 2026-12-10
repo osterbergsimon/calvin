@@ -1,13 +1,18 @@
-<!-- Dev-only: /ui-gallery.html?section=select-pill&state=same|apart[&theme=ocean][&mode=dark].
+<!-- Dev-only: /ui-gallery.html?section=select-pill&state=same|apart|hover[&theme=ocean][&mode=dark].
      A searchable SelectPill held open on its rows: "same" has the chosen row and the
-     keyboard's row on one entry, "apart" has the keyboard one row below the chosen one.
+     keyboard's row on one entry, "apart" has the keyboard one row below the chosen one,
+     "hover" is "apart" with the pointer's wash forced on a third row.
      Fixed data, no backend. -->
 <template>
   <div class="select-pill-gallery" data-test="select-pill-gallery">
     <h1 class="select-pill-gallery__title">
       List rows:
       {{
-        state === "same" ? "chosen row is the keyboard row" : "keyboard row below the chosen row"
+        {
+          same: "chosen row is the keyboard row",
+          apart: "keyboard row below the chosen row",
+          hover: "chosen, keyboard and hovered rows",
+        }[state]
       }}
     </h1>
     <div ref="row" class="select-pill-gallery__row">
@@ -29,7 +34,7 @@ import SelectPill from "@/components/ui/SelectPill.vue";
 import { galleryTheme } from "./galleryThemes.js";
 
 const params = new URLSearchParams(window.location.search);
-const state = params.get("state") === "apart" ? "apart" : "same";
+const state = ["apart", "hover"].includes(params.get("state")) ? params.get("state") : "same";
 const preset = galleryTheme(
   params.get("theme") ?? "calvin",
   params.get("mode") ??
@@ -50,7 +55,7 @@ const row = ref(null);
 onMounted(async () => {
   await nextTick();
   row.value.querySelector("button").click();
-  if (state === "apart") {
+  if (state !== "same") {
     await nextTick();
     await nextTick();
     document
@@ -58,6 +63,9 @@ onMounted(async () => {
       ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   }
   await nextTick();
+  if (state === "hover") {
+    document.querySelectorAll(".pill__opt")[5]?.setAttribute("data-hover", "");
+  }
   document.body.dataset.galleryReady = "";
 });
 </script>
@@ -83,5 +91,13 @@ onMounted(async () => {
   align-items: center;
   gap: var(--gap-3);
   padding: 0 var(--gap-3);
+}
+</style>
+
+<!-- Unscoped: the list teleports to <body>. Holds SelectPill's hover wash still for a
+     shot; a11y/select-pill-rows.spec.js checks it against a real pointer. -->
+<style>
+.pill__opt:where([data-hover]) {
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg-1));
 }
 </style>
