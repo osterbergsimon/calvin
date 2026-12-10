@@ -92,6 +92,7 @@
 import { computed, ref, watch } from "vue";
 import { useResizeObserver } from "@vueuse/core";
 import { resolvePath } from "../../../utils/jsonPath";
+import { parseDateValue } from "../../../utils/eventDays";
 import { weatherIconPath } from "../../../utils/weatherIcons";
 import { useFitScroll } from "../../../composables/useFitScroll.js";
 import { logError } from "../../../utils/logger";
@@ -194,7 +195,8 @@ function round(value) {
 
 function formatForecastDate(dateString) {
   if (!dateString) return "";
-  const date = new Date(dateString);
+  // A bare YYYY-MM-DD is a calendar date, not UTC midnight (calvin-efyr.1).
+  const date = parseDateValue(dateString);
   if (Number.isNaN(date.getTime())) return dateString;
   const today = new Date();
   today.setHours(0, 0, 0, 0);

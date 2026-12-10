@@ -3,6 +3,8 @@
 ui-gallery /ui-gallery.html
 # Plugin renderer gallery, statusbar strips included.
 renderers /renderer-gallery.html
+# The weather forecast's states, with bare dates as the yr_weather plugin sends them.
+weather-forecast /renderer-gallery.html?section=weather-forecast
 # The Screens category's editors, every state.
 screen-editors /ui-gallery.html?section=screens
 # The theme editor: open, with faint text, and the pieces around it.

@@ -291,6 +291,7 @@ later lane.
 | Renderer | Gallery | States |
 | --- | --- | --- |
 | `SpotlightRenderer` (`spotlight`) | `renderer-gallery.html`, section `gallery-spotlight`; stages of a fixed region size (wide 1200×600, the 800×480 wall's region 768×400, narrow 358×640, and the reviewers' regions: 1920×720 single 1888×625, 800×480 single 768×361, a 292×321 split 324×353) | week (photo), no photo (type-only hero), nothing planned (hero slot statement + list), empty payload, failure, a 110-character name, a short narrow split, a photo that fails to load; light and dark; forced colours in `renderer-gallery-spotlight.spec.js` |
+| `WeatherForecast` (`weather-forecast`) | `renderer-gallery.html?section=weather-forecast` | current and forecast, forecast only, long descriptions, failed fetch; fixed past dates, so "Today" and "Tomorrow" are pinned in `WeatherForecastDates.spec.js`; light and dark |
 
 `spotlight` (Mealie direction C, `docs/design/2026-12-06-mealie-card-directions.md` §5) is a hero plus a
 list. The renderer's own box is a size container, so the region decides the layout: at least 44rem
@@ -643,3 +644,5 @@ specs mock every API route.
   range east of it), because the API's UTC-midnight dates were read with local getters. Rule: an all-day date is a
   calendar date; read it with `utils/eventDays.js`, never `new Date(start).getDate()`. Same for a bare
   `YYYY-MM-DD` in a plugin's `date_format`.
+- 2026-12-10 — calvin-efyr.1: the weather forecast labelled each day a day early west of UTC. A plugin's bare
+  `YYYY-MM-DD` in any renderer goes through `parseDateValue` (`utils/eventDays.js`).
