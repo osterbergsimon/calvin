@@ -72,6 +72,29 @@ describe("SelectPill with the on-screen keyboard", () => {
     expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it("leaves a list the user scrolled alone when something else joins <body>", async () => {
+    await openPill({ top: 48, bottom: 96 });
+    const scrolled = vi.fn();
+    document.querySelector('[role="option"]').scrollIntoView = scrolled;
+    const toast = document.body.appendChild(document.createElement("div"));
+    await flushPromises();
+    toast.remove();
+    await flushPromises();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("stays above its trigger when the keyboard hides and returns", async () => {
+    setKeyboard(216);
+    await openPill({ top: 190, bottom: 238 });
+    expect(panel().style.bottom).not.toBe("");
+    setKeyboard(0);
+    await flushPromises();
+    expect(panel().style.top).toBe("");
+    setKeyboard(216);
+    await flushPromises();
+    expect(panel().style.top).toBe("");
+  });
+
   it("stays open when a key on the on-screen keyboard is tapped", async () => {
     await openPill({ top: 48, bottom: 96 });
     const keyboard = document.createElement("div");

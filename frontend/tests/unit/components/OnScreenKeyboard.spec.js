@@ -346,6 +346,38 @@ describe("OnScreenKeyboard", () => {
       expect(document.querySelector(".osk-open")).toBeNull();
     });
 
+    // calvin-3geo: the button must not sit on the trigger of an open list.
+    it.each([
+      ["moves left when it would cover an open list's trigger", { left: 660, right: 784 }, true],
+      ["stays right when the trigger is clear of it", { left: 100, right: 300 }, false],
+      ["stays right when the trigger spans both sides", { left: 0, right: 800 }, false],
+    ])("%s", async (_, { left, right }, movesLeft) => {
+      setTouchPoints(5);
+      setWidth(800);
+      const rects = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function () {
+          if (this.classList.contains("osk-open")) {
+            return { top: 416, bottom: 464, left: 660, right: 784, width: 124, height: 48 };
+          }
+          if (this.hasAttribute("aria-haspopup")) {
+            return { top: 420, bottom: 464, left, right, width: right - left, height: 44 };
+          }
+          return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+        });
+      mountOsk();
+      const trigger = addContainer({ "aria-haspopup": "listbox", "aria-expanded": "true" });
+      expect(trigger).not.toBeNull();
+      const input = addInput();
+      await focus(input);
+      await key("{hide}");
+      await waitForFrame();
+
+      const button = document.querySelector(".osk-open");
+      expect(button.classList.contains("osk-open--left")).toBe(movesLeft);
+      rects.mockRestore();
+    });
+
     it("hides when the field it types into leaves the page", async () => {
       setTouchPoints(5);
       mountOsk();

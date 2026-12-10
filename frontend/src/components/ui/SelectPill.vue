@@ -112,6 +112,7 @@ const optRefs = ref([]);
 const { openUp, popoverStyle, place, reposition } = usePopoverPlacement({
   matchTriggerWidth: true,
   bottomInset: oskHeight,
+  keepUp: true,
 });
 let stopWatchingOsk = null;
 

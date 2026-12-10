@@ -19,7 +19,7 @@
 import { nextTick, onMounted, ref } from "vue";
 import ColourField from "@/components/ui/ColourField.vue";
 import OnScreenKeyboard from "@/components/ui/OnScreenKeyboard.vue";
-import { setupOskGalleryStage } from "./oskGalleryStage.js";
+import { setupOskGalleryStage, waitFor } from "./oskGalleryStage.js";
 
 const params = new URLSearchParams(window.location.search);
 const at = params.get("at") === "low" ? "low" : "top";
@@ -27,20 +27,6 @@ setupOskGalleryStage(params);
 
 const colour = ref("#4caf50");
 const row = ref(null);
-
-// Waits for what the next step needs to be on the page, however slow the
-// runner, and fails loudly if it never comes.
-const waitFor = (find, what) =>
-  new Promise((resolve, reject) => {
-    const deadline = performance.now() + 5000;
-    const look = () => {
-      const found = find();
-      if (found) resolve(found);
-      else if (performance.now() > deadline) reject(new Error(`osk-popover: no ${what}`));
-      else requestAnimationFrame(look);
-    };
-    look();
-  });
 
 // Open the picker, then Custom…, and focus its code field.
 onMounted(async () => {

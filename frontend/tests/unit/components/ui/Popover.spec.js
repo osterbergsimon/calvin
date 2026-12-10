@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { h, nextTick } from "vue";
 import Popover from "@/components/ui/Popover.vue";
 
@@ -241,5 +241,55 @@ describe("Popover", () => {
 
     expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
     document.documentElement.style.removeProperty("--osk-height");
+  });
+});
+
+describe("Popover with the floating Keyboard button up", () => {
+  // 800x480: the button is 48px tall, 16px off the bottom, so its top is y=416.
+  const originalHeight = window.innerHeight;
+  const showButton = () => {
+    const button = document.body.appendChild(document.createElement("button"));
+    button.className = "osk-open";
+    button.getBoundingClientRect = () => ({ top: 416, bottom: 464, height: 48 });
+    return button;
+  };
+  const open = async () => {
+    Object.defineProperty(window, "innerHeight", { value: 480, configurable: true });
+    const w = mountPopover({}, document.body);
+    w.find(".popover").element.getBoundingClientRect = () => ({
+      top: 48,
+      bottom: 96,
+      left: 500,
+      right: 700,
+      width: 200,
+    });
+    await w.setProps({ modelValue: true });
+    await flushPromises();
+    return w;
+  };
+  const lowestEdge = w => {
+    const { top, maxHeight } = w.find(".popover__panel").element.style;
+    return parseFloat(top) + parseFloat(maxHeight);
+  };
+  afterEach(() => {
+    Object.defineProperty(window, "innerHeight", { value: originalHeight, configurable: true });
+  });
+
+  it("keeps the panel above the button", async () => {
+    showButton();
+    const w = await open();
+    expect(lowestEdge(w)).toBeLessThanOrEqual(416);
+  });
+
+  it("makes room when the button appears, and takes it back when it goes", async () => {
+    const w = await open();
+    const before = lowestEdge(w);
+    expect(before).toBeGreaterThan(416);
+    const button = showButton();
+    await flushPromises();
+    expect(lowestEdge(w)).toBeLessThanOrEqual(416);
+    button.remove();
+    await flushPromises();
+    expect(lowestEdge(w)).toBe(before);
   });
 });

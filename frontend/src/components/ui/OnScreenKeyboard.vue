@@ -3,8 +3,10 @@
   <Teleport to="body">
     <button
       v-if="osk.showKeyboardButton.value"
+      ref="openButton"
       type="button"
       class="osk-open"
+      :class="{ 'osk-open--left': buttonLeft }"
       aria-label="Show on-screen keyboard"
       @pointerdown.prevent
       @mousedown.prevent
@@ -262,6 +264,41 @@ const measureHeight = () => {
   if (measured > 0) osk.setMeasuredHeight(measured);
 };
 
+// The Keyboard button is the only way back, so it moves rather than hides: to
+// the left when at the right it would cover the trigger of an open list or
+// popover. Scrolling the trigger clear cannot work for one at the bottom edge.
+const openButton = ref(null);
+const buttonLeft = ref(false);
+const BUTTON_EDGE = 16; // the button's right/left offset in the CSS below
+
+const placeButton = () => {
+  const button = openButton.value?.getBoundingClientRect();
+  if (!button?.width) return;
+  const triggers = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')].map(el =>
+    el.getBoundingClientRect()
+  );
+  const covers = left =>
+    triggers.some(
+      t =>
+        t.left < left + button.width &&
+        t.right > left &&
+        t.top < button.bottom &&
+        t.bottom > button.top
+    );
+  buttonLeft.value = covers(window.innerWidth - BUTTON_EDGE - button.width) && !covers(BUTTON_EDGE);
+};
+
+watch(
+  () => osk.showKeyboardButton.value,
+  shown => {
+    const listen = shown ? window.addEventListener : window.removeEventListener;
+    listen("scroll", placeButton, true);
+    listen("resize", placeButton);
+    if (shown) nextTick(placeButton);
+    else buttonLeft.value = false;
+  }
+);
+
 const applyLayout = () => {
   keyboard?.setOptions({
     layout: osk.layouts.value,
@@ -320,6 +357,8 @@ onUnmounted(() => {
   window.removeEventListener("pointercancel", onWindowPointerCancel);
   clearLayoutHold();
   osk.stop();
+  window.removeEventListener("scroll", placeButton, true);
+  window.removeEventListener("resize", placeButton);
   keyboard?.destroy();
   keyboard = null;
 });
@@ -372,6 +411,11 @@ defineExpose({
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   animation: osk-open-in var(--dur-fast) ease-out;
+}
+/* Where it would sit on the trigger of an open list (placeButton). */
+.osk-open--left {
+  right: auto;
+  left: 16px;
 }
 .osk-open__ic {
   width: 20px;

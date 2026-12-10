@@ -1,6 +1,7 @@
-<!-- Dev-only: /ui-gallery.html?section=osk-select&at=top|middle|bottom. A
+<!-- Dev-only: /ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1]. A
      searchable SelectPill opened with the real on-screen keyboard up, with the
-     trigger at three heights. Fixed data, no backend. -->
+     trigger at three heights. `hidden=1` then taps Hide, leaving the list open
+     with the floating Keyboard button. Fixed data, no backend. -->
 <template>
   <div class="osk-select-gallery" data-test="osk-select-gallery">
     <h1 class="osk-select-gallery__title">List with the keyboard up: trigger at the {{ at }}</h1>
@@ -14,7 +15,7 @@
         aria-label="Holidays"
       />
     </div>
-    <OnScreenKeyboard />
+    <OnScreenKeyboard ref="keyboard" />
   </div>
 </template>
 
@@ -22,11 +23,14 @@
 import { nextTick, onMounted, ref } from "vue";
 import SelectPill from "@/components/ui/SelectPill.vue";
 import OnScreenKeyboard from "@/components/ui/OnScreenKeyboard.vue";
-import { setupOskGalleryStage } from "./oskGalleryStage.js";
+import { setupOskGalleryStage, waitFor } from "./oskGalleryStage.js";
 
 const params = new URLSearchParams(window.location.search);
 const at = ["top", "middle", "bottom"].includes(params.get("at")) ? params.get("at") : "middle";
+const hidden = params.get("hidden") === "1";
 setupOskGalleryStage(params);
+// The Keyboard button shows on touch screens only, which a shot's browser is not.
+if (hidden) window.localStorage.setItem("calvin-touch-controls", "on");
 
 const COUNTRIES = [
   "Argentina",
@@ -46,10 +50,14 @@ const COUNTRIES = [
 ].map(name => ({ value: name, label: name }));
 const country = ref("Sweden");
 const row = ref(null);
+const keyboard = ref(null);
 
 onMounted(async () => {
   await nextTick();
   row.value.querySelector("button").click();
+  if (!hidden) return;
+  await waitFor(() => document.querySelector(".osk.osk--shown"), "keyboard");
+  keyboard.value.handleKeyPress("{hide}");
 });
 </script>
 

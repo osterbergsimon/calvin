@@ -4,6 +4,10 @@
  * list's last row, and tapping it brings the keyboard back without closing the
  * list.
  *
+ * calvin-3geo: the button leaves the list's own trigger tappable, a list keeps
+ * its side while the keyboard comes and goes, and an unrelated <body> child
+ * does not move a list the user scrolled.
+ *
  * Runs in `osk-webkit` and `osk-chromium`, both with touch. The gallery page
  * needs no backend.
  */
@@ -15,8 +19,8 @@ test.use({ viewport: { width: 800, height: 480 }, hasTouch: true });
 const overlap = (a, b) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-const openAndHide = async page => {
-  await page.goto("/ui-gallery.html?section=osk-select&at=top");
+const openAndHide = async (page, at = "top") => {
+  await page.goto(`/ui-gallery.html?section=osk-select&at=${at}`);
   const panel = page.locator(".pill__panel");
   await expect(panel).toBeVisible();
   const keyboard = page.locator(".osk.osk--shown");
@@ -51,4 +55,56 @@ test("tapping the Keyboard button keeps the list open and brings the keyboard ba
   await expect(keyboard).toBeVisible();
   await expect(panel).toBeVisible();
   await expect(page.locator(".pill__search-input")).toBeFocused();
+});
+
+for (const width of [800, 390]) {
+  test(`at ${width}px the Keyboard button leaves the bottom list's trigger tappable`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 800 ? 480 : 844 });
+    const { panel, button } = await openAndHide(page, "bottom");
+    const trigger = page.locator(".osk-select-gallery .pill");
+    await expect
+      .poll(async () => overlap(await button.boundingBox(), await trigger.boundingBox()))
+      .toBe(false);
+    // A real tap reaches the trigger, which closes its list.
+    await trigger.tap();
+    await expect(panel).toHaveCount(0);
+  });
+}
+
+test("a middle list stays on its side while the keyboard hides and returns", async ({ page }) => {
+  await page.goto("/ui-gallery.html?section=osk-select&at=middle");
+  const panel = page.locator(".pill__panel");
+  const trigger = page.locator(".osk-select-gallery .pill");
+  const keyboard = page.locator(".osk.osk--shown");
+  await expect(panel).toBeVisible();
+  await expect(keyboard).toBeVisible();
+  const above = async () => {
+    const [p, t] = await Promise.all([panel.boundingBox(), trigger.boundingBox()]);
+    return p.y + p.height <= t.y;
+  };
+  await expect.poll(above).toBe(true);
+  await keyboard.locator('.hg-button[data-skbtn="{hide}"]').tap();
+  await expect(keyboard).toHaveCount(0);
+  // Let the placement settle after the keyboard went away.
+  await page.waitForTimeout(300);
+  expect(await above()).toBe(true);
+  await page.locator(".osk-open").tap();
+  await expect(keyboard).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await above()).toBe(true);
+});
+
+test("something else joining <body> leaves a scrolled list where it is", async ({ page }) => {
+  await page.goto("/ui-gallery.html?section=osk-select&at=top");
+  const list = page.locator(".pill__menu");
+  await expect(page.locator(".osk.osk--shown")).toBeVisible();
+  // The chosen row is last, so the list opened scrolled to its end.
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  await list.evaluate(el => (el.scrollTop = 0));
+  await page.evaluate(() => document.body.appendChild(document.createElement("div")).remove());
+  await page.waitForTimeout(100);
+  expect(await list.evaluate(el => el.scrollTop)).toBe(0);
 });
