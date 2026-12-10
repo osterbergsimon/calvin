@@ -421,9 +421,12 @@ onBeforeUnmount(() => {
 }
 
 /* The edge the rows disappear under. A border on a pseudo-element: nothing
-   moves, and forced colours keep it. */
-.dialog--scrolled .dialog__header {
+   moves, and forced colours keep it. The header holds most of the space above
+   the list, so the edge clears the subtitle; the body keeps enough for the
+   first row's focus ring. */
+.dialog--scroll-body .dialog__header {
   position: relative;
+  padding-bottom: var(--gap-2);
 }
 
 .dialog--scrolled .dialog__header::after {
@@ -436,6 +439,7 @@ onBeforeUnmount(() => {
 .dialog--scroll-body .dialog__body {
   min-height: 0;
   overflow-y: auto;
+  padding-top: var(--gap-1);
   padding-bottom: var(--gap-3);
 }
 

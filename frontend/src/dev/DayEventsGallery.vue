@@ -55,6 +55,10 @@ const events = [
         ev(`m${i}`, `Errand ${i + 1}`, 19 + Math.floor((i * 5) / 7))
       )
     : []),
+  // Enough rows that a phone's taller sheet scrolls too.
+  ...(params.get("state") === "scrolled"
+    ? Array.from({ length: 8 }, (_, i) => ev(`s${i}`, `Visit ${i + 1}`, 23))
+    : []),
 ];
 
 // `?state=scrolled`: the 12-event day part-way down, the header's edge showing.
