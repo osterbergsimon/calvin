@@ -249,9 +249,9 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
   header (phone) and for a two-digit count in a wall cell; `title` says "N more events". It is a real
   `<button>` (calvin-5f30) named "N more events on 26 December", opening that day's list (`DayEventsSheet`). Its
-  hit area is 24×24px at least, from an `::after`: beside the number it is centred on the 12px line (6px past it above and
+  hit area is 24×24px at least, from an `::after`, so the line, and the month's density, stay as they were: beside the number it is centred on the 12px line (6px past it above and
   below, `z-index: var(--z-raised)` over the first row's top edge); where the count has its own line under the number (header
-  under 3.5rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m), so the line, and the month's density, stay as they were; the shared 2px
+  under 3.5rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The shared 2px
   `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
   (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
