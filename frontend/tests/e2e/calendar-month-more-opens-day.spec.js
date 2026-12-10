@@ -111,29 +111,10 @@ test.describe("800x480 touch wall", () => {
       const box = await more.boundingBox();
       const x = box.x + box.width / 2 + dx;
       const y = box.y + box.height / 2 + dy;
-      const probe = await more.evaluate(
-        (el, [px, py]) => {
-          const box = n => {
-            const r = n.getBoundingClientRect();
-            const cs = getComputedStyle(n);
-            return `${n.tagName}.${n.className.split(" ")[0]} y=${r.y.toFixed(2)} h=${r.height.toFixed(2)} pos=${cs.position} z=${cs.zIndex}`;
-          };
-          const after = getComputedStyle(el, "::after");
-          const day = el.closest(".calendar-day");
-          return [
-            `stack: ${document.elementsFromPoint(px, py).slice(0, 6).map(box).join(" | ")}`,
-            `header: ${box(el.parentElement)} button: ${box(el)}`,
-            `list: ${box(day.querySelector(".mv-timed"))}`,
-            `after: top=${after.top} h=${after.height} transform=${after.transform}`,
-            `at -1/-3px: ${[1, 3].map(d => box(document.elementFromPoint(px, py - d))).join(" | ")}`,
-          ].join("\n");
-        },
-        [x, y]
-      );
       await page.touchscreen.tap(x, y);
       await expect(
         dialog,
-        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day\n${probe}`
+        `a tap at ${dx},${dy} from the centre (${x},${y}) opens the day`
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
@@ -175,6 +156,44 @@ test.describe("800x480 touch wall", () => {
     await expect(dialog).toBeHidden();
   });
 
+  // calvin-ao9m: the boxes around the open list are marked, not found by an
+  // app-wide :has() rule the engine rechecks on every DOM change.
+  test("only the boxes around the open list are raised, and only while open", async ({ page }) => {
+    await openMonth(page);
+    const marked = page.locator("[data-day-sheet-open]");
+    await expect(marked).toHaveCount(0);
+    await moreOf(page).tap();
+    await expect(page.locator(".calendar-view[data-day-sheet-open]")).toHaveCount(1);
+    const hasRules = await page.evaluate(() =>
+      [...document.styleSheets].flatMap(sheet =>
+        [...sheet.cssRules]
+          .map(r => r.selectorText || "")
+          .filter(t => t.includes(":has(.day-sheet"))
+      )
+    );
+    expect(hasRules).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(marked).toHaveCount(0);
+  });
+
+  test("the header gets an edge only while the list is scrolled under it", async ({ page }) => {
+    const many = Array.from({ length: 12 }, (_, i) => timed(`m${i}`, `Many ${i + 1}`, 23, 7 + i));
+    await openMonth(page, many);
+    await moreOf(page).tap();
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    const edge = () =>
+      dialog
+        .locator(".dialog__header")
+        .evaluate(el => parseFloat(getComputedStyle(el, "::after").borderBottomWidth) || 0);
+    await expect(dialog).toBeVisible();
+    expect(await edge()).toBe(0);
+    const body = dialog.locator(".dialog__body");
+    await body.evaluate(el => (el.scrollTop = 40));
+    await expect.poll(edge).toBe(1);
+    await body.evaluate(el => (el.scrollTop = 0));
+    await expect.poll(edge).toBe(0);
+  });
+
   // calvin-kt49: closing the panel with its own control leaves focus on <body>,
   // which the reopened list then had for its opener.
   for (const [input, activate] of [
@@ -212,6 +231,53 @@ test.describe("800x480 touch wall", () => {
     await expect(page.locator(".event-detail-panel")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(row).toBeFocused();
+  });
+});
+
+// calvin-ao9m: at 390 a tap just inside the bottom-right corner of the hit area
+// opened the first event: the area reached into the row below it.
+test.describe("390 touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the hit area stays off the first row, and its corners open the day", async ({ page }) => {
+    const many = Array.from({ length: 12 }, (_, i) => timed(`m${i}`, `Many ${i + 1}`, 23, 7 + i));
+    await openMonth(page, many);
+    await page.evaluate(() => document.fonts.ready);
+    const more = moreOf(page);
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    const geometry = await more.evaluate(el => {
+      const b = el.getBoundingClientRect();
+      const after = getComputedStyle(el, "::after");
+      const day = el.closest(".calendar-day");
+      const row = day.querySelector(".mv-timed > *").getBoundingClientRect();
+      const left = b.x + parseFloat(after.left);
+      const top = b.y + parseFloat(after.top);
+      return {
+        left,
+        top,
+        right: left + parseFloat(after.width),
+        bottom: top + parseFloat(after.height),
+        rowTop: row.y,
+      };
+    });
+    expect(geometry.right - geometry.left).toBeGreaterThanOrEqual(24);
+    expect(geometry.bottom - geometry.top).toBeGreaterThanOrEqual(24);
+    expect(geometry.bottom, "the area ends above the first row").toBeLessThanOrEqual(
+      geometry.rowTop + 0.5
+    );
+    // A pixel inside each corner of the area.
+    const { left, top, right, bottom } = geometry;
+    for (const [x, y] of [
+      [right - 1, bottom - 1],
+      [left + 1, bottom - 1],
+      [right - 1, top + 1],
+      [left + 1, top + 1],
+    ]) {
+      await page.touchscreen.tap(x, y);
+      await expect(dialog, `a tap at ${x},${y} opens the day`).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
   });
 });
 

@@ -17,6 +17,7 @@
           'dialog--sm': size === 'sm',
           'dialog--wide': wide,
           'dialog--scroll-body': scrollBody,
+          'dialog--scrolled': scrollBody && scrolled,
           'dialog--full': size === 'full',
           'dialog--bleed': size === 'full' && bleed,
         }"
@@ -43,7 +44,7 @@
           />
         </header>
 
-        <div ref="bodyEl" class="dialog__body"><slot /></div>
+        <div ref="bodyEl" class="dialog__body" @scroll.passive="onBodyScroll"><slot /></div>
 
         <footer v-if="$slots.actions" ref="actionsEl" class="dialog__actions">
           <slot name="actions" />
@@ -243,6 +244,11 @@ const overlayEl = ref(null);
 const panelEl = ref(null);
 const bodyEl = ref(null);
 const actionsEl = ref(null);
+// A scroll-body dialog's header gets an edge while content is under it.
+const scrolled = ref(false);
+const onBodyScroll = event => {
+  scrolled.value = event.target.scrollTop > 0;
+};
 let opener = null;
 let listening = false;
 
@@ -354,6 +360,7 @@ watch(
   () => props.modelValue,
   (open, wasOpen) => {
     if (open) {
+      scrolled.value = false;
       opener = document.activeElement;
       listen();
       focusInitial();
@@ -411,6 +418,19 @@ onBeforeUnmount(() => {
 
 .dialog--scroll-body {
   overflow: hidden;
+}
+
+/* The edge the rows disappear under. A border on a pseudo-element: nothing
+   moves, and forced colours keep it. */
+.dialog--scrolled .dialog__header {
+  position: relative;
+}
+
+.dialog--scrolled .dialog__header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .dialog--scroll-body .dialog__body {

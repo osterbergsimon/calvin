@@ -521,6 +521,27 @@ describe("Dialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("marks a scroll-body dialog as scrolled only while its body is scrolled", async () => {
+    const w = mountOpen({ scrollBody: true });
+    const panel = () => w.find(".dialog").classes();
+    const scrollTo = async top => {
+      const body = w.find(".dialog__body");
+      body.element.scrollTop = top;
+      await body.trigger("scroll");
+    };
+    expect(panel()).not.toContain("dialog--scrolled");
+    await scrollTo(30);
+    expect(panel()).toContain("dialog--scrolled");
+    await scrollTo(0);
+    expect(panel()).not.toContain("dialog--scrolled");
+
+    // A reopened dialog has a new, unscrolled body.
+    await scrollTo(30);
+    await w.setProps({ modelValue: false });
+    await w.setProps({ modelValue: true });
+    expect(panel()).not.toContain("dialog--scrolled");
+  });
+
   it("uses the panel radius, elevation and motion roles", () => {
     expect(STYLE).toMatch(/border-radius:\s*var\(--radius-panel\)/);
     expect(STYLE).toMatch(/box-shadow:\s*var\(--elev-2\)/);

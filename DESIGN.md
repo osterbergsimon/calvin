@@ -249,8 +249,9 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
   header (phone) and for a two-digit count in a wall cell; `title` says "N more events". It is a real
   `<button>` (calvin-5f30) named "N more events on 26 December", opening that day's list (`DayEventsSheet`). Its
-  hit area is 24×24px at least, from an `::after` centred on the 12px line (6px past it above and below, `z-index: var(--z-raised)`
-  over the first row's top edge) so the line, and the month's density, stay as they were; the shared 2px
+  hit area is 24×24px at least, from an `::after`: beside the number it is centred on the 12px line (6px past it above and
+  below, `z-index: var(--z-raised)` over the first row's top edge); where the count has its own line under the number (header
+  under 3.5rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m), so the line, and the month's density, stay as they were; the shared 2px
   `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
   (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
@@ -261,9 +262,10 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
   panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
   focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
-  list scrolls (`Dialog` `scrollBody`); coming back from a panel focuses the row that was opened. The sheet sits
-  above the clock bar, and the mapped month keys do nothing while it is open. Gallery `?section=day-sheet` (and
-  `&state=long`, `&state=many`): open, with an all-day event, a long title and a scrolling 12-event day; the
+  list scrolls (`Dialog` `scrollBody`), and the header has a `--line` edge only while rows are under it; coming back from a panel focuses the row that was opened. The sheet sits
+  above the clock bar (the boxes around the open list are marked `data-day-sheet-open` and raised; never an app-wide
+  `:has()`), and the mapped month keys do nothing while it is open. Gallery `?section=day-sheet` (and
+  `&state=long`, `&state=many`, `&state=scrolled`): open, with an all-day event, a long title and a scrolling 12-event day; the
   month-busy gallery adds the count focused.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
@@ -656,3 +658,5 @@ specs mock every API route.
   are in `--holiday-ink` at the title weight, as on the wall.
   Rule: a descender guard measures the title's line height against its font size (at least 1.15), since a
   clipped line's box and scroll heights are equal.
+- 2026-12-10: the day list's header gets a hairline only while scrolled; the sheet raises its region with a data attribute,
+  not an app-wide `:has()`; the phone's "+N more" hit area reaches up so it never overlaps the first row (calvin-ao9m).
