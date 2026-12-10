@@ -29,7 +29,7 @@
         <div class="event-detail__range">
           <div class="event-detail__range-end">
             <span class="event-detail__range-label">from</span>
-            <span class="event-detail__range-date">{{ formatRangeDay(event.start) }}</span>
+            <span class="event-detail__range-date">{{ formatRangeDay(displayStart) }}</span>
           </div>
           <span class="event-detail__range-line" aria-hidden="true"></span>
           <div class="event-detail__range-end event-detail__range-end--to">
@@ -53,7 +53,7 @@
           <span v-else class="event-detail__time">All day</span>
           <Tag v-if="durationLabel" class="event-detail__tag">{{ durationLabel }}</Tag>
         </div>
-        <div class="event-detail__subwhen">{{ formatFullDay(selectedDate || event.start) }}</div>
+        <div class="event-detail__subwhen">{{ formatFullDay(selectedDate || displayStart) }}</div>
       </template>
 
       <!-- Location -->
@@ -82,7 +82,7 @@
       <!-- The day's other events -->
       <div v-if="otherEvents.length" class="event-detail__also">
         <div class="event-detail__also-label">
-          Also on {{ formatRangeDay(selectedDate || event.start) }}
+          Also on {{ formatRangeDay(selectedDate || displayStart) }}
         </div>
         <button
           v-for="dayEvent in otherEvents"
@@ -114,6 +114,7 @@ import Tag from "@/components/ui/Tag.vue";
 import { useConfigStore } from "../stores/config";
 import { useCalendarStore } from "../stores/calendar";
 import { useEventHelpers } from "../composables/useEventHelpers";
+import { eventDayRange } from "../utils/eventDays";
 
 const props = defineProps({
   event: {
@@ -153,39 +154,28 @@ const selectEvent = event => {
   calendarStore.selectEvent(event);
 };
 
+// The event's first and last calendar day. An all-day event's dates are UTC
+// dates, not local instants (utils/eventDays.js), so they are never read with
+// local getters here.
+const dayRange = computed(() => (props.event ? eventDayRange(props.event) : null));
+
 const isMultiDay = computed(() => {
-  if (!props.event) return false;
-  const start = new Date(props.event.start);
-  const end = new Date(props.event.end);
-  return (
-    start.getFullYear() !== end.getFullYear() ||
-    start.getMonth() !== end.getMonth() ||
-    start.getDate() !== end.getDate()
-  );
+  if (!dayRange.value) return false;
+  return dayRange.value.first.getTime() !== dayRange.value.last.getTime();
 });
 
-// The last calendar day the event covers. All-day events arrive with an end at
-// the next midnight (UTC), so derive the true end from the day-count instead of
-// showing a day too many.
+const displayStart = computed(() => dayRange.value?.first ?? null);
 const displayEnd = computed(() => {
   if (!props.event) return null;
-  const start = new Date(props.event.start);
-  const end = new Date(props.event.end);
-  if (props.event.all_day) {
-    const days = Math.floor((end.getTime() - start.getTime()) / 86400000);
-    const d = new Date(start);
-    d.setDate(start.getDate() + days);
-    return d;
-  }
-  return end;
+  return props.event.all_day ? dayRange.value.last : props.event.end;
 });
 
 const durationLabel = computed(() => {
   if (!props.event) return "";
   const start = new Date(props.event.start);
   if (isMultiDay.value || props.event.all_day) {
-    const end = displayEnd.value;
-    const days = Math.round((stripTime(end) - stripTime(start)) / 86400000) + 1;
+    const { first, last } = dayRange.value;
+    const days = Math.round((stripTime(last) - stripTime(first)) / 86400000) + 1;
     return days > 1 ? `${days} days` : "";
   }
   const mins = Math.round((new Date(props.event.end) - start) / 60000);

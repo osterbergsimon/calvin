@@ -307,6 +307,7 @@ import { useConfigStore } from "../stores/config";
 import { useModeStore } from "../stores/mode";
 import { useProgressStore } from "../stores/progress";
 import EventDetailPanel from "./EventDetailPanel.vue";
+import { eventCoversDay, eventDayRange } from "../utils/eventDays";
 import DialogScrim from "./ui/DialogScrim.vue";
 import DayEventsSheet from "./DayEventsSheet.vue";
 import CalendarEventItem from "./CalendarEventItem.vue";
@@ -789,9 +790,9 @@ const currentMonthYear = computed(() => {
   return formatDateRange(startDate, endDate);
 });
 
-// Helper function to normalize a date to calendar date (year, month, day only)
-// For all-day events: uses UTC methods (since backend sends UTC dates for all-day events)
-// For timed events: uses local time methods (to match calendar grid which is in local time)
+// Helper function to normalize a date to calendar date (year, month, day only).
+// The grid is in local time; an all-day event's own dates are read by
+// utils/eventDays.js, never through this.
 const getCalendarDate = (date, useUTC = false) => {
   const d = new Date(date);
   if (useUTC) {
@@ -838,63 +839,18 @@ const getEventsForDate = date => {
 
   return events.value
     .filter(event => {
+      // An all-day event covers whole calendar dates (utils/eventDays.js); a
+      // timed event covers this day when its time range overlaps it.
+      if (event.all_day) return eventCoversDay(event, date);
       const eventStart = new Date(event.start);
       const eventEnd = new Date(event.end);
-
-      // For all-day events, compare calendar date components directly
-      // For timed events, check if the date falls within the event's time range
-      if (event.all_day) {
-        // All-day events: backend sends UTC dates representing calendar dates
-        // The start time is at midnight UTC, which represents the calendar date
-        // The end time might shift to the next day in some timezones, so we use the start time
-        // to determine the calendar date, and calculate the duration from there
-
-        // Extract calendar date from start time (in local timezone)
-        const eventStartComponents = getDateComponents(eventStart, false); // Local (auto-converts from UTC)
-
-        // For the end date, we need to calculate it from the start date + duration
-        // The backend sends end as the last day at 23:59:59 UTC
-        // We calculate the duration in days and add it to the start date
-        const durationMs = eventEnd.getTime() - eventStart.getTime();
-        const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
-        const eventEndDate = new Date(eventStart);
-        eventEndDate.setDate(eventStart.getDate() + durationDays);
-        const eventEndComponents = getDateComponents(eventEndDate, false); // Local
-
-        // Compare grid date (local) with event dates
-        const startCompare = compareDateComponents(eventStartComponents, gridDateComponents);
-        const endCompare = compareDateComponents(gridDateComponents, eventEndComponents);
-
-        // Event should show if: gridDate is between eventStart and eventEnd (inclusive)
-        return startCompare <= 0 && endCompare <= 0;
-      } else {
-        // Timed events: check if the date falls within the event's time range
-        // Event spans the day if: eventStart <= dateEnd AND eventEnd >= dateOnly
-        return eventStart <= dateEnd && eventEnd >= dateOnly;
-      }
+      return eventStart <= dateEnd && eventEnd >= dateOnly;
     })
     .map(event => {
       // Add metadata about event position for styling
-      const eventStart = new Date(event.start);
-      const eventEnd = new Date(event.end);
-
-      // For all-day events, calculate end date from start date + duration
-      // For timed events, use local methods to match calendar grid
-      let eventStartComponents, eventEndComponents;
-      if (event.all_day) {
-        // Extract calendar date from start time (in local timezone)
-        eventStartComponents = getDateComponents(eventStart, false); // Local (auto-converts from UTC)
-
-        // Calculate end date from start date + duration
-        const durationMs = eventEnd.getTime() - eventStart.getTime();
-        const durationDays = Math.floor(durationMs / (1000 * 60 * 60 * 24));
-        const eventEndDate = new Date(eventStart);
-        eventEndDate.setDate(eventStart.getDate() + durationDays);
-        eventEndComponents = getDateComponents(eventEndDate, false); // Local
-      } else {
-        eventStartComponents = getDateComponents(eventStart, false); // Local (auto-converts from UTC)
-        eventEndComponents = getDateComponents(eventEnd, false); // Local (auto-converts from UTC)
-      }
+      const { first, last } = eventDayRange(event);
+      const eventStartComponents = getDateComponents(first, false);
+      const eventEndComponents = getDateComponents(last, false);
 
       // Check if event spans multiple calendar days
       const isMultiDay = compareDateComponents(eventStartComponents, eventEndComponents) !== 0;
