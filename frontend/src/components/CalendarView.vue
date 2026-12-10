@@ -1408,9 +1408,11 @@ const selectEvent = (event, dayDate) => {
 const dayDate = ref(null);
 const openedKey = ref("");
 let resumeDay = null;
+let focusTimer = null;
 const dayEvents = computed(() => (dayDate.value ? getEventsForDate(dayDate.value) : []));
 const dayLabel = date => date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 const openDay = date => {
+  clearTimeout(focusTimer);
   openedKey.value = "";
   dayDate.value = new Date(date);
 };
@@ -1425,8 +1427,16 @@ const closeDay = () => {
   const date = dayDate.value;
   dayDate.value = null;
   resumeDay = null;
-  // A task later: after the Dialog's own restore, so this one has the last word.
-  if (date) setTimeout(() => focusDayCount(date), 0);
+  if (!date) return;
+  // A task later: after the Dialog's own restore. A list open again, or focus
+  // gone to another control, is left alone. The view itself is not one: the
+  // restore lands there when it was the list's opener.
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => {
+    const active = document.activeElement;
+    const unplaced = !active || active === document.body || active === calendarView.value;
+    if (unplaced && !dayDate.value) focusDayCount(date);
+  }, 0);
 };
 const openEventFromDay = event => {
   openedKey.value = `${event.id}-${event.start}`;
@@ -1449,6 +1459,7 @@ watch(dayDate, date => {
   calendarStore.dayListOpen = !!date;
 });
 onUnmounted(() => {
+  clearTimeout(focusTimer);
   if (dayDate.value) calendarStore.dayListOpen = false;
 });
 
