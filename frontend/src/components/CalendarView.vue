@@ -165,7 +165,12 @@
                       <div class="day-number">{{ day.date.getDate() }}</div>
                       <!-- On the number's line, not under the list: a wall cell has room
                            for one event row, and a count below it was clipped. -->
-                      <MonthMoreCount v-if="day.hiddenCount > 0" :count="day.hiddenCount" />
+                      <MonthMoreCount
+                        v-if="day.hiddenCount > 0"
+                        :count="day.hiddenCount"
+                        :date="day.date"
+                        @open="openDay(day.date)"
+                      />
                       <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
                     </div>
                     <div class="mv-timed">
@@ -239,13 +244,17 @@
                       @click="selectEvent"
                       @focus="setFocusedEvent"
                     />
-                    <div
+                    <button
                       v-if="getOverflowCount(day.events) > 0"
+                      type="button"
                       class="event-overflow-indicator"
                       :title="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''}`"
+                      :aria-label="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''} on ${dayLabel(day.date)}`"
+                      data-native-activation
+                      @click="openDay(day.date)"
                     >
                       +{{ getOverflowCount(day.events) }} more
-                    </div>
+                    </button>
                   </div>
                 </div>
               </template>
@@ -278,6 +287,15 @@
       :event="calendarStore.selectedEvent"
       @close="closeEventDetail"
     />
+    <!-- A day's full list, opened by its "+N more" (calvin-5f30). -->
+    <DayEventsSheet
+      :model-value="!!dayDate"
+      :date="dayDate"
+      :events="dayEvents"
+      :focus-key="openedKey"
+      @update:model-value="value => !value && closeDay()"
+      @select="openEventFromDay"
+    />
   </div>
 </template>
 
@@ -290,6 +308,7 @@ import { useModeStore } from "../stores/mode";
 import { useProgressStore } from "../stores/progress";
 import EventDetailPanel from "./EventDetailPanel.vue";
 import DialogScrim from "./ui/DialogScrim.vue";
+import DayEventsSheet from "./DayEventsSheet.vue";
 import CalendarEventItem from "./CalendarEventItem.vue";
 import CalendarRibbon from "./CalendarRibbon.vue";
 import CalendarTimedEvent from "./CalendarTimedEvent.vue";
@@ -1425,8 +1444,58 @@ const selectEvent = (event, dayDate) => {
   calendarStore.selectEvent(event, dayDate, props.sourceIds);
 };
 
+// The day a "+N more" opened (calvin-5f30). Picking an event from its list shows
+// the event's panel; closing the panel returns to the list (`resumeDay`), on the
+// row that was opened (`openedKey`).
+const dayDate = ref(null);
+const openedKey = ref("");
+let resumeDay = null;
+const dayEvents = computed(() => (dayDate.value ? getEventsForDate(dayDate.value) : []));
+const dayLabel = date => date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+const openDay = date => {
+  openedKey.value = "";
+  dayDate.value = new Date(date);
+};
+const closeDay = () => {
+  dayDate.value = null;
+  resumeDay = null;
+};
+const openEventFromDay = event => {
+  openedKey.value = `${event.id}-${event.start}`;
+  resumeDay = dayDate.value;
+  const date = dayDate.value;
+  dayDate.value = null;
+  selectEvent(event, date);
+};
+
+// The panel can also be closed from outside (the mapped calendar_collapse key
+// clears the store), which must not leave a return to the list behind.
+watch(
+  () => calendarStore.selectedEvent,
+  event => {
+    if (!event) resumeDay = null;
+  }
+);
+// The mapped month keys stand down while the list is open (useKeyboardActions).
+watch(dayDate, date => {
+  calendarStore.dayListOpen = !!date;
+});
+onUnmounted(() => {
+  if (dayDate.value) calendarStore.dayListOpen = false;
+});
+
 const closeEventDetail = () => {
   calendarStore.clearSelectedEvent();
+  if (resumeDay) {
+    // A tick later: the Escape that closed the panel is still travelling up to
+    // the document, and the list's own Escape handler would close it again.
+    const back = resumeDay;
+    resumeDay = null;
+    setTimeout(() => {
+      dayDate.value = back;
+    }, 0);
+    return;
+  }
   // Return focus to the calendar view
   if (calendarView.value) {
     calendarView.value.focus();
@@ -1473,10 +1542,23 @@ const handleKeydown = event => {
     return;
   }
 
+  // A day's list is a dialog: it handles its own keys (Escape, Tab), and the
+  // month's arrows must not move focus behind it.
+  if (dayDate.value) return;
+
   // In fullscreen, Escape returns to the dashboard
   if (event.key === "Escape" && props.isFullscreen) {
     handleCloseFullscreen();
     event.preventDefault();
+    return;
+  }
+
+  // Enter and Space on a button that opts in (a day's "+N more") are the browser's
+  // own click: preventing them here would swallow the activation.
+  if (
+    (event.key === "Enter" || event.key === " ") &&
+    event.target?.closest?.("[data-native-activation]")
+  ) {
     return;
   }
 
@@ -2146,7 +2228,10 @@ onActivated(() => {
   color: var(--ink-2);
   border-radius: var(--radius-control);
   text-align: center;
-  cursor: default;
+  cursor: pointer;
+  border: 0;
+  font-family: inherit;
+  min-height: 24px;
   margin-top: 0.1rem;
   opacity: 0.8;
   font-weight: var(--weight-strong);
@@ -2230,6 +2315,10 @@ onActivated(() => {
   align-items: baseline;
   flex-wrap: wrap;
   container: holiday-cell / inline-size;
+  /* Its own layer above the list: the "+N more" hit area reaches 6px into the
+     first row, and WebKit paints a size container below the later list. */
+  position: relative;
+  z-index: var(--z-raised);
 }
 /* A wrapped name must not push the day's first event out of a wall cell: with
    events to show the name keeps to one line, and a holiday in a narrow cell

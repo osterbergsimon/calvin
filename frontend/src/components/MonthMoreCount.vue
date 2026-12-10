@@ -1,19 +1,35 @@
 <template>
-  <div
+  <button
+    type="button"
     class="month-more-count"
     :class="{ 'is-long': count > 9 }"
     :title="`${count} more event${count > 1 ? 's' : ''}`"
+    :aria-label="label"
+    data-native-activation
+    @click="emit('open')"
   >
     +{{ count }}<span class="more-word"> more</span>
-  </div>
+  </button>
 </template>
 
 <script setup>
+import { computed } from "vue";
+
 // "+N more" for a month day cell (calvin-jua6). It sits at the right of the day
 // number's line, inside the cell's header (the `holiday-cell` container), so it
 // never competes with the event rows for height: a wall cell has room for one.
-defineProps({
+// It is a real button (calvin-5f30): on the touch wall it is the only way to a
+// busy day's other events, and the parent listens for `open`. Its name says the
+// count and the day; the visible "+N more" is the short form of it.
+const props = defineProps({
   count: { type: Number, required: true },
+  date: { type: Date, required: true },
+});
+const emit = defineEmits(["open"]);
+
+const label = computed(() => {
+  const day = props.date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  return `${props.count} more event${props.count > 1 ? "s" : ""} on ${day}`;
 });
 </script>
 
@@ -33,7 +49,42 @@ defineProps({
   line-height: 1.25;
   color: var(--ink-2);
   white-space: nowrap;
-  cursor: default;
+  cursor: pointer;
+  /* A button, restyled to stay the text it was: same box, same line height. */
+  position: relative;
+  /* Above the event rows below it, so its hit area wins the 6px it shares with
+     the first row's top edge. */
+  z-index: var(--z-raised);
+  border: 0;
+  background: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The hit area (calvin-5f30): at least 24x24 around the 12px line, from a
+   pseudo-element so the line, and so the month's row density, stay as they were.
+   It reaches 6px past the line above and below and is as wide as the count (24px
+   at least); the phone cell's full-width count is already wider. */
+.month-more-count::after {
+  content: "";
+  position: absolute;
+  /* No transform: WebKit did not hit a translated pseudo-element below the
+     header, so a tap on the lower corners opened the first event. */
+  top: calc(50% - 12px);
+  left: min(0px, calc(50% - 12px));
+  width: max(100%, 24px);
+  height: 24px;
+}
+
+/* The shared focus ring (docs/design/frontend-doctrine.md §5). */
+.month-more-count:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+.month-more-count:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 /* A phone cell (about 22px) keeps the count and drops the word; so does a
