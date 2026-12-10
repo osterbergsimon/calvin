@@ -1,8 +1,12 @@
 <!-- Dev-only: /ui-gallery.html?section=month-busy. A busy day's month cell
      (calvin-jua6): the number's line carries "+N more", the list keeps one
      readable title, and a holiday's name stays under the number. The cells are
-     stand-ins at the measured sizes of a real month cell (800x480: about 76 x 58px, header on one line, list 28px; 1280x800: 114 x 110px) and at a wide size;
-     the rows, the count and the name are the real components. Fixed data. -->
+     stand-ins near the measured sizes of real month cells, and a wide one; the
+     rows, the count and the name are the real components. Fixed data.
+     800x480: the real cell is 69.5 x 57.5px with a list of 28px and a 24px row,
+     holidays included. The stand-in is 76 x 58px: an ordinary day's list is
+     26.4px, "wall-holiday" and "wall-holiday-long" have the real 27.8px.
+     1280x800: the stand-in is 114 x 110px (a real five-week month: 114 x 121px). -->
 <template>
   <div
     class="month-busy-gallery"
@@ -111,16 +115,20 @@ const CELLS = [
     hidden: 2,
     holiday: "Second Day of Christmas",
   }),
-  cell("wall-narrow", "Narrow wall cell (header wraps, list 16px): the row squeezes, title whole", {
-    narrow: true,
-    hidden: 2,
-  }),
+  cell(
+    "wall-narrow",
+    "Narrow wall cell (header wraps, list 14.5px): the row squeezes, title whole",
+    {
+      narrow: true,
+      hidden: 2,
+    }
+  ),
   cell("wall-narrow-focus", "Narrow wall cell, row focused (1px ring, clear of the title)", {
     narrow: true,
     hidden: 2,
     focused: "a",
   }),
-  cell("wall-narrow-today", "Narrow wall cell, today (bordered, list 14px)", {
+  cell("wall-narrow-today", "Narrow wall cell, today (list 14.5px)", {
     narrow: true,
     hidden: 2,
     today: true,
@@ -193,7 +201,9 @@ const CELLS = [
   color: var(--ink-2);
 }
 
-/* A real 800x480 month cell: 45px tall, its header 59px wide (the cell box measures 69px, but the header is what the components read), the padding of `.calendar-weeks .calendar-day`. */
+/* The stand-in for an 800x480 month cell: 76 x 58px with a 64.4px header, a
+   little wider than the real one (header 59.9px), with the padding of
+   `.calendar-weeks .calendar-day`. */
 .month-busy-gallery__cell {
   display: flex;
   flex-direction: column;
@@ -207,7 +217,7 @@ const CELLS = [
   border-radius: var(--radius-control);
   background: var(--bg-1);
 }
-/* A real 1280x800 month cell: 114 x 110px (measured). */
+/* A 1280x800 month cell. */
 .month-busy-gallery__cell.is-1280 {
   width: 114px;
   height: 110px;
@@ -217,6 +227,12 @@ const CELLS = [
   width: 66px;
   height: 58px;
   padding-bottom: 0.3rem;
+}
+/* The wall's holiday cell, as the real one: no bottom padding, and 1.5px taller
+   to make up the border a real week cell has no top or bottom of. */
+.month-busy-gallery__cell.is-holiday:not(.is-wide, .is-1280) {
+  height: 59.5px;
+  padding-bottom: 0;
 }
 .month-busy-gallery__cell.is-wide {
   width: 11rem;
@@ -246,6 +262,10 @@ const CELLS = [
   font-weight: var(--weight-strong);
   color: var(--ink-2);
 }
+.is-holiday:not(.is-today) .month-busy-gallery__number {
+  color: var(--holiday-ink);
+  font-weight: var(--weight-title);
+}
 .is-today .month-busy-gallery__number {
   color: var(--focus-text);
   font-weight: var(--weight-title);
@@ -260,5 +280,14 @@ const CELLS = [
   min-height: 0;
   overflow: hidden;
   container: mv-timed / size;
+}
+
+/* HolidayName drops its name at phone width by the viewport. The wall's cells
+   are fixed-size stand-ins for the 800x480 wall, which shows it, so they keep
+   it however narrow the gallery is viewed. */
+@media (--bp-phone) {
+  .month-busy-gallery__cell:not(.is-wide, .is-1280) :deep(.holiday-name--month) {
+    display: -webkit-box;
+  }
 }
 </style>
