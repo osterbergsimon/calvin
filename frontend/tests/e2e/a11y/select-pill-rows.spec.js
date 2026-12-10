@@ -201,3 +201,36 @@ for (const { name, size } of SIZES) {
     });
   }
 }
+
+// calvin-fy80: the accent tint belongs to the keyboard row and the chosen row. Hover
+// is a neutral wash, so a pointer resting on a third row never reads as either.
+for (const mode of ["light", "dark"]) {
+  test.describe(`1280x800 · ${mode}: SelectPill hover and font`, () => {
+    test.use({ viewport: { width: 1280, height: 800 }, colorScheme: mode });
+
+    test("a hovered row does not take the keyboard row's tint", async ({ page }) => {
+      await open(page, { state: "apart", theme: "calvin", mode });
+      const hovered = page.locator(".pill__opt", { hasText: "Germany" });
+      await hovered.hover();
+      const background = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+      const r = await rows(page);
+      const wash = await background(hovered);
+      expect(wash).not.toBe(r.active.background);
+      // Still a hover cue: the row differs from the panel and from a resting row.
+      expect(wash).not.toBe(r.panel.background);
+      expect(wash).not.toBe(r.plain.background);
+      // Pointing at the keyboard row keeps its tint.
+      await page.locator(".pill__opt--active").hover();
+      expect(await background(page.locator(".pill__opt--active"))).toBe(r.active.background);
+    });
+
+    test("the list rows use the app font, like the trigger", async ({ page }) => {
+      await open(page, { state: "apart", theme: "calvin", mode });
+      const family = selector =>
+        page.evaluate(s => getComputedStyle(document.querySelector(s)).fontFamily, selector);
+      const trigger = await family(".pill");
+      expect(trigger).toContain("IBM Plex Sans");
+      expect(await family(".pill__opt")).toBe(trigger);
+    });
+  });
+}

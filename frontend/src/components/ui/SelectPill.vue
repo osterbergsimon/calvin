@@ -370,6 +370,8 @@ onUnmounted(removeListeners);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: 0 12px 32px var(--focus-glow);
+  /* Teleported to <body>, which is not set in the UI font. */
+  font-family: var(--font-ui);
   overflow: hidden;
 }
 .pill__search {
@@ -421,8 +423,12 @@ onUnmounted(removeListeners);
 /* --bg-2 is the panel's own white in the light Calvin theme, so the rows take the
    accent wash instead. A wash alone stays under 3:1 against a light panel, so
    each state also has a mark: a ring on the keyboard's row, a bar on the chosen
-   row (both on one row: ring and bar). */
-.pill__opt:hover,
+   row (both on one row: ring and bar). Hover is a neutral wash, so the tint always
+   means keyboard or chosen. */
+/* :where keeps this below the tint rules that follow. */
+.pill__opt:where(:hover, [data-hover]) {
+  background: var(--bg-0);
+}
 .pill__opt[aria-selected="true"],
 .pill__opt--active {
   background: var(--row-tint);

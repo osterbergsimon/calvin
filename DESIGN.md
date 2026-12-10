@@ -55,7 +55,9 @@ the calendar's today cell (month view included) and card-grid's highlighted card
 theme may set either, and a transparent tint leaves the edge alone.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
-declared with `--today-tint`). `--bg-2` is the panel's own white in light Calvin, so it never marks a row.
+declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
+hovered row takes the neutral `--bg-0` instead. `--bg-2` is the panel's own white in light Calvin, so it never
+marks a row.
 
 ## Type
 
@@ -220,10 +222,11 @@ a clock bar gets no weights: it is a statusbar layout.
   field leaves the page.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
-  that is both has ring and bar. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
+  that is both has ring and bar. Hover is a neutral `--bg-0` wash with no mark, and does not move the keyboard
+  row. The list sets `--font-ui` itself, since it teleports to `<body>`. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
   `CanvasText` outline (`HighlightText` when it is also chosen). The chosen row is `forced-color-adjust: none` (the
   rule for a forced-colours fill that carries text), so it sets `box-shadow: none` itself. Gallery:
-  `/ui-gallery.html?section=select-pill&state=same|apart[&theme=ocean&mode=dark]`; checked by
+  `/ui-gallery.html?section=select-pill&state=same|apart|hover[&theme=ocean&mode=dark]`; checked by
   `SelectPillRows.spec.js` (unit, every built-in theme and mode) and `a11y/select-pill-rows.spec.js`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
@@ -636,7 +639,7 @@ specs mock every API route.
   screen. A dialog with a long list sets `scrollBody`, so its title and close control never scroll away.
   A pseudo-element hit area is placed without a `transform`: WebKit did not hit a translated one below its header.
 - 2026-12-09 — calvin-eo7n: a SelectPill's keyboard and chosen rows were `--bg-2`, invisible in light Calvin and in
-  forced colours. New role token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
+  forced colours. New derived token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
   in forced colours.
 - 2026-12-09 — calvin-eo7n review 1: the chosen row's label sat on Chromium's Canvas plate in forced colours, a
   blank box on the `Highlight` fill. The row now opts out of the adjustment; the a11y spec reads its pixels.
@@ -656,3 +659,6 @@ specs mock every API route.
   are in `--holiday-ink` at the title weight, as on the wall.
   Rule: a descender guard measures the title's line height against its font size (at least 1.15), since a
   clipped line's box and scroll heights are equal.
+- 2026-12-10 — calvin-fy80: only the keyboard row and the chosen row carry `--row-tint`. Hover is a `--bg-0` wash
+  and does not move the keyboard row, so Enter still picks the ringed row. The list sets `--font-ui` itself, and
+  the theme editor's scoped preview re-derives `--row-tint`.
