@@ -169,6 +169,7 @@
                         v-if="day.hiddenCount > 0"
                         :count="day.hiddenCount"
                         :date="day.date"
+                        :data-day-more="day.date.getTime()"
                         @open="openDay(day.date)"
                       />
                       <HolidayName v-if="holidayName(day)" :name="holidayName(day)" />
@@ -251,6 +252,7 @@
                       :title="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''}`"
                       :aria-label="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''} on ${dayLabel(day.date)}`"
                       data-native-activation
+                      :data-day-more="day.date.getTime()"
                       @click="openDay(day.date)"
                     >
                       +{{ getOverflowCount(day.events) }} more
@@ -1412,9 +1414,19 @@ const openDay = date => {
   openedKey.value = "";
   dayDate.value = new Date(date);
 };
+// The Dialog returns focus to whatever had it when the list opened, which is
+// <body> for a list reopened from an event's panel (calvin-kt49). So the day's
+// count is looked up here, as it is now: it may be a new button, or gone.
+const focusDayCount = date => {
+  const count = calendarView.value?.querySelector(`[data-day-more="${date.getTime()}"]`);
+  (count || calendarView.value)?.focus();
+};
 const closeDay = () => {
+  const date = dayDate.value;
   dayDate.value = null;
   resumeDay = null;
+  // A task later: after the Dialog's own restore, so this one has the last word.
+  if (date) setTimeout(() => focusDayCount(date), 0);
 };
 const openEventFromDay = event => {
   openedKey.value = `${event.id}-${event.start}`;

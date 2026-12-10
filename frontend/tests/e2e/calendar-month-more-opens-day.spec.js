@@ -175,6 +175,35 @@ test.describe("800x480 touch wall", () => {
     await expect(dialog).toBeHidden();
   });
 
+  // calvin-kt49: closing the panel with its own control leaves focus on <body>,
+  // which the reopened list then had for its opener.
+  for (const [input, activate] of [
+    ["touch", el => el.tap()],
+    ["keyboard", el => el.press("Enter")],
+  ]) {
+    for (const [how, closeList] of [
+      ["Escape", page => page.keyboard.press("Escape")],
+      [
+        "Back to the month",
+        page => activate(page.getByRole("button", { name: "Back to the month" })),
+      ],
+    ]) {
+      test(`${input}: after an event, ${how} returns focus to the count`, async ({ page }) => {
+        await openMonth(page);
+        const more = moreOf(page);
+        await activate(more);
+        const row = page.getByRole("button", { name: /Busy day event 3/ });
+        await activate(row);
+        const panel = page.locator(".event-detail-panel");
+        await activate(panel.getByRole("button", { name: /close/i }));
+        await expect(row).toBeFocused();
+        await closeList(page);
+        await expect(page.getByRole("dialog", { name: /23 December/ })).toBeHidden();
+        await expect(more).toBeFocused();
+      });
+    }
+  }
+
   test("coming back from an event focuses the row that was opened", async ({ page }) => {
     await openMonth(page);
     await moreOf(page).tap();
