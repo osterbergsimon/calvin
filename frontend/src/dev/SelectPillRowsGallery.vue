@@ -93,3 +93,11 @@ onMounted(async () => {
   padding: 0 var(--gap-3);
 }
 </style>
+
+<!-- Unscoped: the list teleports to <body>. Holds SelectPill's hover wash still for a
+     shot; a11y/select-pill-rows.spec.js checks it against a real pointer. -->
+<style>
+.pill__opt:where([data-hover]) {
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg-1));
+}
+</style>

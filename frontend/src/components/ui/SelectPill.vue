@@ -423,11 +423,11 @@ onUnmounted(removeListeners);
 /* --bg-2 is the panel's own white in the light Calvin theme, so the rows take the
    accent wash instead. A wash alone stays under 3:1 against a light panel, so
    each state also has a mark: a ring on the keyboard's row, a bar on the chosen
-   row (both on one row: ring and bar). Hover is a neutral wash, so the tint always
-   means keyboard or chosen. */
+   row (both on one row: ring and bar). Hover is a faint ink wash, fainter against
+   the panel than the tint, so the tint always means keyboard or chosen. */
 /* :where keeps this below the tint rules that follow. */
-.pill__opt:where(:hover, [data-hover]) {
-  background: var(--bg-0);
+.pill__opt:where(:hover) {
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg-1));
 }
 .pill__opt[aria-selected="true"],
 .pill__opt--active {

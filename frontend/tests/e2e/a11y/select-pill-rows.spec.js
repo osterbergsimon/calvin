@@ -203,7 +203,8 @@ for (const { name, size } of SIZES) {
 }
 
 // calvin-fy80: the accent tint belongs to the keyboard row and the chosen row. Hover
-// is a neutral wash, so a pointer resting on a third row never reads as either.
+// is a faint ink wash, fainter against the panel than the tint in every built-in
+// theme, so a pointer resting on a third row never reads as either.
 for (const mode of ["light", "dark"]) {
   test.describe(`1280x800 · ${mode}: SelectPill hover and font`, () => {
     test.use({ viewport: { width: 1280, height: 800 }, colorScheme: mode });
@@ -223,6 +224,27 @@ for (const mode of ["light", "dark"]) {
       await page.locator(".pill__opt--active").hover();
       expect(await background(page.locator(".pill__opt--active"))).toBe(r.active.background);
     });
+
+    for (const theme of BUILTIN) {
+      test(`${theme}: the hover wash is fainter than the tint, and the gallery holds it`, async ({
+        page,
+      }) => {
+        await open(page, { state: "hover", theme, mode });
+        const row = page.locator(".pill__opt", { hasText: "Germany" });
+        const background = () => row.evaluate(el => getComputedStyle(el).backgroundColor);
+        const forced = await background();
+        await row.evaluate(el => el.removeAttribute("data-hover"));
+        await row.hover();
+        const hovered = await background();
+        expect(forced).toBe(hovered);
+
+        const r = await rows(page);
+        const panel = channels(r.panel.background);
+        const wash = contrast(channels(hovered), panel);
+        expect(wash).toBeGreaterThanOrEqual(1.1);
+        expect(wash).toBeLessThan(contrast(channels(r.active.background), panel));
+      });
+    }
 
     test("the list rows use the app font, like the trigger", async ({ page }) => {
       await open(page, { state: "apart", theme: "calvin", mode });
