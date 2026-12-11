@@ -229,7 +229,8 @@ a clock bar gets no weights: it is a statusbar layout.
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
   that is both has ring and bar. Hover is a 6% `--ink` wash over `--bg-1` with no mark, and does not move the keyboard
   row. The list sets `--font-ui` itself, since it teleports to `<body>`. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
-  `CanvasText` outline (`HighlightText` when it is also chosen). The chosen row is `forced-color-adjust: none` (the
+  `CanvasText` outline, a hovered row a 1px dashed one (the keyboard's wins on a row that is both); either outline
+  is `HighlightText` on the chosen row. The chosen row is `forced-color-adjust: none` (the
   rule for a forced-colours fill that carries text), so it sets `box-shadow: none` itself. Gallery:
   `/ui-gallery.html?section=select-pill&state=same|apart|hover[&theme=ocean&mode=dark]`; checked by
   `SelectPillRows.spec.js` (unit, every built-in theme and mode) and `a11y/select-pill-rows.spec.js`.
@@ -678,3 +679,5 @@ specs mock every API route.
   list keeps its upward side while it fits, and ignores `<body>` changes that are not the keyboard's.
 - 2026-12-11 — CLV-584 (calvin-3geo): the Keyboard button no longer moves to the bottom left, where it covered
   the row's label. It lifts above the open list's whole row instead.
+- 2026-12-11 — CLV-586 (calvin-qnfn): forced colours turned the hover wash into the panel's own `Canvas`, so a
+  hovered `SelectPill` row showed nothing. It now has a 1px dashed outline, weaker than the keyboard row's 2px solid.
