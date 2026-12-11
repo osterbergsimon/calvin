@@ -3,6 +3,7 @@
   <Teleport to="body">
     <button
       v-if="osk.showKeyboardButton.value"
+      ref="openButton"
       type="button"
       class="osk-open"
       aria-label="Show on-screen keyboard"
@@ -262,6 +263,48 @@ const measureHeight = () => {
   if (measured > 0) osk.setMeasuredHeight(measured);
 };
 
+// The Keyboard button is the only way back, so it moves rather than hides: up,
+// when at the bottom it would sit on the row of an open list's or popover's
+// trigger (the control or its label). Moving it sideways would only trade one
+// for the other, and scrolling the row clear cannot work at the bottom edge.
+// The offset is on the root, so an open list re-places above the button.
+const openButton = ref(null);
+const LIFT = "--osk-button-lift";
+const ROW_GAP = 8;
+const LIST_ROOM = 176; // a list's least height and its margin, above the button
+
+const placeButton = () => {
+  const button = openButton.value?.getBoundingClientRect();
+  if (!button?.height) return;
+  const root = document.documentElement.style;
+  const lifted = Number.parseFloat(root.getPropertyValue(LIFT)) || 0;
+  const rows = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')]
+    .map(el => (el.closest(".setting-row") ?? el).getBoundingClientRect())
+    .sort((a, b) => b.bottom - a.bottom);
+  let bottom = button.bottom + lifted;
+  rows.forEach(row => {
+    if (row.top < bottom && row.bottom > bottom - button.height) bottom = row.top - ROW_GAP;
+  });
+  const lift = Math.round(button.bottom + lifted - bottom);
+  if (lift > 0 && bottom - button.height >= LIST_ROOM) root.setProperty(LIFT, `${lift}px`);
+  else root.removeProperty(LIFT);
+};
+
+watch(
+  () => osk.showKeyboardButton.value,
+  shown => {
+    if (shown) {
+      window.addEventListener("scroll", placeButton, true);
+      window.addEventListener("resize", placeButton);
+      nextTick(placeButton);
+    } else {
+      window.removeEventListener("scroll", placeButton, true);
+      window.removeEventListener("resize", placeButton);
+      document.documentElement.style.removeProperty(LIFT);
+    }
+  }
+);
+
 const applyLayout = () => {
   keyboard?.setOptions({
     layout: osk.layouts.value,
@@ -309,6 +352,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("scroll", placeButton, true);
+  window.removeEventListener("resize", placeButton);
+  document.documentElement.style.removeProperty(LIFT);
   clearRepeat();
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -320,6 +366,8 @@ onUnmounted(() => {
   window.removeEventListener("pointercancel", onWindowPointerCancel);
   clearLayoutHold();
   osk.stop();
+  window.removeEventListener("scroll", placeButton, true);
+  window.removeEventListener("resize", placeButton);
   keyboard?.destroy();
   keyboard = null;
 });
@@ -354,7 +402,8 @@ defineExpose({
 .osk-open {
   position: fixed;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  /* --osk-button-lift: clear of an open list's row (placeButton). */
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--osk-button-lift, 0px));
   z-index: var(--z-osk);
   height: 48px;
   display: inline-flex;

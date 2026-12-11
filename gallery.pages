@@ -25,6 +25,9 @@ sources /ui-gallery.html?section=sources
 osk-select-top /ui-gallery.html?section=osk-select&at=top
 osk-select-middle /ui-gallery.html?section=osk-select&at=middle
 osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom
+# The same after Hide: the list stays open beside the floating Keyboard button.
+osk-select-middle-hidden /ui-gallery.html?section=osk-select&at=middle&hidden=1
+osk-select-bottom-hidden /ui-gallery.html?section=osk-select&at=bottom&hidden=1
 # A Popover holding a text field, open with the on-screen keyboard up.
 osk-popover /ui-gallery.html?section=osk-popover
 # The same, low enough that the panel opens upward.

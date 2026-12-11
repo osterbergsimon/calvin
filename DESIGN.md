@@ -215,12 +215,16 @@ a clock bar gets no weights: it is a statusbar layout.
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
   has 160px of room. While the keyboard is hidden, the floating Keyboard button's space is the bottom
   inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
-  closes a `SelectPill`, `Popover` or `Menu` (`composables/useKeyboardTaps.js`);
+  closes a `SelectPill`, `Popover` or `Menu`, and Hide leaves focus in the field (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
-  `/ui-gallery.html?section=osk-select&at=top|middle|bottom`, and a `Popover` with a text field at
+  `/ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1]` (`hidden=1`: after Hide), and a `Popover` with a text field at
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
   its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
   field leaves the page.
+  A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
+  of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
+  The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
+  `.setting-row`, else the trigger) it lifts above the row (`--osk-button-lift`) and the list re-places above it.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
   that is both has ring and bar. Hover is a 6% `--ink` wash over `--bg-1` with no mark, and does not move the keyboard
@@ -668,3 +672,9 @@ specs mock every API route.
   wash over `--bg-1` (the page colour `--bg-0` was peach and stronger than the tint in Sunset light) and does
   not move the keyboard row, so Enter still picks the ringed row. The list sets `--font-ui` itself, and
   the theme editor's scoped preview re-derives `--row-tint`.
+- 2026-12-11 — CLV-584 (calvin-3geo): the floating Keyboard button moves to the bottom left when at the right
+  it would cover an open list's or popover's trigger. Chosen over scrolling the trigger clear, which cannot work
+  for a row at the end of its scroll or fixed to the bottom, and would move content under a finger. An open
+  list keeps its upward side while it fits, and ignores `<body>` changes that are not the keyboard's.
+- 2026-12-11 — CLV-584 (calvin-3geo): the Keyboard button no longer moves to the bottom left, where it covered
+  the row's label. It lifts above the open list's whole row instead.

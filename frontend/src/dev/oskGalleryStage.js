@@ -19,3 +19,17 @@ export const setupOskGalleryStage = params => {
   // No slide-in, so a shot cannot catch the keyboard half way up.
   document.documentElement.classList.add("osk-gallery-still");
 };
+
+// Waits for what the next step needs to be on the page, however slow the
+// runner, and fails loudly if it never comes.
+export const waitFor = (find, what) =>
+  new Promise((resolve, reject) => {
+    const deadline = performance.now() + 5000;
+    const look = () => {
+      const found = find();
+      if (found) resolve(found);
+      else if (performance.now() > deadline) reject(new Error(`osk gallery: no ${what}`));
+      else requestAnimationFrame(look);
+    };
+    look();
+  });
