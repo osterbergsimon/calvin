@@ -98,6 +98,11 @@ onMounted(async () => {
   transition: none;
 }
 
+/* A shot must not catch the Keyboard button half faded in. */
+:global(.osk-gallery-still .osk-open) {
+  animation: none;
+}
+
 .osk-select-gallery {
   height: 100vh;
   overflow: hidden;
