@@ -28,6 +28,10 @@ osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom
 # The same after Hide: the list stays open beside the floating Keyboard button.
 osk-select-middle-hidden /ui-gallery.html?section=osk-select&at=middle&hidden=1
 osk-select-bottom-hidden /ui-gallery.html?section=osk-select&at=bottom&hidden=1
+# After Hide with other rows' controls where the button would land: it clears them too.
+osk-select-middle-others /ui-gallery.html?section=osk-select&at=middle&hidden=1&others=1
+osk-select-bottom-others /ui-gallery.html?section=osk-select&at=bottom&hidden=1&others=1
+osk-select-middle-stack /ui-gallery.html?section=osk-select&at=middle&hidden=1&others=stack
 # A Popover holding a text field, open with the on-screen keyboard up.
 osk-popover /ui-gallery.html?section=osk-popover
 # The same, low enough that the panel opens upward.
