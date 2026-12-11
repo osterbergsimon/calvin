@@ -324,7 +324,7 @@ import {
   autoVisibleEventCount,
   DEFAULT_EVENT_ROW_HEIGHT,
   ribbonLaneCap,
-  SQUEEZED_ROW_LINE_HEIGHT,
+  MIN_ROW_EMS,
 } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
 import DashboardPanel from "./DashboardPanel.vue";
@@ -418,7 +418,7 @@ const measuredRowHeight = ref(DEFAULT_EVENT_ROW_HEIGHT);
 // room a day cell's chrome (padding, header, the list's gap) takes.
 const measuredWeeksHeight = ref(0);
 const measuredDayChrome = ref(0);
-// The least a timed row is drawn at: one line of its title, squeezed, read
+// The least a timed row is drawn at: its title's em (font size), read
 // from a rendered title and kept when the month shows none. A list shorter
 // than this shows no row; its events count in "+N more" (calvin-efyr).
 const measuredMinRow = ref(0);
@@ -1238,9 +1238,7 @@ const observeDensityCell = () => {
     // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
     const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
     const title = root.querySelector(".calendar-weeks .timed-title");
-    const line = title
-      ? parseFloat(getComputedStyle(title).fontSize) * SQUEEZED_ROW_LINE_HEIGHT
-      : 0;
+    const line = title ? parseFloat(getComputedStyle(title).fontSize) * MIN_ROW_EMS : 0;
     if (line > 0) measuredMinRow.value = line + gap;
     measuredCellHeight.value = Math.min(...heights.values()) + gap;
     // A chip squeezes itself into a short list (CalendarTimedEvent), so the

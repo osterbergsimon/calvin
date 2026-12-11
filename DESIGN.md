@@ -200,12 +200,12 @@ a clock bar gets no weights: it is a statusbar layout.
   line, so a phone's 56px one-day ribbon shows its title, not "all da". The tag is extra, never a short form
   or an icon: a ribbon in the band already says the event is all day. The band is capped (`ribbonLaneCap`, one cap
   for all weeks): every week's day row keeps room for its header and, when the month has a timed event, one
-  event row, a whole row when the month has room for one with no bands, else one readable line (a six-week month on the wall, whose rows are
+  event row, a whole row when the month has room for one with no bands, else the least row (its title's em; a six-week month on the wall, whose rows are
   squeezed anyway), and the bands share the rest. When even one lane per week does not fit (a weekly all-day
   event on the wall), the cap is 0 and the bands fold whole: a band costs every day of its week, a folded
   ribbon only its own days. A ribbon past the cap counts in its days' "+N more" (`MonthMoreCount`), which
-  lists it in the day's sheet like a hidden timed row. No timed row is drawn shorter than one line of its
-  title (the squeezed row's 1.2 line): a list shorter than that shows no row, and its events count in
+  lists it in the day's sheet like a hidden timed row. No timed row is drawn shorter than its title's em
+  (its font size; the squeezed rows are about 1.2em): a list shorter than that shows no row, and its events count in
   "+N more" too.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
@@ -715,7 +715,7 @@ specs mock every API route.
 - 2026-12-11 — calvin-efyr review fixes: the cap may be 0. With a ribbon in every week (a weekly all-day event)
   the wall's one-lane bands left 4px timed rows ("Uentist"); now the bands fold into "+N more" when even one lane
   per week leaves no row, rather than counting the squeezed timed rows, because a band takes its height from
-  every day of its week while a folded ribbon costs only its own days. No timed row is drawn under one line of
-  its title; a list too short for that shows none and counts them. "+N more" names the all-day events it hides
+  every day of its week while a folded ribbon costs only its own days. No timed row is drawn under its title's em
+  (about 11.5px on the wall; WebKit's bordered today list, about 14px, sits just under one 1.2 line); a list too short for that shows none and counts them. "+N more" names the all-day events it hides
   ("5 more events, 4 all day"). Its 24px hit area is the existing `::after` (calvin-5f30), now also tested on a
   day whose count holds a folded ribbon. A month with no timed event keeps no row's room, so its bands stay.

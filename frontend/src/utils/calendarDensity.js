@@ -9,11 +9,12 @@
 export const DEFAULT_EVENT_ROW_HEIGHT = 20;
 
 /**
- * A squeezed row's line height (CalendarTimedEvent: a list shorter than the row
- * gives the row its whole height at line-height 1.2). One line of the title at
- * this height is the least a row may be drawn at: below it the title is cut.
+ * The least a timed row is drawn at, in ems of its title: one em, the title's
+ * font size. A list shorter than the row squeezes it to the list's height
+ * (CalendarTimedEvent); the wall's squeezed rows are 14-16px, about 1.2em, and
+ * under one em the glyphs are cut (the 4-5px "Uentist" slivers, calvin-efyr).
  */
-export const SQUEEZED_ROW_LINE_HEIGHT = 1.2;
+export const MIN_ROW_EMS = 1;
 
 /**
  * @param {number} cellHeight measured height available for event rows
@@ -58,7 +59,7 @@ export function autoVisibleEventCount(
  * @param {number} m.chrome a day row's padding, header, gaps and rule (px)
  * @param {number} m.row a whole event row (px); 0 when the month has no timed
  *   event, so a week keeps only its header
- * @param {number} m.minRow one readable line of a row (px), 0 if unknown
+ * @param {number} m.minRow the least a row is drawn at (px), 0 if unknown
  * @returns {number} Infinity when nothing need be cut (or nothing is measured
  *   yet), else the lanes per week, 0 or more
  */

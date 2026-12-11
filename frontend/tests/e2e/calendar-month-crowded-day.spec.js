@@ -193,8 +193,8 @@ test.describe("a one-day ribbon's title wins", () => {
 /*
  * Design review M1 / code review m1: when even one ribbon lane per week does
  * not fit, the band folds into "+N more" (a cap of 0 lanes), so no timed row is
- * drawn as a sliver. A readable row is at least one line of its title (the
- * squeezed row of a short wall list, CalendarTimedEvent); every event not drawn
+ * drawn as a sliver. A readable row is at least its title's font size (one em;
+ * a short wall list's squeezed row is about 1.2em); every event not drawn
  * whole counts in its day's "+N more" and is in its day's sheet.
  */
 const isoDay = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
@@ -266,8 +266,8 @@ async function settledMonth(page) {
                 return {
                   height: r.height,
                   inside: r.top >= list.top - 0.5 && r.bottom <= list.bottom + 0.5,
-                  // One line of the title: the squeezed row's floor.
-                  line: parseFloat(getComputedStyle(title).fontSize) * 1.2,
+                  // The title's em: the least a row is drawn at.
+                  line: parseFloat(getComputedStyle(title).fontSize),
                 };
               }),
               ribbons: ribbons.filter(rb => {
