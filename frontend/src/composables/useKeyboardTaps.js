@@ -12,14 +12,18 @@ export const isKeyboardTap = event =>
     .some(el => el.classList?.contains("calvin-osk") || el.classList?.contains("osk-open"));
 
 /**
- * The Hide key removes the keyboard before its tap's click, which then lands on
- * the page, a control or the trigger. While started, swallow that click before
- * any of them sees it.
+ * The Hide key removes the keyboard before the rest of its tap, which then lands
+ * on the page, a control or the trigger. While started, swallow that click
+ * before any of them sees it, and keep WebKit's compatibility mousedown from
+ * taking focus off the field (the Keyboard button goes with the focus).
  */
 export function createHideClickGuard() {
   let pressedKeyboard = false;
   const onPointerDown = event => {
     pressedKeyboard = isKeyboardTap(event);
+  };
+  const onMouseDownCapture = event => {
+    if (pressedKeyboard && !isKeyboardTap(event)) event.preventDefault();
   };
   const onClickCapture = event => {
     if (pressedKeyboard && !isKeyboardTap(event)) {
@@ -32,11 +36,13 @@ export function createHideClickGuard() {
   return {
     start() {
       document.addEventListener("pointerdown", onPointerDown, true);
+      document.addEventListener("mousedown", onMouseDownCapture, true);
       document.addEventListener("click", onClickCapture, true);
     },
     stop() {
       pressedKeyboard = false;
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("mousedown", onMouseDownCapture, true);
       document.removeEventListener("click", onClickCapture, true);
     },
   };

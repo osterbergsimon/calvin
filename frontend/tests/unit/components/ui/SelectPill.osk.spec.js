@@ -171,6 +171,25 @@ describe("SelectPill when the keyboard's Hide key is tapped", () => {
     expect(document.activeElement).toBe(document.querySelector(".pill__search-input"));
   });
 
+  // calvin-3geo: WebKit's leftover mousedown would take focus from the field,
+  // and the Keyboard button goes with it.
+  it("keeps focus from the Hide tap's leftover mousedown, and only that one", async () => {
+    setKeyboard(216);
+    await openPill({ top: 48, bottom: 96 });
+    const keyboard = document.body.appendChild(document.createElement("div"));
+    keyboard.className = "calvin-osk";
+    keyboard.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    keyboard.remove();
+    const mousedown = () => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      wrapper.find("button.pill").element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(mousedown()).toBe(true);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(mousedown()).toBe(false);
+  });
+
   it("still closes on the next tap outside", async () => {
     setKeyboard(216);
     await openPill({ top: 48, bottom: 96 });

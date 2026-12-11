@@ -215,7 +215,7 @@ a clock bar gets no weights: it is a statusbar layout.
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
   has 160px of room. While the keyboard is hidden, the floating Keyboard button's space is the bottom
   inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
-  closes a `SelectPill`, `Popover` or `Menu` (`composables/useKeyboardTaps.js`);
+  closes a `SelectPill`, `Popover` or `Menu`, and Hide leaves focus in the field (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
   `/ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1]` (`hidden=1`: after Hide), and a `Popover` with a text field at
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
