@@ -451,8 +451,8 @@ onUnmounted(removeListeners);
 }
 
 /* Forced colours drops backgrounds and shadows: the chosen row is a Highlight
-   fill, the keyboard's row an inset outline (in the fill's own text colour when
-   it is also the chosen row). The chosen row opts out of the browser's
+   fill, the keyboard's row an inset outline, a hovered row a thinner dashed one
+   (both in the fill's own text colour on the chosen row). The chosen row opts out of the browser's
    adjustment, which would lay a Canvas plate behind its label, so it also drops
    the theme-coloured bar and ring itself. */
 @media (forced-colors: active) {
@@ -461,6 +461,14 @@ onUnmounted(removeListeners);
     background: Highlight;
     color: HighlightText;
     box-shadow: none;
+  }
+  /* Ahead of the keyboard row's rule, which wins on a row that is both. */
+  .pill__opt:where(:hover) {
+    outline: 1px dashed CanvasText;
+    outline-offset: -2px;
+  }
+  .pill__opt[aria-selected="true"]:where(:hover) {
+    outline-color: HighlightText;
   }
   .pill__opt--active {
     outline: 2px solid CanvasText;

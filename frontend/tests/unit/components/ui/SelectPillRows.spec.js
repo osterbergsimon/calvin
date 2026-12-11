@@ -86,6 +86,16 @@ describe("SelectPill rows: styles", () => {
     expect(FORCED).toContain("HighlightText");
     expect(FORCED).toMatch(/outline:\s*2px solid/);
   });
+
+  // The wash is forced to Canvas, so hover needs a line of its own, weaker than
+  // the keyboard row's and written before it.
+  it("forced colours outlines a hovered row, below the keyboard row's outline", () => {
+    const hover = FORCED.match(
+      /\.pill__opt:where\(:hover\)\s*\{\s*outline:\s*1px dashed CanvasText;\s*outline-offset:\s*-2px;/
+    );
+    expect(hover).not.toBeNull();
+    expect(hover.index).toBeLessThan(FORCED.indexOf(".pill__opt--active"));
+  });
 });
 
 describe("SelectPill rows: hover wash", () => {
@@ -96,7 +106,10 @@ describe("SelectPill rows: hover wash", () => {
     Number(THEME_CSS.match(/--row-tint:\s*color-mix\(in srgb, var\(--focus\) (\d+)%/)?.[1]) / 100;
 
   it("is ink over the panel, so it carries no accent, and ships no gallery hook", () => {
-    expect(STYLE).toMatch(HOVER);
+    // The palette cases below model the formula with the share read here: this
+    // fails first if the rule no longer matches. a11y/select-pill-rows.spec.js
+    // reads the painted colours.
+    expect(share, "the hover rule matched").toBeGreaterThan(0);
     expect(SOURCE).not.toContain("data-hover");
   });
 
