@@ -102,6 +102,13 @@ const label = computed(() => {
     padding: 0;
     text-align: left;
   }
+
+  /* Under the number the hit area reaches up, into the number's line, and only
+     2px down: it stays off the first row, which took a tap at its bottom
+     corner (calvin-ao9m). */
+  .month-more-count::after {
+    top: calc(100% - 22px);
+  }
 }
 @container holiday-cell (width < 5rem) {
   .month-more-count.is-long .more-word {

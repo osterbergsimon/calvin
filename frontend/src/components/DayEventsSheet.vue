@@ -13,7 +13,7 @@
     @close="emit('close')"
   >
     <template #subtitle>{{ count }}</template>
-    <ul class="day-sheet__list" data-test="day-sheet-list">
+    <ul ref="listEl" class="day-sheet__list" data-test="day-sheet-list">
       <li v-for="event in events" :key="`${event.id}-${event.start}`">
         <button
           type="button"
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import Dialog from "./ui/Dialog.vue";
 import { useEventHelpers } from "../composables/useEventHelpers";
 
@@ -61,6 +61,32 @@ const initialFocus = computed(() =>
   props.focusKey ? `[data-event-key=${JSON.stringify(props.focusKey)}]` : ".day-sheet__event"
 );
 const whenOf = event => (event.all_day ? "All day" : formatEventStartTime(event) || "");
+
+// The sheet is rendered inside its dashboard region, whose stacking contexts sit
+// under the clock bar, so while the list is open the boxes around it (up to
+// #app) are marked and raised (see the unscoped style below). A data attribute,
+// not a class: Vue rewrites a bound `class` when those components patch.
+const RAISED = "data-day-sheet-open";
+const listEl = ref(null);
+let raised = [];
+const lower = () => {
+  raised.forEach(el => el.removeAttribute(RAISED));
+  raised = [];
+};
+watch(
+  listEl,
+  list => {
+    lower();
+    let el = list?.closest(".dialog-overlay")?.parentElement;
+    while (el && el !== document.body && el.id !== "app") {
+      el.setAttribute(RAISED, "");
+      raised.push(el);
+      el = el.parentElement;
+    }
+  },
+  { flush: "post" }
+);
+onBeforeUnmount(lower);
 </script>
 
 <style scoped>
@@ -123,11 +149,11 @@ const whenOf = event => (event.all_day ? "All day" : formatEventStartTime(event)
 </style>
 
 <style>
-/* The sheet is rendered inside its dashboard region, whose stacking contexts sit
-   under the clock bar (--z-sticky): the dialog's own layer cannot leave them, so
-   the bar painted over the title and the close control. While the list is open,
-   the boxes around it rise above the bar. Not scoped: they are other components'. */
-#app :has(.day-sheet__list):not(.dialog-overlay, .dialog-overlay *) {
+/* The clock bar (--z-sticky) painted over the title and the close control: the
+   dialog's own layer cannot leave its region's stacking contexts, so the marked
+   boxes around the open list rise above the bar. Not scoped: they are other
+   components'. */
+#app [data-day-sheet-open] {
   z-index: var(--z-dialog);
 }
 </style>
