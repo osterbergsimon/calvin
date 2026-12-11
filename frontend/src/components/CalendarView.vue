@@ -168,6 +168,7 @@
                       <MonthMoreCount
                         v-if="day.hiddenCount > 0"
                         :count="day.hiddenCount"
+                        :all-day="day.hiddenAllDay"
                         :date="day.date"
                         :data-day-more="day.date.getTime()"
                         @open="openDay(day.date)"
@@ -323,6 +324,7 @@ import {
   autoVisibleEventCount,
   DEFAULT_EVENT_ROW_HEIGHT,
   ribbonLaneCap,
+  SQUEEZED_ROW_LINE_HEIGHT,
 } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
 import DashboardPanel from "./DashboardPanel.vue";
@@ -416,10 +418,14 @@ const measuredRowHeight = ref(DEFAULT_EVENT_ROW_HEIGHT);
 // room a day cell's chrome (padding, header, the list's gap) takes.
 const measuredWeeksHeight = ref(0);
 const measuredDayChrome = ref(0);
+// The least a timed row is drawn at: one line of its title, squeezed, read
+// from a rendered title and kept when the month shows none. A list shorter
+// than this shows no row; its events count in "+N more" (calvin-efyr).
+const measuredMinRow = ref(0);
 let densityObserver = null;
 let laneCapFrame = 0;
 const autoVisibleCount = computed(() =>
-  autoVisibleEventCount(measuredCellHeight.value, measuredRowHeight.value)
+  autoVisibleEventCount(measuredCellHeight.value, measuredRowHeight.value, measuredMinRow.value)
 );
 const maxVisibleEvents = computed(() =>
   eventDensity.value === "auto" ? autoVisibleCount.value : eventDensity.value
@@ -1131,7 +1137,8 @@ const buildMonthWeek = (wk, days) => {
 // A crowded day's all-day events must not push the month's rows out: the
 // ribbon bands get what is left once every week's day row keeps its header and
 // one event row, and a ribbon past the cap counts in its days' "+N more"
-// (calvin-efyr). Unmeasured (tests, first paint) there is no cap.
+// (calvin-efyr). When even one lane per week leaves no row, the cap is 0 and
+// the bands fold into "+N more". Unmeasured (tests, first paint) there is no cap.
 const monthLaneCap = laneCounts => {
   if (!(measuredWeeksHeight.value > 0) || !(measuredDayChrome.value > 0)) return Infinity;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -1141,9 +1148,12 @@ const monthLaneCap = laneCounts => {
     lane: RIBBON_LANE_REM * rem,
     gap: RIBBON_LANE_GAP_PX,
     pad: RIBBON_STRIP_PAD_REM * rem + RIBBON_LANE_GAP_PX,
-    // The day's chrome, one row (measured with its list gap, which the first
-    // row does not have) and the week's 1px bottom rule.
-    dayMin: measuredDayChrome.value + measuredRowHeight.value + 1,
+    // The day's chrome and the week's 1px bottom rule.
+    chrome: measuredDayChrome.value + 1,
+    // A whole row (measured with its list gap, which the first row does not
+    // have), never less than a readable line.
+    row: Math.max(measuredRowHeight.value, measuredMinRow.value),
+    minRow: measuredMinRow.value,
   });
 };
 
@@ -1205,7 +1215,9 @@ const observeDensityCell = () => {
       // What the cell spends besides its list: padding, header and the gap.
       const cell = entry.target?.parentElement;
       if (cell && h >= 0) chrome.set(entry.target, cell.clientHeight - h);
-      if (h > 0) heights.set(entry.target ?? cells[0], h);
+      // A list squeezed to nothing in a cell that is drawn still counts: it
+      // holds no row (calvin-efyr). A cell that is not drawn does not.
+      if (h > 0 || (h === 0 && cell?.clientHeight > 0)) heights.set(entry.target ?? cells[0], h);
       else heights.delete(entry.target ?? cells[0]);
     }
     // The lane cap redraws the bands, which resizes what is observed: apply
@@ -1219,6 +1231,11 @@ const observeDensityCell = () => {
     if (!heights.size) return;
     // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
     const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
+    const title = root.querySelector(".calendar-weeks .timed-title");
+    const line = title
+      ? parseFloat(getComputedStyle(title).fontSize) * SQUEEZED_ROW_LINE_HEIGHT
+      : 0;
+    if (line > 0) measuredMinRow.value = line + gap;
     measuredCellHeight.value = Math.min(...heights.values()) + gap;
     // A chip squeezes itself into a short list (CalendarTimedEvent), so the
     // tallest one is the row a roomy cell lays out.

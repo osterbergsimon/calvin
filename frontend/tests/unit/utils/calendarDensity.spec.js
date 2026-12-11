@@ -11,10 +11,21 @@ describe("autoVisibleEventCount", () => {
     expect(autoVisibleEventCount(96, 20)).toBe(4);
   });
 
-  it("always shows at least one event row", () => {
+  it("shows one event row, squeezed, in a list shorter than a row", () => {
     expect(autoVisibleEventCount(12, 20)).toBe(1);
+    expect(autoVisibleEventCount(16, 26, 14)).toBe(1);
+  });
+
+  it("shows one row before the list is measured", () => {
     expect(autoVisibleEventCount(0, 20)).toBe(1);
     expect(autoVisibleEventCount(null, 20)).toBe(1);
+    expect(autoVisibleEventCount(0, 20, 14)).toBe(1);
+  });
+
+  it("shows no row in a list shorter than one readable line", () => {
+    expect(autoVisibleEventCount(6, 26, 14)).toBe(0);
+    expect(autoVisibleEventCount(13.9, 26, 14)).toBe(0);
+    expect(autoVisibleEventCount(14, 26, 14)).toBe(1);
   });
 
   it("falls back to the default chip height when a row cannot be measured", () => {
@@ -24,8 +35,10 @@ describe("autoVisibleEventCount", () => {
 });
 
 describe("ribbonLaneCap (calvin-efyr)", () => {
-  // A band of n lanes is pad + n * lane + (n - 1) * gap: 3 + 17n.
-  const geometry = { lane: 15, gap: 2, pad: 5, dayMin: 48 };
+  // A band of n lanes is pad + n * lane + (n - 1) * gap: 3 + 17n. A day row
+  // is its chrome, one row and the week's 1px rule: 48 with a whole row, 37
+  // with one readable line.
+  const geometry = { lane: 15, gap: 2, pad: 5, chrome: 22, row: 26, minRow: 15 };
 
   it("is unlimited before the month is measured", () => {
     expect(ribbonLaneCap({ ...geometry, height: 0, laneCounts: [6, 1] })).toBe(Infinity);
@@ -43,7 +56,23 @@ describe("ribbonLaneCap (calvin-efyr)", () => {
     expect(ribbonLaneCap({ ...geometry, height: 387, laneCounts: [1, 1, 0, 6, 1] })).toBe(4);
   });
 
-  it("never caps below one lane", () => {
-    expect(ribbonLaneCap({ ...geometry, height: 200, laneCounts: [3, 3, 3, 3, 3, 3] })).toBe(1);
+  it("folds every band when even one lane per week leaves no whole row", () => {
+    // The weekly all-day case: five weeks of one lane. 5 * 48 = 240 fits
+    // without bands; with them 5 * 20 more does not.
+    expect(ribbonLaneCap({ ...geometry, height: 300, laneCounts: [1, 1, 1, 1, 1] })).toBe(0);
+  });
+
+  it("keeps a readable line, not a whole row, when the month has no room for rows", () => {
+    // A six-week month on the wall: 6 * 48 = 288 > 270, so the target is one
+    // line (6 * 37 = 222). One lane in two weeks (40) fits; in every week not.
+    expect(ribbonLaneCap({ ...geometry, height: 270, laneCounts: [1, 0, 1, 0, 0, 0] })).toBe(
+      Infinity
+    );
+    expect(ribbonLaneCap({ ...geometry, height: 270, laneCounts: [6, 6, 6, 6, 6, 6] })).toBe(0);
+  });
+
+  it("keeps whole rows while a row's line is not yet measured", () => {
+    const unmeasured = { ...geometry, minRow: 0, height: 270 };
+    expect(ribbonLaneCap({ ...unmeasured, laneCounts: [1, 0, 1, 0, 0, 0] })).toBe(0);
   });
 });

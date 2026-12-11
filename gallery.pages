@@ -48,3 +48,8 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # A day with six all-day events and two timed ones (calvin-efyr): the ribbon band stays capped, the rest go to +N more.
 month-all-day-many /ui-gallery.html?section=month-all-day&state=many
 month-all-day-many-wall /ui-gallery.html?section=month-all-day&state=many&size=wall
+# A weekly all-day event in every week (calvin-efyr): in the wall's calendar region (size=panel, 504x399; true at 800 wide)
+# the band folds into +N more so each day keeps a whole row.
+month-all-day-weekly /ui-gallery.html?section=month-all-day&state=weekly
+month-all-day-weekly-panel /ui-gallery.html?section=month-all-day&state=weekly&size=panel
+month-all-day-many-panel /ui-gallery.html?section=month-all-day&state=many&size=panel

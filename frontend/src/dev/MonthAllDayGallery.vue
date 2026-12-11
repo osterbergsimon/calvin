@@ -3,15 +3,18 @@
      midnight start and an end inside the last day (calvin-w3v5). Shot in a
      UTC-negative zone (TZ=Pacific/Honolulu) it shows whether an all-day event
      lands on its own date. `?size=wall` is the 800x480 wall panel, the default
-     a 1280x800 screen; `?state=detail` opens a one-day event's detail;
+     a 1280x800 screen, `?size=panel` the calendar region of the 800x480
+     pi-panel kiosk (504x399, beside its photo panel; shoot it at 800 wide); `?state=detail` opens a one-day event's detail;
      `?state=many` puts six all-day events and two timed ones on 21 October,
-     a day the ribbon band must not let push the week's rows out. October
+     a day the ribbon band must not let push the week's rows out;
+     `?state=weekly` is a weekly all-day event (bins out) in every week with a
+     few timed rows, a month whose band can hold no lane in the panel. October
      2026 holds the EU clock change (25 Oct) inside the four-day break. Fixed
      data, no network. -->
 <template>
   <div
     class="month-all-day-gallery"
-    :class="{ dark: preset.dark, 'is-wall': wall }"
+    :class="{ dark: preset.dark, 'is-wall': size === 'wall', 'is-panel': size === 'panel' }"
     :style="preset.vars"
     data-theme="calvin"
     :data-mode="preset.dark ? 'dark' : 'light'"
@@ -36,7 +39,7 @@ const preset = galleryTheme(
     params.get("theme") ??
     (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 );
-const wall = params.get("size") === "wall";
+const size = params.get("size");
 const VIEW = { mode: "month", rolling: false };
 
 // The wire shape of an all-day event (backend/app/utils/ical_parser.py): the
@@ -80,7 +83,18 @@ const MANY = [
   timed("piano", "Piano", 20, 16),
   timed("football", "Football", 22, 18),
 ];
-const EVENTS = params.get("state") === "many" ? [...BASE, ...MANY] : BASE;
+// One all-day event in every week of the month, and a timed row in three of
+// them: on the wall even one ribbon lane per week leaves no room for a row.
+const WEEKLY = [
+  ...["01", "06", "13", "20", "27"].map(d =>
+    allDay(`bins-${d}`, "Bins out", `2026-10-${d}`, `2026-10-${d}`, "#26844e")
+  ),
+  timed("dentist", "Dentist", 14, 10),
+  timed("piano", "Piano", 20, 16),
+  timed("swim", "Swimming", 8, 17),
+];
+const STATE_EVENTS = { many: [...BASE, ...MANY], weekly: WEEKLY };
+const EVENTS = STATE_EVENTS[params.get("state")] ?? BASE;
 
 const calendarStore = useCalendarStore();
 const SOURCES = [{ id: "gallery", type: "ical", name: "Family", enabled: true, color: "#275f86" }];
@@ -127,6 +141,12 @@ onMounted(() => {
 .is-wall .month-all-day-gallery__frame {
   max-width: 800px;
   height: 480px;
+}
+
+/* The pi-panel kiosk's calendar region on the 800x480 wall. */
+.is-panel .month-all-day-gallery__frame {
+  max-width: 504px;
+  height: 399px;
 }
 
 .month-all-day-gallery__frame > :deep(*) {
