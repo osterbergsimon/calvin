@@ -6,7 +6,6 @@
       ref="openButton"
       type="button"
       class="osk-open"
-      :class="{ 'osk-open--left': buttonLeft }"
       aria-label="Show on-screen keyboard"
       @pointerdown.prevent
       @mousedown.prevent
@@ -264,38 +263,45 @@ const measureHeight = () => {
   if (measured > 0) osk.setMeasuredHeight(measured);
 };
 
-// The Keyboard button is the only way back, so it moves rather than hides: to
-// the left when at the right it would cover the trigger of an open list or
-// popover. Scrolling the trigger clear cannot work for one at the bottom edge.
+// The Keyboard button is the only way back, so it moves rather than hides: up,
+// when at the bottom it would sit on the row of an open list's or popover's
+// trigger (the control or its label). Moving it sideways would only trade one
+// for the other, and scrolling the row clear cannot work at the bottom edge.
+// The offset is on the root, so an open list re-places above the button.
 const openButton = ref(null);
-const buttonLeft = ref(false);
-const BUTTON_EDGE = 16; // the button's right/left offset in the CSS below
+const LIFT = "--osk-button-lift";
+const ROW_GAP = 8;
+const LIST_ROOM = 176; // a list's least height and its margin, above the button
 
 const placeButton = () => {
   const button = openButton.value?.getBoundingClientRect();
-  if (!button?.width) return;
-  const triggers = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')].map(el =>
-    el.getBoundingClientRect()
-  );
-  const covers = left =>
-    triggers.some(
-      t =>
-        t.left < left + button.width &&
-        t.right > left &&
-        t.top < button.bottom &&
-        t.bottom > button.top
-    );
-  buttonLeft.value = covers(window.innerWidth - BUTTON_EDGE - button.width) && !covers(BUTTON_EDGE);
+  if (!button?.height) return;
+  const root = document.documentElement.style;
+  const lifted = Number.parseFloat(root.getPropertyValue(LIFT)) || 0;
+  const rows = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')]
+    .map(el => (el.closest(".setting-row") ?? el).getBoundingClientRect())
+    .sort((a, b) => b.bottom - a.bottom);
+  let bottom = button.bottom + lifted;
+  rows.forEach(row => {
+    if (row.top < bottom && row.bottom > bottom - button.height) bottom = row.top - ROW_GAP;
+  });
+  const lift = Math.round(button.bottom + lifted - bottom);
+  if (lift > 0 && bottom - button.height >= LIST_ROOM) root.setProperty(LIFT, `${lift}px`);
+  else root.removeProperty(LIFT);
 };
 
 watch(
   () => osk.showKeyboardButton.value,
   shown => {
-    const listen = shown ? window.addEventListener : window.removeEventListener;
-    listen("scroll", placeButton, true);
-    listen("resize", placeButton);
-    if (shown) nextTick(placeButton);
-    else buttonLeft.value = false;
+    if (shown) {
+      window.addEventListener("scroll", placeButton, true);
+      window.addEventListener("resize", placeButton);
+      nextTick(placeButton);
+    } else {
+      window.removeEventListener("scroll", placeButton, true);
+      window.removeEventListener("resize", placeButton);
+      document.documentElement.style.removeProperty(LIFT);
+    }
   }
 );
 
@@ -346,6 +352,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener("scroll", placeButton, true);
+  window.removeEventListener("resize", placeButton);
+  document.documentElement.style.removeProperty(LIFT);
   clearRepeat();
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -393,7 +402,8 @@ defineExpose({
 .osk-open {
   position: fixed;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  /* --osk-button-lift: clear of an open list's row (placeButton). */
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--osk-button-lift, 0px));
   z-index: var(--z-osk);
   height: 48px;
   display: inline-flex;
@@ -411,11 +421,6 @@ defineExpose({
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   animation: osk-open-in var(--dur-fast) ease-out;
-}
-/* Where it would sit on the trigger of an open list (placeButton). */
-.osk-open--left {
-  right: auto;
-  left: 16px;
 }
 .osk-open__ic {
   width: 20px;

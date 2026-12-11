@@ -4,7 +4,7 @@
  * list's last row, and tapping it brings the keyboard back without closing the
  * list.
  *
- * calvin-3geo: the button leaves the list's own trigger tappable, a list keeps
+ * calvin-3geo: the button stays off the row of the list's trigger, a list keeps
  * its side while the keyboard comes and goes, and an unrelated <body> child
  * does not move a list the user scrolled.
  *
@@ -58,15 +58,19 @@ test("tapping the Keyboard button keeps the list open and brings the keyboard ba
 });
 
 for (const width of [800, 390]) {
-  test(`at ${width}px the Keyboard button leaves the bottom list's trigger tappable`, async ({
+  test(`at ${width}px the Keyboard button stays off the bottom list's row and the list`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: width === 800 ? 480 : 844 });
     const { panel, button } = await openAndHide(page, "bottom");
     const trigger = page.locator(".osk-select-gallery .pill");
-    await expect
-      .poll(async () => overlap(await button.boundingBox(), await trigger.boundingBox()))
-      .toBe(false);
+    const label = page.locator(".osk-select-gallery__row > span");
+    // The whole row (label and trigger) and the list, once the list has re-placed.
+    for (const other of [trigger, label, panel]) {
+      await expect
+        .poll(async () => overlap(await button.boundingBox(), await other.boundingBox()))
+        .toBe(false);
+    }
     // A real tap reaches the trigger, which closes its list.
     await trigger.tap();
     await expect(panel).toHaveCount(0);
