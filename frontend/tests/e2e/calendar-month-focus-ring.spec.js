@@ -17,24 +17,29 @@ const at = (offset, hour = 0) => {
   return date.toISOString();
 };
 
-// An all-day day as the API sends it: the local date at 00:00 UTC (calvin-w3v5).
-const day = offset => {
+// An all-day event as the API sends it (backend/app/utils/ical_parser.py,
+// calvin-w3v5): its first day at 00:00 UTC and an end inside its last day, at
+// 23:59:59.999999 UTC, each the local date `offset` days from today.
+const localDate = offset => {
   const date = new Date();
   date.setDate(date.getDate() + offset);
-  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString();
+  const pad = n => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
+const day = offset => `${localDate(offset)}T00:00:00Z`;
+const lastDay = offset => `${localDate(offset)}T23:59:59.999999Z`;
 
 const EVENTS = [
   {
     id: "m1",
     title: "School holiday",
     start: day(-2),
-    end: day(5),
+    end: lastDay(5),
     all_day: true,
     color: "#26844e",
   },
-  { id: "m2", title: "Visit", start: day(-1), end: day(2), all_day: true, color: "#275f86" },
-  { id: "m4", title: "Bins", start: day(0), end: day(2), all_day: true, color: "#8a5a12" },
+  { id: "m2", title: "Visit", start: day(-1), end: lastDay(2), all_day: true, color: "#275f86" },
+  { id: "m4", title: "Bins", start: day(0), end: lastDay(2), all_day: true, color: "#8a5a12" },
   {
     id: "m3",
     title: "Dentist",

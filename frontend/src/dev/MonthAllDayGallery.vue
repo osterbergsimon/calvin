@@ -3,7 +3,9 @@
      midnight start and an end inside the last day (calvin-w3v5). Shot in a
      UTC-negative zone (TZ=Pacific/Honolulu) it shows whether an all-day event
      lands on its own date. `?size=wall` is the 800x480 wall panel, the default
-     a 1280x800 screen; `?state=detail` opens a one-day event's detail. October
+     a 1280x800 screen; `?state=detail` opens a one-day event's detail;
+     `?state=many` puts six all-day events and two timed ones on 21 October,
+     a day the ribbon band must not let push the week's rows out. October
      2026 holds the EU clock change (25 Oct) inside the four-day break. Fixed
      data, no network. -->
 <template>
@@ -57,13 +59,28 @@ const timed = (id, title, day, hour) => ({
   color: "#275f86",
   source: "gallery",
 });
-const EVENTS = [
+const BASE = [
   allDay("bday", "Grandma's birthday", "2026-10-01", "2026-10-01", "#8a3a2b"),
   allDay("inset", "Teacher training day", "2026-10-09", "2026-10-09", "#26844e"),
   timed("dentist", "Dentist", 14, 10),
   allDay("break", "Autumn break", "2026-10-23", "2026-10-26", "#26844e"),
   allDay("halloween", "Halloween party", "2026-10-31", "2026-10-31", "#8a3a2b"),
 ];
+// A crowded day: six all-day events on Wednesday 21 October (one of them runs
+// on to the 22nd) and two timed ones, with timed rows elsewhere in the week.
+const MANY = [
+  allDay("trip", "Class trip", "2026-10-21", "2026-10-22", "#275f86"),
+  allDay("photo", "School photo day", "2026-10-21", "2026-10-21", "#8a5a12"),
+  allDay("bins", "Bins out", "2026-10-21", "2026-10-21", "#26844e"),
+  allDay("nameday", "Ursula's name day", "2026-10-21", "2026-10-21", "#8a3a2b"),
+  allDay("wfh", "Working from home", "2026-10-21", "2026-10-21", "#5b4a8a"),
+  allDay("library", "Library books due", "2026-10-21", "2026-10-21", "#275f86"),
+  timed("swim", "Swimming", 21, 17),
+  timed("parents", "Parents' evening", 21, 19),
+  timed("piano", "Piano", 20, 16),
+  timed("football", "Football", 22, 18),
+];
+const EVENTS = params.get("state") === "many" ? [...BASE, ...MANY] : BASE;
 
 const calendarStore = useCalendarStore();
 const SOURCES = [{ id: "gallery", type: "ical", name: "Family", enabled: true, color: "#275f86" }];

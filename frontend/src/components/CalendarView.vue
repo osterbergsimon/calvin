@@ -319,7 +319,11 @@ import HolidayName from "./HolidayName.vue";
 import MonthMoreCount from "./MonthMoreCount.vue";
 import { useHolidaysStore } from "../stores/holidays";
 import { buildMonthWeeks } from "../composables/useMonthLayout";
-import { autoVisibleEventCount, DEFAULT_EVENT_ROW_HEIGHT } from "@/utils/calendarDensity";
+import {
+  autoVisibleEventCount,
+  DEFAULT_EVENT_ROW_HEIGHT,
+  ribbonLaneCap,
+} from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
 import DashboardPanel from "./DashboardPanel.vue";
 import Button from "./ui/Button.vue";
@@ -408,7 +412,12 @@ const eventDensity = computed(() => {
 // cell so the count follows the actual region shape, not a fixed guess.
 const measuredCellHeight = ref(0);
 const measuredRowHeight = ref(DEFAULT_EVENT_ROW_HEIGHT);
+// The ribbon lane cap (calvin-efyr): the weeks' measured height, and the most
+// room a day cell's chrome (padding, header, the list's gap) takes.
+const measuredWeeksHeight = ref(0);
+const measuredDayChrome = ref(0);
 let densityObserver = null;
+let laneCapFrame = 0;
 const autoVisibleCount = computed(() =>
   autoVisibleEventCount(measuredCellHeight.value, measuredRowHeight.value)
 );
@@ -635,6 +644,7 @@ onUnmounted(() => {
     clearInterval(calendarAutoRefreshInterval);
   }
   densityObserver?.disconnect();
+  cancelAnimationFrame(laneCapFrame);
   densityObserver = null;
   headerObserver?.disconnect();
   headerObserver = null;
@@ -792,32 +802,18 @@ const currentMonthYear = computed(() => {
   return formatDateRange(startDate, endDate);
 });
 
-// Helper function to normalize a date to calendar date (year, month, day only).
-// The grid is in local time; an all-day event's own dates are read by
-// utils/eventDays.js, never through this.
-const getCalendarDate = (date, useUTC = false) => {
+// A date's local calendar date (year, month, day), as a local midnight or as
+// components for direct comparison. The grid is in local time, so these read
+// local getters only; an all-day event's own dates are read by
+// utils/eventDays.js, never through these.
+const getCalendarDate = date => {
   const d = new Date(date);
-  if (useUTC) {
-    // Use UTC methods for all-day events (backend sends UTC dates)
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  } else {
-    // Use local time methods for timed events (to match calendar grid)
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  }
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
-// Helper function to get calendar date components (year, month, day) for direct comparison
-const getDateComponents = (date, useUTC = false) => {
+const getDateComponents = date => {
   const d = new Date(date);
-  if (useUTC) {
-    return {
-      year: d.getUTCFullYear(),
-      month: d.getUTCMonth(),
-      day: d.getUTCDate(),
-    };
-  } else {
-    return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate() };
-  }
+  return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate() };
 };
 
 // Helper function to compare two date components
@@ -832,12 +828,12 @@ const getEventsForDate = date => {
   if (!events.value || events.value.length === 0) return [];
 
   // Calendar grid date is in local time
-  const dateOnly = getCalendarDate(date, false); // false = use local time
+  const dateOnly = getCalendarDate(date);
   const dateEnd = new Date(dateOnly);
   dateEnd.setHours(23, 59, 59, 999);
 
   // Get grid date components (local time)
-  const gridDateComponents = getDateComponents(date, false);
+  const gridDateComponents = getDateComponents(date);
 
   return events.value
     .filter(event => {
@@ -851,8 +847,8 @@ const getEventsForDate = date => {
     .map(event => {
       // Add metadata about event position for styling
       const { first, last } = eventDayRange(event);
-      const eventStartComponents = getDateComponents(first, false);
-      const eventEndComponents = getDateComponents(last, false);
+      const eventStartComponents = getDateComponents(first);
+      const eventEndComponents = getDateComponents(last);
 
       // Check if event spans multiple calendar days
       const isMultiDay = compareDateComponents(eventStartComponents, eventEndComponents) !== 0;
@@ -1067,6 +1063,11 @@ const getWeekNumberForDay = dayIndex => {
 };
 
 // --- Month ribbon-band layout -------------------------------------------------
+// A lane's height, the band's top padding and the gap between lanes (and the
+// band's bottom padding): the `.mv-strip` geometry, read by the lane cap.
+const RIBBON_LANE_REM = 0.95;
+const RIBBON_STRIP_PAD_REM = 0.2;
+const RIBBON_LANE_GAP_PX = 2;
 // Turn the flat day window into week rows: spanning events become lane-assigned
 // ribbons, timed events stay a per-day list. Decorate each week/segment with the
 // week number, current-week flag, a representative date, and a stable focus key.
@@ -1092,8 +1093,8 @@ const monthEventSignature = event =>
     event._isMultiDay ? 1 : 0,
   ].join("\u0001");
 
-const monthWeekSignature = (days, maxTimed) =>
-  `${maxTimed}\u0002${days
+const monthWeekSignature = (days, maxTimed, maxLanes) =>
+  `${maxTimed}\u0002${maxLanes}\u0002${days
     .map(day =>
       [
         localDateKey(day.date),
@@ -1127,17 +1128,38 @@ const buildMonthWeek = (wk, days) => {
   };
 };
 
+// A crowded day's all-day events must not push the month's rows out: the
+// ribbon bands get what is left once every week's day row keeps its header and
+// one event row, and a ribbon past the cap counts in its days' "+N more"
+// (calvin-efyr). Unmeasured (tests, first paint) there is no cap.
+const monthLaneCap = laneCounts => {
+  if (!(measuredWeeksHeight.value > 0) || !(measuredDayChrome.value > 0)) return Infinity;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return ribbonLaneCap({
+    height: measuredWeeksHeight.value,
+    laneCounts,
+    lane: RIBBON_LANE_REM * rem,
+    gap: RIBBON_LANE_GAP_PX,
+    pad: RIBBON_STRIP_PAD_REM * rem + RIBBON_LANE_GAP_PX,
+    // The day's chrome, one row (measured with its list gap, which the first
+    // row does not have) and the week's 1px bottom rule.
+    dayMin: measuredDayChrome.value + measuredRowHeight.value + 1,
+  });
+};
+
 let monthWeekCache = new Map();
 
 const monthWeeks = computed(() => {
   const days = calendarDays.value;
   const maxTimed = maxVisibleEvents.value;
-  const weeks = buildMonthWeeks(days, { maxTimed });
+  let weeks = buildMonthWeeks(days, { maxTimed });
+  const maxLanes = monthLaneCap(weeks.map(wk => wk.laneCount));
+  if (Number.isFinite(maxLanes)) weeks = buildMonthWeeks(days, { maxTimed, maxLanes });
   const nextCache = new Map();
   const result = weeks.map((wk, weekIndex) => {
     const weekDays = days.slice(weekIndex * 7, weekIndex * 7 + 7);
     const cacheKey = localDateKey(wk.days[0].date);
-    const signature = monthWeekSignature(weekDays, maxTimed);
+    const signature = monthWeekSignature(weekDays, maxTimed, maxLanes);
     const cached = monthWeekCache.get(cacheKey);
     const week =
       cached && cached.signature === signature ? cached.week : buildMonthWeek(wk, weekDays);
@@ -1160,21 +1182,40 @@ const observeDensityCell = () => {
   if (typeof ResizeObserver === "undefined") return;
   const root = calendarView.value;
   const cells = [...(root?.querySelectorAll?.(".calendar-weeks .calendar-day .mv-timed") ?? [])];
+  const weeksBox = root?.querySelector?.(".calendar-weeks");
   densityObserver?.disconnect();
   densityObserver = null;
   if (!cells.length) {
     measuredCellHeight.value = 0;
+    measuredWeeksHeight.value = 0;
     return;
   }
   // The observer reports every cell on observe() and on each resize: keep the
   // latest height per cell and size to the smallest.
   const heights = new Map();
+  const chrome = new Map();
+  let weeksHeight = measuredWeeksHeight.value;
   const measure = entries => {
     for (const entry of entries) {
       const h = entry.contentRect?.height;
+      if (entry.target && entry.target === weeksBox) {
+        weeksHeight = h > 0 ? h : 0;
+        continue;
+      }
+      // What the cell spends besides its list: padding, header and the gap.
+      const cell = entry.target?.parentElement;
+      if (cell && h >= 0) chrome.set(entry.target, cell.clientHeight - h);
       if (h > 0) heights.set(entry.target ?? cells[0], h);
       else heights.delete(entry.target ?? cells[0]);
     }
+    // The lane cap redraws the bands, which resizes what is observed: apply
+    // it a frame later, not inside this delivery (a ResizeObserver loop).
+    const dayChrome = chrome.size ? Math.max(...chrome.values()) : measuredDayChrome.value;
+    cancelAnimationFrame(laneCapFrame);
+    laneCapFrame = requestAnimationFrame(() => {
+      measuredWeeksHeight.value = weeksHeight;
+      measuredDayChrome.value = dayChrome;
+    });
     if (!heights.size) return;
     // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
     const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
@@ -1191,6 +1232,7 @@ const observeDensityCell = () => {
   };
   densityObserver = new ResizeObserver(measure);
   for (const el of cells) densityObserver.observe(el);
+  if (weeksBox) densityObserver.observe(weeksBox);
 };
 
 watch(
@@ -1209,9 +1251,8 @@ watch(
 
 // The strip is a 7-column grid (day columns line up via a left pad for the
 // spine); ribbons place themselves by column span and ride one row per lane.
-const RIBBON_LANE_HEIGHT = "0.95rem";
 const stripStyle = wk => ({
-  gridTemplateRows: `repeat(${wk.laneCount}, ${RIBBON_LANE_HEIGHT})`,
+  gridTemplateRows: `repeat(${wk.laneCount}, ${RIBBON_LANE_REM}rem)`,
 });
 
 // Focus model for month view. Ribbons and timed rows aren't per-(day,index)
@@ -1316,8 +1357,8 @@ const isEventSelected = (event, dayDate) => {
 
   // Only highlight on the selected day (critical for multi-day events)
   // This ensures a multi-day event is only highlighted on the day that was clicked
-  const selectedDateComponents = getDateComponents(currentSelectedDate, false);
-  const dayDateComponents = getDateComponents(dayDate, false);
+  const selectedDateComponents = getDateComponents(currentSelectedDate);
+  const dayDateComponents = getDateComponents(dayDate);
   return compareDateComponents(selectedDateComponents, dayDateComponents) === 0;
 };
 

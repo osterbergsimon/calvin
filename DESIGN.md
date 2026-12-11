@@ -183,7 +183,8 @@ a clock bar gets no weights: it is a statusbar layout.
   whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
   plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day (narrow); timed rows: default, focused,
+  long title, light event colour, one day (narrow), one day with a title too long for its tag, at rest and
+  focused+selected; timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
   dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
@@ -194,7 +195,13 @@ a clock bar gets no weights: it is a statusbar layout.
   bottom padding (padding with an equal negative margin, covering no other lane or day row), drops its
   endcap margins and mask, and gives back border and margin in its padding: nothing around it and none of
   its text moves. A timed row's 24px holds the marks itself; its resting inline padding is 0.3rem, of which
-  a transparent 2px border is the ring's place.
+  a transparent 2px border is the ring's place. A ribbon's title wins over its duration tag ("all day",
+  "3 days"): the tag shows only when it fits beside the whole title, and otherwise wraps to a clipped second
+  line, so a phone's 56px one-day ribbon shows its title, not "all da". The tag is extra, never a short form
+  or an icon: a ribbon in the band already says the event is all day. The band is capped: every week's day
+  row keeps room for its header and one event row, the bands share the rest (`ribbonLaneCap`, one cap for
+  all weeks, at least one lane), and a ribbon past the cap counts in its days' "+N more"
+  (`MonthMoreCount`), which lists it in the day's sheet like a hidden timed row.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -205,8 +212,9 @@ a clock bar gets no weights: it is a statusbar layout.
   instant. The API sends its days as UTC midnights; every surface (month ribbons, week and day cells, the day
   list, the detail panel, keyboard navigation, the store's day list) reads them through `eventDayRange`, so the
   event lands on its own date in every zone. A plugin's bare `YYYY-MM-DD` formats as that date too
-  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall`, `&state=detail`): the real month
-  view on events in the API's shape; shoot it with `TZ=Pacific/Honolulu` to see a zone west of UTC.
+  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall`, `&state=detail`, `&state=many`): the
+  real month view on events in the API's shape, `many` with six all-day events and two timed ones on 21
+  October; shoot it with `TZ=Pacific/Honolulu` to see a zone west of UTC.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
@@ -668,3 +676,8 @@ specs mock every API route.
   wash over `--bg-1` (the page colour `--bg-0` was peach and stronger than the tint in Sunset light) and does
   not move the keyboard row, so Enter still picks the ringed row. The list sets `--font-ui` itself, and
   the theme editor's scoped preview re-derives `--row-tint`.
+- 2026-12-11 — calvin-efyr: a month ribbon's title wins over its duration tag; the tag shows only beside a whole
+  title (a phone's one-day ribbon read "all da" with no title). The ribbon band is capped so every week keeps its
+  header and one event row; ribbons past the cap count in the day's "+N more" (on the 800x480 wall six all-day
+  events on one date stacked six lanes and pushed the timed rows out). Rule: a month cell's ribbons, like its
+  timed rows, show what fits and count the rest.

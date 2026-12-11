@@ -45,3 +45,6 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# A day with six all-day events and two timed ones (calvin-efyr): the ribbon band stays capped, the rest go to +N more.
+month-all-day-many /ui-gallery.html?section=month-all-day&state=many
+month-all-day-many-wall /ui-gallery.html?section=month-all-day&state=many&size=wall

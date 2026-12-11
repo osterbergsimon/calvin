@@ -1209,6 +1209,31 @@ const galleryRibbonStates = [
       },
     ],
   },
+  // The title wins (calvin-efyr): the "all day" tag shows only beside a whole title.
+  {
+    id: "single-day-long",
+    label: "One day, title too long for the tag",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("single-day-long", { span: 1 }, { title: "Teacher training day" }),
+      },
+    ],
+  },
+  {
+    id: "single-day-long-focused-selected",
+    label: "One day, title too long for the tag, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon(
+          "single-day-long-focused-selected",
+          { span: 1 },
+          { title: "Teacher training day" }
+        ),
+        focused: true,
+        selected: true,
+      },
+    ],
+  },
 ];
 
 const galleryTimedEvent = (id, over = {}) => ({
