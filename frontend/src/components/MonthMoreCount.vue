@@ -3,7 +3,7 @@
     type="button"
     class="month-more-count"
     :class="{ 'is-long': count > 9 }"
-    :title="`${count} more event${count > 1 ? 's' : ''}`"
+    :title="summary"
     :aria-label="label"
     data-native-activation
     @click="emit('open')"
@@ -20,16 +20,24 @@ import { computed } from "vue";
 // never competes with the event rows for height: a wall cell has room for one.
 // It is a real button (calvin-5f30): on the touch wall it is the only way to a
 // busy day's other events, and the parent listens for `open`. Its name says the
-// count and the day; the visible "+N more" is the short form of it.
+// count and the day; the visible "+N more" is the short form of it. When the
+// month's ribbon band is capped, all-day events count here too, and the name
+// says how many of them there are: "5 more events, 4 all day" (calvin-efyr).
 const props = defineProps({
   count: { type: Number, required: true },
+  allDay: { type: Number, default: 0 },
   date: { type: Date, required: true },
 });
 const emit = defineEmits(["open"]);
 
+const summary = computed(() => {
+  const events = `${props.count} more event${props.count > 1 ? "s" : ""}`;
+  return props.allDay > 0 ? `${events}, ${props.allDay} all day` : events;
+});
+
 const label = computed(() => {
   const day = props.date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
-  return `${props.count} more event${props.count > 1 ? "s" : ""} on ${day}`;
+  return props.allDay > 0 ? `${summary.value}, on ${day}` : `${summary.value} on ${day}`;
 });
 </script>
 
