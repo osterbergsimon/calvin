@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { usePopoverPlacement } from "@/composables/usePopoverPlacement";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 // A fake trigger positioned in the viewport. getBoundingClientRect drives placement.
 function trigger({ top, bottom, left = 100, right = 220 }) {
@@ -92,5 +92,82 @@ describe("usePopoverPlacement", () => {
     setViewport(1000, 800);
     reposition();
     expect(popoverStyle.value.top).toBe("136px");
+  });
+
+  it("keepUp: an upward list stays up on reposition while it still fits", () => {
+    setViewport(800, 480);
+    let reserved = 216;
+    const { openUp, place, reposition } = usePopoverPlacement({
+      keepUp: true,
+      bottomInset: () => reserved,
+    });
+    place(trigger({ top: 190, bottom: 234 }));
+    expect(openUp.value).toBe(true);
+    reserved = 0; // the keyboard hid
+    reposition();
+    expect(openUp.value).toBe(true);
+    // A fresh opening picks its side again.
+    place(trigger({ top: 190, bottom: 234 }));
+    expect(openUp.value).toBe(false);
+  });
+
+  it("keepUp: flips down once the room above is too small", () => {
+    setViewport(800, 480);
+    let top = 300;
+    const el = {
+      getBoundingClientRect: () => ({ top, bottom: top + 44, left: 100, right: 220, width: 120 }),
+    };
+    const { openUp, place, reposition } = usePopoverPlacement({ keepUp: true });
+    place(el);
+    expect(openUp.value).toBe(true);
+    top = 100; // scrolled up
+    reposition();
+    expect(openUp.value).toBe(false);
+  });
+});
+
+describe("watchOskHeight", () => {
+  let stop;
+  let added = [];
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+  const add = className => {
+    const el = document.createElement("div");
+    el.className = className;
+    el.getBoundingClientRect = () => ({ top: window.innerHeight - 64, height: 48 });
+    document.body.appendChild(el);
+    added.push(el);
+    return el;
+  };
+  afterEach(() => {
+    stop?.();
+    added.splice(0).forEach(el => el.remove());
+    document.documentElement.removeAttribute("style");
+    document.documentElement.removeAttribute("class");
+  });
+
+  it("calls back when the keyboard's height or the Keyboard button changes", async () => {
+    const callback = vi.fn();
+    stop = watchOskHeight(callback);
+    document.documentElement.style.setProperty("--osk-height", "216px");
+    await settle();
+    expect(callback).toHaveBeenCalledTimes(1);
+    document.documentElement.style.setProperty("--osk-height", "0px");
+    await settle();
+    const button = add("osk-open");
+    await settle();
+    expect(callback).toHaveBeenCalledTimes(3);
+    button.remove();
+    await settle();
+    expect(callback).toHaveBeenCalledTimes(4);
+  });
+
+  it("ignores other <body> children and root attribute changes", async () => {
+    const callback = vi.fn();
+    stop = watchOskHeight(callback);
+    add("toast").remove();
+    document.documentElement.classList.add("dark");
+    document.documentElement.style.setProperty("--accent", "red");
+    await settle();
+    expect(callback).not.toHaveBeenCalled();
   });
 });

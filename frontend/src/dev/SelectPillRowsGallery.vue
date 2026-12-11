@@ -100,4 +100,10 @@ onMounted(async () => {
 .pill__opt:where([data-hover]) {
   background: color-mix(in srgb, var(--ink) 6%, var(--bg-1));
 }
+@media (forced-colors: active) {
+  .pill__opt:where([data-hover]) {
+    outline: 1px dashed CanvasText;
+    outline-offset: -2px;
+  }
+}
 </style>

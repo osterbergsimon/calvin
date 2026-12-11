@@ -72,6 +72,29 @@ describe("SelectPill with the on-screen keyboard", () => {
     expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it("leaves a list the user scrolled alone when something else joins <body>", async () => {
+    await openPill({ top: 48, bottom: 96 });
+    const scrolled = vi.fn();
+    document.querySelector('[role="option"]').scrollIntoView = scrolled;
+    const toast = document.body.appendChild(document.createElement("div"));
+    await flushPromises();
+    toast.remove();
+    await flushPromises();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("stays above its trigger when the keyboard hides and returns", async () => {
+    setKeyboard(216);
+    await openPill({ top: 190, bottom: 238 });
+    expect(panel().style.bottom).not.toBe("");
+    setKeyboard(0);
+    await flushPromises();
+    expect(panel().style.top).toBe("");
+    setKeyboard(216);
+    await flushPromises();
+    expect(panel().style.top).toBe("");
+  });
+
   it("stays open when a key on the on-screen keyboard is tapped", async () => {
     await openPill({ top: 48, bottom: 96 });
     const keyboard = document.createElement("div");
@@ -146,6 +169,25 @@ describe("SelectPill when the keyboard's Hide key is tapped", () => {
     expect(panel()).not.toBeNull();
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     expect(document.activeElement).toBe(document.querySelector(".pill__search-input"));
+  });
+
+  // calvin-3geo: WebKit's leftover mousedown would take focus from the field,
+  // and the Keyboard button goes with it.
+  it("keeps focus from the Hide tap's leftover mousedown, and only that one", async () => {
+    setKeyboard(216);
+    await openPill({ top: 48, bottom: 96 });
+    const keyboard = document.body.appendChild(document.createElement("div"));
+    keyboard.className = "calvin-osk";
+    keyboard.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    keyboard.remove();
+    const mousedown = () => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      wrapper.find("button.pill").element.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(mousedown()).toBe(true);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(mousedown()).toBe(false);
   });
 
   it("still closes on the next tap outside", async () => {
