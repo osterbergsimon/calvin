@@ -5,7 +5,7 @@
 <template>
   <div class="osk-popover-gallery" data-test="osk-popover-gallery">
     <h1 class="osk-popover-gallery__title">
-      Popover with a text field and the keyboard up: row at the {{ at }}
+      Popover with a text field and the keyboard up: {{ ROW_PLACES[at] }}
     </h1>
     <div ref="row" class="osk-popover-gallery__row" :class="`osk-popover-gallery__row--${at}`">
       <span>Family calendar</span>
@@ -23,6 +23,7 @@ import { setupOskGalleryStage } from "./oskGalleryStage.js";
 
 const params = new URLSearchParams(window.location.search);
 const at = params.get("at") === "low" ? "low" : "top";
+const ROW_PLACES = { top: "row at the top", low: "row low on the screen" };
 setupOskGalleryStage(params);
 
 const colour = ref("#4caf50");
@@ -45,7 +46,10 @@ const waitFor = (find, what) =>
 // Open the picker, then Custom…, and focus its code field.
 onMounted(async () => {
   await nextTick();
-  row.value.querySelector("button").click();
+  // click() alone focuses nothing, so Escape would have no opener to return to.
+  const trigger = row.value.querySelector("button");
+  trigger.focus();
+  trigger.click();
   const custom = await waitFor(
     () =>
       [...document.querySelectorAll(".popover__panel button")].find(button =>
