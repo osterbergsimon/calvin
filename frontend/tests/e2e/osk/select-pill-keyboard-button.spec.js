@@ -114,19 +114,23 @@ test("something else joining <body> leaves a scrolled list where it is", async (
 });
 
 // calvin-osbe: with a list open, the button never sits part-way on another
-// row's control either.
+// row's control either, and never costs the list room to get clear of one.
 for (const [width, height] of [
   [800, 480],
   [390, 844],
 ]) {
-  for (const at of ["bottom", "middle"]) {
-    test(`at ${width}px the Keyboard button clears the other controls (${at})`, async ({
+  for (const [at, others] of [
+    ["bottom", "1"],
+    ["middle", "1"],
+    ["middle", "stack"],
+  ]) {
+    test(`at ${width}px the Keyboard button clears the other controls (${at}, ${others})`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
-      const { button, panel } = await openAndHide(page, `${at}&others=1`);
+      const { button, panel } = await openAndHide(page, `${at}&others=${others}`);
       const controls = page.locator(
-        ".osk-select-gallery__other-above button, .osk-select-gallery__other-below button, .osk-select-gallery .pill"
+        ".osk-select-gallery__other-above button, .osk-select-gallery__other-below button, .osk-select-gallery__stack button, .osk-select-gallery .pill"
       );
       await expect(controls).not.toHaveCount(1);
       await expect
@@ -137,6 +141,25 @@ for (const [width, height] of [
           return [...boxes, list].filter(other => overlap(box, other)).length;
         })
         .toBe(0);
+    });
+  }
+
+  for (const others of ["1", "stack"]) {
+    test(`at ${width}px a control at home leaves the list as it was (middle, ${others})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const settled = async query => {
+        const { button, panel } = await openAndHide(page, query);
+        await page.waitForTimeout(300);
+        return { button: await button.boundingBox(), panel: await panel.boundingBox() };
+      };
+      const plain = await settled("middle");
+      const crowded = await settled(`middle&others=${others}`);
+      expect(crowded.panel).toEqual(plain.panel);
+      // Not lifted: moved to the bottom left corner.
+      expect(crowded.button.y).toBe(plain.button.y);
+      expect(crowded.button.x).toBeLessThan(width / 2);
     });
   }
 }

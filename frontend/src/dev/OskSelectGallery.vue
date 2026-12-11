@@ -1,9 +1,10 @@
-<!-- Dev-only: /ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1][&others=1]. A
+<!-- Dev-only: /ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1][&others=1|stack]. A
      searchable SelectPill opened with the real on-screen keyboard up, with the
      trigger at three heights. `hidden=1` then taps Hide, leaving the list open
      with the floating Keyboard button. `others=1` adds other rows' controls where
      that button would land: day chips above a bottom row, a segmented control
-     under a middle one. Fixed data, no backend. -->
+     under a middle one. `others=stack` fills the button's column under a middle row,
+     as Calendar basics does. Fixed data, no backend. -->
 <template>
   <div class="osk-select-gallery" data-test="osk-select-gallery">
     <h1 class="osk-select-gallery__title">List with the keyboard up: trigger at the {{ at }}</h1>
@@ -17,11 +18,25 @@
         aria-label="Holidays"
       />
     </div>
-    <div v-if="others && at === 'bottom'" class="osk-select-gallery__other-above">
+    <div v-if="others === '1' && at === 'bottom'" class="osk-select-gallery__other-above">
       <ChipMultiSelect v-model="days" :options="DAYS" aria-label="Weekend days" />
     </div>
-    <div v-if="others && at === 'middle'" class="osk-select-gallery__other-below">
+    <div v-if="others === '1' && at === 'middle'" class="osk-select-gallery__other-below">
       <SegmentedControl v-model="format" :options="FORMATS" aria-label="Time format" />
+    </div>
+    <div v-if="others === 'stack'" class="osk-select-gallery__stack">
+      <div class="osk-select-gallery__stack-row">
+        <span>Region</span>
+        <SelectPill v-model="region" :options="REGIONS" aria-label="Region" />
+      </div>
+      <div class="osk-select-gallery__stack-row">
+        <span>Weekend days</span>
+        <ChipMultiSelect v-model="days" :options="DAYS" aria-label="Weekend days" />
+      </div>
+      <div class="osk-select-gallery__stack-row">
+        <span>Time format</span>
+        <SegmentedControl v-model="format" :options="FORMATS" aria-label="Time format" />
+      </div>
     </div>
     <OnScreenKeyboard ref="keyboard" />
   </div>
@@ -38,7 +53,7 @@ import { setupOskGalleryStage, waitFor } from "./oskGalleryStage.js";
 const params = new URLSearchParams(window.location.search);
 const at = ["top", "middle", "bottom"].includes(params.get("at")) ? params.get("at") : "middle";
 const hidden = params.get("hidden") === "1";
-const others = params.get("others") === "1";
+const others = params.get("others");
 setupOskGalleryStage(params);
 // The Keyboard button shows on touch screens only, which a shot's browser is not.
 if (hidden) window.localStorage.setItem("calvin-touch-controls", "on");
@@ -64,6 +79,8 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => ({ value
 const days = ref(["Sat", "Sun"]);
 const FORMATS = ["24h", "12h"].map(f => ({ value: f, label: f }));
 const format = ref("24h");
+const REGIONS = ["Bavaria", "Berlin"].map(name => ({ value: name, label: name }));
+const region = ref("Bavaria");
 const row = ref(null);
 const keyboard = ref(null);
 
@@ -129,5 +146,26 @@ onMounted(async () => {
 
 .osk-select-gallery__other-below {
   bottom: 16px;
+}
+
+.osk-select-gallery__stack {
+  position: fixed;
+  left: var(--gap-3);
+  right: var(--gap-3);
+  bottom: 16px;
+  display: grid;
+  gap: var(--gap-3);
+}
+
+.osk-select-gallery__stack-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--gap-2);
+}
+
+.osk-select-gallery__stack-row > span {
+  margin-right: auto;
 }
 </style>

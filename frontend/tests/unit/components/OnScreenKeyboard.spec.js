@@ -383,43 +383,99 @@ describe("OnScreenKeyboard", () => {
       rects.mockRestore();
     });
 
-    // calvin-osbe: nor part-way on another row's control. The button is 124x48
-    // at y 416; the open trigger's row is below `bottom`.
-    it.each([
-      ["snaps the lift above a control it would cut", [420, 464], [360, 396], "112px"],
-      ["avoids a control under it while the row is clear", [100, 144], [430, 464], "42px"],
-      ["clears only the row when the controls leave no room", [420, 464], [200, 400], "52px"],
-      ["ignores a control beside it", [420, 464], [360, 396, 100], "52px"],
-      ["stays down over controls when no list is open", null, [430, 464], ""],
-    ])("%s", async (_, row, [controlTop, controlBottom, controlRight = 780], lift) => {
+    // calvin-osbe: nor on another row's control, without lifting higher than the
+    // open trigger's row needs. The screen is 800 wide; the button is 124x48 at
+    // y 416, bottom right (660-784) or bottom left (16-140).
+    const rect = (top, bottom, left, right) => ({
+      top,
+      bottom,
+      left,
+      right,
+      width: right - left,
+      height: bottom - top,
+    });
+    const RIGHT = [660, 784];
+    const LEFT = [16, 140];
+    const place = async (row, controls) => {
       setTouchPoints(5);
-      const rect = (top, bottom, left, right) => ({
-        top,
-        bottom,
-        left,
-        right,
-        width: right - left,
-        height: bottom - top,
-      });
+      setWidth(800);
       const rects = vi
         .spyOn(HTMLElement.prototype, "getBoundingClientRect")
         .mockImplementation(function () {
-          if (this.classList.contains("osk-open")) return rect(416, 464, 660, 784);
-          if (this.classList.contains("other")) {
-            return rect(controlTop, controlBottom, controlRight - 50, controlRight);
+          if (this.classList.contains("osk-open")) {
+            const [left, right] = this.classList.contains("osk-open--left") ? LEFT : RIGHT;
+            return rect(416, 464, left, right);
           }
+          if (this.dataset.box) return rect(...this.dataset.box.split(",").map(Number));
           if (this.hasAttribute("aria-haspopup")) return rect(row[0], row[1], 660, 780);
           return rect(0, 0, 0, 0);
         });
       mountOsk();
       if (row) addContainer({ "aria-haspopup": "listbox", "aria-expanded": "true" });
-      addContainer({ class: "other", role: "button" });
+      for (const box of controls) addContainer({ "data-box": box.join(","), role: "button" });
       const input = addInput();
       await focus(input);
       await key("{hide}");
       await waitForFrame();
+      const result = {
+        lift: document.documentElement.style.getPropertyValue("--osk-button-lift"),
+        left: document.querySelector(".osk-open").classList.contains("osk-open--left"),
+      };
+      return { ...result, rects };
+    };
 
-      expect(document.documentElement.style.getPropertyValue("--osk-button-lift")).toBe(lift);
+    // Controls are [top, bottom, left, right].
+    const homeControl = [430, 464, 700, 760];
+    const cornerControl = [430, 464, 60, 120];
+    it.each([
+      ["moves left off a control while the row is clear", [100, 144], [homeControl], "", true],
+      [
+        "stays at home when both corners hold a control and the row is clear",
+        [100, 144],
+        [homeControl, cornerControl],
+        "",
+        false,
+      ],
+      ["lifts by the row alone where that spot is clear", [420, 464], [homeControl], "52px", false],
+      [
+        "takes the left corner rather than lift past the row",
+        [420, 464],
+        [[360, 396, 700, 760]],
+        "",
+        true,
+      ],
+      [
+        "keeps the row's lift when no spot is clear",
+        [420, 464],
+        [[360, 396, 700, 760], cornerControl],
+        "52px",
+        false,
+      ],
+      ["ignores a control beside it", [420, 464], [[360, 396, 300, 360]], "52px", false],
+      ["stays at home over controls when no list is open", null, [homeControl], "", false],
+    ])("%s", async (_, row, controls, lift, left) => {
+      const result = await place(row, controls);
+
+      expect(result).toMatchObject({ lift, left });
+      result.rects.mockRestore();
+    });
+
+    it("places the button once a frame, and not for the open list's own scroll", async () => {
+      const { rects } = await place([420, 464], []);
+      const list = addContainer({ class: "pill__panel" });
+      const queries = vi.spyOn(document, "querySelectorAll");
+
+      list.dispatchEvent(new Event("scroll"));
+      await waitForFrame();
+      expect(queries).not.toHaveBeenCalled();
+
+      document.dispatchEvent(new Event("scroll"));
+      document.dispatchEvent(new Event("scroll"));
+      document.dispatchEvent(new Event("scroll"));
+      await waitForFrame();
+      // One run asks for the open triggers and then for the controls.
+      expect(queries).toHaveBeenCalledTimes(2);
+      queries.mockRestore();
       rects.mockRestore();
     });
 
