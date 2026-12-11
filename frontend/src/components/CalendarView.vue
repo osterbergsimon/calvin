@@ -1139,7 +1139,9 @@ const buildMonthWeek = (wk, days) => {
 // one event row, and a ribbon past the cap counts in its days' "+N more"
 // (calvin-efyr). When even one lane per week leaves no row, the cap is 0 and
 // the bands fold into "+N more". Unmeasured (tests, first paint) there is no cap.
-const monthLaneCap = laneCounts => {
+// A month with no timed event keeps no room for a row: the bands only have to
+// leave each week its header.
+const monthLaneCap = (laneCounts, hasTimed) => {
   if (!(measuredWeeksHeight.value > 0) || !(measuredDayChrome.value > 0)) return Infinity;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return ribbonLaneCap({
@@ -1152,8 +1154,8 @@ const monthLaneCap = laneCounts => {
     chrome: measuredDayChrome.value + 1,
     // A whole row (measured with its list gap, which the first row does not
     // have), never less than a readable line.
-    row: Math.max(measuredRowHeight.value, measuredMinRow.value),
-    minRow: measuredMinRow.value,
+    row: hasTimed ? Math.max(measuredRowHeight.value, measuredMinRow.value) : 0,
+    minRow: hasTimed ? measuredMinRow.value : 0,
   });
 };
 
@@ -1163,7 +1165,11 @@ const monthWeeks = computed(() => {
   const days = calendarDays.value;
   const maxTimed = maxVisibleEvents.value;
   let weeks = buildMonthWeeks(days, { maxTimed });
-  const maxLanes = monthLaneCap(weeks.map(wk => wk.laneCount));
+  const hasTimed = weeks.some(wk => wk.days.some(d => d.timed.length > 0 || d.hiddenCount > 0));
+  const maxLanes = monthLaneCap(
+    weeks.map(wk => wk.laneCount),
+    hasTimed
+  );
   if (Number.isFinite(maxLanes)) weeks = buildMonthWeeks(days, { maxTimed, maxLanes });
   const nextCache = new Map();
   const result = weeks.map((wk, weekIndex) => {

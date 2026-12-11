@@ -199,8 +199,8 @@ a clock bar gets no weights: it is a statusbar layout.
   "3 days"): the tag shows only when it fits beside the whole title, and otherwise wraps to a clipped second
   line, so a phone's 56px one-day ribbon shows its title, not "all da". The tag is extra, never a short form
   or an icon: a ribbon in the band already says the event is all day. The band is capped (`ribbonLaneCap`, one cap
-  for all weeks): every week's day row keeps room for its header and one event row, a whole row when the
-  month has room for one with no bands, else one readable line (a six-week month on the wall, whose rows are
+  for all weeks): every week's day row keeps room for its header and, when the month has a timed event, one
+  event row, a whole row when the month has room for one with no bands, else one readable line (a six-week month on the wall, whose rows are
   squeezed anyway), and the bands share the rest. When even one lane per week does not fit (a weekly all-day
   event on the wall), the cap is 0 and the bands fold whole: a band costs every day of its week, a folded
   ribbon only its own days. A ribbon past the cap counts in its days' "+N more" (`MonthMoreCount`), which
@@ -718,4 +718,4 @@ specs mock every API route.
   every day of its week while a folded ribbon costs only its own days. No timed row is drawn under one line of
   its title; a list too short for that shows none and counts them. "+N more" names the all-day events it hides
   ("5 more events, 4 all day"). Its 24px hit area is the existing `::after` (calvin-5f30), now also tested on a
-  day whose count holds a folded ribbon.
+  day whose count holds a folded ribbon. A month with no timed event keeps no row's room, so its bands stay.

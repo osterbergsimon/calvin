@@ -56,7 +56,8 @@ export function autoVisibleEventCount(
  * @param {number} m.gap the gap between lanes (px)
  * @param {number} m.pad the band's padding, top and bottom together (px)
  * @param {number} m.chrome a day row's padding, header, gaps and rule (px)
- * @param {number} m.row a whole event row (px)
+ * @param {number} m.row a whole event row (px); 0 when the month has no timed
+ *   event, so a week keeps only its header
  * @param {number} m.minRow one readable line of a row (px), 0 if unknown
  * @returns {number} Infinity when nothing need be cut (or nothing is measured
  *   yet), else the lanes per week, 0 or more

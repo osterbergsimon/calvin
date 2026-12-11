@@ -71,6 +71,12 @@ describe("ribbonLaneCap (calvin-efyr)", () => {
     expect(ribbonLaneCap({ ...geometry, height: 270, laneCounts: [6, 6, 6, 6, 6, 6] })).toBe(0);
   });
 
+  it("keeps only the headers when the month has no timed event", () => {
+    // Five weeks of chrome (110) and four one-lane bands (80) fit in 300.
+    const allDayOnly = { ...geometry, row: 0, minRow: 0, height: 300 };
+    expect(ribbonLaneCap({ ...allDayOnly, laneCounts: [1, 1, 0, 1, 1] })).toBe(Infinity);
+  });
+
   it("keeps whole rows while a row's line is not yet measured", () => {
     const unmeasured = { ...geometry, minRow: 0, height: 270 };
     expect(ribbonLaneCap({ ...unmeasured, laneCounts: [1, 0, 1, 0, 0, 0] })).toBe(0);
