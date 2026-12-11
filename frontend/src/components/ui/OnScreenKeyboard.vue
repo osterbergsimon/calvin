@@ -267,26 +267,67 @@ const measureHeight = () => {
 // when at the bottom it would sit on the row of an open list's or popover's
 // trigger (the control or its label). Moving it sideways would only trade one
 // for the other, and scrolling the row clear cannot work at the bottom edge.
+// While one is open it also climbs clear of any other control, so it never sits
+// part-way on one; where that leaves no room, only the row counts.
 // The offset is on the root, so an open list re-places above the button.
 const openButton = ref(null);
 const LIFT = "--osk-button-lift";
 const ROW_GAP = 8;
 const LIST_ROOM = 176; // a list's least height and its margin, above the button
+const CONTROLS =
+  'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="radio"], [role="tab"]';
+// The keyboard, the button and the floating lists are placed around each other.
+const NOT_OBSTACLES = ".osk, .osk-open, .pill__panel, .popover__panel, [inert]";
+
+// What shows of a control: a row scrolled out of its list is not in the way.
+const visibleRect = el => {
+  let { top, bottom, left, right } = el.getBoundingClientRect();
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(box);
+    const clip = box.getBoundingClientRect();
+    if (overflowY && overflowY !== "visible") {
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    if (overflowX && overflowX !== "visible") {
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+  }
+  return { top, bottom, left, right };
+};
 
 const placeButton = () => {
   const button = openButton.value?.getBoundingClientRect();
   if (!button?.height) return;
   const root = document.documentElement.style;
   const lifted = Number.parseFloat(root.getPropertyValue(LIFT)) || 0;
-  const rows = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')]
-    .map(el => (el.closest(".setting-row") ?? el).getBoundingClientRect())
-    .sort((a, b) => b.bottom - a.bottom);
-  let bottom = button.bottom + lifted;
-  rows.forEach(row => {
-    if (row.top < bottom && row.bottom > bottom - button.height) bottom = row.top - ROW_GAP;
-  });
-  const lift = Math.round(button.bottom + lifted - bottom);
-  if (lift > 0 && bottom - button.height >= LIST_ROOM) root.setProperty(LIFT, `${lift}px`);
+  const home = button.bottom + lifted;
+  const rows = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')].map(el =>
+    (el.closest(".setting-row") ?? el).getBoundingClientRect()
+  );
+  const controls = rows.length
+    ? [...document.querySelectorAll(CONTROLS)]
+        .filter(el => !el.closest(NOT_OBSTACLES))
+        .map(visibleRect)
+        // A pixel of overlap is rounding, not a button cut in two.
+        .filter(
+          box => box.bottom > box.top && box.left < button.right - 1 && box.right > button.left + 1
+        )
+    : [];
+  // The lift that clears every box, or null where it leaves the list no room.
+  const liftOver = boxes => {
+    let bottom = home;
+    boxes
+      .sort((a, b) => b.bottom - a.bottom)
+      .forEach(box => {
+        if (box.top < bottom && box.bottom > bottom - button.height) bottom = box.top - ROW_GAP;
+      });
+    const lift = Math.round(home - bottom);
+    return lift === 0 || bottom - button.height >= LIST_ROOM ? lift : null;
+  };
+  const lift = liftOver([...rows, ...controls]) ?? liftOver(rows);
+  if (lift > 0) root.setProperty(LIFT, `${lift}px`);
   else root.removeProperty(LIFT);
 };
 

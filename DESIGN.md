@@ -217,7 +217,7 @@ a clock bar gets no weights: it is a statusbar layout.
   inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
   closes a `SelectPill`, `Popover` or `Menu`, and Hide leaves focus in the field (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
-  `/ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1]` (`hidden=1`: after Hide), and a `Popover` with a text field at
+  `/ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1][&others=1]` (`hidden=1`: after Hide), and a `Popover` with a text field at
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
   its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
   field leaves the page.
@@ -225,6 +225,9 @@ a clock bar gets no weights: it is a statusbar layout.
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
   The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
   `.setting-row`, else the trigger) it lifts above the row (`--osk-button-lift`) and the list re-places above it.
+  While one is open it also climbs clear of every other control it would sit on, `--gap-2` above, so it never
+  cuts one in two; where that leaves the list no room, only the row counts. With nothing open it stays bottom
+  right. `osk-select&others=1` adds those controls to the gallery.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
   that is both has ring and bar. Hover is a 6% `--ink` wash over `--bg-1` with no mark, and does not move the keyboard
@@ -681,3 +684,6 @@ specs mock every API route.
   the row's label. It lifts above the open list's whole row instead.
 - 2026-12-11 — CLV-586 (calvin-qnfn): forced colours turned the hover wash into the panel's own `Canvas`, so a
   hovered `SelectPill` row showed nothing. It now has a 1px dashed outline, weaker than the keyboard row's 2px solid.
+- 2026-12-11 — CLV-587 (calvin-osbe): the lifted Keyboard button cut the row above's chips in two. With a list
+  or popover open it now clears every control, not only the trigger's row. Plain text may sit under it. With
+  nothing open it does not move: hopping around controls on every scroll would be worse than covering one.

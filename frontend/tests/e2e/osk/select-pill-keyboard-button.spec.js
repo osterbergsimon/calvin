@@ -112,3 +112,31 @@ test("something else joining <body> leaves a scrolled list where it is", async (
   await page.waitForTimeout(100);
   expect(await list.evaluate(el => el.scrollTop)).toBe(0);
 });
+
+// calvin-osbe: with a list open, the button never sits part-way on another
+// row's control either.
+for (const [width, height] of [
+  [800, 480],
+  [390, 844],
+]) {
+  for (const at of ["bottom", "middle"]) {
+    test(`at ${width}px the Keyboard button clears the other controls (${at})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const { button, panel } = await openAndHide(page, `${at}&others=1`);
+      const controls = page.locator(
+        ".osk-select-gallery__other-above button, .osk-select-gallery__other-below button, .osk-select-gallery .pill"
+      );
+      await expect(controls).not.toHaveCount(1);
+      await expect
+        .poll(async () => {
+          const box = await button.boundingBox();
+          const boxes = await Promise.all((await controls.all()).map(c => c.boundingBox()));
+          const list = await panel.boundingBox();
+          return [...boxes, list].filter(other => overlap(box, other)).length;
+        })
+        .toBe(0);
+    });
+  }
+}

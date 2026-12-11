@@ -383,6 +383,46 @@ describe("OnScreenKeyboard", () => {
       rects.mockRestore();
     });
 
+    // calvin-osbe: nor part-way on another row's control. The button is 124x48
+    // at y 416; the open trigger's row is below `bottom`.
+    it.each([
+      ["snaps the lift above a control it would cut", [420, 464], [360, 396], "112px"],
+      ["avoids a control under it while the row is clear", [100, 144], [430, 464], "42px"],
+      ["clears only the row when the controls leave no room", [420, 464], [200, 400], "52px"],
+      ["ignores a control beside it", [420, 464], [360, 396, 100], "52px"],
+      ["stays down over controls when no list is open", null, [430, 464], ""],
+    ])("%s", async (_, row, [controlTop, controlBottom, controlRight = 780], lift) => {
+      setTouchPoints(5);
+      const rect = (top, bottom, left, right) => ({
+        top,
+        bottom,
+        left,
+        right,
+        width: right - left,
+        height: bottom - top,
+      });
+      const rects = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function () {
+          if (this.classList.contains("osk-open")) return rect(416, 464, 660, 784);
+          if (this.classList.contains("other")) {
+            return rect(controlTop, controlBottom, controlRight - 50, controlRight);
+          }
+          if (this.hasAttribute("aria-haspopup")) return rect(row[0], row[1], 660, 780);
+          return rect(0, 0, 0, 0);
+        });
+      mountOsk();
+      if (row) addContainer({ "aria-haspopup": "listbox", "aria-expanded": "true" });
+      addContainer({ class: "other", role: "button" });
+      const input = addInput();
+      await focus(input);
+      await key("{hide}");
+      await waitForFrame();
+
+      expect(document.documentElement.style.getPropertyValue("--osk-button-lift")).toBe(lift);
+      rects.mockRestore();
+    });
+
     it("hides when the field it types into leaves the page", async () => {
       setTouchPoints(5);
       mountOsk();
