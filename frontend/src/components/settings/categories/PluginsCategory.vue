@@ -195,6 +195,8 @@ const router = useRouter();
 const route = useRoute();
 
 // Local state
+// Installed opens on All: the filters are plain kinds, and All shows the whole
+// add-on list. Loading never resets it, so a kind chosen meanwhile stays.
 const activePluginTab = ref("all");
 const uploading = ref(false);
 const uploadError = ref("");
@@ -648,10 +650,6 @@ const handleUpload = async event => {
 onMounted(async () => {
   await loadPlugins();
   await imagesStore.fetchImages();
-
-  // Installed opens on All: the filters are plain kinds, and All shows the
-  // whole add-on list.
-  activePluginTab.value = "all";
 
   // Prefill the GitHub install field with the configured repo when empty.
   if (!githubRepoUrl.value && configStore.pluginRepositoryUrl) {

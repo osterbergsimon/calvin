@@ -11,7 +11,7 @@
 
 import { test, expect } from "@playwright/test";
 import { installApiMock, samplePlugins } from "./phone/fixtures/api-mock.js";
-import { gotoSettings } from "./phone/fixtures/navigation.js";
+import { gotoSettings, selectCategory } from "./phone/fixtures/navigation.js";
 
 const backgroundPlugin = {
   id: "imap-background",
@@ -82,6 +82,43 @@ test.describe("Backend Plugins", () => {
     await expect(page.locator('[data-plugin-id="mealie"]')).toBeVisible();
 
     await filter.getByRole("tab", { name: "Background", exact: true }).click();
+    await expect(page.locator('[data-plugin-id="imap-background"]')).toBeVisible();
+    await expect(page.locator('[data-plugin-id="mealie"]')).toHaveCount(0);
+  });
+
+  test("should keep the chosen kind when the page finishes loading", async ({ page }) => {
+    // Reopen Plugins with the photo list held back, as on a slow server.
+    await gotoSettings(page);
+    let release;
+    const released = new Promise(resolve => (release = resolve));
+    await page.route(
+      url => url.pathname === "/api/images/list",
+      async route => {
+        await released;
+        await route.fallback();
+      }
+    );
+    const photosRequested = page.waitForRequest(
+      request => new URL(request.url()).pathname === "/api/images/list"
+    );
+    await selectCategory(page, "Plugins");
+    await photosRequested;
+
+    const filter = kindFilter(page);
+    const all = filter.getByRole("tab", { name: "All", exact: true });
+    const background = filter.getByRole("tab", { name: "Background", exact: true });
+    await expect(all).toHaveAttribute("aria-selected", "true");
+    await background.click();
+    await expect(page.locator('[data-plugin-id="mealie"]')).toHaveCount(0);
+
+    // The catalog is listed as the last loading step, after the photos.
+    const catalogRequested = page.waitForRequest(
+      request => new URL(request.url()).pathname === "/api/plugins/github/enumerate"
+    );
+    release();
+    await catalogRequested;
+
+    await expect(background).toHaveAttribute("aria-selected", "true");
     await expect(page.locator('[data-plugin-id="imap-background"]')).toBeVisible();
     await expect(page.locator('[data-plugin-id="mealie"]')).toHaveCount(0);
   });
