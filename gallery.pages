@@ -52,3 +52,6 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# The theme picker open under the settings top bar (Done stays clear), at the page's size and framed as the 800x480 wall (calvin-qecq).
+theme-picker /ui-gallery.html?section=theme-picker
+theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall

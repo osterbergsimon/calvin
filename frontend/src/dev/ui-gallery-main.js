@@ -13,6 +13,7 @@ import HolidaysGallery from "./HolidaysGallery.vue";
 import PluginCompatGallery from "./PluginCompatGallery.vue";
 import SourcesGallery from "./SourcesGallery.vue";
 import OskSelectGallery from "./OskSelectGallery.vue";
+import ThemePickerGallery from "./ThemePickerGallery.vue";
 import OskPopoverGallery from "./OskPopoverGallery.vue";
 import SelectPillRowsGallery from "./SelectPillRowsGallery.vue";
 import MonthBusyGallery from "./MonthBusyGallery.vue";
@@ -27,7 +28,7 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, holidays, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill and theme-editor show those pieces
+// ?section=screens, holidays, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill, theme-editor and theme-picker show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
@@ -41,6 +42,7 @@ const sections = {
   "osk-popover": OskPopoverGallery,
   "select-pill": SelectPillRowsGallery,
   "theme-editor": ThemeEditorGallery,
+  "theme-picker": ThemePickerGallery,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;
 

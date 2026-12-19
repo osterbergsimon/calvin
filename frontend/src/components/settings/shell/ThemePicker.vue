@@ -3,6 +3,7 @@
     v-model="open"
     label="Choose theme"
     role="dialog"
+    clear-of=".settings-topbar"
     initial-focus="[role=radio][tabindex='0']"
     @open="loadDark"
   >
@@ -173,6 +174,49 @@ onMounted(() => {
 /* The wall's popover is short: one theme must still show whole. */
 .theme-picker__panel :deep(.theme-selection-item) {
   padding: var(--gap-3);
+}
+/* On a short screen (the 800x480 wall, a phone on its side) a theme is one
+   44px row: a small preview beside its name, so several fit and the rest
+   scroll. */
+@media (max-height: 520px) {
+  .theme-picker__panel :deep(.theme-selection-grid) {
+    gap: var(--gap-2);
+  }
+  .theme-picker__panel :deep(.theme-selection-item) {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--gap-3);
+    min-height: 44px;
+    padding: var(--gap-2) var(--gap-3);
+  }
+  .theme-picker__panel :deep(.theme-selection-item:hover) {
+    transform: none;
+  }
+  .theme-picker__panel :deep(.theme-selection-preview) {
+    flex: none;
+    width: 5.5rem;
+    aspect-ratio: 5 / 2;
+    margin-bottom: 0;
+  }
+  .theme-picker__panel :deep(.theme-preview-caption),
+  .theme-picker__panel :deep(.theme-selection-mode),
+  .theme-picker__panel :deep(.mini-actions) {
+    display: none;
+  }
+  .theme-picker__panel :deep(.theme-selected-badge) {
+    top: 0.125rem;
+    right: 0.125rem;
+    width: var(--gap-4);
+    height: var(--gap-4);
+    font-size: var(--text-caption);
+  }
+  .theme-picker__panel :deep(.theme-selection-info) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-1) var(--gap-2);
+    text-align: left;
+  }
 }
 .theme-picker__panel :deep(.theme-selection-grid) {
   margin-top: 0;

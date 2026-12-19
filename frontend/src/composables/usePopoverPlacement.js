@@ -29,6 +29,12 @@ import { ref } from "vue";
  * treated as sitting at its top edge, and when neither side has `minHeight` of
  * room the popover covers its trigger instead of running under the keyboard.
  *
+ * `topInset` reserves space at the top of the viewport the same way (a number
+ * or a function, in px): a popover that opens upward stops below it, so a bar
+ * of controls above the trigger (the settings top bar's Done) stays uncovered
+ * and clickable. It only limits an upward panel; one that opens downward is
+ * never near it.
+ *
  * With `keepUp`, a list that opened upward stays up on `reposition()` while it
  * still has `minHeight` of room, so it does not jump to the other side of its
  * trigger when the keyboard hides and comes back.
@@ -79,6 +85,7 @@ export function usePopoverPlacement({
   gap = 6,
   matchTriggerWidth = false,
   bottomInset = 0,
+  topInset = 0,
   keepUp = false,
 } = {}) {
   const openUp = ref(false);
@@ -88,6 +95,11 @@ export function usePopoverPlacement({
 
   const inset = () => {
     const value = typeof bottomInset === "function" ? bottomInset() : bottomInset;
+    return Number.isFinite(value) ? Math.max(0, value) : 0;
+  };
+
+  const topReserved = () => {
+    const value = typeof topInset === "function" ? topInset() : topInset;
     return Number.isFinite(value) ? Math.max(0, value) : 0;
   };
 
@@ -106,7 +118,7 @@ export function usePopoverPlacement({
     const top = reserved ? Math.min(r.top, viewportBottom) : r.top;
     const bottom = reserved ? Math.min(r.bottom, viewportBottom) : r.bottom;
     const spaceBelow = viewportBottom - bottom - margin;
-    const spaceAbove = top - margin;
+    const spaceAbove = top - Math.max(topReserved(), 0) - margin;
     let up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
     if (keepUp && wasUp && spaceAbove >= minHeight) up = true;
     const room = Math.round(up ? spaceAbove : spaceBelow);

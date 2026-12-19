@@ -221,6 +221,11 @@ a clock bar gets no weights: it is a statusbar layout.
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
   its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
   field leaves the page.
+  A `Popover` can name a bar it must stay clear of (`clear-of="<selector>"`, `topInset` in
+  `usePopoverPlacement`): opening upward, it stops below that bar's bottom edge, so the settings top bar's Done is
+  never covered. The theme picker uses it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are
+  44px rows, a small preview beside the name, so several show and the rest scroll. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall]`.
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
   The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
@@ -690,3 +695,7 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
+  theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
+  element; on a short screen the picker lists compact 44px rows. AdminOverflow no longer passes `role="menu"` to
+  `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.
