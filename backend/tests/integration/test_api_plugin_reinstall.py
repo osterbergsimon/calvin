@@ -268,23 +268,39 @@ def plugins_dir(tmp_path, monkeypatch):
 def install(request, test_client, tmp_path, monkeypatch):
     """Force-install a package through one of the two routes that can."""
 
+    archives = {}
+
+    class FakeGitHub:
+        """One for the whole test: overlapping installs each fetch their own branch."""
+
+        def __init__(self, **_):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        async def get(self, url, **_):
+            return MagicMock(status_code=200, content=archives[url.rsplit("/", 1)[1]])
+
     def from_github(files):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
             for name, text in files.items():
                 archive.writestr(f"repo-main/demo/{name}", text)
-        http = AsyncMock()
-        http.__aenter__.return_value = http
-        http.get.return_value = MagicMock(status_code=200, content=buffer.getvalue())
-        with patch("httpx.AsyncClient", return_value=http):
-            return test_client.post(
-                "/api/plugins/github/install",
-                json={
-                    "repo_url": "https://github.com/user/repo",
-                    "plugin_path": "demo",
-                    "force": True,
-                },
-            )
+        branch = f"b{time.monotonic_ns()}"
+        archives[f"{branch}.zip"] = buffer.getvalue()
+        return test_client.post(
+            "/api/plugins/github/install",
+            json={
+                "repo_url": "https://github.com/user/repo",
+                "plugin_path": "demo",
+                "branch": branch,
+                "force": True,
+            },
+        )
 
     def from_local(files):
         repo = tmp_path / f"repo-{time.monotonic_ns()}"
@@ -298,6 +314,7 @@ def install(request, test_client, tmp_path, monkeypatch):
         )
 
     if request.param == "github":
+        monkeypatch.setattr("httpx.AsyncClient", FakeGitHub)
         return from_github
     from app.api.routes.plugins import github
 
