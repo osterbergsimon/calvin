@@ -16,7 +16,7 @@
     <SettingsTopBar category-label="Screens" section-label="Look" save-state="saved" />
     <div ref="row" class="theme-picker-gallery__row">
       <span>Theme</span>
-      <ThemePicker selected-theme-id="ocean" />
+      <ThemePicker :selected-theme-id="many ? 'summer' : 'ocean'" />
     </div>
   </div>
 </template>
@@ -57,8 +57,9 @@ const MANY = [
   },
   { id: "installed", name: "Nordic Dusk", installed: true },
   { id: "old", name: "Retro terminal with a very long name that runs on", selectable: false },
-].map(theme => ({ type: "theme", selectable: true, ...theme }));
-const THEMES = params.get("themes") === "many" ? [...MANY, ...SHIPPED] : SHIPPED;
+].map(theme => ({ ...SHIPPED[1], type: "theme", selectable: true, is_builtin: false, ...theme }));
+const many = params.get("themes") === "many";
+const THEMES = many ? [...MANY, ...SHIPPED] : SHIPPED;
 const reply = data =>
   Promise.resolve({ data, status: 200, statusText: "OK", headers: {}, config: {} });
 // A fixed answer, so the page is the same every time and never reaches a server.
