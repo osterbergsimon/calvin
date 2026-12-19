@@ -44,6 +44,11 @@ export function resolveServerUrl() {
   return pending;
 }
 
+// The dev galleries answer for the server: a made-up address, no request.
+export function presetServerUrl(url) {
+  pending = Promise.resolve(url);
+}
+
 export function _resetServerUrlForTests() {
   pending = null;
 }

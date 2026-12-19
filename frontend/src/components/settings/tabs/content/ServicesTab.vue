@@ -20,7 +20,11 @@
         <span class="svc-place sl-meta__line">
           <template v-if="row.pages.length">
             On
-            <Button variant="link" class="svc-link" @click="openPage(row.pages[0].id)">
+            <Button
+              variant="link"
+              class="svc-link sl-meta__link"
+              @click="openPage(row.pages[0].id)"
+            >
               {{ pageNamesLabel(row.pages) }}
             </Button>
           </template>
@@ -29,13 +33,15 @@
             <Button
               :variant="row.id === savedHighlightId ? 'primary' : 'link'"
               :size="row.id === savedHighlightId ? 'sm' : 'md'"
-              class="svc-link"
+              class="svc-link sl-meta__link"
               @click="placeOnPage(row)"
             >
               Put it on a page
             </Button>
           </template>
-          <template v-if="row.inClockBar"> · in the clock bar</template>
+          <span v-if="row.inClockBar" class="svc-clockbar">{{
+            row.pages.length ? "and in the clock bar" : "In the clock bar"
+          }}</span>
         </span>
       </template>
     </SourceList>

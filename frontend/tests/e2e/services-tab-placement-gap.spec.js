@@ -90,7 +90,7 @@ for (const size of SIZES) {
 
     test("On <page> in the clock bar", async ({ page }) => {
       const list = await pieces(rowFor(page, "Hallway forecast"));
-      expect(list.map(p => p.text).join(" ")).toContain("in the clock bar");
+      expect(list.map(p => p.text).join(" ")).toMatch(/in the clock bar/i);
       expectSeparated(list);
     });
 
@@ -100,8 +100,94 @@ for (const size of SIZES) {
         "Not on any page yet",
         "Put it on a page",
       ]);
-      expect(list.map(p => p.text).join(" ")).toContain("in the clock bar");
+      expect(list.map(p => p.text).join(" ")).toMatch(/in the clock bar/i);
       expectSeparated(list);
     });
   });
 }
+
+// ── A long page name, or several pages, wraps inside the row ─────────────────
+
+const NARROW = [
+  { name: "320", width: 320, height: 640 },
+  { name: "phone", width: 390, height: 844 },
+];
+
+for (const size of NARROW) {
+  test.describe(`${size.name} wide: page names stay inside their row`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto("/ui-gallery.html?section=services-tab");
+      await expect(page.locator(".sl-row").first()).toBeVisible();
+    });
+
+    for (const [rowName, words] of [
+      ["Family overview", "Kitchen and living room overview for the whole family"],
+      ["Wall clock", "Home, Kitchen, Living room, Kids room, Office"],
+    ]) {
+      test(`${rowName}: the link wraps and ends inside the row`, async ({ page }) => {
+        const row = page.locator(".sl-row", { hasText: rowName }).first();
+        const link = row.locator(".svc-place .btn--link");
+        await expect(link).toContainText(words);
+
+        const { rowRight, textRight, linkHeight, lineHeight } = await row.evaluate(el => {
+          const btn = el.querySelector(".svc-place .btn--link");
+          const range = document.createRange();
+          range.selectNodeContents(btn);
+          const rects = [...range.getClientRects()];
+          const cs = getComputedStyle(btn);
+          return {
+            rowRight: el.getBoundingClientRect().right,
+            textRight: Math.max(...rects.map(r => r.right)),
+            linkHeight: btn.getBoundingClientRect().height,
+            lineHeight: parseFloat(cs.fontSize),
+          };
+        });
+        // The words end before the row's border, and take more than one line.
+        expect(textRight).toBeLessThanOrEqual(rowRight);
+        expect(linkHeight).toBeGreaterThan(lineHeight * 2);
+        // The row itself does not scroll sideways.
+        expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      });
+    }
+  });
+}
+
+test.describe("the wrapping reaches only the placement line", () => {
+  test("text at 800 and 1280 stays on one line; other link buttons stay nowrap", async ({
+    page,
+  }) => {
+    for (const width of [800, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/ui-gallery.html?section=services-tab");
+      await expect(page.locator(".sl-row").first()).toBeVisible();
+      for (const rowName of ["Family overview", "Wall clock"]) {
+        const link = page.locator(".sl-row", { hasText: rowName }).first().locator(".btn--link");
+        const box = await link.boundingBox();
+        // One line: the control height, not two.
+        expect(box.height, `${rowName} at ${width}`).toBeLessThan(60);
+      }
+    }
+    // A link button in the same line without the class (any other link button) is
+    // still one nowrap line.
+    const other = await page.evaluate(() => {
+      const link = document.querySelector(".svc-place .sl-meta__link");
+      const copy = link.cloneNode(true);
+      copy.classList.remove("sl-meta__link");
+      link.after(copy);
+      return getComputedStyle(copy).whiteSpace;
+    });
+    expect(other).toBe("nowrap");
+  });
+
+  test("a wrapped line never starts with the dot", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/ui-gallery.html?section=services-tab");
+    const text = await page
+      .locator(".sl-row", { hasText: "Garden forecast" })
+      .first()
+      .locator(".svc-place")
+      .innerText();
+    expect(text).not.toContain("·");
+  });
+});

@@ -1,7 +1,9 @@
 <!-- Dev-only: /ui-gallery.html?section=services-tab. The Web pages & apps list as
      Settings draws it, one row per placement line: on a page, on two, on a page and
-     in the clock bar, on no page, on no page and in the clock bar. Fixed data and no
-     backend: the plugin list is set directly, so ServicesTab never loads it. -->
+     in the clock bar, on no page, on no page and in the clock bar, on a page with a
+     long name, on five pages. `?state=saved` marks the "Garden forecast" row as just
+     saved. Fixed data and no backend: the plugin list is set directly, so
+     ServicesTab never loads it. -->
 <template>
   <div
     class="services-gallery"
@@ -12,7 +14,7 @@
     data-test="services-tab-gallery"
   >
     <h1 class="services-gallery__title">Calvin web pages &amp; apps</h1>
-    <ServicesTab :config="config" />
+    <ServicesTab :config="config" :highlight-id="saved ? 'weather-2' : ''" />
   </div>
 </template>
 
@@ -28,6 +30,8 @@ const preset = galleryTheme(
     params.get("theme") ??
     (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 );
+
+const saved = params.get("state") === "saved";
 
 const plugin = (id, name, over = {}) => ({
   id,
@@ -76,7 +80,11 @@ pluginInstances.value = {
     instance("weather-1", "Hallway forecast", 3),
     instance("weather-2", "Garden forecast", 4),
   ],
-  grafana: [instance("grafana-1", "Energy", 5)],
+  grafana: [
+    instance("grafana-1", "Energy", 5),
+    instance("grafana-2", "Family overview", 6),
+    instance("grafana-3", "Wall clock", 7),
+  ],
 };
 
 const config = {
@@ -84,8 +92,18 @@ const config = {
     version: 2,
     activeScreenId: "home",
     screens: [
-      screen("home", "Home", [region("r1", "mealie-1"), region("r2", "weather-1")]),
+      screen("home", "Home", [
+        region("r1", "mealie-1"),
+        region("r2", "weather-1"),
+        region("r5", "grafana-3"),
+      ]),
       screen("week", "Week", [region("r3", "mealie-1"), region("r4", "grafana-1")]),
+      screen("long", "Kitchen and living room overview for the whole family", [
+        region("r6", "grafana-2"),
+      ]),
+      ...["Kitchen", "Living room", "Kids room", "Office"].map((name, i) =>
+        screen(`many-${i}`, name, [region(`r7-${i}`, "grafana-3")])
+      ),
     ],
   },
 };

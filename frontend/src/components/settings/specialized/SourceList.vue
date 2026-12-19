@@ -346,6 +346,16 @@ onBeforeUnmount(() => {
   column-gap: var(--gap-tight);
 }
 
+/* A link in that line may be a long name or a list of them: it wraps inside the
+   row instead of running out of it (a Button is one nowrap line otherwise). */
+.sl-meta :slotted(.sl-meta__link) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.3;
+}
+
 .sl-error {
   font-size: var(--text-meta);
   color: var(--ink-2);
