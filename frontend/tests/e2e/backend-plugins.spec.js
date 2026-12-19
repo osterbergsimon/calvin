@@ -122,4 +122,111 @@ test.describe("Backend Plugins", () => {
     await expect(page.locator('[data-plugin-id="imap-background"]')).toBeVisible();
     await expect(page.locator('[data-plugin-id="mealie"]')).toHaveCount(0);
   });
+
+  test.describe("when the last background plugin is gone", () => {
+    /** Serve a list that loses the background plugin on uninstall or on request. */
+    const serveRemovablePlugin = async page => {
+      let removed = false;
+      const serve = plugins => route =>
+        route.request().method() === "GET"
+          ? route.fulfill({
+              json: { plugins: removed ? plugins : [...plugins, backgroundPlugin] },
+            })
+          : route.fallback();
+      await page.route(url => url.pathname === "/api/plugins", serve(samplePlugins));
+      await page.route(url => url.pathname === "/api/plugins/installed", serve(samplePlugins));
+      await page.route(
+        url => url.pathname === `/api/plugins/installed/${backgroundPlugin.id}`,
+        route => {
+          removed = true;
+          return route.fulfill({ json: { ok: true } });
+        }
+      );
+      return () => (removed = true);
+    };
+
+    /** Hold back GET responses for a path until the returned function runs. */
+    const hold = async (page, pathname) => {
+      let release;
+      const released = new Promise(resolve => (release = resolve));
+      await page.route(
+        url => url.pathname === pathname,
+        async route => {
+          await released;
+          await route.fallback();
+        }
+      );
+      return release;
+    };
+
+    const requestTo = (page, pathname) =>
+      page.waitForRequest(request => new URL(request.url()).pathname === pathname);
+
+    const chooseBackground = async page => {
+      const tab = kindFilter(page).getByRole("tab", { name: "Background", exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+    };
+
+    const uninstallBackground = async page => {
+      await page
+        .locator('[data-plugin-id="imap-background"]')
+        .getByRole("button", { name: "Uninstall" })
+        .click();
+      await page.locator('[data-test="confirm-accept"]').click();
+    };
+
+    const expectAllPlugins = async page => {
+      const filter = kindFilter(page);
+      await expect(filter.getByRole("tab", { name: "Background", exact: true })).toHaveCount(0);
+      await expect(filter.getByRole("tab", { name: "All", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      await expect(page.locator(".pm-list [data-plugin-id]")).toHaveCount(samplePlugins.length);
+    };
+
+    test("should show all plugins after an uninstall while the page loads", async ({ page }) => {
+      await serveRemovablePlugin(page);
+      await gotoSettings(page);
+      const release = await hold(page, "/api/images/list");
+      const photosRequested = requestTo(page, "/api/images/list");
+      await selectCategory(page, "Plugins");
+      await photosRequested;
+
+      await chooseBackground(page);
+      await uninstallBackground(page);
+      const catalogRequested = requestTo(page, "/api/plugins/github/enumerate");
+      release();
+      await catalogRequested;
+
+      await expectAllPlugins(page);
+    });
+
+    test("should show all plugins when the loaded list lacks the chosen kind", async ({ page }) => {
+      const removeElsewhere = await serveRemovablePlugin(page);
+      await gotoSettings(page, "Plugins");
+      await expect(page.locator('[data-plugin-id="imap-background"]')).toBeVisible();
+      await selectCategory(page, "Security");
+      removeElsewhere();
+      const release = await hold(page, "/api/plugins");
+      const listRequested = requestTo(page, "/api/plugins");
+      await selectCategory(page, "Plugins");
+      await listRequested;
+
+      await chooseBackground(page);
+      release();
+
+      await expectAllPlugins(page);
+    });
+
+    test("should show all plugins after an uninstall once loaded", async ({ page }) => {
+      await serveRemovablePlugin(page);
+      await gotoSettings(page, "Plugins");
+      await chooseBackground(page);
+      await uninstallBackground(page);
+
+      await expectAllPlugins(page);
+    });
+  });
 });
