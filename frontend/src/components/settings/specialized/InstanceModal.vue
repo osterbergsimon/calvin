@@ -239,126 +239,97 @@ const hasGeocodeAction = computed(() => {
   );
 });
 
-const initializeForm = async () => {
-  if (!currentPlugin.value) return;
+// Stored calendar colours may be names; the colour field wants hex.
+const CALENDAR_COLOUR_NAMES = {
+  green: "#4caf50",
+  red: "#f44336",
+  blue: "#275f86",
+  yellow: "#ffeb3b",
+  orange: "#ff9800",
+  purple: "#9c27b0",
+  pink: "#e91e63",
+  cyan: "#00bcd4",
+  teal: "#009688",
+  indigo: "#3f51b5",
+  brown: "#795548",
+  grey: "#9e9e9e",
+  gray: "#9e9e9e",
+};
 
+// Colour and show_time live on the calendar source, not on the instance. This
+// reads them from the calendar list as the store holds it now.
+const calendarValues = () => {
+  const sources = calendarStore.sources || [];
+  if (!editingInstance.value) {
+    // A new calendar takes the next unused palette colour (audit §3).
+    return { color: nextEventColour(sources.map(source => source.color)) };
+  }
+  const source = sources.find(s => s.id === editingInstance.value.id);
+  if (!source) return {};
+  const values = { show_time: source.show_time !== false };
+  if (source.color) {
+    values.color = source.color.startsWith("#")
+      ? source.color
+      : CALENDAR_COLOUR_NAMES[source.color.toLowerCase()] || "#275f86";
+  }
+  return values;
+};
+
+// Counts openings, so an answer that arrives late is dropped when the form has
+// since closed or moved on to another source.
+let formRun = 0;
+
+const initializeForm = async () => {
+  const run = ++formRun;
+  const instance = editingInstance.value;
   const form = {
-    name: "",
-    enabled: true,
+    name: instance?.name || "",
+    enabled: instance?.enabled !== undefined ? instance.enabled : true,
     // Calendar-specific defaults
     color: "#275f86",
     show_time: true,
   };
-
-  if (editingInstance.value) {
-    // Editing: use instance values
-    form.name = editingInstance.value.name || "";
-    form.enabled =
-      editingInstance.value.enabled !== undefined ? editingInstance.value.enabled : true;
-
-    if (currentPlugin.value.instance_config_schema) {
-      for (const [key, schema] of Object.entries(currentPlugin.value.instance_config_schema)) {
-        form[key] = configValueOrDefault(editingInstance.value.config?.[key], schema);
-      }
-    }
-
-    // Load calendar-specific settings if editing calendar instance
-    if (currentPlugin.value.type === "calendar") {
-      try {
-        await calendarStore.fetchSources();
-        const source = calendarStore.sources.find(s => s.id === editingInstance.value.id);
-        if (source) {
-          // Convert color to hex format if needed
-          if (source.color) {
-            if (source.color.startsWith("#")) {
-              form.color = source.color;
-            } else {
-              // Convert named color to hex
-              const colorMap = {
-                green: "#4caf50",
-                red: "#f44336",
-                blue: "#275f86",
-                yellow: "#ffeb3b",
-                orange: "#ff9800",
-                purple: "#9c27b0",
-                pink: "#e91e63",
-                cyan: "#00bcd4",
-                teal: "#009688",
-                indigo: "#3f51b5",
-                brown: "#795548",
-                grey: "#9e9e9e",
-                gray: "#9e9e9e",
-              };
-              form.color = colorMap[source.color.toLowerCase()] || "#275f86";
-            }
-          }
-          form.show_time = source.show_time !== false;
-        }
-      } catch (error) {
-        console.error("Failed to load calendar source settings:", error);
-        // Continue with defaults
-      }
-    }
-  } else {
-    // New instance: use schema defaults
-    if (currentPlugin.value.instance_config_schema) {
-      for (const [key, schema] of Object.entries(currentPlugin.value.instance_config_schema)) {
-        if (schema.default !== undefined) {
-          form[key] = schema.default;
-        } else if (schema.type === "boolean") {
-          form[key] = false;
-        } else {
-          form[key] = "";
-        }
-      }
-    }
-
-    // A new calendar takes the next unused palette colour (audit §3).
-    if (currentPlugin.value.type === "calendar") {
-      try {
-        await calendarStore.fetchSources();
-        form.color = nextEventColour((calendarStore.sources || []).map(source => source.color));
-      } catch (error) {
-        console.error("Failed to pick a calendar colour:", error);
-      }
-    }
+  for (const [key, schema] of Object.entries(currentPlugin.value.instance_config_schema || {})) {
+    form[key] = configValueOrDefault(instance?.config?.[key], schema);
   }
 
+  const isCalendar = currentPlugin.value.type === "calendar";
+  if (isCalendar) Object.assign(form, calendarValues());
+
+  // Everything known is in the form before anything is awaited: the dialog is
+  // already open, and a person can type or save at once (calvin-zhd0).
   formData.value = form;
   error.value = "";
+  if (!isCalendar) return;
+
+  const before = { color: form.color, show_time: form.show_time };
+  try {
+    await calendarStore.fetchSources();
+  } catch (err) {
+    console.error("Failed to load calendar source settings:", err);
+    return;
+  }
+  if (run !== formRun) return;
+  // Refresh only what the person has not changed meanwhile.
+  for (const [key, value] of Object.entries(calendarValues())) {
+    if (formData.value[key] === before[key]) formData.value[key] = value;
+  }
 };
 
-// Watch for plugin/instance changes. These live below initializeForm: an
-// immediate watcher runs during setup, so calling a const declared later threw.
+// One watcher for all three props: opening sets them together, and a run that
+// saw the plugin but not yet the instance would build an empty form. It lives
+// below initializeForm: an immediate watcher runs during setup, so calling a
+// const declared later threw.
 watch(
-  () => props.plugin,
-  newPlugin => {
-    if (newPlugin) {
-      currentPlugin.value = newPlugin;
-      initializeForm();
-    }
-  },
-  { immediate: true }
-);
-
-watch(
-  () => props.instance,
-  newInstance => {
-    editingInstance.value = newInstance;
-    if (newInstance) {
-      initializeForm();
-    }
-  },
-  { immediate: true }
-);
-
-watch(
-  () => props.show,
-  newShow => {
-    if (newShow) {
-      initializeForm();
-    } else {
+  [() => props.show, () => props.plugin, () => props.instance],
+  ([show, plugin, instance], [wasShown]) => {
+    if (plugin) currentPlugin.value = plugin;
+    editingInstance.value = instance;
+    if (show) {
+      if (currentPlugin.value) initializeForm();
+    } else if (wasShown) {
       // Reset on close
+      formRun++;
       error.value = "";
       saving.value = false;
       testing.value = false;
@@ -366,7 +337,8 @@ watch(
       geocoding.value = false;
       geocodeStatus.value = null;
     }
-  }
+  },
+  { immediate: true }
 );
 
 const getFormValue = (key, schema) => {
