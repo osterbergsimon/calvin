@@ -32,8 +32,10 @@ import { ref } from "vue";
  * `topInset` reserves space at the top of the viewport the same way (a number
  * or a function, in px): a popover that opens upward stops below it, so a bar
  * of controls above the trigger (the settings top bar's Done) stays uncovered
- * and clickable. It only limits an upward panel; one that opens downward is
- * never near it.
+ * and clickable. It only limits an upward panel: a downward one is placed from
+ * its trigger, so it can pass under the bar once the trigger has scrolled up
+ * behind it. The 160px `minHeight` wins over the inset: when less than that is
+ * free below the bar, the panel keeps its 160px and may cover the bar.
  *
  * With `keepUp`, a list that opened upward stays up on `reposition()` while it
  * still has `minHeight` of room, so it does not jump to the other side of its
@@ -118,7 +120,7 @@ export function usePopoverPlacement({
     const top = reserved ? Math.min(r.top, viewportBottom) : r.top;
     const bottom = reserved ? Math.min(r.bottom, viewportBottom) : r.bottom;
     const spaceBelow = viewportBottom - bottom - margin;
-    const spaceAbove = top - Math.max(topReserved(), 0) - margin;
+    const spaceAbove = top - topReserved() - margin;
     let up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
     if (keepUp && wasUp && spaceAbove >= minHeight) up = true;
     const room = Math.round(up ? spaceAbove : spaceBelow);

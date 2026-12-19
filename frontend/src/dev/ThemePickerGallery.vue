@@ -38,7 +38,27 @@ const wallSrc = (() => {
   return `?${next}`;
 })();
 
-const THEMES = Object.values(builtin).map(theme => ({ ...theme, type: "theme", selectable: true }));
+const SHIPPED = Object.values(builtin).map(theme => ({
+  ...theme,
+  type: "theme",
+  selectable: true,
+  is_builtin: true,
+}));
+// ?themes=many: the states that broke on the wall. A long name, a theme made
+// here (Change), an installed theme (Make a copy), one that needs an update and
+// one with a status-colour warning.
+const MANY = [
+  { id: "summer", name: "Grandmother's summer house", made_here: true },
+  {
+    id: "evening",
+    name: "Family evening colours by Anna",
+    made_here: true,
+    validation_warnings: ["Status colours close"],
+  },
+  { id: "installed", name: "Nordic Dusk", installed: true },
+  { id: "old", name: "Retro terminal with a very long name that runs on", selectable: false },
+].map(theme => ({ type: "theme", selectable: true, ...theme }));
+const THEMES = params.get("themes") === "many" ? [...MANY, ...SHIPPED] : SHIPPED;
 const reply = data =>
   Promise.resolve({ data, status: 200, statusText: "OK", headers: {}, config: {} });
 // A fixed answer, so the page is the same every time and never reaches a server.

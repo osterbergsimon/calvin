@@ -55,3 +55,6 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # The theme picker open under the settings top bar (Done stays clear), at the page's size and framed as the 800x480 wall (calvin-qecq).
 theme-picker /ui-gallery.html?section=theme-picker
 theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall
+# The same picker with the states that broke on the wall: a long name, a made-here theme (Change), an installed one, one that needs an update, a status-colour warning (calvin-qecq).
+theme-picker-many /ui-gallery.html?section=theme-picker&themes=many
+theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wall

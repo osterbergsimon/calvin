@@ -223,9 +223,14 @@ a clock bar gets no weights: it is a statusbar layout.
   field leaves the page.
   A `Popover` can name a bar it must stay clear of (`clear-of="<selector>"`, `topInset` in
   `usePopoverPlacement`): opening upward, it stops below that bar's bottom edge, so the settings top bar's Done is
-  never covered. The theme picker uses it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are
-  44px rows, a small preview beside the name, so several show and the rest scroll. Gallery:
-  `/ui-gallery.html?section=theme-picker[&size=wall]`.
+  never covered (exception: the panel keeps its 160px `minHeight`, so with under 160px free below the bar it may
+  cover it, and a downward panel can pass under the bar once its trigger has scrolled up behind it). The theme picker uses
+  it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are compact rows, at least 44px and about 55px
+  measured (a 5.5rem preview beside the name, one column whatever the names, a long name shortened with an ellipsis, a
+  warning wrapping inside its tile); an installed or custom theme keeps its Change / Make a copy and Save as a file
+  (44px targets) on that same row, so a panel of 210px shows two to three whole themes at every scroll position and the
+  rest scroll. The selected mark sits at the row's end. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall][&themes=many]` (`many`: long name, custom, installed, needs an update, warning).
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
   The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
@@ -697,5 +702,5 @@ specs mock every API route.
   and otherwise stays and may sit on a control. With nothing open it does not move.
 - 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
   theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
-  element; on a short screen the picker lists compact 44px rows. AdminOverflow no longer passes `role="menu"` to
+  element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
   `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.

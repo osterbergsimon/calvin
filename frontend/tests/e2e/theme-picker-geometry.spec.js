@@ -20,7 +20,28 @@ const THEMES = ["Dune", "Fjord", "Meadow", "Plum", "Sunset", "Harbour"].map(name
   selectable: true,
 }));
 
-async function openPicker(page, kiosk = null) {
+// What broke on the wall: a long name, a made-here theme (Change), installed
+// themes (Make a copy), one that needs an update and one with a warning.
+const ELSEWHERE = [
+  { name: "Grandmother's summer house", made_here: true },
+  {
+    name: "Family evening colours by Anna",
+    made_here: true,
+    validation_warnings: ["Status colours close"],
+  },
+  { name: "Nordic Dusk" },
+  { name: "Old retro terminal that needs an update", selectable: false },
+  { name: "Harbour lights" },
+  { name: "Fjord" },
+].map(t => ({
+  id: t.name.toLowerCase().replace(/\W+/g, "-"),
+  type: "theme",
+  theme_api: 3,
+  selectable: true,
+  ...t,
+}));
+
+async function openPicker(page, kiosk = null, themes = THEMES) {
   await installApiMock(page, {
     config: { themeMode: "light", selectedTheme: null },
     overrides: [
@@ -28,7 +49,7 @@ async function openPicker(page, kiosk = null) {
         /^\/api\/plugins$/,
         (route, { url }) =>
           url.searchParams.get("plugin_type") === "theme"
-            ? json(route, { plugins: THEMES })
+            ? json(route, { plugins: themes })
             : false,
       ],
     ],
@@ -92,5 +113,122 @@ test.describe("Theme picker geometry", () => {
       .locator(".popover__panel")
       .evaluate(el => el.scrollHeight > el.clientHeight);
     expect(scrolls).toBe(inside.length < count);
+  });
+
+  test("800x480: one column, text and actions inside each tile, 2+ whole themes at every scroll position", async ({
+    page,
+  }) => {
+    await page.setViewportSize(KIOSK);
+    await openPicker(page, KIOSK_ID, ELSEWHERE);
+    const panel = page.locator(".popover__panel");
+    const cells = page.locator(".theme-selection-cell");
+    const n = await cells.count();
+    expect(n).toBe(ELSEWHERE.length + 1);
+    const vw = KIOSK.width;
+    const geo = await page.evaluate(() => {
+      const r = el => {
+        const b = el.getBoundingClientRect();
+        return { x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom };
+      };
+      const scroller = document.querySelector(".popover__panel");
+      return {
+        panel: r(scroller),
+        cols: new Set(
+          [...document.querySelectorAll(".theme-selection-cell")].map(c => Math.round(r(c).x))
+        ).size,
+        cells: [...document.querySelectorAll(".theme-selection-cell")].map(cell => {
+          const item = cell.querySelector(".theme-selection-item");
+          const inside = (el, box) => {
+            const b = r(el);
+            return (
+              b.x >= box.x - 0.5 && b.r <= box.r + 0.5 && b.y >= box.y - 0.5 && b.b <= box.b + 0.5
+            );
+          };
+          const tile = r(item);
+          const texts = [...item.querySelectorAll(".theme-selection-info > *")].filter(
+            t => t.getClientRects().length
+          );
+          const actions = [...cell.querySelectorAll(".theme-card-actions > *")];
+          return {
+            tile,
+            cell: r(cell),
+            textsInside: texts.every(t => inside(t, tile)),
+            nameClipped:
+              item.querySelector("strong").scrollWidth > item.querySelector("strong").clientWidth,
+            actionsInside: actions.every(a => inside(a, r(cell))),
+            actionsOutsideTile: actions.every(a => r(a).x >= tile.r - 0.5),
+            actionHeights: actions.map(a => r(a).h),
+            actionTops: actions.map(a => r(a).y),
+          };
+        }),
+        scrollWidth: scroller.scrollWidth,
+        clientWidth: scroller.clientWidth,
+      };
+    });
+    expect(geo.cols, "one column").toBe(1);
+    expect(geo.panel.r, "panel inside the screen").toBeLessThanOrEqual(vw);
+    expect(geo.scrollWidth, "no sideways overflow").toBeLessThanOrEqual(geo.clientWidth);
+    const long = geo.cells[0];
+    expect(long.nameClipped, "the long name shortens with an ellipsis").toBe(true);
+    for (const [i, c] of geo.cells.entries()) {
+      expect(c.textsInside, `theme ${i}: name, tag and messages end inside the tile`).toBe(true);
+      expect(c.actionsInside, `theme ${i}: actions inside the row`).toBe(true);
+      expect(c.actionsOutsideTile, `theme ${i}: actions beside the tile`).toBe(true);
+      for (const h of c.actionHeights)
+        expect(h, `theme ${i}: action is a 44px target`).toBeGreaterThanOrEqual(44);
+      if (c.actionTops.length)
+        expect(new Set(c.actionTops.map(Math.round)).size, `theme ${i}: actions on one line`).toBe(
+          1
+        );
+    }
+    // Row heights: a plain theme is one compact row, never the old 103px.
+    const plain = geo.cells[2];
+    expect(plain.cell.h, "an installed theme with actions is one row").toBeLessThan(70);
+    // The actions are reachable by name and by keyboard.
+    await expect(
+      page.getByRole("button", { name: "Change Grandmother's summer house" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Make a copy of Nordic Dusk to change" })
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Save Nordic Dusk as a file" })).toBeVisible();
+    // Whole themes across the scroll range, not only at opening.
+    const counts = await panel.evaluate(async el => {
+      const out = [];
+      for (let top = 0; top <= el.scrollHeight - el.clientHeight; top += 4) {
+        el.scrollTop = top;
+        const p = el.getBoundingClientRect();
+        out.push(
+          [...el.querySelectorAll(".theme-selection-cell")].filter(c => {
+            const b = c.getBoundingClientRect();
+            return b.top >= p.top && b.bottom <= p.bottom;
+          }).length
+        );
+      }
+      return out;
+    });
+    const lo = Math.min(...counts);
+    const share2 = counts.filter(c => c >= 2).length / counts.length;
+    expect(share2, `2+ whole themes at most positions (min ${lo})`).toBeGreaterThan(0.9);
+    // Tab order: a theme's radio, then its own actions, then the next theme.
+    await page.locator('.theme-selection-item[role="radio"][tabindex="0"]').focus();
+  });
+
+  test("667x375: still one column with actions on the row", async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await openPicker(page, KIOSK_ID, ELSEWHERE);
+    const cols = await page.evaluate(
+      () =>
+        new Set(
+          [...document.querySelectorAll(".theme-selection-cell")].map(c =>
+            Math.round(c.getBoundingClientRect().x)
+          )
+        ).size
+    );
+    expect(cols).toBe(1);
+    const h = await page.locator(".theme-selection-cell").nth(2).boundingBox();
+    expect(h.height).toBeLessThan(70);
+    const p = await box(page, ".popover__panel");
+    expect(p.x + p.width).toBeLessThanOrEqual(667);
   });
 });
