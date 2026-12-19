@@ -19,6 +19,10 @@ const pluginConfigs = ref({});
 const pluginDisplayOrders = ref({});
 const imagePluginDisplayOrders = ref({});
 const loadingPlugins = ref(false);
+// Loads can overlap (an install refreshes the list while the page still loads).
+// An older load that answers late must not overwrite a newer one's list.
+let lastLoadStarted = 0;
+let lastLoadApplied = 0;
 const installingPlugin = ref(false);
 const enumeratingPlugins = ref(false);
 const selectedPluginZip = ref(null);
@@ -70,6 +74,7 @@ const sortedPluginCategories = computed(() => {
 export function usePlugins() {
   // Load plugins
   const loadPlugins = async () => {
+    const load = ++lastLoadStarted;
     loadingPlugins.value = true;
     try {
       const [pluginsResponse, installedResponse] = await Promise.all([
@@ -83,6 +88,9 @@ export function usePlugins() {
           return { plugins: [] };
         }),
       ]);
+
+      if (load < lastLoadApplied) return;
+      lastLoadApplied = load;
 
       const allPlugins = pluginsResponse.plugins || [];
       const installed = installedResponse.plugins || [];
@@ -176,6 +184,7 @@ export function usePlugins() {
       }
     } catch (error) {
       logError("[usePlugins]", "Failed to load plugins:", error);
+      if (load < lastLoadApplied) return;
       plugins.value = [];
       unloadedPlugins.value = [];
     } finally {
