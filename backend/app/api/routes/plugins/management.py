@@ -1343,7 +1343,10 @@ async def get_plugin_data(
         # initialize() in parallel — and re-check inside the lock because the
         # poll we waited behind may already have brought the instance up.
         async with plugin_manager.get_lifecycle_lock(plugin_id):
-            if not plugin_instance.is_running():
+            if (
+                plugin_manager.get_plugin(plugin_id) is plugin_instance
+                and not plugin_instance.is_running()
+            ):
                 if plugin_instance.stopped_by_request:
                     raise HTTPException(status_code=409, detail="Plugin instance is stopped")
                 try:
@@ -1356,12 +1359,18 @@ async def get_plugin_data(
                         status_code=503,
                         error=e,
                     ) from e
+        if plugin_manager.get_plugin(plugin_id) is not plugin_instance:
+            # A reinstall replaced the instance while this request waited.
+            return await get_plugin_data(plugin_id, start_date, end_date)
 
     try:
         data = await plugin_instance.fetch(start_date=start_date, end_date=end_date)
         if data is not None:
             return data
     except Exception as e:
+        if plugin_manager.get_plugin(plugin_id) is not plugin_instance:
+            # A reinstall closed the old instance under this request: ask the new one.
+            return await get_plugin_data(plugin_id, start_date, end_date)
         raise internal_error(
             "plugin_data_fetch_failed",
             "Could not fetch data from the plugin. Check the server logs for details.",

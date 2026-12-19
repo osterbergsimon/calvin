@@ -169,6 +169,9 @@ curl -X POST "http://localhost:8000/api/plugins/github/install" \
 5. The plugin type is registered in the database (disabled by default) and is
    immediately visible in `GET /api/plugins` and the settings UI.
 
+A forced reinstall (`"force": true`) replaces a running plugin without a restart; its
+instances keep their settings. If it fails, the old version keeps running.
+
 Details: [PLUGIN_PERSISTENCE_AND_RESTART.md](PLUGIN_PERSISTENCE_AND_RESTART.md).
 
 ### Common install errors

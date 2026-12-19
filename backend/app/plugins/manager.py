@@ -62,24 +62,29 @@ class PluginManager:
             pass
 
         # Subscribe backend plugin to events if applicable
-        if isinstance(plugin, BackendPlugin):
-            try:
-                from app.services.event_system import event_system
+        await self._subscribe_to_events(plugin)
 
-                subscribed_events = await plugin.get_subscribed_events()
-                if subscribed_events:
-                    # Create handler wrapper
-                    async def event_handler(
-                        event_type: str, event_data: dict[str, Any]
-                    ) -> dict[str, Any] | None:
-                        return await plugin.handle_event(event_type, event_data)
+    async def _subscribe_to_events(self, plugin: BasePlugin) -> None:
+        """Subscribe a backend plugin to the events it asks for, replacing its earlier ones."""
+        if not isinstance(plugin, BackendPlugin):
+            return
+        try:
+            from app.services.event_system import event_system
 
-                    # Subscribe to events
-                    event_system.subscribe(plugin.plugin_id, subscribed_events, event_handler)
-            except Exception:
-                logger.opt(exception=True).warning(
-                    "Error subscribing backend plugin {} to events", plugin.plugin_id
-                )
+            subscribed_events = await plugin.get_subscribed_events()
+            if subscribed_events:
+                # Create handler wrapper
+                async def event_handler(
+                    event_type: str, event_data: dict[str, Any]
+                ) -> dict[str, Any] | None:
+                    return await plugin.handle_event(event_type, event_data)
+
+                # Subscribe to events
+                event_system.subscribe(plugin.plugin_id, subscribed_events, event_handler)
+        except Exception:
+            logger.opt(exception=True).warning(
+                "Error subscribing backend plugin {} to events", plugin.plugin_id
+            )
 
     async def unregister(self, plugin_id: str) -> bool:
         """
@@ -124,6 +129,88 @@ class PluginManager:
                 )
 
         return True
+
+    async def replace_instances(self, pairs: list[tuple[BasePlugin, BasePlugin | None]]) -> None:
+        """Put new objects in the place of running instances (plugin reinstall).
+
+        Each new object takes its instance's id, position, enabled state and
+        deliberate stop. ``None`` as the new object removes the instance. All
+        new objects go in at once, so no lookup finds an id missing; until one
+        has started, its lifecycle lock is held and a data request waits for it.
+        The old object is shut down before the new one starts, so the two never
+        hold the same connection, job or port.
+        """
+        from app.services.event_system import event_system
+
+        placed: list[tuple[BasePlugin, BasePlugin]] = []
+        removed: list[BasePlugin] = []
+        for old, new in pairs:
+            if self._plugins.get(old.plugin_id) is not old:
+                # Deleted while the new version was being prepared.
+                if new is not None:
+                    removed.append(new)
+                continue
+            if new is None:
+                removed.append(old)
+                continue
+            new.enabled = old.enabled
+            new.stopped_by_request = old.stopped_by_request
+            self._plugins[old.plugin_id] = new
+            family = self._plugins_by_type[old.plugin_type]
+            if new.plugin_type == old.plugin_type:
+                family[family.index(old)] = new
+            else:
+                family.remove(old)
+                self._plugins_by_type.setdefault(new.plugin_type, []).append(new)
+            event_system.unsubscribe(old.plugin_id)
+            placed.append((old, new))
+
+        held: list[asyncio.Lock] = []
+        try:
+            for _, new in placed:
+                lock = self.get_lifecycle_lock(new.plugin_id)
+                await lock.acquire()
+                held.append(lock)
+            for old, new in placed:
+                await self._shut_down(old)
+                if new.enabled and not new.stopped_by_request:
+                    await self.start_plugin(new.plugin_id)
+                await self._subscribe_to_events(new)
+                held.pop(0).release()
+        finally:
+            for lock in held:
+                lock.release()
+
+        for plugin in removed:
+            if self._plugins.get(plugin.plugin_id) is plugin:
+                await self.unregister(plugin.plugin_id)
+            await self._shut_down(plugin)
+
+    async def _shut_down(self, plugin: BasePlugin) -> None:
+        """Stop an instance that is out of the registry. Never raises."""
+        from app.services.backend_scheduler import backend_plugin_scheduler
+
+        was_running = plugin.is_running()
+        # Whoever still holds this object must not start it again.
+        plugin.stopped_by_request = True
+        try:
+            if isinstance(plugin, BackendPlugin):
+                await backend_plugin_scheduler.unregister_plugin_tasks(plugin.plugin_id)
+            plugin.stop()
+        except (Exception, SystemExit):
+            logger.exception("Error stopping replaced plugin {}", plugin.plugin_id)
+        if isinstance(plugin, BackendPlugin) and was_running:
+            try:
+                await plugin.stop_worker()
+            except NotImplementedError:
+                pass
+            except (Exception, SystemExit):
+                logger.exception("Error stopping worker of replaced plugin {}", plugin.plugin_id)
+        try:
+            # Also when it was not running: a failed start can leave a client open.
+            await plugin.cleanup()
+        except (Exception, SystemExit):
+            logger.exception("Error cleaning up replaced plugin {}", plugin.plugin_id)
 
     def get_plugin(self, plugin_id: str) -> BasePlugin | None:
         """

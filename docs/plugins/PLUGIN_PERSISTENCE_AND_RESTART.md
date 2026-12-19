@@ -65,6 +65,41 @@ synchronously — when the call returns success, the plugin is usable:
 6. **Visible immediately.** The type appears in `GET /api/plugins` and the
    settings UI right away. Enable it, configure an instance, done.
 
+## Forced Reinstall
+
+Installing over an installed plugin with `"force": true` (the GitHub and the local-path
+install routes; a zip upload has no such option) changes the version **without a
+restart**. The old version keeps serving until the new one is ready:
+
+1. The old copy is moved aside and the new one goes through steps 1 and 2 above, then is
+   imported in a child process.
+2. The loader takes the old version out, with `plugin.py` **and** the plugin's own helper
+   modules, and imports the new files. Types keep their place in the plugin list.
+3. A new object is built for each of the plugin's instances, from its stored config.
+   Nothing is started yet.
+4. The new objects take the old ones' places, all at once. Instance ids, names, config,
+   enabled state, a deliberate stop and order stay, so pages that show them need no change.
+   Each old instance is then shut down (scheduled job, event subscriptions, `stop_worker()`,
+   `cleanup()`) **before** its replacement starts, so the two never hold the same connection.
+   Cached images and calendar events are dropped.
+
+If anything fails up to and including step 3, or the type cannot be registered, the request
+fails and the old version goes back, on disk and in memory; its instances never stopped.
+`configure()` must therefore be safe to call while an older instance still runs: open
+connections in `initialize()`, and close them in `cleanup()`.
+
+After step 4:
+
+- `GET /api/plugins/{instance_id}/data` waits for the new instance to start, and a request
+  that the old instance could not finish is answered by the new one. Actions and plugin
+  images answer `409` until the new instance runs.
+- A new version whose `initialize()` fails stays enabled, and the data route retries it,
+  as after a failed start.
+- An instance of a type that the new version no longer declares stops. Its row stays.
+
+One thing still needs a restart: a package from `dependencies.packages` that the server has
+already imported keeps its old version in memory, because other plugins may share it.
+
 ## Uninstall Lifecycle
 
 `DELETE /api/plugins/installed/{plugin_id}` reverses the chain:
@@ -72,7 +107,7 @@ synchronously — when the call returns success, the plugin is usable:
 1. Running instances are stopped and cleaned up (backend-plugin scheduled
    tasks unregistered).
 2. Instance rows and the type row are deleted from the database.
-3. The loader unloads the plugin's module and drops its type registrations
+3. The loader unloads the plugin's modules and drops its type registrations
    (`unload_installed_plugin`) — the type disappears from
    `get_plugin_types()` without a restart.
 4. Pip packages the plugin installed (recorded in the manifest's
