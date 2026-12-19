@@ -24,6 +24,7 @@ from app.config import settings
 from app.plugins.compat import PluginNeedsNewerCalvinError, needs_newer_calvin_detail
 from app.plugins.loader import plugin_loader
 from app.plugins.registry.loader import load_plugin_types_for_single
+from app.services import plugin_catalog
 from app.services.plugin_installer import plugin_installer, run_installer_op
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
@@ -318,12 +319,16 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                 }
             elif plugin_path_check.exists():
                 # Install plugin
+                origin = await plugin_catalog.github_origin(
+                    owner, repo, "master" if branch_switched else branch
+                )
                 manifest = await run_installer_op(
                     plugin_installer.install_plugin_from_repo,
                     repo_root,
                     plugin_path,
                     plugin_id,
                     force=force,
+                    installed_from=origin,
                 )
 
                 # Validate in a child interpreter before the server imports it.
@@ -552,6 +557,8 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
                 plugin_path,
                 plugin_id,
                 force=force,
+                # No path: this record is readable without logging in.
+                installed_from={"kind": "local"},
             )
 
             # Validate in a child interpreter before the server imports it.
