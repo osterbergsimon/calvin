@@ -170,7 +170,9 @@ curl -X POST "http://localhost:8000/api/plugins/github/install" \
    immediately visible in `GET /api/plugins` and the settings UI.
 
 A forced reinstall (`"force": true`) replaces a running plugin without a restart; its
-instances keep their settings. If it fails, the old version keeps running.
+instances keep their settings. If the request fails, the old version keeps running. If it
+succeeds, the new version is in; `not_started` in the response names the instances that could
+not start with it.
 
 Details: [PLUGIN_PERSISTENCE_AND_RESTART.md](PLUGIN_PERSISTENCE_AND_RESTART.md).
 

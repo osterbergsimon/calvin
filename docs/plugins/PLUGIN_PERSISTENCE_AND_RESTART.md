@@ -75,27 +75,50 @@ restart**. The old version keeps serving until the new one is ready:
    imported in a child process.
 2. The loader takes the old version out, with `plugin.py` **and** the plugin's own helper
    modules, and imports the new files. Types keep their place in the plugin list.
-3. A new object is built for each of the plugin's instances, from its stored config.
-   Nothing is started yet.
-4. The new objects take the old ones' places, all at once. Instance ids, names, config,
+3. A new object is built for each of the plugin's instances, from its stored config, and
+   for each enabled instance that had none (the old version did not load, or did not have
+   its type). Nothing is started yet.
+4. The type is registered and the old copy is deleted. **From here on the new version is
+   final**: nothing a plugin does can undo it, and a restart keeps it.
+5. The new objects take the old ones' places, all at once. Instance ids, names, config,
    enabled state, a deliberate stop and order stay, so pages that show them need no change.
-   Each old instance is then shut down (scheduled job, event subscriptions, `stop_worker()`,
-   `cleanup()`) **before** its replacement starts, so the two never hold the same connection.
-   Cached images and calendar events are dropped.
+6. Each instance restarts, independently of the others: the old object is shut down
+   (scheduled job, event subscriptions, `stop_worker()`, `cleanup()`) **before** its
+   replacement starts, so the two never hold the same connection. Cached images and
+   calendar events are dropped.
 
-If anything fails up to and including step 3, or the type cannot be registered, the request
-fails and the old version goes back, on disk and in memory; its instances never stopped.
-`configure()` must therefore be safe to call while an older instance still runs: open
-connections in `initialize()`, and close them in `cleanup()`.
+If anything fails before step 4 is done, the request fails and the old version goes back, on
+disk and in memory; its instances never stopped. `configure()` must therefore be safe to
+call while an older instance still runs: open connections in `initialize()`, and close them
+in `cleanup()`.
 
-After step 4:
+After step 5:
 
 - `GET /api/plugins/{instance_id}/data` waits for the new instance to start, and a request
   that the old instance could not finish is answered by the new one. Actions and plugin
   images answer `409` until the new instance runs.
-- A new version whose `initialize()` fails stays enabled, and the data route retries it,
-  as after a failed start.
+- A new version whose `initialize()` fails stays enabled. The install still succeeds; its
+  response names the instances that did not start in `not_started` and in `message`. For a
+  service plugin the data route retries the start. An instance of another kind stays down
+  until someone starts it or Calvin restarts.
 - An instance of a type that the new version no longer declares stops. Its row stays.
+- Settings saved during the reinstall are applied before the new instance starts. Stop,
+  disable and delete do not wait for an instance that is still starting; it is shut down as
+  soon as the plugin answers.
+
+### Limits and Locks
+
+- Calvin waits 30 seconds for `configure()`, `initialize()`, `start_worker()` and the schedule
+  and event hooks, and 10 seconds for `stop_worker()` and `cleanup()`. Then it cancels the
+  call, logs it and goes on. Before step 4 that fails the reinstall; after it, only that
+  instance. The limits also hold when a running Calvin starts, stops or edits an existing
+  instance, but not while an instance is first created or while Calvin itself starts. A hook
+  that blocks without `await` cannot be interrupted.
+- One change of the installed plugins runs at a time: a GitHub or local install up to
+  step 5, a zip upload, an uninstall. The next one waits. A request that is cancelled does
+  not stop its change.
+- The start, stop and configuration of one instance are serialised by its own lock, which is
+  only ever taken after the lock for plugin changes, never before it.
 
 One thing still needs a restart: a package from `dependencies.packages` that the server has
 already imported keeps its old version in memory, because other plugins may share it.

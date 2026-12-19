@@ -1,10 +1,10 @@
 """GitHub and local plugin installation endpoints."""
 
-import asyncio
 import re
 import shutil
 import tempfile
 import zipfile
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
@@ -23,44 +23,65 @@ from app.api.routes.plugins.management import (
 from app.api.routes.plugins.themes import _register_theme_in_db
 from app.config import settings
 from app.plugins.compat import PluginNeedsNewerCalvinError, needs_newer_calvin_detail
-from app.plugins.loader import plugin_loader
 from app.plugins.registry.loader import load_plugin_types_for_single
-from app.plugins.reinstall import PluginReinstall
+from app.plugins.reinstall import PluginReinstall, one_plugin_change_at_a_time
 from app.services.plugin_installer import plugin_installer, run_installer_op
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
 
 router = APIRouter()
 
-# One plugin changes version at a time: each change replaces what the one before it loaded.
-_activation_lock = asyncio.Lock()
 
-
-async def _activate_install(plugin_id: str, was_off: bool) -> None:
+async def _activate_install(plugin_id: str) -> Awaitable[list[str]]:
     """Put a checked install into service, replacing a running older version.
 
     On any failure the old version goes back, on disk and in the loader; its
-    instances never stopped.
+    instances never stopped. Dropping the old copy is the last step that can
+    fail; from there on the new version is in, whatever its instances do.
+
+    Returns:
+        To await without the change lock: the instances that did not start.
     """
-    async with _activation_lock:
-        reinstall = PluginReinstall(plugin_id)
+    reinstall = PluginReinstall(plugin_id)
+    try:
+        reinstall.load()
+        errors = _validate_just_installed_plugin(plugin_id) or await reinstall.prepare()
+        if errors:
+            detail = f"Plugin {plugin_id} failed validation:\n  - " + "\n  - ".join(errors)
+            raise HTTPException(status_code=400, detail=detail)
+        # Register the plugin type now so it appears without a restart.
+        await load_plugin_types_for_single(plugin_id)
+        await _finish_install(plugin_id)
+    except Exception:
+        await reinstall.undo()
         try:
-            reinstall.load()
-            errors = _validate_just_installed_plugin(plugin_id) or await reinstall.prepare()
-            if errors:
-                detail = f"Plugin {plugin_id} failed validation:\n  - " + "\n  - ".join(errors)
-                raise HTTPException(status_code=400, detail=detail)
-            # Register the plugin type now so it appears without a restart.
-            await load_plugin_types_for_single(plugin_id)
-        except Exception:
-            await reinstall.undo()
-            try:
-                await _rollback_install(plugin_id)
-            except Exception as cleanup_exc:  # noqa: BLE001
-                logger.warning(f"Failed to roll back plugin {plugin_id}: {cleanup_exc}")
-            raise
-        await reinstall.commit()
-        await _finish_install(plugin_id, was_off)
+            await _rollback_install(plugin_id)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            logger.warning(f"Failed to roll back plugin {plugin_id}: {cleanup_exc}")
+        raise
+    return reinstall.commit()
+
+
+@one_plugin_change_at_a_time
+async def _install_and_activate(
+    repo_root: Path, plugin_path: str, plugin_id: str | None, force: bool
+) -> tuple[dict[str, Any], Awaitable[list[str]]]:
+    manifest = await run_installer_op(
+        plugin_installer.install_plugin_from_repo,
+        repo_root,
+        plugin_path,
+        plugin_id,
+        force=force,
+    )
+    # Validate in a child interpreter before the server imports it.
+    await _check_plugin_in_child(manifest["id"])
+    return manifest, await _activate_install(manifest["id"])
+
+
+def _not_started_note(not_started: list[str]) -> str:
+    if not not_started:
+        return ""
+    return f". These instances did not start, check the server logs: {', '.join(not_started)}"
 
 
 class CatalogPluginEntry(BaseModel):
@@ -350,26 +371,18 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                 }
             elif plugin_path_check.exists():
                 # Install plugin
-                manifest = await run_installer_op(
-                    plugin_installer.install_plugin_from_repo,
-                    repo_root,
-                    plugin_path,
-                    plugin_id,
-                    force=force,
+                manifest, restarted = await _install_and_activate(
+                    repo_root, plugin_path, plugin_id, force
                 )
-
-                # Validate in a child interpreter before the server imports it.
-                installed_id = manifest["id"]
-                was_off = plugin_loader.get_needs_calvin(installed_id) is not None
-                await _check_plugin_in_child(installed_id)
-
-                await _activate_install(installed_id, was_off)
+                not_started = await restarted
 
                 actual_branch = "master" if branch_switched else branch
                 return {
                     "success": True,
-                    "message": f"Plugin {manifest['id']} installed successfully from {repo_url}",
+                    "message": f"Plugin {manifest['id']} installed successfully from {repo_url}"
+                    + _not_started_note(not_started),
                     "manifest": manifest,
+                    "not_started": not_started,
                     "branch": actual_branch,
                     "branch_switched": branch_switched,
                     "requires_restart": manifest.get("requirements", {}).get(
@@ -548,24 +561,16 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
                 "requires_restart": False,
             }
         elif plugin_json_path.exists():
-            manifest = await run_installer_op(
-                plugin_installer.install_plugin_from_repo,
-                repo_path,
-                plugin_path,
-                plugin_id,
-                force=force,
+            manifest, restarted = await _install_and_activate(
+                repo_path, plugin_path, plugin_id, force
             )
-
-            # Validate in a child interpreter before the server imports it.
-            installed_id = manifest["id"]
-            was_off = plugin_loader.get_needs_calvin(installed_id) is not None
-            await _check_plugin_in_child(installed_id)
-
-            await _activate_install(installed_id, was_off)
+            not_started = await restarted
             return {
                 "success": True,
-                "message": f"Plugin {manifest['id']} installed successfully",
+                "message": f"Plugin {manifest['id']} installed successfully"
+                + _not_started_note(not_started),
                 "manifest": manifest,
+                "not_started": not_started,
                 "requires_restart": manifest.get("requirements", {}).get("restart_required", False),
             }
         else:
