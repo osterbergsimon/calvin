@@ -3,6 +3,7 @@
     v-model="open"
     label="Choose theme"
     role="dialog"
+    clear-of=".settings-topbar"
     initial-focus="[role=radio][tabindex='0']"
     @open="loadDark"
   >
@@ -173,6 +174,98 @@ onMounted(() => {
 /* The wall's popover is short: one theme must still show whole. */
 .theme-picker__panel :deep(.theme-selection-item) {
   padding: var(--gap-3);
+}
+/* On a short screen (the 800x480 wall, a phone on its side) a theme is one
+   compact row: a small preview, the name, and (for an installed or custom
+   theme) its own actions at the row's end. A row measures 55px (preview 5.5rem
+   x 2.2rem, padding and border; the actions are 44px targets inside it), so at
+   800x480 two to three whole themes show at every scroll position and the rest
+   scroll. One column, whatever the names: a long name shortens with an
+   ellipsis (its full text stays in the radio's accessible name), while a
+   warning or error wraps inside its own tile. */
+@media (max-height: 520px) {
+  .theme-picker__panel {
+    width: min(34rem, calc(100vw - 2 * var(--gap-4)));
+  }
+  .theme-picker__panel :deep(.theme-selection-grid) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-2);
+  }
+  .theme-picker__panel :deep(.theme-selection-cell) {
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--gap-2);
+  }
+  .theme-picker__panel :deep(.theme-selection-item) {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--gap-3);
+    min-height: 44px;
+    padding: var(--gap-2) var(--gap-3);
+  }
+  .theme-picker__panel :deep(.theme-selection-item:hover) {
+    transform: none;
+  }
+  .theme-picker__panel :deep(.theme-selection-preview) {
+    position: static;
+    flex: none;
+    width: 5.5rem;
+    aspect-ratio: 5 / 2;
+    margin-bottom: 0;
+  }
+  .theme-picker__panel :deep(.theme-preview-caption),
+  .theme-picker__panel :deep(.theme-selection-mode),
+  .theme-picker__panel :deep(.mini-actions) {
+    display: none;
+  }
+  /* The selected mark sits at the row's end, not over the small preview. */
+  .theme-picker__panel :deep(.theme-selected-badge) {
+    top: 50%;
+    right: var(--gap-3);
+    transform: translateY(-50%);
+    width: var(--gap-4);
+    height: var(--gap-4);
+    font-size: var(--text-caption);
+  }
+  .theme-picker__panel :deep(.theme-selection-info) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    padding-right: 2.25rem;
+    text-align: left;
+  }
+  .theme-picker__panel :deep(.theme-selection-info strong) {
+    min-width: 0;
+    margin-bottom: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .theme-picker__panel :deep(.theme-badge-small) {
+    margin-left: var(--gap-2);
+  }
+  .theme-picker__panel :deep(.theme-selection-error),
+  .theme-picker__panel :deep(.theme-selection-warning) {
+    grid-column: 1 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  /* The actions stay on the row, one line; the name gives way, not they. */
+  .theme-picker__panel :deep(.theme-card-actions) {
+    flex: none;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: var(--gap-1);
+  }
+  .theme-picker__panel :deep(.theme-card-actions > *) {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 .theme-picker__panel :deep(.theme-selection-grid) {
   margin-top: 0;

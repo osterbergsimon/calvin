@@ -48,6 +48,9 @@ const props = defineProps({
     default: "",
     validator: value => ["", "dialog", "group"].includes(value),
   },
+  // Optional selector for an element along the top of the screen (a top bar)
+  // that an upward panel must stay below, so the controls in it stay uncovered.
+  clearOf: { type: String, default: "" },
   // Optional selector for the control that takes focus first (defaults to the
   // first focusable control in the panel).
   initialFocus: { type: String, default: "" },
@@ -65,6 +68,11 @@ let closing = false;
 
 const { popoverStyle, openUp, place, reposition } = usePopoverPlacement({
   bottomInset: oskHeight,
+  topInset: () => {
+    if (!props.clearOf) return 0;
+    const bar = document.querySelector(props.clearOf)?.getBoundingClientRect();
+    return bar && bar.height > 0 ? Math.max(0, bar.bottom) : 0;
+  },
   margin: 12,
 });
 

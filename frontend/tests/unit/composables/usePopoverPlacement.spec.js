@@ -15,6 +15,20 @@ function setViewport(w, h) {
 afterEach(() => setViewport(origW, origH));
 
 describe("usePopoverPlacement", () => {
+  it("topInset keeps an upward panel below a bar along the top (calvin-qecq)", () => {
+    setViewport(1280, 800);
+    const t = trigger({ top: 614, bottom: 660 });
+    const plain = usePopoverPlacement({ margin: 12 });
+    plain.place(t);
+    expect(plain.openUp.value).toBe(true);
+    expect(plain.popoverStyle.value.maxHeight).toBe("602px");
+    const clear = usePopoverPlacement({ margin: 12, topInset: () => 48 });
+    clear.place(t);
+    expect(clear.openUp.value).toBe(true);
+    // 48px less room: the panel now ends below the bar, not at the screen edge.
+    expect(clear.popoverStyle.value.maxHeight).toBe("554px");
+  });
+
   it("clamps to the left margin when a wide panel would overflow the left edge", () => {
     setViewport(1280, 800);
     const { popoverStyle, place } = usePopoverPlacement({ margin: 12 });
