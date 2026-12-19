@@ -27,25 +27,26 @@
           aria-hidden="true"
         />
 
-        <InlineNote v-if="rateLocked" tone="err" role="status" aria-live="off">
-          Too many wrong passwords. Try again in {{ rateRemaining }}.
-        </InlineNote>
         <p class="admin-signin__live" aria-live="polite">{{ liveMessage }}</p>
+        <div ref="fieldsEl" class="admin-signin__fields">
+          <InlineNote v-if="rateLocked" tone="err" role="status" aria-live="off">
+            Too many wrong passwords. Try again in {{ rateRemaining }}.
+          </InlineNote>
+          <PasswordField
+            ref="passwordField"
+            v-model="password"
+            v-model:revealed="revealed"
+            label="Admin password"
+            autocomplete="current-password"
+            :error="error"
+            :disabled="submitting || rateLocked"
+            input-id="admin-signin-dialog-password"
+          />
 
-        <PasswordField
-          ref="passwordField"
-          v-model="password"
-          v-model:revealed="revealed"
-          label="Admin password"
-          autocomplete="current-password"
-          :error="error"
-          :disabled="submitting || rateLocked"
-          input-id="admin-signin-dialog-password"
-        />
-
-        <InlineNote v-if="networkError" tone="err" role="alert">
-          Couldn't reach Calvin. Check the connection and try again.
-        </InlineNote>
+          <InlineNote v-if="networkError" tone="err" role="alert">
+            Couldn't reach Calvin. Check the connection and try again.
+          </InlineNote>
+        </div>
 
         <div class="admin-signin__actions">
           <Button @click="dismiss">Cancel</Button>
@@ -117,6 +118,7 @@ const networkError = ref(false);
 const submitting = ref(false);
 
 const passwordField = ref(null);
+const fieldsEl = ref(null);
 
 const {
   locked: rateLocked,
@@ -125,6 +127,8 @@ const {
 } = useRateLimitCountdown();
 const liveMessage = ref("");
 const SLOW_MESSAGE = "Still waiting for Calvin…";
+// The keyboard slides in over 180ms.
+const KEYBOARD_SETTLE_MS = 300;
 
 // The status read that confirms a sign-in is on its slow retry (up to ~30 s).
 watch(
@@ -138,10 +142,37 @@ watch(
 watch(rateLocked, lockedNow => {
   if (lockedNow) {
     liveMessage.value = "Too many wrong passwords.";
+    revealFeedback();
   } else if (liveMessage.value) {
     liveMessage.value = "You can try again now.";
     nextTick(() => passwordField.value?.focus());
   }
+});
+
+// On a short screen the keyboard leaves the dialog a strip to scroll in, and a message
+// under the field can sit below it. Bring the field and its notes into view (nothing
+// moves when they already are). Reduced motion jumps instead of gliding.
+function scrollFeedbackIntoView() {
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  fieldsEl.value?.scrollIntoView?.({
+    block: "nearest",
+    inline: "nearest",
+    behavior: reduced ? "auto" : "smooth",
+  });
+}
+
+// Twice: the keyboard centres the field it opens for once it has slid in, which can
+// push the message back out of view.
+function revealFeedback() {
+  nextTick(() => requestAnimationFrame(scrollFeedbackIntoView));
+  setTimeout(() => {
+    if (error.value || networkError.value || rateLocked.value) scrollFeedbackIntoView();
+  }, KEYBOARD_SETTLE_MS);
+}
+
+// The keyboard may come up (or settle) after the answer: keep it in view then too.
+watch(osk.height, () => {
+  if (error.value || networkError.value || rateLocked.value) revealFeedback();
 });
 
 watch(password, () => {
@@ -214,8 +245,10 @@ async function submit() {
         passwordField.value?.focus();
         passwordField.value?.select();
       });
+      revealFeedback();
     } else {
       networkError.value = true;
+      revealFeedback();
     }
   } finally {
     submitting.value = false;
@@ -244,6 +277,12 @@ function openSettings() {
 </script>
 
 <style scoped>
+/* The actions sit in Dialog's default slot, not its `actions` footer, so the body's
+   own bottom padding (none) is all that is under them. Give them the footer's. */
+.admin-signin {
+  padding-bottom: var(--gap-5);
+}
+
 .admin-signin--wide {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -293,12 +332,20 @@ function openSettings() {
   white-space: nowrap;
 }
 
+/* The field and the notes around it share one gap, and the buttons sit that far
+   under them. */
+.admin-signin__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
 .admin-signin__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--gap-inline);
-  margin-top: var(--gap-2);
+  margin-top: var(--gap-stack);
 }
 
 .admin-signin--wide .admin-signin__actions .btn {
