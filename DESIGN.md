@@ -300,8 +300,10 @@ country list).
 Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: under each corner preset (Sharp, Soft, Round)
 a `Card` with a `ListRow` and a `Button`, and a `SettingsSection` with a `NumberStepper`, a
 `SegmentedControl`, a `Tag` and a square `IconButton`, inset like a section's rows (`--panel-pad-y/x`); the dashboard region label and the clock bar's time
-and date at text scale 0.9, 1 and 1.15; and the Font row with no theme font, on the Default screen and on a
-screen that follows Default, when the theme sets the font. Light and dark. It shows the tokens a theme sets; the editor that sets them is a
+and date at text scale 0.9, 1 and 1.15; and the Font row (a `SelectPill`, as in Settings) with no theme font, on
+the Default screen and on a screen that follows Default, when the theme sets the font. The screen's row also
+carries the `ScopeLine` pill "Same as Default", as `ScreenSettingRow` draws it. Every gallery `SettingsSection`
+takes a unique `id` (it is required: with none, the section counts as alone and hides its title). Light and dark. It shows the tokens a theme sets; the editor that sets them is a
 later lane.
 
 ### Plugin renderers
@@ -339,6 +341,24 @@ route (`ServicePlugin.fetch_image`), never from the plugin's own server.
 source whose plugin can't start has no switch and is not dimmed; an `err` note says "Couldn't start, so it's
 off. The source is kept." and "What went wrong" holds the reason. Sealed mode's reason is itself the note
 (`warn`). The saved on/off setting is never written by these states.
+
+### Web pages & apps rows
+
+[ServicesTab](frontend/src/components/settings/tabs/content/ServicesTab.vue) on a `SourceList`, gallery
+`/ui-gallery.html?section=services-tab`: on a page, on two, on a page and in the clock bar, on no page, on no
+page and in the clock bar. A row's placement line (`.svc-place`) is a wrapping flex row: its words ("On",
+the page link, "Not on any page yet", "Put it on a page", "· in the clock bar") are separate items and the
+space between them is `--gap-tight`, never a space in the template. The rule is `SourceList`'s
+`.sl-meta__line` (a tab owns no style block); any meta phrase of separate items can take it.
+
+### Admin sign-in
+
+Gallery `/ui-gallery.html?section=auth&state=dialog|dialog-setup|lock|lock-setup|lock-signed-out`, one state
+per page: the in-place [AdminSignInDialog](frontend/src/components/auth/AdminSignInDialog.vue) (signing in; no
+password yet) and the Settings [AuthLockScreen](frontend/src/components/settings/auth/AuthLockScreen.vue)
+(signing in; choosing the first password; signed out on its own). The dialog puts its buttons in `Dialog`'s
+default slot, which has no bottom padding, so `.admin-signin` pads its own bottom with `--gap-5` (a dialog's
+padding). The lock screen's notice is `warn` when it asks for care and `ok` for "Your admin password is set".
 
 ### Screens settings
 
@@ -690,3 +710,8 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-19 — CLV-591 (calvin-bi4f, calvin-ossw, calvin-30qn): the sign-in dialog pads its own bottom with
+  `--gap-5` (the fault is in how it uses `Dialog`, not in `Dialog`, whose other users with no `actions` footer, the day sheet, the handoff overlay and the full editors, set their own bottom space); the
+  lock screen's "password is set" notice is `ok`, not `warn`; a Web pages & apps placement line spaces its words
+  with `--gap-tight`; the gallery gained the `auth` and `services-tab` sections, and its `SettingsSection`s
+  take unique ids.

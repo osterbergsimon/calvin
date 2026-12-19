@@ -336,6 +336,16 @@ onBeforeUnmount(() => {
   color: var(--ink-2);
 }
 
+/* A phrase in the meta line made of separate items ("On" + a link, a note + an
+   action): the words are flex items and the space between them is the gap, not
+   a space in the template. */
+.sl-meta :slotted(.sl-meta__line) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--gap-tight);
+}
+
 .sl-error {
   font-size: var(--text-meta);
   color: var(--ink-2);

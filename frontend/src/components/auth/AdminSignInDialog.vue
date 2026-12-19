@@ -244,6 +244,12 @@ function openSettings() {
 </script>
 
 <style scoped>
+/* The actions sit in Dialog's default slot, not its `actions` footer, so the body's
+   own bottom padding (none) is all that is under them. Give them the footer's. */
+.admin-signin {
+  padding-bottom: var(--gap-5);
+}
+
 .admin-signin--wide {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

@@ -17,7 +17,7 @@
       @order-change="handleInstanceOrderChange"
     >
       <template #meta="{ row }">
-        <span class="svc-place">
+        <span class="svc-place sl-meta__line">
           <template v-if="row.pages.length">
             On
             <Button variant="link" class="svc-link" @click="openPage(row.pages[0].id)">

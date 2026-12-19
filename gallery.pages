@@ -52,3 +52,11 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# The admin sign-in: the in-place dialog (signing in, no password yet) and the Settings lock screen (signing in, choosing a password, signed out on its own).
+auth-dialog /ui-gallery.html?section=auth&state=dialog
+auth-dialog-setup /ui-gallery.html?section=auth&state=dialog-setup
+auth-lock /ui-gallery.html?section=auth&state=lock
+auth-lock-setup /ui-gallery.html?section=auth&state=lock-setup
+auth-lock-signed-out /ui-gallery.html?section=auth&state=lock-signed-out
+# Web pages & apps rows: on a page, on two, in the clock bar, on no page.
+services-tab /ui-gallery.html?section=services-tab
