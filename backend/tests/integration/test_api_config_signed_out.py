@@ -296,6 +296,23 @@ def test_structure_change_before_a_password_exists_says_setup_required(signed_ou
     assert response.json()["detail"]["code"] == "setup_required"
 
 
+def test_read_key_saves_what_a_signed_out_screen_saves(signed_out):
+    from app.security.api_keys import get_api_key_store
+
+    _, secret = get_api_key_store().create("pages-viewer", "read")
+    headers = {"Authorization": f"Bearer {secret}"}
+    renamed = _screens()
+    _rename(renamed)
+    switched = {**_screens(), "activeScreenId": "photos"}
+
+    refused = signed_out.post("/api/config", json={"dashboardScreens": renamed}, headers=headers)
+    saved = signed_out.post("/api/config", json={"dashboardScreens": switched}, headers=headers)
+
+    assert refused.status_code == 401
+    assert saved.status_code == 200
+    assert _stored(signed_out) == switched
+
+
 @pytest.mark.parametrize("key,value", [("showUI", False), ("lastSideViewMode", "photos")])
 def test_keys_no_screen_sends_need_admin(signed_out, key, value):
     response = signed_out.post("/api/config", json={key: value})
