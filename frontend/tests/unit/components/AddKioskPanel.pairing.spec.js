@@ -146,6 +146,11 @@ describe("Add a screen: the one-time install code", () => {
     expect(line.text()).toContain("server key fingerprint");
     expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
     expect(line.text()).not.toContain(`${KEY.fingerprint}.`);
+    // On a phone it breaks in the middle: two lines of four groups.
+    expect(wrapper.findAll(".add-kiosk__key-part").map(part => part.text())).toEqual([
+      "0123-4567-89ab-cdef-",
+      "0123-4567-89ab-cdef",
+    ]);
     expect(line.text()).toContain("If the Pi shows a different one, press Ctrl+C there");
     // A match must not be sold as proof.
     expect(line.text()).toContain("The same one doesn't prove");

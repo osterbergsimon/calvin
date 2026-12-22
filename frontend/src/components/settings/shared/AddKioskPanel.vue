@@ -44,9 +44,11 @@
         </InlineNote>
         <InlineNote v-if="keyFingerprint" data-test="add-kiosk-key">
           The Pi shows a line called "server key fingerprint" and waits. It should be:
-          <code class="add-kiosk__key-value" data-test="add-kiosk-key-fingerprint">{{
-            keyFingerprint
-          }}</code>
+          <code class="add-kiosk__key-value" data-test="add-kiosk-key-fingerprint"
+            ><span v-for="part in fingerprintParts" :key="part.at" class="add-kiosk__key-part">{{
+              part.text
+            }}</span></code
+          >
           If the Pi shows a different one, press Ctrl+C there and check the address in the command.
           The same one doesn't prove the download came from this server. The SSH and SD card ways in
           the kiosk install guide do check that.
@@ -129,6 +131,13 @@ const installError = ref(null);
 // Fingerprint of the key this server signs kiosk updates with; the installer
 // prints the same one on the Pi, so the two can be compared.
 const keyFingerprint = ref("");
+// Two halves of four groups: a phone breaks between them, never inside one.
+const fingerprintParts = computed(() =>
+  [
+    { at: 0, text: keyFingerprint.value.slice(0, 20) },
+    { at: 20, text: keyFingerprint.value.slice(20) },
+  ].filter(part => part.text)
+);
 const keyFailed = ref(false);
 const keyAction = ref(null);
 const codeAction = ref(null);
@@ -331,6 +340,10 @@ onUnmounted(clearExpiryTimer);
   color: var(--ink);
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+.add-kiosk__key-part {
+  display: inline-block;
 }
 
 .add-kiosk__cmd--waiting {
