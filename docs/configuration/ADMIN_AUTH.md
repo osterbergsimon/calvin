@@ -179,6 +179,29 @@ An unauthenticated admin request answers
 `401 {"detail":{"code":"setup_required"}}`. Kiosk dashboards should never see
 either.
 
+## Request bodies
+
+A `POST`, `PUT`, `PATCH` or `DELETE` is checked in this order, before the route
+reads its body: the Host and Origin checks, the credential the route needs (the
+table above), then the size of the body.
+
+| Requests | Largest body |
+|---|---|
+| Everything not listed below (JSON) | 1 MB |
+| `POST /api/images/upload` | 10 MB photo + 1 MB for the form |
+| `POST /api/themes/install` | 2 MB file + 64 KB for the form |
+| `POST /api/backup/preview`, `POST /api/backup/restore` | 512 MB + 1 MB for the form |
+| `POST /api/plugins/inspect`, `POST /api/plugins/install` | the same as a backup |
+| `POST /api/mcp` | a 10 MB photo as base64 + 1 MB |
+| `POST /api/guest/{token}/uploads` | 25 MB photo + 1 MB for the form |
+| `POST /share/{token}/receive` | 256 MB |
+
+A larger body answers `413`. The body is also counted as it arrives: one without
+a `Content-Length` stops at the limit, and one longer than its `Content-Length`
+answers `400 {"detail":{"code":"length_mismatch"}}`. The guest routes and the
+theme upload need a `Content-Length` (`411`). The code is
+`backend/app/security/body_gate.py`.
+
 ## Screens and pairing
 
 A screen proves which screen it is with its own pairing secret, approved once from
