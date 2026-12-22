@@ -2,7 +2,8 @@
      chips, all-day chips and holiday names in Swedish and English, to check
      that words break only between words (calvin-b898). It fills the window, so
      the screenshot width is the screen width; `?size=wall` is the 800x480 wall
-     panel. Fixed data, no network. -->
+     panel. `?focus=1` puts keyboard focus on the first chip. Fixed data, no
+     network. -->
 <template>
   <div
     class="week-chips-gallery"
@@ -19,6 +20,7 @@
 </template>
 
 <script setup>
+import { onMounted } from "vue";
 import CalendarView from "@/components/CalendarView.vue";
 import { useCalendarStore } from "@/stores/calendar";
 import { useConfigStore } from "@/stores/config";
@@ -96,6 +98,17 @@ calendarStore.eventsBySourceKey["__all__"] = EVENTS;
 calendarStore.sources = SOURCES;
 calendarStore.loading = false;
 calendarStore.setCurrentDate(day(2));
+
+// The chips arrive after the first render, so wait for them.
+onMounted(() => {
+  if (!params.get("focus")) return;
+  const focusFirst = () => {
+    const chip = document.querySelector(".event-item");
+    if (chip) chip.focus();
+    else requestAnimationFrame(focusFirst);
+  };
+  focusFirst();
+});
 </script>
 
 <style scoped>

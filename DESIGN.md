@@ -172,6 +172,13 @@ a clock bar gets no weights: it is a statusbar layout.
   band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
   at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
+- Phone week view (`CalendarView`, `.agenda-view` under the phone rule): seven columns leave a chip about
+  35–45px of text, so day cells drop their side padding (the date keeps 3px), chips keep 1px inside their
+  2px border, and a continuation's arrow is inline so the title wraps after it. Words break only between
+  words; one wider than its column breaks across lines instead of ending in an ellipsis, because the column
+  has height to spare and the whole title stays readable. No automatic hyphens: it may split words that
+  would fit on the next line, and event titles need not be in the document's language. Gallery:
+  `/ui-gallery.html?section=week-chips` (`?size=wall` for 800×480).
 - `SegmentedControl` (`frontend/src/components/ui/SegmentedControl.vue`) — the view, theme and mode
   selector; the calendar header uses it when its own width fits three segments, a pill otherwise.
   Gallery: the Theme and Mode controls at the top of the page. In forced colours the selected segment
@@ -690,3 +697,5 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-22 — CLV-594 (calvin-b898): the phone week view gives its side padding to the chip text so common
+  words stay whole; an over-long word breaks rather than being cut.

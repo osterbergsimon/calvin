@@ -2557,5 +2557,11 @@ onActivated(() => {
   .calendar-grid.agenda-view :deep(.event-continuation) {
     display: block;
   }
+
+  /* Atomic, so the line may break after the arrow. */
+  .calendar-grid.agenda-view :deep(.continuation-arrow) {
+    display: inline-block;
+    margin-inline-end: 2px;
+  }
 }
 </style>

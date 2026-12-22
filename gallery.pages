@@ -55,3 +55,4 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # The real week view with timed, all-day and holiday text in Swedish and English (calvin-b898); ?size=wall is 800x480.
 week-chips /ui-gallery.html?section=week-chips
 week-chips-wall /ui-gallery.html?section=week-chips&size=wall
+week-chips-focus /ui-gallery.html?section=week-chips&focus=1

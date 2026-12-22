@@ -31,8 +31,13 @@ const readWords = page =>
   page.locator(".calendar-grid.agenda-view .event-item").evaluateAll(chips =>
     chips.flatMap(chip => {
       const style = getComputedStyle(chip);
-      const room =
-        chip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // Not clientWidth: it rounds, and the margin here is under a pixel.
+      const room = [
+        style.paddingLeft,
+        style.paddingRight,
+        style.borderLeftWidth,
+        style.borderRightWidth,
+      ].reduce((left, side) => left - parseFloat(side), chip.getBoundingClientRect().width);
       const ruler = document.createElement("canvas").getContext("2d");
       const walker = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT);
       const words = [];
