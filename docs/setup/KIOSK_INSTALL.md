@@ -220,13 +220,14 @@ shows a code.
   shows the dashboard, with the household's settings, but it is not in the list and
   cannot have settings of its own. Pair it with the code it shows, which works at either
   limit, or remove screens you no longer use. After the hourly limit you can also just wait: the screen is added by
-  itself if fewer than 60 are listed.
+  itself if fewer than 60 are listed. Signing in on an unlisted screen ends by its idle
+  limit, not when the screen goes to sleep.
 - A screen that was never paired, that nobody gave a name or any setting, and that has
   not been seen for 30 days is dropped from the list. **Hide controls** alone does not
   keep it, nor does a control that is set as in the household. It is listed again when it
   is switched on, if there is room.
-- A new Pi that takes over the id of an unpaired screen counts as that screen within about
-  six minutes. Until then it shows the dashboard, but its status in Settings stands still.
+- A new Pi that takes over the id of an unpaired screen, or a screen whose id another
+  computer used first, counts as that screen within about six minutes. Until then it shows the dashboard, but its status in Settings stands still.
   This keeps computers from being mixed up by accident. It does not stop someone who
   imitates a screen; pairing does.
 
@@ -663,6 +664,7 @@ unchanged.
 - **Kiosk missing from Settings → Screens:** `systemctl status calvin-display-agent` on the Pi.
   If the screen shows the dashboard, look in the server log for `is not listed in
   Settings`: the list has reached a limit (see [Pairing a screen](#pairing-a-screen)).
+  The line is written at most once an hour for each limit, so it may name another screen.
 - **The screen shows a code I cannot pair:** make sure you are signed in to Settings as
   admin, and check that the code has not expired (it lives ten minutes; the screen
   replaces it with a new one). Another device on the network can hold a screen's three

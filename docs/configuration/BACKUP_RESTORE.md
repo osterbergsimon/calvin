@@ -76,7 +76,8 @@ Restoring keeps the current pairing where it matters:
   backup carries its pairing. That is what keeps a removed or stolen screen from
   coming back usable from an older backup. The list keeps 50 ids, and screens that were
   never paired leave it first. The effective list is the union of the
-  backup's list and the list the server had before the restore.
+  backup's list and the list the server had before the restore; when a restore joins
+  two lists, ids only the backup knows are dropped first.
 - The result names how many screens came back paired, and how many came back
   unpaired because they had been removed.
 
