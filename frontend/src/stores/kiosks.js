@@ -3,6 +3,7 @@ import { ref } from "vue";
 import api from "@/services/api";
 import { getCachedData, setCachedData } from "@/utils/cache";
 import { logError } from "@/utils/logger";
+import { kioskListCopy } from "@/utils/offlineCopy";
 
 const CACHE_KEY = "kiosks_list";
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -13,21 +14,6 @@ function withoutScreenNow(overrides) {
   return rest;
 }
 
-// The list cache is served to any later session on this browser, and the
-// power answer carries the admin-only key name plus client-only fields. Keep
-// the view (and any key name) in memory only.
-function cacheSafeKiosks(rows) {
-  return (rows || []).map(kiosk => {
-    const copy = { ...kiosk };
-    delete copy.screenPowerView;
-    if (copy.powerHold && typeof copy.powerHold === "object") {
-      copy.powerHold = { ...copy.powerHold };
-      delete copy.powerHold.keyName;
-    }
-    return copy;
-  });
-}
-
 export const useKiosksStore = defineStore("kiosks", () => {
   const kiosks = ref([]);
   // Live pending pairings (Settings' "waiting to be paired" hint). The list has
@@ -36,7 +22,7 @@ export const useKiosksStore = defineStore("kiosks", () => {
   let refreshSequence = 0;
 
   function cacheKiosks() {
-    setCachedData(CACHE_KEY, cacheSafeKiosks(kiosks.value));
+    setCachedData(CACHE_KEY, kioskListCopy(kiosks.value));
   }
 
   // The power answer is client-only state from a separate request; a list
