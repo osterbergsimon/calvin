@@ -7,7 +7,6 @@ import {
   MAX_SPLIT_DEPTH,
   addSubRegionAtPath,
   addTopRegion,
-  applyDragSizesById,
   canSplitAtPath,
   clampCalendarView,
   clampPhotosView,
@@ -1142,13 +1141,6 @@ describe("path addressing", () => {
       const subs = getNodeAtPath(resized, [0]).split.regions;
       expect(subs[0].size + subs[1].size).toBe(100);
       expect(subs[0].size).toBe(70);
-    });
-
-    it("applyDragSizesById overrides sizes by id at any depth", () => {
-      const l = splitRegionAtPath(twoTop(), [0]);
-      const out = applyDragSizesById(l, { "region-1-a": 80, "region-1-b": 20 });
-      expect(getNodeAtPath(out, [0, 0]).size).toBe(80);
-      expect(getNodeAtPath(out, [0, 1]).size).toBe(20);
     });
 
     it("unsplitRegionAtPath collapses a split back to the first sub's content", () => {

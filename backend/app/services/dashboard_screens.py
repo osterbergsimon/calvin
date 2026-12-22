@@ -1,19 +1,26 @@
 """Household pages: the built-in page, and what a screen may save without admin.
 
-The dashboard always sends its whole copy of ``dashboardScreens``, also when it
-only switched page. Without an admin session :func:`merge_screen_state` takes the
-screen state out of that copy - the active page, each page's active region, and
-the regions' view settings - and puts it on the stored pages. Everything else
-(pages, names, regions, sizes, sources, clock bar) stays as stored.
+The dashboard sends only what it changed, and :func:`apply_change` puts that on
+the stored pages: the active page or a region's view settings, and with admin a
+row's region sizes.
+
+A screen that still runs an older dashboard sends its whole copy of
+``dashboardScreens``, also when it only switched page. Without an admin session
+:func:`merge_screen_state` takes the screen state out of that copy - the active
+page, each page's active region, and the regions' view settings - and puts it on
+the stored pages. Everything else (pages, names, regions, sizes, sources, clock
+bar) stays as stored.
 """
 
 from __future__ import annotations
 
 import asyncio
 import copy
+import itertools
 from collections.abc import Iterator
 from typing import Any
 
+from app.schemas.dashboard_screens import MAX_NAME_LENGTH, MAX_PAGES
 from app.services.config_service import config_service
 
 STORAGE_KEY = "dashboard_screens"
@@ -42,6 +49,14 @@ class StructureChangeError(Exception):
     """The request changes the pages themselves, which needs admin."""
 
 
+class PageLimitError(Exception):
+    """The request adds pages, or lengthens a name, past the limit."""
+
+
+class OutdatedChangeError(Exception):
+    """The change names a page or region that is not stored (any more)."""
+
+
 def default_dashboard_screens() -> dict[str, Any]:
     """The one page a household has before anyone edits it."""
     return {
@@ -65,18 +80,81 @@ def default_dashboard_screens() -> dict[str, Any]:
     }
 
 
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _has_id(item: dict[str, Any]) -> bool:
+    return isinstance(item.get("id"), str) and bool(item["id"])
+
+
+def _fill_regions(regions: list[dict[str, Any]], ids: Iterator[str]) -> None:
+    """Give regions the ids that normalizeDashboardLayout in layout.js would."""
+    for region, fallback in zip(regions, ids, strict=False):
+        if not _has_id(region):
+            region["id"] = fallback
+        if not isinstance(region.get("view") or {}, dict):
+            del region["view"]
+        split = region.get("split")
+        if not split:
+            continue
+        if not isinstance(split, dict):
+            region["split"] = None
+            continue
+        split["regions"] = _dicts(split.get("regions"))
+        parent = region["id"]
+        _fill_regions(split["regions"], (f"{parent}-{chr(97 + n)}" for n in itertools.count()))
+
+
+def usable_dashboard_screens(stored: Any) -> dict[str, Any]:
+    """The stored pages as every screen gets them, and as changes are applied.
+
+    A value that holds no page at all is the built-in page. Entries that are no
+    page or region are left out, and a missing id is filled in the same way each
+    time, so a screen and the server mean the same region by it.
+    """
+    pages = _dicts(stored.get("screens")) if isinstance(stored, dict) else []
+    if not pages:
+        return default_dashboard_screens()
+    screens = copy.deepcopy({**stored, "screens": pages})
+    used = {page["id"] for page in pages if _has_id(page)}
+    for page in screens["screens"]:
+        if not _has_id(page):
+            number = next(n for n in itertools.count(1) if f"screen-{n}" not in used)
+            page["id"] = f"screen-{number}"
+            used.add(page["id"])
+        layout = page["layout"] if isinstance(page.get("layout"), dict) else {}
+        page["layout"] = layout
+        layout["regions"] = (
+            _dicts(layout.get("regions"))
+            or (default_dashboard_screens()["screens"][0]["layout"]["regions"])
+        )
+        _fill_regions(layout["regions"], (f"region-{n}" for n in itertools.count(1)))
+    return screens
+
+
+def _sub_regions(region: dict[str, Any]) -> list[dict[str, Any]]:
+    """The regions inside a split. One alone is no split, as in layout.js."""
+    regions = (region.get("split") or {}).get("regions") or []
+    return regions if len(regions) > 1 else []
+
+
 def _leaves(regions: Any) -> Iterator[dict[str, Any]]:
     """The regions that show something: those without a split of their own."""
     for region in regions or []:
-        split = region.get("split")
-        if split:
-            yield from _leaves(split.get("regions"))
+        subs = _sub_regions(region)
+        if subs:
+            yield from _leaves(subs)
         else:
             yield region
 
 
 def _page_leaves(page: dict[str, Any]) -> dict[Any, dict[str, Any]]:
-    return {leaf.get("id"): leaf for leaf in _leaves((page.get("layout") or {}).get("regions"))}
+    """The page's regions by id; of two with one id the first, as in setRegionView."""
+    leaves: dict[Any, dict[str, Any]] = {}
+    for leaf in _leaves((page.get("layout") or {}).get("regions")):
+        leaves.setdefault(leaf.get("id"), leaf)
+    return leaves
 
 
 def _active_id(stored: Any, ids: list[Any]) -> Any:
@@ -92,10 +170,10 @@ def _full_view(region: dict[str, Any]) -> dict[str, Any]:
 
 
 def _sources(region: dict[str, Any]) -> list[Any]:
-    if region.get("split"):
+    if _sub_regions(region):
         return []  # a split region shows its sub-regions, not its own sources
     ids = region.get("instanceIds")
-    if ids is None:
+    if not isinstance(ids, list):
         ids = [region["serviceId"]] if region.get("serviceId") else []
     return list(ids)
 
@@ -119,13 +197,13 @@ def _same_regions(stored: Any, sent: Any) -> bool:
     if len(stored) != len(sent) or not _same_sizes(stored, sent):
         return False
     for a, b in zip(stored, sent, strict=True):
-        a_split, b_split = a.get("split") or {}, b.get("split") or {}
+        a_subs, b_subs = _sub_regions(a), _sub_regions(b)
         if (
             a.get("id") != b.get("id")
             or a.get("kind") != b.get("kind")
             or _sources(a) != _sources(b)
-            or a_split.get("direction") != b_split.get("direction")
-            or not _same_regions(a_split.get("regions"), b_split.get("regions"))
+            or not _same_regions(a_subs, b_subs)
+            or (a_subs and a["split"].get("direction") != b["split"].get("direction"))
         ):
             return False
     return True
@@ -191,6 +269,82 @@ def merge_screen_state(stored: dict[str, Any], sent: dict[str, Any]) -> dict[str
     return merged
 
 
+def _set_sizes(regions: list[dict[str, Any]], sizes: dict[str, Any]) -> set[str]:
+    """Resize each row or split whose regions are all in ``sizes``; return their ids."""
+    done: set[str] = set()
+    ids = {region["id"] for region in regions}
+    if ids and ids <= sizes.keys():
+        for region in regions:
+            region["size"] = sizes[region["id"]]
+        done |= ids
+    for region in regions:
+        done |= _set_sizes(_sub_regions(region), sizes)
+    return done
+
+
+def apply_change(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """Return ``stored`` with a checked ``dashboardScreensChange`` applied.
+
+    Raises :class:`OutdatedChangeError` when any part of it does not fit.
+    """
+    changed = copy.deepcopy(stored)
+    pages: dict[str, dict[str, Any]] = {}
+    for page in changed["screens"]:
+        pages.setdefault(page["id"], page)
+
+    active = change.get("activeScreenId")
+    if active is not None:
+        if active not in pages:
+            raise OutdatedChangeError
+        changed["activeScreenId"] = active
+
+    if view_change := change.get("regionView"):
+        page = pages.get(view_change["screenId"])
+        leaf = _page_leaves(page).get(view_change["regionId"]) if page else None
+        patch = view_change["view"]
+        if leaf is None or not patch.keys() <= _VIEW_DEFAULTS.get(leaf.get("kind", ""), {}).keys():
+            raise OutdatedChangeError
+        if patch:
+            view = {**(leaf.get("view") or {}), **patch}
+            leaf["view"] = {
+                key: value for key, value in view.items() if value is not None or key not in patch
+            }
+
+    if size_change := change.get("regionSizes"):
+        page = pages.get(size_change["screenId"])
+        sizes = size_change["sizes"]
+        if page is None or _set_sizes(page["layout"]["regions"], sizes) != sizes.keys():
+            raise OutdatedChangeError
+    return changed
+
+
+async def _read_pages() -> dict[str, Any]:
+    """The stored pages. A failed read raises, so nothing is written after it."""
+    return usable_dashboard_screens(await config_service.get_value_for_update(STORAGE_KEY))
+
+
+async def _check_limits(sent: dict[str, Any]) -> None:
+    """Refuse to go past a limit, or further past it.
+
+    A household that is over one already can still save its pages, so it can
+    repair them step by step.
+    """
+    count = len(sent["screens"])
+    long_names = {
+        page["id"]: page["name"]
+        for page in sent["screens"]
+        if len(page.get("name") or "") > MAX_NAME_LENGTH
+    }
+    if count <= MAX_PAGES and not long_names:
+        return
+    stored = (await _read_pages())["screens"]
+    if count > MAX_PAGES and count > len(stored):
+        raise PageLimitError(f"dashboardScreens: at most {MAX_PAGES} pages")
+    stored_names = {page["id"]: page.get("name") for page in stored}
+    if any(stored_names.get(page_id) != name for page_id, name in long_names.items()):
+        raise PageLimitError(f"dashboardScreens: a page name has at most {MAX_NAME_LENGTH} letters")
+
+
 async def save_dashboard_screens(sent: dict[str, Any] | None, *, admin: bool) -> None:
     """Store checked pages for an admin, or only their screen state without one."""
     async with _write_lock:
@@ -198,11 +352,19 @@ async def save_dashboard_screens(sent: dict[str, Any] | None, *, admin: bool) ->
             if sent is None:
                 await config_service.delete_value(STORAGE_KEY)
             else:
+                await _check_limits(sent)
                 await config_service.set_value(STORAGE_KEY, sent)
             return
         if sent is None:
             raise StructureChangeError
-        stored = await config_service.get_value(STORAGE_KEY)
-        if not isinstance(stored, dict) or not isinstance(stored.get("screens"), list):
-            stored = default_dashboard_screens()
-        await config_service.set_value(STORAGE_KEY, merge_screen_state(stored, sent))
+        merged = merge_screen_state(await _read_pages(), sent)
+        await config_service.set_value(STORAGE_KEY, merged)
+
+
+async def save_dashboard_change(change: dict[str, Any], *, admin: bool) -> None:
+    """Apply what a screen changed to the stored pages. Region sizes need admin."""
+    if change.get("regionSizes") and not admin:
+        raise StructureChangeError
+    async with _write_lock:
+        changed = apply_change(await _read_pages(), change)
+        await config_service.set_value(STORAGE_KEY, changed)

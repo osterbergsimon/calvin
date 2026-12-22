@@ -144,6 +144,7 @@ CONFIG_DISPLAY_KEYS = frozenset(
         # Without admin only the active page, the active regions and the regions'
         # view settings are saved (app.services.dashboard_screens).
         "dashboardScreens",
+        "dashboardScreensChange",  # the same state, only what changed
         "displaySettingsMigrated",  # one-time CLV-49 display migration flag
         "regionsLocked",
         "themeMode",

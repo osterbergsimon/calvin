@@ -27,7 +27,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas.dashboard_screens import check_dashboard_screens
+from app.schemas.dashboard_screens import DashboardScreensChange, check_dashboard_screens
 from app.services import holidays_service
 from app.utils.git_refs import validate_git_branch, validate_git_repo_url
 
@@ -181,6 +181,8 @@ class ConfigUpdate(BaseModel):
     dashboardLayout: dict[str, Any] | None = None
     # Checked by app.schemas.dashboard_screens and stored as sent.
     dashboardScreens: dict[str, Any] | None = None
+    # Only what the dashboard changed; applied to dashboardScreens, never stored.
+    dashboardScreensChange: DashboardScreensChange | None = None
     # Dashboard flags a screen writes itself (CONFIG_DISPLAY_KEYS).
     displaySettingsMigrated: bool | None = None  # The one-time CLV-49 migration ran
     regionsLocked: bool | None = None  # Region borders on the dashboard can't be dragged
@@ -307,6 +309,12 @@ class ConfigUpdate(BaseModel):
         floor, limit = self.brightnessFloor, self.brightnessLimit
         if floor is not None and limit is not None and floor > limit:
             raise ValueError("brightnessFloor must not exceed brightnessLimit")
+        return self
+
+    @model_validator(mode="after")
+    def _check_one_form_of_page_write(self) -> ConfigUpdate:
+        if {"dashboardScreens", "dashboardScreensChange"} <= self.model_fields_set:
+            raise ValueError("send dashboardScreens or dashboardScreensChange, not both")
         return self
 
     @field_validator("dashboardScreens")

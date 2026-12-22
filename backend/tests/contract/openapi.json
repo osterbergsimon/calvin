@@ -1302,6 +1302,16 @@
             ],
             "title": "Dashboardscreens"
           },
+          "dashboardScreensChange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardScreensChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "defaultScreenId": {
             "anyOf": [
               {
@@ -2157,6 +2167,46 @@
           "dark_mode"
         ],
         "title": "CustomThemeBody",
+        "type": "object"
+      },
+      "DashboardScreensChange": {
+        "additionalProperties": false,
+        "description": "What the dashboard changed, applied to the pages as they are stored.",
+        "properties": {
+          "activeScreenId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activescreenid"
+          },
+          "regionSizes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionSizesChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regionView": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionViewChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "DashboardScreensChange",
         "type": "object"
       },
       "FaultIncident": {
@@ -3204,6 +3254,220 @@
           "status"
         ],
         "title": "Preflight",
+        "type": "object"
+      },
+      "RegionSizesChange": {
+        "additionalProperties": false,
+        "description": "New sizes, by region id, for every region of a row or split.",
+        "properties": {
+          "screenId": {
+            "maxLength": 200,
+            "title": "Screenid",
+            "type": "string"
+          },
+          "sizes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "ge": 0,
+              "le": 100
+            },
+            "maxProperties": 100,
+            "minProperties": 1,
+            "propertyNames": {
+              "maxLength": 200
+            },
+            "title": "Sizes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "screenId",
+          "sizes"
+        ],
+        "title": "RegionSizesChange",
+        "type": "object"
+      },
+      "RegionView": {
+        "additionalProperties": false,
+        "description": "A region's view settings: calendar, service and photos keys together.",
+        "properties": {
+          "cardSize": {
+            "anyOf": [
+              {
+                "enum": [
+                  "xsmall",
+                  "small",
+                  "medium",
+                  "large",
+                  "xlarge"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cardsize"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 14.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "extraWeeks": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraweeks"
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "smart",
+                  "fit",
+                  "fill",
+                  "center",
+                  "crop"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit"
+          },
+          "linkAction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "handoff",
+                  "embed",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linkaction"
+          },
+          "maxVisibleEvents": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxvisibleevents"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "month",
+                  "week",
+                  "day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "rolling": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolling"
+          },
+          "weekNumbers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weeknumbers"
+          },
+          "weeks": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weeks"
+          }
+        },
+        "title": "RegionView",
+        "type": "object"
+      },
+      "RegionViewChange": {
+        "additionalProperties": false,
+        "description": "New view settings for one region; null goes back to the default.",
+        "properties": {
+          "regionId": {
+            "maxLength": 200,
+            "title": "Regionid",
+            "type": "string"
+          },
+          "screenId": {
+            "maxLength": 200,
+            "title": "Screenid",
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/components/schemas/RegionView"
+          }
+        },
+        "required": [
+          "screenId",
+          "regionId",
+          "view"
+        ],
+        "title": "RegionViewChange",
         "type": "object"
       },
       "ScanWithConfigRequest": {

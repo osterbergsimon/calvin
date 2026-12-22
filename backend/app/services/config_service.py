@@ -29,6 +29,12 @@ async def _upsert_config_row(key: str, value: str | None, value_type: str) -> No
 
 
 @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _read_config_row(key: str) -> ConfigDB | None:
+    """Read one config row, retrying while SQLite holds a write lock."""
+    return await ConfigDB.objects.get_or_none(key=key)
+
+
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
 async def _delete_config_row(key: str) -> None:
     """Delete one config row, retrying while SQLite holds a write lock."""
     await ConfigDB.objects.delete(key=key)
@@ -77,6 +83,15 @@ class ConfigService:
             # If table doesn't exist or any other error, return default
             # This is useful for tests where the config table might not be created
             return default
+
+    async def get_value_for_update(self, key: str) -> Any:
+        """Read a value that decides what is written back.
+
+        None means that no such row exists. Unlike :meth:`get_value`, a read that
+        fails raises, so it is never taken for an empty setting and written over.
+        """
+        item = await _read_config_row(key)
+        return None if item is None else self._parse_value(item.value, item.value_type)
 
     async def set_value(self, key: str, value: Any, value_type: str | None = None) -> None:
         """

@@ -8,6 +8,7 @@ import {
   cycleActiveDashboardRegion,
   cycleDashboardScreen,
   filterAvailableScreens,
+  getLeafRegions,
   normalizeDashboardScreens,
   resolveKioskActiveScreen,
   setActiveDashboardScreen,
@@ -341,7 +342,9 @@ export const useConfigStore = defineStore("config", () => {
 
   // One-time move of the old household display settings into regions (CLV-49).
   // The flag lives in config; the old keys stay stored but are never read again.
-  const migrateDisplaySettingsOnce = async data => {
+  // With `save: false` (the offline copy after a failed load) only what is on
+  // screen changes: an old copy must never be written over the server's pages.
+  const migrateDisplaySettingsOnce = async (data, { save = true } = {}) => {
     if (!data || typeof data !== "object" || data.displaySettingsMigrated === true) return;
     const rawScreens = data.dashboardScreens ?? data.dashboard_screens;
     if (!rawScreens) return;
@@ -354,6 +357,7 @@ export const useConfigStore = defineStore("config", () => {
       dashboardScreens.value = result.screens;
       data.dashboardScreens = result.screens;
     }
+    if (!save) return;
     try {
       await updateConfig({
         displaySettingsMigrated: true,
@@ -436,8 +440,10 @@ export const useConfigStore = defineStore("config", () => {
           logInfo("[ConfigStore]", "Backend unreachable, using cached config");
           const applied = applyFetched(cached);
           if (applied) {
-            await migrateDisplaySettingsOnce(cached);
+            await migrateDisplaySettingsOnce(cached, { save: false });
             syncActiveRegions();
+            // The server's first answer counts as new, also when it is the same.
+            lastAppliedPayloadSignature = null;
           }
           stale.value = true;
           return cached;
@@ -656,7 +662,8 @@ export const useConfigStore = defineStore("config", () => {
     }
     const nextScreens = setActiveDashboardScreen(dashboardScreens.value, screenId);
     dashboardScreens.value = nextScreens;
-    return updateConfig({ dashboardScreens: nextScreens });
+    // Only the switch is sent: this copy of the pages may be a poll old.
+    return updateConfig({ dashboardScreensChange: { activeScreenId: screenId } });
   };
 
   const commitScreenSwitch = async screenId => {
@@ -733,15 +740,17 @@ export const useConfigStore = defineStore("config", () => {
 
   // Merge `patch` into a calendar region's `view` (base mode / rolling / counts)
   // on the active screen, and persist. Drives the on-calendar view controls.
+  // Only the patched keys are sent, as they came out of the clamp; a key that is
+  // gone (back to its default) goes as null, because JSON drops undefined.
   const updateRegionView = async (regionId, patch) => {
-    const nextScreens = setRegionView(
-      dashboardScreens.value,
-      regionId,
-      patch,
-      effectiveDashboardScreens.value.activeScreenId
-    );
+    const screenId = effectiveDashboardScreens.value.activeScreenId;
+    const screens = normalizeDashboardScreens(dashboardScreens.value);
+    const nextScreens = setRegionView(screens, regionId, patch, screenId);
     dashboardScreens.value = nextScreens;
-    await updateConfig({ dashboardScreens: nextScreens });
+    const page = nextScreens.screens.find(screen => screen.id === screenId);
+    const next = getLeafRegions(page?.layout).find(region => region.id === regionId)?.view;
+    const view = Object.fromEntries(Object.keys(patch).map(key => [key, next?.[key] ?? null]));
+    await updateConfig({ dashboardScreensChange: { regionView: { screenId, regionId, view } } });
   };
 
   const effectiveDashboardScreens = computed(() => {

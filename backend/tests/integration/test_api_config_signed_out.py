@@ -1,5 +1,6 @@
 """What ``POST /api/config`` saves with and without an admin session (calvin-nf9f)."""
 
+import asyncio
 import copy
 
 import pytest
@@ -362,4 +363,400 @@ def test_stored_spelling_is_checked_like_the_other(test_client):
     _rename(screens)
     good = test_client.post("/api/config", json={"dashboard_screens": screens})
     assert good.status_code == 200
+    assert _stored(test_client) == screens
+
+
+# ── a failed read never leads to a write ─────────────────────────────────────
+
+
+def _fail_page_reads(monkeypatch, error: Exception, times: int | None = None) -> None:
+    """Make the next reads of the stored pages fail (all of them by default)."""
+    from ormar import QuerySet
+
+    real = QuerySet.get_or_none
+    left = [times]
+
+    async def get_or_none(self, *args, **kwargs):
+        if kwargs.get("key") == "dashboard_screens" and left[0] != 0:
+            if left[0] is not None:
+                left[0] -= 1
+            raise error
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "get_or_none", get_or_none)
+
+
+def _week_on_home() -> dict:
+    screens = _screens()
+    screens["screens"][0]["layout"]["regions"][0]["view"]["mode"] = "week"
+    return screens
+
+
+WEEK_CHANGE = {"regionView": {"screenId": "home", "regionId": "region-1", "view": {"mode": "week"}}}
+
+
+@pytest.mark.parametrize(
+    "body", [{"dashboardScreens": _week_on_home()}, {"dashboardScreensChange": WEEK_CHANGE}]
+)
+def test_a_failed_read_saves_nothing(signed_out, monkeypatch, body):
+    with monkeypatch.context() as patch:
+        _fail_page_reads(patch, RuntimeError("disk I/O error"))
+        with pytest.raises(RuntimeError, match="disk I/O error"):
+            signed_out.post("/api/config", json=body)
+
+    assert _stored(signed_out) == _screens()
+
+
+def test_a_locked_read_is_tried_again(signed_out, monkeypatch):
+    _fail_page_reads(monkeypatch, RuntimeError("database is locked"), times=1)
+
+    assert _save(signed_out, _week_on_home()).status_code == 200
+    assert _stored(signed_out) == _week_on_home()
+
+
+# ── the dashboard sends only what it changed ─────────────────────────────────
+
+
+def _change(client, **change):
+    return client.post("/api/config", json={"dashboardScreensChange": change})
+
+
+def _view_change(view, region="region-1", screen="home") -> dict:
+    return {"screenId": screen, "regionId": region, "view": view}
+
+
+def test_page_change_is_saved_signed_out(signed_out):
+    response = _change(signed_out, activeScreenId="photos")
+
+    assert response.status_code == 200
+    expected = {**_screens(), "activeScreenId": "photos"}
+    assert response.json()["dashboardScreens"] == expected
+    assert _stored(signed_out) == expected
+    assert "dashboardScreensChange" not in response.json()
+
+
+def test_page_change_to_the_stored_page_is_accepted(signed_out):
+    """Another browser already switched there: nothing to save, no sign-in."""
+    assert _change(signed_out, activeScreenId="home").status_code == 200
+    assert _stored(signed_out) == _screens()
+
+
+@pytest.mark.parametrize("region,view", [("region-1", {"mode": "week"}), ("region-2-a", {})])
+def test_view_change_keeps_every_other_setting(signed_out, region, view):
+    """Only the sent keys change, so a newer setting of an admin stays."""
+    assert _change(signed_out, regionView=_view_change(view, region)).status_code == 200
+    expected = _screens()
+    if region == "region-1":
+        expected["screens"][0]["layout"]["regions"][0]["view"]["mode"] = "week"
+    assert _stored(signed_out) == expected
+
+
+def test_view_change_null_goes_back_to_the_default(signed_out):
+    change = _view_change({"cardSize": None, "linkAction": "off"}, "region-2-b")
+    assert _change(signed_out, regionView=change).status_code == 200
+    split = _stored(signed_out)["screens"][0]["layout"]["regions"][1]["split"]
+    assert split["regions"][1]["view"] == {"linkAction": "off"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"activeScreenId": "gone"},
+        {"regionView": _view_change({"mode": "week"}, screen="gone")},
+        {"regionView": _view_change({"mode": "week"}, region="gone")},
+        # The region shows photos now, so a calendar setting has no place in it.
+        {"regionView": _view_change({"mode": "week"}, region="region-2-a")},
+        # One half that fits does not save when the other does not.
+        {"activeScreenId": "photos", "regionView": _view_change({"mode": "week"}, "gone")},
+    ],
+)
+def test_a_change_of_something_that_is_gone_is_refused(signed_out, change):
+    assert _change(signed_out, **change).status_code == 409
+    assert _stored(signed_out) == _screens()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"activeScreenId": "photos", "note": "x"},
+        {"activeScreenId": 3},
+        {"activeScreenId": "i" * 201},
+        {"regionView": {"screenId": "home", "view": {"mode": "week"}}},
+        {"regionView": _view_change({"mode": "year"})},
+        {"regionView": _view_change({"days": 1000})},
+        {"regionView": _view_change({"kind": "photos"})},
+        {"regionSizes": {"screenId": "home", "sizes": {"region-1": 101, "region-2": 0}}},
+        {"regionSizes": {"screenId": "home", "sizes": {}}},
+    ],
+)
+def test_a_change_of_another_shape_is_refused(test_client, change):
+    assert _save(test_client, _screens()).status_code == 200
+    assert _change(test_client, **change).status_code == 422
+    assert _stored(test_client) == _screens()
+
+
+def test_a_change_next_to_a_full_copy_is_refused(test_client):
+    assert _save(test_client, _screens()).status_code == 200
+    body = {
+        "dashboardScreens": _screens(),
+        "dashboardScreensChange": {"activeScreenId": "photos"},
+    }
+    assert test_client.post("/api/config", json=body).status_code == 422
+    assert _stored(test_client) == _screens()
+
+
+# ── dragging a region border ─────────────────────────────────────────────────
+
+DRAG = {"screenId": "home", "sizes": {"region-1": 40, "region-2": 60}}
+
+
+def test_drag_needs_admin(signed_out):
+    response = _change(signed_out, regionSizes=DRAG)
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "admin_required"
+    assert _stored(signed_out) == _screens()
+
+
+def test_drag_after_another_browser_switched_page_needs_admin(signed_out):
+    assert _change(signed_out, activeScreenId="photos").status_code == 200
+    assert _change(signed_out, regionSizes=DRAG).status_code == 401
+    assert _stored(signed_out) == {**_screens(), "activeScreenId": "photos"}
+
+
+def test_drag_next_to_a_page_change_saves_neither_signed_out(signed_out):
+    assert _change(signed_out, activeScreenId="photos", regionSizes=DRAG).status_code == 401
+    assert _stored(signed_out) == _screens()
+
+
+def test_signed_in_drag_changes_only_the_sizes(test_client):
+    """Also when this copy was older: pages, names and views stay as stored."""
+    stored = _screens()
+    _rename(stored)
+    stored["activeScreenId"] = "photos"
+    assert _save(test_client, stored).status_code == 200
+
+    assert _change(test_client, regionSizes=DRAG).status_code == 200
+
+    regions = stored["screens"][0]["layout"]["regions"]
+    regions[0]["size"], regions[1]["size"] = 40, 60
+    assert _stored(test_client) == stored
+
+
+def test_signed_in_drag_inside_a_split(test_client):
+    assert _save(test_client, _screens()).status_code == 200
+    drag = {"screenId": "home", "sizes": {"region-2-a": 25, "region-2-b": 75}}
+
+    assert _change(test_client, regionSizes=drag).status_code == 200
+
+    expected = _screens()
+    subs = expected["screens"][0]["layout"]["regions"][1]["split"]["regions"]
+    subs[0]["size"], subs[1]["size"] = 25, 75
+    assert _stored(test_client) == expected
+
+
+@pytest.mark.parametrize(
+    "drag",
+    [
+        {"screenId": "gone", "sizes": DRAG["sizes"]},
+        {"screenId": "home", "sizes": {"region-1": 40, "gone": 60}},
+        {"screenId": "home", "sizes": {"region-1": 40}},
+        {"screenId": "home", "sizes": {**DRAG["sizes"], "region-3": 10}},
+    ],
+)
+def test_signed_in_drag_on_other_regions_is_refused(test_client, drag):
+    assert _save(test_client, _screens()).status_code == 200
+    assert _change(test_client, regionSizes=drag).status_code == 409
+    assert _stored(test_client) == _screens()
+
+
+# ── households already over a limit ──────────────────────────────────────────
+
+
+def _store_directly(value) -> None:
+    """Store a value as an older release could have, past today's checks."""
+    from app.services.dashboard_screens import config_service
+
+    asyncio.run(config_service.set_value("dashboard_screens", value))
+
+
+def _many(count: int) -> dict:
+    page = _screens()["screens"][1]
+    pages = [{**copy.deepcopy(page), "id": f"page-{i}"} for i in range(count)]
+    return {"version": 2, "activeScreenId": "page-0", "screens": pages}
+
+
+def test_signed_out_switch_works_over_the_page_limit(signed_out):
+    stored = _many(52)
+    stored["screens"][3]["name"] = "n" * 201
+    _store_directly(stored)
+    switched = {**stored, "activeScreenId": "page-1"}
+
+    assert _save(signed_out, switched).status_code == 200
+    assert _stored(signed_out) == switched
+
+
+def test_admin_can_repair_pages_over_a_limit_step_by_step(test_client):
+    stored = _many(52)
+    stored["screens"][3]["name"] = "n" * 201
+    _store_directly(stored)
+
+    stored["screens"].pop()
+    assert _save(test_client, stored).status_code == 200
+    stored["screens"][0]["name"] = "Renamed"
+    assert _save(test_client, stored).status_code == 200
+    assert _stored(test_client) == stored
+
+
+def test_admin_cannot_go_further_over_a_limit(test_client):
+    assert _save(test_client, _many(50)).status_code == 200
+    assert _save(test_client, _many(51)).status_code == 422
+    _store_directly(_many(52))
+    assert _save(test_client, _many(53)).status_code == 422
+
+    named = _many(2)
+    named["screens"][0]["name"] = "n" * 200
+    assert _save(test_client, named).status_code == 200
+    named["screens"][0]["name"] = "n" * 201
+    response = _save(test_client, named)
+    assert response.status_code == 422
+    assert "200" in response.json()["detail"]
+
+
+# ── one refusal refuses the whole request ────────────────────────────────────
+
+
+def test_a_refused_holiday_region_leaves_the_pages(test_client):
+    assert _save(test_client, _screens()).status_code == 200
+    screens = _screens()
+    _rename(screens)
+
+    assert _save(test_client, screens, holidaysRegion="ZZ").status_code == 422
+    assert _stored(test_client) == _screens()
+
+
+# ── older or hand-made pages ─────────────────────────────────────────────────
+
+
+def _twins() -> dict:
+    stored = _screens()
+    regions = stored["screens"][0]["layout"]["regions"]
+    regions[1] = _region("region-1", "calendar", 30, view=dict(CALENDAR_VIEW))
+    return stored
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_the_first_of_two_regions_with_one_id_changes(signed_out, whole):
+    """The dashboard changes the first one too (setRegionView in layout.js)."""
+    _store_directly(_twins())
+    expected = _twins()
+    expected["screens"][0]["layout"]["regions"][0]["view"]["mode"] = "week"
+
+    if whole:
+        response = _save(signed_out, expected)
+    else:
+        response = _change(signed_out, regionView=_view_change({"mode": "week"}))
+
+    assert response.status_code == 200
+    assert _stored(signed_out) == expected
+
+
+def _null_page(s):
+    s["screens"].insert(0, None)
+
+
+def _null_region(s):
+    s["screens"][0]["layout"]["regions"].insert(0, None)
+
+
+def _null_sub_region(s):
+    s["screens"][0]["layout"]["regions"][1]["split"]["regions"].append(None)
+
+
+def _no_page_id(s):
+    del s["screens"][0]["id"]
+
+
+def _no_region_ids(s):
+    regions = s["screens"][0]["layout"]["regions"]
+    del regions[0]["id"]
+    for sub in regions[1]["split"]["regions"]:
+        del sub["id"]
+
+
+def _no_layout(s):
+    s["screens"][0]["layout"] = None
+
+
+def _no_pages(s):
+    s["screens"] = []
+
+
+def _broken_split(s):
+    s["screens"][0]["layout"]["regions"][1]["split"] = "x"
+
+
+@pytest.mark.parametrize("whole", [True, False])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        _null_page,
+        _null_region,
+        _null_sub_region,
+        _no_page_id,
+        _no_region_ids,
+        _no_layout,
+        _no_pages,
+        _broken_split,
+    ],
+)
+def test_view_change_on_malformed_stored_pages(signed_out, damage, whole):
+    """The screen gets usable pages, and its view change on them is saved."""
+    damaged = _screens()
+    damage(damaged)
+    _store_directly(damaged)
+
+    shown = _stored(signed_out)
+    page = shown["screens"][0]
+    region = page["layout"]["regions"][0]
+    assert page["id"] and region["id"] and region["kind"] == "calendar"
+    region["view"] = {**region.get("view", {}), "mode": "week"}
+
+    if whole:
+        response = _save(signed_out, shown)
+    else:
+        change = _view_change({"mode": "week"}, region["id"], page["id"])
+        response = _change(signed_out, regionView=change)
+
+    assert response.status_code == 200
+    assert _stored(signed_out) == shown
+
+
+def test_filled_in_region_ids_are_the_ones_the_dashboard_uses(signed_out):
+    damaged = _screens()
+    _no_region_ids(damaged)
+    _store_directly(damaged)
+    assert _stored(signed_out) == _screens()
+
+
+# ── the demo seed's pages ────────────────────────────────────────────────────
+
+
+def test_demo_pages_read_back_can_be_saved(test_client):
+    """What the docs tour does: read the pages, change them, send them back."""
+    from app.demo.seed import _demo_screens
+
+    pages = _demo_screens()
+    seeded = {"version": 2, "activeScreenId": pages[0]["id"], "screens": pages}
+    _store_directly(seeded)
+    screens = _stored(test_client)
+    assert screens == seeded
+
+    for page in screens["screens"]:
+        page["layout"]["direction"] = "column"
+    assert _save(test_client, screens).status_code == 200
+
+    test_client.cookies.clear()
+    screens["screens"][0]["layout"]["regions"][0]["view"] = {"mode": "month", "rolling": False}
+    assert _save(test_client, screens).status_code == 200
     assert _stored(test_client) == screens

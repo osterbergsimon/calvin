@@ -169,20 +169,35 @@ admin unless its route is on the short viewer-write list above, so new routes ar
 protected without anyone remembering to add them. Plugins cannot add routes.
 
 `POST /api/config` accepts these keys without admin, because the dashboard itself
-writes them: `dashboardScreens` (screen state only, see below), `regionsLocked`,
+writes them: `dashboardScreensChange` and `dashboardScreens` (screen state only, see
+below), `regionsLocked`,
 `themeMode`, `selectedTheme`, `darkModeStart`, `darkModeEnd`, `typeTheme`,
 `displaySettingsMigrated`. A request that mixes one of them with anything else
 (for example `gitBranch`) is rejected as a whole.
 
-From `dashboardScreens` a request without admin saves only what a screen changes
-while it is used: the page it shows, the active region of a page, and a region's
-view settings (such as month or week, or the card size). The pages themselves -
-names, regions, sizes, sources, clock bar - need admin. A request that changes
-only those is answered `401`; next to a page switch they are left out and the
-switch is saved.
+The dashboard sends `dashboardScreensChange`: only what was changed on it. Calvin
+applies it to the pages as they are stored, so a screen that has not loaded the
+newest pages cannot undo them. It holds one or more of:
 
-Pages an admin saves are checked: at most 50 pages, 8 regions in a row or split,
-splits 3 levels deep, and 256 KiB in total. Anything else is a `422`.
+| Field | Value | Without admin |
+|---|---|---|
+| `activeScreenId` | the page to show | saved |
+| `regionView` | `screenId`, `regionId` and the changed `view` settings (such as month or week, or the card size); `null` goes back to the default | saved |
+| `regionSizes` | `screenId` and the new `sizes` by region id, for a whole row or split | `401` |
+
+A change for a page or region that is no longer there is answered `409` and saves
+nothing. The key itself is never stored.
+
+`dashboardScreens` is the whole set of pages, as the page editor saves it. Without
+admin it saves only the screen state in it: the page shown, the active region of a
+page, and the regions' view settings. The pages themselves - names, regions, sizes,
+sources, clock bar - need admin. A request that changes only those is answered
+`401`; next to a page switch they are left out and the switch is saved.
+
+Pages an admin saves are checked: at most 50 pages, names of at most 200 letters,
+8 regions in a row or split, splits 3 levels deep, and 256 KiB in total. Anything
+else is a `422`. A household that already has more pages or a longer name can keep
+saving them, but not add to them.
 
 An unauthenticated admin request answers
 `401 {"detail":{"code":"admin_required"}}`. Before a password exists it answers
@@ -299,8 +314,8 @@ Rules:
 
 - Calvin is normally served over plain HTTP on the LAN; TLS remains a reverse
   proxy job.
-- Anyone on the LAN can still rearrange the dashboard, switch screens and change
-  the theme. That is deliberate: display state is writable without a password,
+- Anyone on the LAN can still switch pages, change a region's view settings and
+  change the theme. That is deliberate: display state is writable without a password,
   but code, secrets and backups are not.
 - One password, no usernames or multiple admins. API keys are the only other credential.
 - Installed plugins run in the server process, as before. An upload is first

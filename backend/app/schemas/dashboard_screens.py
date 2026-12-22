@@ -3,6 +3,8 @@
 It mirrors what ``normalizeDashboardScreens`` in ``frontend/src/utils/layout.js``
 saves. A field may be missing (the frontend fills in its default), but a field
 that is present must have a known name, type and range.
+
+:class:`DashboardScreensChange` is the small form: only what one screen changed.
 """
 
 from __future__ import annotations
@@ -18,14 +20,20 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     ValidationError,
+    model_validator,
 )
 
+# The page count and name length are checked where pages are saved
+# (app.services.dashboard_screens), because a household that is already over one
+# must still be able to use and repair its pages. MAX_PAGES is in layout.js too.
 MAX_PAGES = 50
+MAX_NAME_LENGTH = 200
 # MAX_TOP_REGIONS in layout.js; it holds for a split's regions too.
 MAX_REGIONS = 8
 MAX_SCREENS_BYTES = 256 * 1024
 
 _Id = Annotated[str, Field(max_length=200)]
+_Size = Annotated[StrictInt | StrictFloat, Field(ge=0, le=100, allow_inf_nan=False)]
 _Direction = Literal["row", "column"]
 
 
@@ -56,7 +64,7 @@ class _Region(_Strict):
     instanceIds: (
         Annotated[list[Annotated[str, Field(max_length=255)]], Field(max_length=200)] | None
     ) = None
-    size: Annotated[StrictInt | StrictFloat, Field(ge=0, le=100, allow_inf_nan=False)] | None = None
+    size: _Size | None = None
     view: RegionView | None = None
 
 
@@ -103,7 +111,8 @@ class _PageClockBar(_Strict):
 
 class _Page(_Strict):
     id: _Id
-    name: Annotated[str, Field(max_length=200)] | None = None
+    name: str | None = None
+    demo: StrictBool | None = None  # Marks a page of the demo seed (app.demo.seed)
     layout: _Layout
     activeRegionId: _Id | None = None
     clockBar: _PageClockBar | None = None
@@ -112,7 +121,36 @@ class _Page(_Strict):
 class DashboardScreens(_Strict):
     version: StrictInt | None = None
     activeScreenId: _Id | None = None
-    screens: list[_Page] = Field(max_length=MAX_PAGES)
+    screens: list[_Page]
+
+
+class RegionViewChange(_Strict):
+    """New view settings for one region; null goes back to the default."""
+
+    screenId: _Id
+    regionId: _Id
+    view: RegionView
+
+
+class RegionSizesChange(_Strict):
+    """New sizes, by region id, for every region of a row or split."""
+
+    screenId: _Id
+    sizes: dict[_Id, _Size] = Field(min_length=1, max_length=100)
+
+
+class DashboardScreensChange(_Strict):
+    """What the dashboard changed, applied to the pages as they are stored."""
+
+    activeScreenId: _Id | None = None
+    regionView: RegionViewChange | None = None
+    regionSizes: RegionSizesChange | None = None  # Needs admin
+
+    @model_validator(mode="after")
+    def _check_not_empty(self) -> DashboardScreensChange:
+        if self.activeScreenId is None and not self.regionView and not self.regionSizes:
+            raise ValueError("send activeScreenId, regionView or regionSizes")
+        return self
 
 
 def check_dashboard_screens(value: dict[str, Any]) -> dict[str, Any]:

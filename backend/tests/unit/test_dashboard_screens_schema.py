@@ -1,5 +1,8 @@
 """The checked shape and limits of ``dashboardScreens`` and its neighbours (calvin-nf9f)."""
 
+import json
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -78,11 +81,6 @@ def test_a_value_of_another_shape_is_refused(value):
     assert not _accepts(value)
 
 
-def test_page_count_limit():
-    assert _accepts(_screens(*[_page(f"p{i}") for i in range(50)]))
-    assert not _accepts(_screens(*[_page(f"p{i}") for i in range(51)]))
-
-
 def test_regions_per_container_limit():
     assert _accepts(_screens(_page(regions=[_region(f"r{i}") for i in range(8)])))
     assert not _accepts(_screens(_page(regions=[_region(f"r{i}") for i in range(9)])))
@@ -94,10 +92,39 @@ def test_split_depth_limit():
 
 
 def test_text_length_limits():
-    assert _accepts(_screens(_page(name="n" * 200)))
-    assert not _accepts(_screens(_page(name="n" * 201)))
     assert not _accepts(_screens(_page("i" * 201)))
     assert not _accepts(_screens(_page(regions=[_region(instanceIds=["s" * 256])])))
+
+
+def test_demo_seed_pages_are_accepted():
+    from app.demo.seed import _demo_screens
+
+    pages = _demo_screens()
+    assert all(page["demo"] is True for page in pages)
+    assert _accepts({"version": 2, "activeScreenId": pages[0]["id"], "screens": pages})
+    assert not _accepts(_screens(_page(demo="yes")))
+
+
+def test_built_in_page_is_accepted():
+    from app.services.dashboard_screens import default_dashboard_screens
+
+    assert _accepts(default_dashboard_screens())
+
+
+def _shipped_presets() -> dict:
+    path = Path(__file__).parents[1] / "fixtures" / "dashboard_presets.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("preset", ["single", "split_two", "split_three", "split_four"])
+def test_shipped_preset_is_accepted(preset):
+    """The pages the frontend makes from each preset; its test
+    frontend/tests/unit/utils/dashboardPresets.spec.js keeps the file current."""
+    presets = _shipped_presets()
+    assert len(presets) == 4
+    page = presets[preset]
+    assert page["layout"]["preset"] == preset
+    assert _accepts({"version": 2, "activeScreenId": page["id"], "screens": [page]})
 
 
 def test_total_size_limit():
