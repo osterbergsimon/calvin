@@ -219,6 +219,11 @@ instance_config_schema={
 `string`/`integer`/`number`/`boolean` drive value conversion in
 `normalize_config` (see [base.py](https://github.com/osterbergsimon/calvin/blob/develop/backend/app/plugins/base.py)).
 
+**Secrets**: give every key, token or password the `password` type. Well-known
+names such as `api_key` and `token` are treated as secret whatever their type,
+and Calvin logs a warning at load when a schema types one as anything else. See
+[Config field shape](PLUGIN_INTERFACE.md#config-field-shape).
+
 **UI components** (see [PluginFieldRenderer.vue](https://github.com/osterbergsimon/calvin/blob/develop/frontend/src/components/PluginFieldRenderer.vue)):
 `input`, `password`, `number`, `textarea`, `select` (with `options`),
 `select-scan` (options discovered via `scan_options`), `multi-select-scan`
