@@ -16,6 +16,9 @@ Share Target action ``/share/{token}/receive``):
   any handler runs, so the cap is the most a valid link can make it spool;
 * the share target refuses ``Sec-Fetch-Site: cross-site``.
 
+:class:`~app.security.body_gate.BodyGateMiddleware` runs after this one and
+counts the body as it streams.
+
 The resolved link is put on ``request.state.share_link`` for the handlers.
 
 A locked-out IP can still tell a valid token from an invalid one: a valid
@@ -114,14 +117,23 @@ def guest_ip(scope: Scope) -> str:
     )
 
 
-def _check_body(headers: Headers, cap: int) -> None:
+def declared_length(headers: Headers) -> int | None:
+    """The ``Content-Length``, or ``None`` without one; ``ValueError`` unless it is digits."""
     length = headers.get("content-length")
     if length is None:
-        raise GuestRefusal(411, "length_required", "Send the photos as a normal upload.")
+        return None
+    if not (length.isascii() and length.isdigit()):
+        raise ValueError("Bad Content-Length")
+    return int(length)
+
+
+def _check_body(headers: Headers, cap: int) -> None:
     try:
-        size = int(length)
+        size = declared_length(headers)
     except ValueError:
         raise GuestRefusal(400, "bad_request", "Send the photos as a normal upload.") from None
+    if size is None:
+        raise GuestRefusal(411, "length_required", "Send the photos as a normal upload.")
     if size > cap:
         raise GuestRefusal(
             413, "too_large", f"Too much at once. Send at most {cap // 2**20} MB at a time."

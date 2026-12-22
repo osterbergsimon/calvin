@@ -10,6 +10,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from loguru import logger
+from starlette.middleware import Middleware
 
 
 def apply_startup_admin_password() -> None:
@@ -81,9 +82,13 @@ def install_security(app: FastAPI) -> None:
         access_log.addFilter(ShareTokenRedactor())
     from app.api.routes.auth import router as auth_router
     from app.middleware.admin_no_store import AdminNoStoreMiddleware
+    from app.security.body_gate import BodyGateMiddleware
     from app.security.guest_gate import GuestGateMiddleware
     from app.security.host_origin import HostOriginMiddleware
 
+    # Appended, so it is the innermost middleware: its refusals keep the CORS and
+    # CSP headers, and the guest and Host/Origin checks run before it.
+    app.user_middleware.append(Middleware(BodyGateMiddleware))
     app.add_middleware(AdminNoStoreMiddleware)
     # Added before HostOriginMiddleware, so it runs inside the Host/Origin check
     # (the last added middleware is the outermost one).
