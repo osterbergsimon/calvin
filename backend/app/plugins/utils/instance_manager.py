@@ -14,8 +14,19 @@ from typing import Any
 from loguru import logger
 
 from app.models.db_models import PluginDB
-from app.plugins.manager import plugin_manager
+from app.plugins.manager import PluginCallTimeoutError, plugin_manager
 from app.plugins.registry import plugin_registry
+
+
+async def _apply_config(instance_id: str, config: dict[str, Any]) -> None:
+    """Configure the live instance. One that does not answer in time keeps the edit.
+
+    By then it usually holds the new config in memory, so the row must be saved too.
+    """
+    try:
+        await plugin_manager.apply_config(instance_id, config)
+    except PluginCallTimeoutError:
+        logger.opt(exception=True).warning("Error updating plugin {} config", instance_id)
 
 
 class InstanceManagerConfig:
@@ -344,24 +355,18 @@ async def handle_plugin_config_update_generic(
         # Update plugin in memory
         plugin = plugin_manager.get_plugin(db_instance.id)
         if plugin:
-            await plugin.configure(instance_config)
+            await _apply_config(db_instance.id, instance_config)
+            # A reinstall may have put a new object in its place meanwhile.
+            plugin = plugin_manager.get_plugin(db_instance.id) or plugin
 
             if final_enabled:
                 plugin.enable()
                 if not plugin.is_running():
-                    try:
-                        await plugin.initialize()
-                        plugin.start()
-                    except Exception:
-                        logger.exception("[{}] Error starting plugin", type_id)
+                    await plugin_manager.start_plugin(db_instance.id)
             else:
                 plugin.disable()
                 if plugin.is_running():
-                    try:
-                        plugin.stop()
-                        await plugin.cleanup()
-                    except Exception:
-                        logger.opt(exception=True).warning("[{}] Error stopping plugin", type_id)
+                    await plugin_manager.settle(db_instance.id)
 
             result = {
                 "instance_updated": True,
@@ -459,5 +464,10 @@ async def handle_plugin_config_update_generic(
                         await db_type.update()
 
         await _persist_update()
+
+        current = plugin_manager.get_plugin(db_instance.id)
+        if plugin and current and current is not plugin:
+            # Replaced by a reinstall before the row above was saved.
+            await _apply_config(db_instance.id, instance_config)
 
         return result
