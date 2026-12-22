@@ -135,3 +135,76 @@ def test_cli_show_rotate_finish(tmp_path, monkeypatch, capsys):
     assert first in capsys.readouterr().out  # listed as the previous key
     assert kiosk_signing._main(["finish-rotation"]) == 0
     assert kiosk_signing._main(["bogus"]) == 2
+
+
+# --- the key files survive failed writes, crashes and a root shell ----------
+
+
+def _disk_full(*_args, **_kwargs):
+    raise OSError(28, "No space left on device")
+
+
+def test_failed_first_write_leaves_no_key_file(tmp_path, monkeypatch):
+    path = tmp_path / "keys" / "k.key"
+    with monkeypatch.context() as m:
+        m.setattr(kiosk_signing.os, "write", _disk_full)
+        m.setattr(kiosk_signing.os, "fsync", _disk_full)
+        with pytest.raises(OSError):
+            kiosk_signing.load_or_create_update_key(path)
+    assert list(path.parent.iterdir()) == []
+    kiosk_signing.load_or_create_update_key(path)  # works once there is space
+
+
+@pytest.mark.parametrize("failing", ["write", "fsync", "replace"])
+def test_failed_rotate_keeps_the_good_key(tmp_path, monkeypatch, failing):
+    path = tmp_path / "k.key"
+    before = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(path))
+    with monkeypatch.context() as m:
+        m.setattr(kiosk_signing.os, failing, _disk_full)
+        with pytest.raises(OSError):
+            kiosk_signing.rotate(path)
+    assert kiosk_signing.public_key_hex(kiosk_signing.load_update_keys(path)[0]) == before
+    # Finishing at once is harmless, and a new rotation then works.
+    kiosk_signing.finish_rotation(path)
+    assert kiosk_signing.public_key_hex(kiosk_signing.load_update_keys(path)[0]) == before
+    after = kiosk_signing.rotate(path)
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(path)]
+    assert keys == [after, before]
+
+
+def test_interrupted_rotate_can_simply_be_run_again(tmp_path, monkeypatch):
+    path = tmp_path / "k.key"
+    before = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(path))
+    with monkeypatch.context() as m:
+        m.setattr(kiosk_signing.os, "replace", _disk_full)
+        with pytest.raises(OSError):
+            kiosk_signing.rotate(path)
+    after = kiosk_signing.rotate(path)
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(path)]
+    assert keys == [after, before]
+
+
+@pytest.mark.parametrize("current", [None, "", "abcd", "not hex"])
+def test_finish_rotation_refuses_without_a_usable_current_key(tmp_path, current):
+    path = tmp_path / "k.key"
+    kiosk_signing.load_or_create_update_key(path)
+    kiosk_signing.rotate(path)
+    previous = kiosk_signing.previous_key_path(path)
+    kept = previous.read_text()
+    path.unlink()
+    if current is not None:
+        path.write_text(current)
+    with pytest.raises(RuntimeError, match="previous key was kept"):
+        kiosk_signing.finish_rotation(path)
+    assert previous.read_text() == kept
+
+
+def test_rotate_as_root_gives_both_keys_the_old_keys_owner(tmp_path, monkeypatch):
+    path = tmp_path / "k.key"
+    kiosk_signing.load_or_create_update_key(path)
+    owner = (path.stat().st_uid, path.stat().st_gid)
+    calls = []
+    monkeypatch.setattr(kiosk_signing.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(kiosk_signing.os, "fchown", lambda fd, u, g: calls.append((u, g)))
+    kiosk_signing.rotate(path)
+    assert calls == [owner, owner]

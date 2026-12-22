@@ -18,6 +18,7 @@ import json
 import os
 import secrets
 import sys
+import tempfile
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
@@ -48,19 +49,57 @@ def _read_hex_key(path: Path, what: str) -> bytes:
     return key
 
 
-def _create_hex_key(path: Path) -> bytes | None:
-    """Write a new random 32-byte key (hex, 0600). None if the file already exists."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
     try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        return None
-    try:
-        hex_key = secrets.token_hex(32)
-        os.write(fd, hex_key.encode())
+        os.fsync(fd)
     finally:
         os.close(fd)
-    return bytes.fromhex(hex_key)
+
+
+def _write_temp_key(path: Path, key: bytes, owner_like: Path) -> Path:
+    """Write ``key`` (hex, 0600) and flush it to disk beside ``path``; returns the temp file.
+
+    Run as root (``docker exec``), the file gets the owner of ``owner_like``, so the
+    server can still read it when it runs as another user.
+    """
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "wb", buffering=0) as handle:
+            data = key.hex().encode()
+            if os.write(handle.fileno(), data) != len(data):
+                raise OSError(f"could not write all of {tmp}")
+            if os.geteuid() == 0:
+                owner = owner_like.stat()
+                os.fchown(handle.fileno(), owner.st_uid, owner.st_gid)
+            os.fsync(handle.fileno())
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return tmp
+
+
+def _create_hex_key(
+    path: Path, key: bytes | None = None, owner_like: Path | None = None
+) -> bytes | None:
+    """Create a 32-byte key file (random unless given). None if it already exists.
+
+    The file appears whole or not at all: it is linked into place once written.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        return None
+    key = key or secrets.token_bytes(32)
+    tmp = _write_temp_key(path, key, owner_like or path.parent)
+    try:
+        os.link(tmp, path)  # unlike a rename, never replaces a key made meanwhile
+    except FileExistsError:
+        return None
+    finally:
+        tmp.unlink(missing_ok=True)
+    _fsync_dir(path.parent)
+    return key
 
 
 def load_or_create_key(path: Path) -> bytes:
@@ -170,24 +209,49 @@ def rotate(path: Path) -> str:
 
     Returns the new public key. Refuses while an earlier rotation is still open,
     because a screen that pins the oldest key could then no longer follow.
+
+    The current key is copied before it is replaced, so ``path`` holds a usable
+    key at every moment. A run that stopped after the copy can be run again.
     """
     path = Path(path)
     previous = previous_key_path(path)
-    if previous.exists():
+    load_or_create_update_key(path)  # validates the current key (creates on a new server)
+    current = _read_hex_key(path, "kiosk update signing key")
+    if (
+        _create_hex_key(previous, current, owner_like=path) is None
+        and _read_hex_key(previous, "previous key") != current
+    ):
         raise RuntimeError(
             f"A rotation is already open ({previous} exists). Run finish-rotation "
             "once every screen has updated, then rotate again."
         )
-    load_or_create_update_key(path)  # validates the current key (creates on a new server)
-    os.replace(path, previous)
-    return public_key_hex(load_or_create_update_key(path))
+    seed = secrets.token_bytes(32)
+    tmp = _write_temp_key(path, seed, owner_like=path)
+    try:
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    _fsync_dir(path.parent)
+    return public_key_hex(Ed25519PrivateKey.from_private_bytes(seed))
 
 
 def finish_rotation(path: Path) -> bool:
-    """Delete the previous key. True if there was one."""
-    previous = previous_key_path(Path(path))
+    """Delete the previous key. True if there was one.
+
+    Refuses unless the current key can be read: the previous one may then be the
+    only key the screens still trust.
+    """
+    path = Path(path)
+    previous = previous_key_path(path)
     if not previous.exists():
         return False
+    try:
+        _read_hex_key(path, "kiosk update signing key")
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(
+            f"The current key cannot be used ({exc}), so the previous key was kept."
+        ) from exc
     previous.unlink()
     return True
 
@@ -207,14 +271,19 @@ def _main(argv: list[str]) -> int:
     if command == "rotate":
         try:
             new_public = rotate(path)
-        except RuntimeError as exc:
+        except (RuntimeError, OSError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
         print(f"New key fingerprint: {fingerprint(new_public)}")
         print("Update every screen once (Settings > Screens), then run finish-rotation.")
         return 0
     if command == "finish-rotation":
-        print("Previous key deleted." if finish_rotation(path) else "No rotation is open.")
+        try:
+            finished = finish_rotation(path)
+        except (RuntimeError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print("Previous key deleted." if finished else "No rotation is open.")
         return 0
     print("usage: python -m app.services.kiosk_signing [show|rotate|finish-rotation]")
     return 2
