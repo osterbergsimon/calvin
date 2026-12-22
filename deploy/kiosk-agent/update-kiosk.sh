@@ -47,6 +47,7 @@ BACKUP_DIR="${STATE_DIR}/agent-backup"
 VERSION_FILE="${STATE_DIR}/agent-version.json"
 STATE_FILE="${STATE_DIR}/agent-update-state.json"
 RECEIPT_FILE="${STATE_DIR}/agent-manifest.json"
+KEY_SEEN_FILE="${STATE_DIR}/server-key-saved"
 BASE="${CALVIN_BACKEND_URL%/}"
 
 log() { printf '[update-kiosk] %s\n' "$*"; }
@@ -63,9 +64,13 @@ print("-".join(h[i:i + 4] for i in range(0, 32, 4)))' "$1" 2>/dev/null || echo "
 }
 
 # The pinned key, or nothing when there is no pin file. A pin file that is
-# empty or unreadable yields "damaged", which never verifies.
+# empty or unreadable yields "damaged", which never verifies; so does a missing
+# one on a screen that has updated with a pin before (KEY_SEEN_FILE).
 read_pinned_key() {
-  [ -e "$SERVER_KEY_FILE" ] || return 0
+  if [ ! -e "$SERVER_KEY_FILE" ]; then
+    if [ -e "$KEY_SEEN_FILE" ]; then printf damaged; fi
+    return 0
+  fi
   local key
   key="$(tr -d '[:space:]' < "$SERVER_KEY_FILE" 2>/dev/null || true)"
   printf '%s' "${key:-damaged}"
@@ -77,7 +82,9 @@ save_pinned_key() {  # $1 = public key (64 hex)
   dir="$(dirname "$SERVER_KEY_FILE")"
   mkdir -p "$dir" || return 1
   tmp="$(mktemp "$dir/.server-key.XXXXXX")" || return 1
-  if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$SERVER_KEY_FILE"; then
+  if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && sync "$tmp" \
+    && mv -f "$tmp" "$SERVER_KEY_FILE"; then
+    sync "$dir" || true  # a power cut must not leave an empty or missing key
     return 0
   fi
   rm -f "$tmp"
@@ -175,7 +182,7 @@ def check_manifest():
     pinned = os.environ.get("CALVIN_PINNED_KEY", "")
     legacy = os.environ.get("CALVIN_LEGACY_HMAC_KEY", "")
     if pinned and not is_key(pinned):
-        fail("Update refused: the server key saved on this screen is damaged. "
+        fail("Update refused: the server key saved on this screen is damaged or missing. "
              "Run the install command on this screen again.")
     legacy_sig = m.pop("signature", None)
     legacy_alg = m.pop("sig_alg", None)
@@ -632,6 +639,7 @@ manifest="$("$CURL" -fsSL "$BASE/api/kiosks/agent/manifest")" || {
 check_manifest_signature "$manifest" || {
   write_state error verify "$SIG_REASON"
   log "$SIG_REASON"; exit 1; }
+: > "$KEY_SEEN_FILE" || log "could not write ${KEY_SEEN_FILE}"
 
 version="$(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(json.load(sys.stdin)["version"])')"
 ALL_NAMES=" $(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(" ".join(f["name"] for f in json.load(sys.stdin)["files"]))') "

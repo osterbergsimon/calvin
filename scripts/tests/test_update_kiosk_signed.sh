@@ -131,12 +131,41 @@ json.dump(m, open(p, "w"))
 PY
 expect_refused pinned-relabelled-signature "not signed by the Calvin server this screen trusts"
 
+# --- the refusal names the command that works, and fits what a screen can report (255) ---
+fresh; serve_signed --seed "$SEED_B"
+expect_refused refusal-names-command 'If the server was reinstalled or moved, run the install command here again, ending with: sudo bash -s -- --replace-key'
+python3 - "$CALVIN_AGENT_STATE_DIR/agent-update-state.json" <<'PY' || fail "refusal-names-command: too long"
+import json, sys
+sys.exit(len(json.load(open(sys.argv[1]))["message"]) > 255)
+PY
+
+# --- the saved key is flushed to disk before it takes its place, and its folder after ---
+cat > "$tmp/bin/sync" <<EOF
+#!/usr/bin/env bash
+[ -e "$PIN" ] && placed=yes || placed=no
+echo "\$1 placed=\$placed" >> "$tmp/sync.log"
+EOF
+chmod +x "$tmp/bin/sync"
+unpin; fresh; serve_signed --seed "$SEED_A"
+PATH="$tmp/bin:$PATH" bash "$SCRIPT" >"$tmp/out.log" 2>&1 || fail "pin-flushed: exited non-zero"
+grep -q "^$tmp/etc/\.server-key\..* placed=no$" "$tmp/sync.log" || fail "pin-flushed: file not flushed before the rename"
+grep -q "^$tmp/etc placed=yes$" "$tmp/sync.log" || fail "pin-flushed: folder not flushed after the rename"
+rm -f "$tmp/bin/sync"
+echo "PASS pin-flushed"
+
+# --- a pin file that has gone missing is not first use again ---
+unpin   # same state dir: this screen has updated with a saved key before
+serve_signed --seed "$SEED_B"; echo 'print("OLD")' > "$tmp/local/calvin_display_agent.py"
+expect_refused pin-missing "damaged or missing"
+[ ! -e "$PIN" ] || fail "pin-missing: a key was saved"
+pin "$KEY_A"
+
 # --- a damaged pin never falls back to first use ---
 fresh; serve_signed --seed "$SEED_A"
 pin "not-a-key"
-expect_refused pin-damaged "saved on this screen is damaged"
+expect_refused pin-damaged "saved on this screen is damaged or missing"
 : > "$PIN"
-expect_refused pin-empty "saved on this screen is damaged"
+expect_refused pin-empty "saved on this screen is damaged or missing"
 
 # --- the pin cannot be saved -> the run stops before installing ---
 unpin; fresh; serve_signed --seed "$SEED_A"
@@ -239,6 +268,12 @@ echo "PASS migrate-unkeyed-screen-pins-during-update"
 # From here the screen is strict: the next unsigned manifest is refused.
 fresh; serve_unsigned
 expect_refused migrate-then-strict "does not sign its updates"
+
+# --- a rotation is open when the old screen updates: it goes straight to the new key ---
+unpin; migrate_setup --seed "$SEED_B" --previous-seed "$SEED_A"
+bash "$tmp/local/update-kiosk.sh" >"$tmp/out.log" 2>&1 || { cat "$tmp/out.log"; fail "migrate-rotation: old updater failed"; }
+[ "$(cat "$PIN")" = "$KEY_B" ] || fail "migrate-rotation: did not save the new key"
+echo "PASS migrate-during-rotation-pins-new-key"
 
 # --- the screen holds the older shared key ---
 unpin; migrate_setup --hmac-key "$HMAC_KEY"

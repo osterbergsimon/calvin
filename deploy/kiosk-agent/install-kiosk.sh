@@ -8,8 +8,11 @@
 #
 # Kiosk updates are signed by the server. This installer pins the server's public
 # key on the Pi (the key is baked in below when the server serves this file),
-# prints its fingerprint so you can compare it with Settings > Screens > Add a
-# screen, and installs only what that key signed. See docs/setup/KIOSK_INSTALL.md.
+# prints its fingerprint and, with a terminal, waits so you can compare it with
+# Settings > Screens > Add a screen, and installs only what that key signed.
+# A different fingerprint is a reason to stop. In the piped form above the same
+# one is no proof: that form trusts this one download. The forms that check the
+# first install are in docs/setup/KIOSK_INSTALL.md.
 #
 # It downloads setup-kiosk.sh + setup-common.sh and the updater from the same
 # server (never from GitHub, so the kiosk always matches the server's version),
@@ -42,6 +45,7 @@ REBOOT_DELAY="${CALVIN_INSTALL_REBOOT_DELAY:-5}"
 KEY_FINGERPRINT='__KEY_FINGERPRINT__'
 case "$KEY_FINGERPRINT" in __*) KEY_FINGERPRINT="" ;; esac
 REPLACE_KEY=0
+UNATTENDED=0
 REBOOT=1
 DISPLAY_STACK=""  # empty = let setup-kiosk.sh decide (env / existing config / auto)
 work=""  # global: the EXIT trap runs after main() returns
@@ -67,6 +71,7 @@ Options:
                              kiosk in place; all stacks stay installed.
   --pair-code <CODE>         One-time code from Settings > Screens > Add a
                              screen. It pairs this screen once, for 30 minutes.
+  --unattended               Do not wait for an answer at the key's fingerprint
   --no-reboot                Do not reboot when done
   -h, --help                 Show this help
 EOF
@@ -97,11 +102,27 @@ save_pinned_key() {  # $1 = public key (64 hex)
     dir="$(dirname "$SERVER_KEY_FILE")"
     mkdir -p "$dir" || return 1
     tmp="$(mktemp "$dir/.server-key.XXXXXX")" || return 1
-    if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$SERVER_KEY_FILE"; then
+    if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && sync "$tmp" \
+        && mv -f "$tmp" "$SERVER_KEY_FILE"; then
+        sync "$dir" || true  # a power cut must not leave an empty or missing key
         return 0
     fi
     rm -f "$tmp"
     return 1
+}
+
+# Let a person compare the fingerprint before anything is installed. Asks on the
+# terminal itself, because under `curl | bash` stdin is this script. Without a
+# terminal (first-boot card, unattended install) there is nobody to ask: go on.
+confirm_fingerprint() {
+    [ "$UNATTENDED" = 0 ] || return 0
+    { exec 3<>/dev/tty; } 2>/dev/null || return 0
+    printf '%s\n%s' \
+        "[calvin-install] Does Settings > Screens > Add a screen show the same fingerprint?" \
+        "[calvin-install] Press Enter to go on, or Ctrl+C to stop if it is different: " >&3
+    local _answer
+    read -r _answer <&3 || { exec 3>&-; die "no answer; nothing was installed"; }
+    exec 3>&-
 }
 
 manifest_verdict() {  # $1 = manifest JSON, $2 = trusted key
@@ -194,7 +215,7 @@ def check_manifest():
     pinned = os.environ.get("CALVIN_PINNED_KEY", "")
     legacy = os.environ.get("CALVIN_LEGACY_HMAC_KEY", "")
     if pinned and not is_key(pinned):
-        fail("Update refused: the server key saved on this screen is damaged. "
+        fail("Update refused: the server key saved on this screen is damaged or missing. "
              "Run the install command on this screen again.")
     legacy_sig = m.pop("signature", None)
     legacy_alg = m.pop("sig_alg", None)
@@ -258,6 +279,7 @@ while [ "$#" -gt 0 ]; do
         --display-stack=*) DISPLAY_STACK="${1#*=}"; shift ;;
         --pair-code) need_value "$1" "$#"; PAIR_CODE="$2"; shift 2 ;;
         --pair-code=*) PAIR_CODE="${1#*=}"; shift ;;
+        --unattended) UNATTENDED=1; shift ;;
         --no-reboot) REBOOT=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown argument: $1" ;;
@@ -299,10 +321,12 @@ fi
     || die "this Calvin server did not give a valid update key; update the server first"
 fingerprint="$(key_fingerprint "$SERVER_KEY")"
 log "server key fingerprint: $fingerprint"
-log "  compare it with Settings > Screens > Add a screen on the server"
 if [ -n "$KEY_FINGERPRINT" ]; then
     [ "$(printf '%s' "$KEY_FINGERPRINT" | tr 'A-F' 'a-f')" = "$fingerprint" ] \
         || die "The server's key ($fingerprint) is not the one you gave ($KEY_FINGERPRINT). Nothing was installed."
+else
+    log "  if Settings > Screens > Add a screen on the server shows another one, stop here"
+    confirm_fingerprint
 fi
 
 manifest="$(curl -fsSL "$SERVER_URL/api/kiosks/agent/manifest")" \
@@ -324,8 +348,15 @@ elif [ -n "$pinned" ] && [ "$pinned" != "$SERVER_KEY" ]; then
         die "This screen already trusts another Calvin server key ($(key_fingerprint "$pinned")). To move it to this server, run the command again with --replace-key (piped: ... | sudo bash -s -- --replace-key). Nothing was installed."
     fi
 fi
-verdict="$(manifest_verdict "$manifest" "$trusted")" \
-    || die "${verdict:-The signature check could not run.} Nothing was installed."
+if ! verdict="$(manifest_verdict "$manifest" "$trusted")"; then
+    case "$verdict" in
+        # The updater's advice (--replace-key) is for a saved key; here the key came
+        # with this command, so only a fresh command helps.
+        *"not signed by the Calvin server this screen trusts"*)
+            verdict="The server's update list is not signed by the key above. Copy the command from Settings > Screens > Add a screen again and run that." ;;
+    esac
+    die "${verdict:-The signature check could not run.} Nothing was installed."
+fi
 case "$verdict" in
     "ok "*|"pin "*) ;;
     *) die "the signature check gave no answer; nothing was installed" ;;
@@ -378,6 +409,7 @@ local setup_args=(--backend-url "$SERVER_URL")
 [ -n "$PAIR_CODE" ] && setup_args+=(--pair-code "$PAIR_CODE")
 (cd "$work" && bash ./setup-kiosk.sh "${setup_args[@]}") </dev/null
 
+log "this Pi trusts the server key with fingerprint $(key_fingerprint "${verdict#* }")"
 if [ "$REBOOT" = 1 ]; then
     log "done; rebooting into the kiosk in ${REBOOT_DELAY}s (Ctrl-C to cancel)"
     sleep "$REBOOT_DELAY"

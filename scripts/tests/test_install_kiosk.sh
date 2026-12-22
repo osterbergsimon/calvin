@@ -4,6 +4,12 @@
 # scripts and the updater from the server, pins the server's key, verifies the
 # signed manifest with it, runs setup-kiosk.sh with the server URL, and reboots.
 set -euo pipefail
+# No controlling terminal, whoever runs this: the installer asks a question when it
+# has one, and only the pty cases below give it one.
+if [ -z "${CALVIN_TEST_NO_TTY:-}" ]; then
+  export CALVIN_TEST_NO_TTY=1
+  exec setsid -w bash "$0" "$@"
+fi
 here="$(cd "$(dirname "$0")" && pwd)"
 INSTALLER="$here/../../deploy/kiosk-agent/install-kiosk.sh"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -113,6 +119,61 @@ grep -q '^http://tower.local:8000/api/kiosks/installer/setup-common.sh$' "$tmp/c
 grep -qw 'reboot' "$tmp/systemctl.log" || { echo "FAIL: no reboot"; exit 1; }
 echo "PASS install-pins-key-runs-setup-and-reboots"
 
+# The fingerprint is repeated at the end, after the package output.
+tail -n 3 "$tmp/out.log" | grep -q "$FP_A" || { echo "FAIL: fingerprint not among the last lines"; exit 1; }
+echo "PASS install-repeats-fingerprint"
+
+# --- 1a. With a terminal the installer waits at the fingerprint, also when piped. ---
+# with-terminal.py KEY COMMAND: runs COMMAND with a terminal, sends KEY at the question
+# (enter, ctrl-c, none) and prints the output; exits 97 if it hangs.
+cat > "$tmp/with-terminal.py" <<'PY'
+import os, pty, select, sys, time
+key = {"enter": b"\n", "ctrl-c": b"\x03", "none": None}[sys.argv[1]]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", sys.argv[2]])
+out, sent, end = b"", False, time.time() + 20
+while True:
+    if time.time() > end:
+        os.kill(pid, 9)
+        sys.stdout.write(out.decode())
+        sys.exit(97)
+    if select.select([fd], [], [], 0.2)[0]:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            data = b""
+        if not data:
+            break
+        out += data
+    if key and not sent and b"Press Enter" in out:
+        sent = True
+        time.sleep(0.5)
+        assert not os.path.exists(os.environ["RUN_LOG"]), "went on before the answer"
+        os.write(fd, key)
+sys.stdout.write(out.decode())
+sys.exit(0 if os.waitpid(pid, 0)[1] == 0 else 1)
+PY
+PIPED="cat '$tmp/served.sh' | bash -s -- --no-reboot"
+reset
+python3 "$tmp/with-terminal.py" enter "$PIPED" > "$tmp/out.log" || { cat "$tmp/out.log"; echo "FAIL: Enter did not go on"; exit 1; }
+grep -q "Press Enter to go on, or Ctrl+C to stop" "$tmp/out.log" || { echo "FAIL: the installer did not ask"; exit 1; }
+grep -q SETUP "$RUN_LOG" || { echo "FAIL: setup did not run after Enter"; exit 1; }
+echo "PASS install-terminal-waits-for-enter"
+reset
+if python3 "$tmp/with-terminal.py" ctrl-c "$PIPED" > "$tmp/out.log"; then echo "FAIL: Ctrl+C did not stop the install"; exit 1; fi
+grep -q "Press Enter to go on" "$tmp/out.log" || { echo "FAIL: the installer did not ask"; exit 1; }
+{ [ ! -f "$RUN_LOG" ] && [ ! -e "$PIN" ]; } || { echo "FAIL: something was installed after Ctrl+C"; exit 1; }
+grep -q 'agent/manifest' "$tmp/curl.log" 2>/dev/null && { echo "FAIL: went on after Ctrl+C"; exit 1; }
+echo "PASS install-terminal-ctrl-c-stops"
+# Nothing to compare by hand: the fingerprint was given, or nobody is there.
+for args in "--key-fingerprint $FP_A" --unattended; do
+  reset
+  python3 "$tmp/with-terminal.py" none "$PIPED $args" > "$tmp/out.log" || { cat "$tmp/out.log"; echo "FAIL: waited despite $args"; exit 1; }
+  grep -q SETUP "$RUN_LOG" || { echo "FAIL: setup did not run with $args"; exit 1; }
+done
+echo "PASS install-terminal-no-question-when-checked-or-unattended"
+
 # --- 1b. Piped like `curl | sudo bash`: children cannot eat the script from stdin
 #     (guarded twice: the main() wrapper and setup-kiosk.sh </dev/null). ---
 reset
@@ -131,6 +192,20 @@ echo "PASS install-truncated-runs-nothing"
 if err="$(bash "$tmp/served.sh" --backend-url 2>&1)"; then echo "FAIL: missing value accepted"; exit 1; fi
 echo "$err" | grep -q 'needs a value' || { echo "FAIL: unclear error: $err"; exit 1; }
 echo "PASS install-missing-value"
+
+# --- 1e. The saved key is flushed to disk before it takes its place. ---
+cat > "$tmp/bin/sync" <<EOF
+#!/usr/bin/env bash
+[ -e "$PIN" ] && placed=yes || placed=no
+echo "\$1 placed=\$placed" >> "$tmp/sync.log"
+EOF
+chmod +x "$tmp/bin/sync"
+reset
+bash "$tmp/served.sh" --no-reboot >/dev/null
+grep -q "^$tmp/etc/\.server-key\..* placed=no$" "$tmp/sync.log" || { echo "FAIL: key file not flushed before the rename"; exit 1; }
+grep -q "^$tmp/etc placed=yes$" "$tmp/sync.log" || { echo "FAIL: key folder not flushed"; exit 1; }
+rm -f "$tmp/bin/sync"
+echo "PASS install-flushes-key"
 
 # --- 2. --no-reboot skips the reboot. ---
 reset
@@ -202,7 +277,9 @@ write_manifest "$tmp/manifest-otherkey.json" "$SEED_B"
 reset
 if err="$(MOCK_MANIFEST="$tmp/manifest-otherkey.json" bash "$tmp/served.sh" --no-reboot 2>&1)"; then
     echo "FAIL: manifest signed by another key accepted"; exit 1; fi
-echo "$err" | grep -q 'not signed by the Calvin server' || { echo "FAIL: unclear error: $err"; exit 1; }
+echo "$err" | grep -q "not signed by the key above" || { echo "FAIL: unclear error: $err"; exit 1; }
+# --replace-key would not help here, so the message must not name it.
+echo "$err" | grep -q -- '--replace-key' && { echo "FAIL: names a command that does not work: $err"; exit 1; }
 [ ! -f "$RUN_LOG" ] || { echo "FAIL: setup ran"; exit 1; }
 [ ! -e "$PIN" ] || { echo "FAIL: a key was pinned"; exit 1; }
 echo "PASS install-rejects-other-key"
