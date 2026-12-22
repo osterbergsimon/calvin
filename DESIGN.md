@@ -172,14 +172,19 @@ a clock bar gets no weights: it is a statusbar layout.
   band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
   at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
-- Phone week view (`CalendarView`, `.agenda-view` under the phone rule): seven columns leave a chip about
-  35–45px of text, so day cells drop their side padding (the date keeps 3px), chips keep 1px inside their
-  2px border, a continuation's arrow is inline so the title wraps after it, and the band inside a chip's
-  focus or selection ring is 1px so it stays off the text. Words break only between
-  words; one wider than its column breaks across lines instead of ending in an ellipsis, because the column
-  has height to spare and the whole title stays readable. No automatic hyphens: it may split words that
-  would fit on the next line, and event titles need not be in the document's language. Gallery:
-  `/ui-gallery.html?section=week-chips` (`?size=wall` for 800×480).
+- Week view on a phone with narrow columns (`CalendarView`, `.agenda-view` under the phone rule, day cells
+  up to 4.5rem): seven columns leave a chip about 35–45px of text, so the column gap and the day cells' side
+  padding go (the date keeps 3px), a chip's text starts 3px in on every side (1px of padding inside a 2px
+  border, 2px inside a 1px endcap), a continuation's arrow is inline so the title wraps after it, and the band
+  inside a chip's focus or selection ring is 1px, so a focused or a selected chip's marks end where its text
+  begins. Two cases still cover the outer 1px of the text box: focused and selected together (ring, band and
+  selection line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the
+  border). Wider columns (a phone on its side, a small browser window) keep the usual spacing. Words break
+  only between words; one wider than its column breaks across lines instead of ending in an ellipsis,
+  because the column has height to spare and a first-day chip's whole title stays readable (a continuation
+  chip's title is cut short). No automatic hyphens: it may split words that would fit on the next line, and
+  event titles need not be in the document's language. Gallery: `/ui-gallery.html?section=week-chips`
+  (`?size=wall` for 800×480).
 - Event chip motion: with effects `full` a chip eases every property except border width and padding. Those
   offset each other at rest and on focus but not in between, so easing them rewrapped titles mid-transition
   and the day list lost its scroll offset.
@@ -257,8 +262,8 @@ a clock bar gets no weights: it is a statusbar layout.
   ring: the list keeps 2px of bottom slack because whole-pixel scroll offsets cannot reach a
   fractional content edge. Only keyboard or remote focus (`:focus-visible`) scrolls the list; a tap or
   click leaves it where it is, since touch cannot scroll a clipped list back. The list is
-  corrected again when a chip's transition ends: with effects full a long title can rewrap mid-transition
-  and move the scroll offset. The header picks segments or a pill for the view selector from its own
+  corrected again when a chip's transition ends: with effects full its margins are still
+  easing when the focus scroll runs. The header picks segments or a pill for the view selector from its own
   width, measured at mount so the first paint is final; the header is not in the gallery (unit specs and
   `calendar-header-first-paint.spec.js` cover it).
 
@@ -770,3 +775,5 @@ specs mock every API route.
 - 2026-12-22 — CLV-594 (calvin-b898): the phone week view gives its side padding to the chip text so common
   words stay whole; an over-long word breaks rather than being cut.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.
+- 2026-12-22 — CLV-594 (calvin-b898) review: a chip's text starts 3px in on every side in narrow week
+  columns, endcap sides included, and the narrow spacing applies only to columns up to 4.5rem.

@@ -3,6 +3,10 @@
  * screen ("Scho ol holid ay"). A word breaks only when it is wider than its
  * column; the common words below have room. Real week view, fixed data
  * (the week-chips gallery page).
+ *
+ * This proves IBM Plex Sans only, the font the gallery sets. On the dashboard
+ * the chips take the system font stack, which differs from device to device,
+ * so a word listed here may still break on a phone.
  */
 
 import { expect, test } from "@playwright/test";

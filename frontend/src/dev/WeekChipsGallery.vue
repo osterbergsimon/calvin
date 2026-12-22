@@ -59,8 +59,8 @@ const timed = (offset, title, hour) => ({
   source: "gallery",
 });
 const EVENTS = [
-  // Two days: its second day is a continuation chip with an arrow.
-  { ...allDay(1, "Sportlov holiday", "#8a3a2b"), end: `${iso(2)}T23:59:59.999999Z` },
+  // Three days: a first, a middle and a last chip; the last two are continuations.
+  { ...allDay(1, "Sportlov holiday", "#8a3a2b"), end: `${iso(3)}T23:59:59.999999Z` },
   allDay(0, "School holiday", "#26844e"),
   timed(0, "Dentist appointment", 9),
   allDay(1, "Skollov", "#26844e"),
@@ -113,6 +113,8 @@ onMounted(() => {
 
 <style scoped>
 .week-chips-gallery {
+  /* The wall frame is shorter than the window; the page behind never shows. */
+  min-height: 100vh;
   background: var(--bg-0);
   color: var(--ink);
   font-family: var(--font-ui);

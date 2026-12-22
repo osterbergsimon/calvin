@@ -139,7 +139,8 @@ const handleFocus = () => {
     padding;
 }
 
-/* Multi-day events get special styling via event-start, event-end, event-middle classes */
+/* Multi-day events get special styling via event-start, event-end, event-middle classes.
+   Their 1px endcap sides take --chip-pad-cap where a view sets it (the narrow week view). */
 
 .event-item.event-start {
   border-top-left-radius: var(--radius-inset);
@@ -152,6 +153,7 @@ const handleFocus = () => {
   border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
+  padding-right: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-item.event-end {
@@ -165,6 +167,7 @@ const handleFocus = () => {
   border-left: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
+  padding-left: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-item.event-middle {
@@ -177,6 +180,8 @@ const handleFocus = () => {
   border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margins don't cause cell expansion */
   position: relative;
+  padding-left: var(--chip-pad-cap, var(--chip-pad-inline));
+  padding-right: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-continuation {
@@ -256,18 +261,18 @@ const handleFocus = () => {
 .event-item.event-start:focus,
 .event-item.event-start.focused,
 .event-item.event-start.selected {
-  padding-right: calc(var(--chip-pad-inline) - 1px);
+  padding-right: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 .event-item.event-end:focus,
 .event-item.event-end.focused,
 .event-item.event-end.selected {
-  padding-left: calc(var(--chip-pad-inline) - 1px);
+  padding-left: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 .event-item.event-middle:focus,
 .event-item.event-middle.focused,
 .event-item.event-middle.selected {
-  padding-left: calc(var(--chip-pad-inline) - 1px);
-  padding-right: calc(var(--chip-pad-inline) - 1px);
+  padding-left: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
+  padding-right: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 
 /* The selection ring sits inside the chip too, for the same reason: a 2px
