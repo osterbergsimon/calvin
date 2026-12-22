@@ -148,7 +148,10 @@
               <template #action><Button size="sm">Change</Button></template>
               <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk']" />
             </Card>
-            <SettingsSection :title="`${corners.label} section`">
+            <SettingsSection
+              :id="`gallery-shape-${corners.id}`"
+              :title="`${corners.label} section`"
+            >
               <div class="ui-gallery__shape-controls">
                 <NumberStepper
                   :model-value="3"
@@ -207,8 +210,10 @@
           >
             <template #description>
               <InlineNote v-if="row.note">{{ row.note }}</InlineNote>
+              <!-- A screen's page says where the value comes from; Default's does not. -->
+              <ScopeLine v-if="row.scope" />
             </template>
-            <SegmentedControl
+            <SelectPill
               :model-value="row.value"
               :options="galleryFontOptions"
               :aria-label="`Font, ${row.key}`"
@@ -951,6 +956,7 @@ import Menu from "../components/ui/Menu.vue";
 import Popover from "../components/ui/Popover.vue";
 import ProgressBar from "../components/ui/ProgressBar.vue";
 import ScopeLine from "../components/ui/ScopeLine.vue";
+import SelectPill from "../components/ui/SelectPill.vue";
 import SegmentedControl from "../components/ui/SegmentedControl.vue";
 import SettingGroup from "../components/ui/SettingGroup.vue";
 import Tabs from "../components/ui/Tabs.vue";
@@ -1031,6 +1037,7 @@ const galleryFontRows = [
   },
   {
     key: "screen-follows-default",
+    scope: true,
     value: "instrument",
     note: themeFontNote({ theme: galleryFontTheme, scope: "screen", overridden: false }),
   },

@@ -434,7 +434,10 @@ function instanceConfigFromForm() {
   for (const [key, schema] of schemaEntries) {
     if (key === "display_order") continue;
     const value = configValueOrDefault(formData.value[key], schema);
-    if (value !== undefined && value !== null) {
+    if (value === "" && editingInstance.value?.has_value?.[key]) {
+      // A saved secret left blank: "" keeps it, a typed default would replace it.
+      config[key] = "";
+    } else if (value !== undefined && value !== null) {
       if (schema.type === "string" && typeof value === "string") {
         config[key] = value.trim();
       } else if (schema.type === "integer" || schema.type === "number") {

@@ -441,6 +441,28 @@ class PluginMetadata(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def warn_undeclared_secrets(self) -> "PluginMetadata":
+        """Warn (do not fail) on a well-known secret name without the password type.
+
+        The host treats such a key as secret anyway; the warning tells the
+        author to declare it. Imported lazily: ``app.plugins.utils`` imports the
+        loader, which imports this module.
+        """
+        from app.plugins.utils.secrets import undeclared_secret_keys
+
+        for schema_name in ("common_config_schema", "instance_config_schema"):
+            for key in undeclared_secret_keys(getattr(self, schema_name)):
+                logger.warning(
+                    "Plugin {!r}: {}[{!r}] has a well-known secret name but is not a "
+                    "password field. Calvin treats it as secret; declare it with "
+                    "type 'password'.",
+                    self.type_id,
+                    schema_name,
+                    key,
+                )
+        return self
+
+    @model_validator(mode="after")
     def validate_instance_identity(self) -> "PluginMetadata":
         """Every instance_identity entry must be a real config key.
 

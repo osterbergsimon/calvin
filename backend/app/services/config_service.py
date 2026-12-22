@@ -7,6 +7,11 @@ from app.models.db_models import ConfigDB
 from app.utils.db_retry import retry_on_db_locked
 
 
+def is_plugin_type_config_key(key: str) -> bool:
+    """True for a ``plugin_{type_id}_config`` row: a plugin type's saved settings."""
+    return key.startswith("plugin_") and key.endswith("_config")
+
+
 async def _execute_upsert(key: str, value: str | None, value_type: str) -> None:
     """Write one config row with a single atomic upsert statement.
 

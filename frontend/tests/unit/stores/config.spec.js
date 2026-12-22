@@ -804,4 +804,21 @@ describe("config store — per-screen control visibility", () => {
       expect(api.get).toHaveBeenCalledTimes(2);
     });
   });
+
+  it("keeps the offline config without presence keys", async () => {
+    api.get.mockResolvedValue({
+      data: {
+        orientation: "portrait",
+        screenHold: { power: "off" },
+        screenNow: { power: "off" },
+        displayCheck: { runId: "r1" },
+      },
+    });
+    const store = useConfigStore();
+
+    await store.fetchConfig();
+
+    const key = Object.keys(localStorage).find(k => k.startsWith("calvin_cache_config_"));
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({ orientation: "portrait" });
+  });
 });
