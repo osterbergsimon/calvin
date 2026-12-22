@@ -1,7 +1,9 @@
 """Only the screen itself and admin see a gated screen's presence (calvin-0xns, Task 5)."""
 
 import asyncio
+import re
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +21,14 @@ CONFIG_URL = f"/api/kiosks/{KIOSK}/config"
 LIST_URL = "/api/kiosks"
 OVERRIDES_URL = f"/api/kiosks/{KIOSK}/overrides"
 POWER_URL = f"/api/kiosks/{KIOSK}/screen-power"
+OFFLINE_COPY_JS = Path(__file__).resolve().parents[3] / "frontend/src/utils/offlineCopy.js"
+
+
+def _js_list(name: str) -> set[str]:
+    source = OFFLINE_COPY_JS.read_text(encoding="utf-8")
+    match = re.search(rf"const {name} = Object\.freeze\(\[(.*?)\]\)", source, re.DOTALL)
+    assert match, f"{name} not found in {OFFLINE_COPY_JS.name}"
+    return set(re.findall(r'"([^"]+)"', match.group(1)))
 
 
 def _run(coro):
@@ -222,6 +232,24 @@ def test_list_and_overrides_hide_presence_per_row(test_client: TestClient, mode,
     # A layer write strips the legacy Screen now, so it is gone for everyone.
     assert "screenNow" not in patched_layer and "screen_now" not in patched_layer
     assert (answer.get("presenceHidden") is True) is (not visible)
+
+
+@pytest.mark.integration
+def test_the_offline_kiosk_copy_uses_only_signed_out_fields(test_client: TestClient):
+    _set_mode("optional")
+    _register_unpaired()
+    _pair()
+    _hold()
+    _legacy_screen_now()
+    test_client.cookies.clear()
+
+    row = next(k for k in test_client.get(LIST_URL).json()["kiosks"] if k["id"] == KIOSK)
+
+    assert _js_list("KIOSK_COPY_FIELDS") <= set(row)
+
+
+def test_the_offline_config_copy_drops_every_presence_key():
+    assert _js_list("CONFIG_PRESENCE_KEYS") == set(PRESENCE_KEYS)
 
 
 @pytest.mark.integration
