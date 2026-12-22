@@ -385,7 +385,6 @@ async def enforce_route_policy(request: Request, response: Response) -> None:
     key = _authenticate_bearer(request)
     if key is not None:
         request.state.api_key = key
-        rank = key_rank(key)
         route_id = (method, path)
         if route_id in permission_routes(key):
             return
@@ -395,10 +394,10 @@ async def enforce_route_policy(request: Request, response: Response) -> None:
         if route_id in PUBLIC_WRITES:
             pass
         elif route_id in HOST_ROUTES:
-            if rank < SCOPE_RANK["host"]:
+            if not is_admin(request) or key_rank(key) < SCOPE_RANK["host"]:
                 raise _insufficient_scope("host")
         elif method in UNSAFE_METHODS:
-            if rank < SCOPE_RANK["admin"]:
+            if not is_admin(request):
                 raise _insufficient_scope("admin")
         elif method in ("GET", "HEAD") and path in ADMIN_READS:
             if not is_admin(request):

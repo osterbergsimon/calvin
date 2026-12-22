@@ -122,9 +122,13 @@ describe("auth store", () => {
         keys: async () => [...names],
         delete: async name => names.delete(name),
       });
+      localStorage.clear();
     });
 
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
 
     const cleared = () =>
       vi.waitFor(() => expect([...names]).toEqual(["calvin-shell-v2-b1", "other-app"]));
@@ -165,6 +169,80 @@ describe("auth store", () => {
       api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
       await auth.fetchStatus();
       await cleared();
+    });
+
+    const reopenPage = () => {
+      setActivePinia(createPinia());
+      return useAuthStore();
+    };
+    const untouched = async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.size).toBe(4);
+    };
+    const adminRequired = url => httpError(401, { code: "admin_required" }, { url });
+
+    it.each(["/share/links", "/auth/password"])(
+      "are cleared by an admin_required 401 from %s",
+      async url => {
+        signedIn().handleUnauthorized(adminRequired(url));
+        await cleared();
+      }
+    );
+
+    it("are cleared by an admin_required 401 on a page that has not read the status", async () => {
+      signedIn();
+      reopenPage().handleUnauthorized(adminRequired("/share/links"));
+      await cleared();
+    });
+
+    it("are cleared once by the first status read after the session ended with the page closed", async () => {
+      signedIn();
+      const auth = reopenPage();
+      await untouched();
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+      await auth.fetchStatus();
+      await cleared();
+
+      names.add("calvin-api-v2-b1");
+      reopenPage().applyStatus({ configured: true, authenticated: false });
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.has("calvin-api-v2-b1")).toBe(true);
+    });
+
+    it("are cleared after a sign-in in place of a session this page had not seen end", async () => {
+      const auth = signedIn();
+      // Another tab signed out, which removes the shared flag.
+      localStorage.clear();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: true } });
+      await auth.login("correct horse");
+      reopenPage().applyStatus({ configured: true, authenticated: false });
+      await cleared();
+    });
+
+    it("stay when a later page can't read the status, and while it is still signed in", async () => {
+      signedIn();
+      const auth = reopenPage();
+      api.get.mockRejectedValueOnce(new Error("offline"));
+      await auth.fetchStatus();
+      auth.applyStatus({ configured: true, authenticated: true });
+      await untouched();
+    });
+
+    it("stay when a 401 answers a browser that never signed in, or is a form error", async () => {
+      useAuthStore().handleUnauthorized(adminRequired("/system/reboot"));
+      signedIn().handleUnauthorized(httpError(401, { code: "bad_password" }));
+      await untouched();
+    });
+
+    it("are cleared on this page's own sign-out when the browser refuses local storage", async () => {
+      const denied = () => {
+        throw new Error("denied");
+      };
+      vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
+      signedIn().noteSessionEnded();
+      await cleared();
+      vi.unstubAllGlobals();
     });
 
     it("stay for a browser that never signed in, and while signed in", async () => {

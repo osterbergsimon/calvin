@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import api from "@/services/api";
-import { clearApiCache } from "@/utils/apiCache";
+import { clearApiCache, rememberSignedIn, wasSignedIn } from "@/utils/apiCache";
 import { logError } from "@/utils/logger";
 import { getKioskId, isKioskDisplay } from "@/utils/kioskId";
 import { useNotificationsStore } from "./notifications";
@@ -157,16 +157,30 @@ export const useAuthStore = defineStore("auth", () => {
   // The rail message for a cookie the browser did not keep: one at a time.
   let cookieLossId = null;
 
-  // However the session ends, the answers stored during it go too. Every path sets
-  // `authenticated`, so a new one is covered without calling this itself.
+  // The answers stored during a session go when this page learns that it ended:
+  // `authenticated` turns false (every sign-out path sets it), a status read says
+  // signed out after an earlier page was signed in, or an admin route answers
+  // admin_required. A session that ends while no page is open is noticed by the
+  // next page's first status read, not before.
   let cacheCleared = Promise.resolve();
+  function noteSignedOut() {
+    rememberSignedIn(false);
+    cacheCleared = clearApiCache();
+  }
   watch(
     authenticated,
     (now, before) => {
-      if (before && !now) cacheCleared = clearApiCache();
+      if (before && !now) noteSignedOut();
     },
     { flush: "sync" }
   );
+
+  /** The server said whether this browser has a session. */
+  function applySession(signedIn) {
+    authenticated.value = signedIn;
+    if (signedIn) rememberSignedIn(true);
+    else if (wasSignedIn()) noteSignedOut();
+  }
 
   const checking = computed(() => status.value === "checking");
 
@@ -178,7 +192,7 @@ export const useAuthStore = defineStore("auth", () => {
 
   function applyStatus(data) {
     configured.value = Boolean(data?.configured);
-    authenticated.value = Boolean(data?.authenticated);
+    applySession(Boolean(data?.authenticated));
     sessionKind.value = authenticated.value ? (data?.session ?? null) : null;
     idleSeconds.value = authenticated.value ? (data?.idleSeconds ?? null) : null;
     if (authenticated.value) signedOutReason.value = null;
@@ -230,7 +244,7 @@ export const useAuthStore = defineStore("auth", () => {
     signedOutReason.value = null;
 
     if (read?.authenticated === false) {
-      authenticated.value = false;
+      applySession(false);
       sessionKind.value = null;
       idleSeconds.value = null;
       status.value = "locked";
@@ -252,7 +266,7 @@ export const useAuthStore = defineStore("auth", () => {
       sessionKind.value = session.session;
       idleSeconds.value = session.idleSeconds ?? null;
     }
-    authenticated.value = true;
+    applySession(true);
     status.value = "authenticated";
     // The cookie is kept after all: the earlier warning is no longer true.
     dismissCookieLoss();
@@ -385,6 +399,12 @@ export const useAuthStore = defineStore("auth", () => {
 
     const code = authErrorCode(error);
     if (code !== "admin_required" && code !== "setup_required") return false;
+
+    // The session is over, whichever route said so. `authenticated` stays as it is:
+    // a status read settles that. A browser that never signed in keeps its copies.
+    if (code === "admin_required" && (authenticated.value || wasSignedIn())) {
+      cacheCleared = clearApiCache();
+    }
 
     const url = String(error?.config?.url || "");
     // /api/auth/* 401s are form errors (setup, login, password) — §2 handles them.
