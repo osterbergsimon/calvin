@@ -24,25 +24,22 @@ You need a reachable Calvin server. Check from any machine on the LAN with
 `curl http://<server>:8000/api/health`. Use a stable hostname or IP for the server,
 such as a DHCP reservation or `tower.local`.
 
-## Step 0: get the signing key from the server (recommended)
+## Step 0: note the server key's fingerprint
 
-The server signs the kiosk software it serves. When you give the Pi the server's key,
-the Pi rejects anything another device on your network might try to slip in. That
-covers the setup scripts, the kiosk agent, and every later update. Copy the key
-**over a trusted channel** (your own SSH/terminal access to the server), never over
-plain HTTP. The server creates it on first start:
+The server signs the kiosk software it serves with a key of its own, and every kiosk
+keeps the server's **public** key and installs nothing that key did not sign. That
+covers the setup scripts, the kiosk agent, and every later update. There is no secret
+to copy to the Pi, and no unsigned mode.
 
-| Server | Where the key is |
-|---|---|
-| Unraid (template) | `/mnt/user/appdata/calvin/kiosk-signing.key` (Unraid web terminal or SSH as root) |
-| Docker compose | `${CALVIN_DATA_DIR:-/var/lib/calvin}/kiosk-signing.key` on the host, or `docker exec calvin cat /var/lib/calvin/kiosk-signing.key` |
-| Source checkout | the path logged at startup: `Kiosk manifest signing key: …` |
+The key has a fingerprint, eight groups of four characters such as
+`a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90`. You find it:
 
-The file is one line of 64 hex characters. It sits in the server's data volume, so it
-survives container updates.
+- in **Settings → Screens → Add a screen**, under the install command;
+- on the server: `python -m app.services.kiosk_signing show` (in the container:
+  `docker exec calvin python -m app.services.kiosk_signing show`).
 
-You can skip the key. The kiosk still works, but then it trusts whatever answers at the
-server's address on your LAN.
+The installer prints the fingerprint of the key it is about to trust. Compare the two.
+If they differ, the Pi is not talking to your server: stop there.
 
 ## Option A: install over SSH on a running Pi
 
@@ -51,38 +48,35 @@ server's address on your LAN.
    Wi-Fi, and **enable SSH**. Boot the Pi.
 2. **Install**, using one of these two ways:
 
-   **Signed (recommended).** Run this from your workstation. It copies the key *and* the
-   installer from the server to the Pi over SSH, so nothing that touches the key comes
-   over plain HTTP:
-
-   ```bash
-   SERVER=tower PI=<user>@kitchen.local
-   ssh root@$SERVER cat /mnt/user/appdata/calvin/kiosk-signing.key \
-     | ssh $PI 'umask 077; cat > calvin.key'
-   ssh root@$SERVER docker exec Calvin cat /app/kiosk-bundle/deploy/kiosk-agent/install-kiosk.sh \
-     | ssh $PI 'cat > install-kiosk.sh'
-   ssh -t $PI "sudo bash install-kiosk.sh --backend-url http://$SERVER:8000 \
-     --signing-key-file calvin.key --no-reboot && rm calvin.key && sudo reboot"
-   ```
-
-   `Calvin` is the Unraid template's container name; with Docker compose it is
-   `calvin`, and the key path is the one from Step 0. You can also copy
-   `deploy/kiosk-agent/install-kiosk.sh` from a Calvin checkout. The installer stores
-   the key root-only in `/etc/default/calvin-kiosk-signing`, but only after the
-   server's signature has proved the key is correct.
-
-   **Quick (trusts your LAN).** On the Pi, run:
+   **Quick.** On the Pi, run the command from **Settings → Screens → Add a screen**.
+   It carries a one-time code, so the screen is paired the moment it first reaches
+   Calvin (see [Pairing a screen](#pairing-a-screen)). Without the code it is:
 
    ```bash
    curl -fsSL http://tower:8000/api/kiosks/install.sh | sudo bash
    ```
 
-   To pair the screen as it installs, use the command under **Settings → Screens →
-   Add a screen** instead. It carries a one-time code, so the screen is paired the
-   moment it first reaches Calvin (see [Pairing a screen](#pairing-a-screen)).
+   The installer starts by printing `server key fingerprint: …`. Compare it with the
+   one in Settings (Step 0). From this first install on, the Pi only accepts what that
+   key signed. The first install itself trusts the script it downloaded, so the
+   comparison is your check that it came from your server.
 
-   **Do not add the signing key to this form.** The script arrives over plain HTTP, and
-   a tampered copy could steal the key.
+   **Checked before anything runs.** Copy the installer from the server over SSH and
+   give it the fingerprint from Settings. It then refuses any server whose key is not
+   that one, before it downloads or runs anything else:
+
+   ```bash
+   SERVER=tower PI=<user>@kitchen.local
+   ssh root@$SERVER docker exec Calvin cat /app/kiosk-bundle/deploy/kiosk-agent/install-kiosk.sh \
+     | ssh $PI 'cat > install-kiosk.sh'
+   ssh -t $PI "sudo bash install-kiosk.sh --backend-url http://$SERVER:8000 \
+     --key-fingerprint a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90"
+   ```
+
+   `Calvin` is the Unraid template's container name; with Docker compose it is
+   `calvin`. You can also copy `deploy/kiosk-agent/install-kiosk.sh` from a Calvin
+   checkout. The key is saved in `/etc/calvin-kiosk/server-key` (it is public; the
+   file is root-owned so only root can change which server the Pi trusts).
 
    Either way, the install takes a few minutes, mostly package installs, and the Pi
    then reboots.
@@ -101,8 +95,7 @@ checkout on your workstation (Linux/macOS) at the release you run on the server
 
 1. Flash **Raspberry Pi OS Lite (64-bit)** with Imager and **do not** use Imager's OS
    customisation (it writes a competing first-boot hook).
-2. Re-insert the card, then copy the key to the workstation as above
-   (`ssh root@tower cat … > calvin.key; chmod 600 calvin.key`). Then bake:
+2. Re-insert the card and bake, with the fingerprint from Settings (Step 0):
 
    ```bash
    sudo bash scripts/bake-kiosk-firstrun.sh \
@@ -111,8 +104,12 @@ checkout on your workstation (Linux/macOS) at the release you run on the server
      --hostname kitchen \
      --wifi-ssid HomeNet --wifi-psk 's3cret' --wifi-country SE \
      --ssh-pubkey ~/.ssh/id_ed25519.pub \
-     --signing-key-file calvin.key
+     --key-fingerprint a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90
    ```
+
+   With `--key-fingerprint` the card installs only from a server with that key, so
+   the whole first install is checked. Without it the card trusts the first server
+   that answers at the address and pins its key.
 
    Omit `--wifi-*` on Ethernet. `--ssh-pubkey` is optional and gives you recovery
    access as `calvin-admin` (key-only, passwordless sudo; `--admin-user` renames it).
@@ -241,9 +238,11 @@ Pi                                         Calvin server
 ──                                         ─────────────
 install-kiosk.sh (over SSH, piped  ◀──── GET /api/kiosks/install.sh  (server URL baked in)
   from the server, or on the card)
-  ├─ store key → /etc/default/calvin-kiosk-signing (0600)
-  ├─ fetch manifest, verify HMAC     ◀──── GET /api/kiosks/agent/manifest (signed)
+  ├─ print the server key's fingerprint (key baked in, or GET /api/kiosks/agent/signing-key)
+  ├─ fetch manifest, verify signature ◀─── GET /api/kiosks/agent/manifest (signed)
+  ├─ save key → /etc/calvin-kiosk/server-key
   ├─ fetch setup scripts, check sha  ◀──── GET /api/kiosks/installer/setup-{kiosk,common}.sh
+  ├─ fetch the updater, check sha    ◀──── GET /api/kiosks/agent/files/update-kiosk.sh
   └─ setup-kiosk.sh
        ├─ apt: cog (WPE WebKit) + the X11/Chromium fallback packages, sudo
        │       (+ labwc, wlr-randr, wlopm on the opt-in Wayland stack)
@@ -254,11 +253,36 @@ install-kiosk.sh (over SSH, piped  ◀──── GET /api/kiosks/install.sh  (
 reboot → cog shows Calvin; the agent polls /api/kiosks/<id>/config → listed in Settings → Screens
 ```
 
-**Trust boundary:** with a key, every file after the installer is verified against the
-server's signature: the setup scripts, the kiosk agent, and every later update. The
-installer itself must come over a trusted channel: SSH from the server (Option A,
-signed), or your own checkout (Option B). The quick `curl | bash` form trusts whatever
-answers on your LAN, so use it without a key.
+**Trust boundary:** every file after the installer is verified against the server's
+signature: the setup scripts, the updater, the kiosk agent, and every later update. A
+kiosk never installs from an unsigned manifest. What the signature cannot cover is the
+installer script itself on the very first install: the quick `curl | bash` form trusts
+the script it downloaded, and you confirm it by comparing the fingerprint it prints
+with Settings. The SSH form with `--key-fingerprint` (Option A) and a card baked with
+`--key-fingerprint` (Option B) take the installer from a channel you already trust and
+check the server's key before anything else runs.
+
+### Kiosks installed before keys were pinned
+
+Nothing to do on the kiosk. After the server is updated, the kiosk's next update
+(**Settings → Screens → Update**) brings the new updater, which saves the server's key
+during that same update and is strict from then on. If the kiosk had the older shared
+key from a `--signing-key` install, that key vouches for the server's key first.
+`sudo update-kiosk.sh --show-key` on the kiosk shows which key it trusts.
+
+### Moving a kiosk to another server, or a server that lost its key
+
+A kiosk refuses updates from a server whose key it does not trust, and Settings →
+Screens shows why. Run the install command on the kiosk again with `--replace-key`:
+
+```bash
+curl -fsSL http://tower:8000/api/kiosks/install.sh | sudo bash -s -- --replace-key
+```
+
+Restoring a backup that includes the signing key avoids this
+([Backup and restore](../configuration/BACKUP_RESTORE.md#kiosk-signing-key)). For a
+planned key change see
+[key rotation](KIOSK_PROVISIONING.md#key-rotation).
 
 ## Pi 3 and GPU
 
@@ -373,7 +397,7 @@ idle). See [../research/2026-10-29-kiosk-cog.md](../research/2026-10-29-kiosk-co
 (native `<select>` dropdowns are the known one, see the limitations below);
 **Wayland + labwc** is opt-in and still experimental. Both alternate stacks stay
 installed, so switching is an installer re-run — **not** a re-flash. Your server
-URL, kiosk id, hostname, signing key and display settings are kept.
+URL, kiosk id, hostname, pinned server key and display settings are kept.
 
 Every board follows the same rule: a fresh install selects cog. An existing
 kiosk keeps the stack recorded in `/etc/default/calvin-kiosk` — the default does
@@ -397,12 +421,11 @@ curl -fsSL http://tower:8000/api/kiosks/install.sh \
   | sudo bash -s -- --display-stack wayland
 ```
 
-For a signed install, add the flag to the SSH form from Option A:
+With the SSH form from Option A, add the flag there:
 
 ```bash
 ssh -t $PI "sudo bash install-kiosk.sh --backend-url http://$SERVER:8000 \
-  --signing-key-file calvin.key --display-stack wayland --no-reboot \
-  && rm calvin.key && sudo reboot"
+  --key-fingerprint a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90 --display-stack wayland"
 ```
 
 Wayland installs `labwc`, `wlr-randr`, `wlopm` and `wtype` **in addition to** the X11
@@ -521,7 +544,7 @@ sudo bash /tmp/install-kiosk.sh --display-stack cog
 sudo bash /tmp/install-kiosk.sh --display-stack x11
 sudo bash /tmp/install-kiosk.sh --display-stack wayland
 
-# From a server checkout over SSH (signed installs use the stored key)
+# From a server checkout over SSH (the kiosk keeps the server key it trusts)
 ssh -t $PI "sudo bash /tmp/install-kiosk.sh --display-stack cog"
 ```
 
@@ -636,9 +659,14 @@ unchanged.
 
 - **The installer can't reach the server:** check the URL from the Pi with
   `curl http://<server>:8000/api/health`.
-- **"manifest signature invalid":** the key doesn't match this server. Re-copy
-  `kiosk-signing.key`. A server that lost its data volume generates a new key, and then
-  every kiosk needs the new one.
+- **"Update refused: it is not signed by the Calvin server this screen trusts":** the
+  server's key is not the one the kiosk saved. A server that lost its data volume makes
+  a new key. See
+  [Moving a kiosk to another server](#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key).
+- **"This screen already trusts another Calvin server key":** the same, seen by the
+  installer. Run it again with `--replace-key`.
+- **"this Calvin server does not sign its updates":** the server is older than the
+  kiosk software. Update the server container.
 - **"server manifest lists no installer files":** the server is older than this installer.
   Update the server container.
 - **Install log:** `/var/log/calvin-setup.log`. For a baked card, run
