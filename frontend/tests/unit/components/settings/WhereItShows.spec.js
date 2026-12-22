@@ -58,6 +58,31 @@ describe("WhereItShows", () => {
     usePlacementRequest().clearPlacement();
   });
 
+  it("tells apart regions with the same id on two pages", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Page name -> its calendar region's id; ids repeat from page to page.
+    const pages = byName => ({
+      dashboardScreens: {
+        ...screens,
+        screens: Object.entries(byName).map(([name, id]) => ({
+          id: name.toLowerCase(),
+          name,
+          layout: { regions: [{ id, kind: "calendar", size: 100, instanceIds: [] }] },
+        })),
+      },
+    });
+    const w = mountWhere({ config: pages({ Home: "region-1" }) });
+    await w.setProps({
+      config: pages({ Den: "region-2", Home: "region-1", Kitchen: "region-1", Hall: "region-3" }),
+    });
+
+    const rows = w.findAll('[data-test="where-shows-row"]');
+    expect(rows.map(row => row.text().split(" · ")[0])).toEqual(["Den", "Home", "Kitchen", "Hall"]);
+    const said = warn.mock.calls.flat().map(String);
+    warn.mockRestore();
+    expect(said.filter(line => line.includes("Duplicate keys"))).toEqual([]);
+  });
+
   it("lists one line per region with its look and source filter", () => {
     const w = mountWhere();
     expect(w.find(".setting-group__title").text()).toBe("Where calendars show");
