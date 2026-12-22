@@ -1371,54 +1371,26 @@ verify_setup() {
     
     log "Setup verification complete"
 }
-# Write the kiosk manifest signing key to a root-only 0600 file (calvin-5vw). No-op if empty.
-install_signing_key() {
-    local key="$1"
-    local file="${CALVIN_KIOSK_SIGNING_ENV_FILE:-/etc/default/calvin-kiosk-signing}"
-    [ -n "$key" ] || return 0
-    install -m 0600 /dev/null "$file"
-    printf 'CALVIN_KIOSK_SIGNING_KEY=%s\n' "$key" > "$file"
-}
-
-# Fetch the updater from the local backend, verify it against the manifest, and
-# run it in --bootstrap mode to install the whole bundle (agent, units, updater,
-# version, receipt). The updater is the single authoritative install path.
+# Run the kiosk updater in --bootstrap mode to install the whole bundle (agent,
+# units, updater, version, receipt). The updater is the single authoritative
+# install path: it checks the server's signed manifest against the pinned server
+# key (saving the key first on a screen that has none) and installs from that.
+#
+# The updater copy that runs here must itself be trusted, so it is never fetched
+# on the word of an unverified manifest. It is, in order:
+#   1. $CALVIN_BOOTSTRAP_UPDATER: install-kiosk.sh hands over the copy it checked
+#      against the signed manifest (setup-kiosk.sh sets it for a GitHub fetch);
+#   2. deploy/kiosk-agent/update-kiosk.sh of the checkout this script is in.
 bootstrap_kiosk() {
     local backend_url="${1%/}"
-    local sig_file="${CALVIN_KIOSK_SIGNING_ENV_FILE:-/etc/default/calvin-kiosk-signing}"
-    local key="" manifest sha tmp got
-    [ -f "$sig_file" ] && key="$(grep '^CALVIN_KIOSK_SIGNING_KEY=' "$sig_file" | cut -d= -f2- || true)"
-    manifest="$(curl -fsSL "${backend_url}/api/kiosks/agent/manifest")" \
-        || error_exit "Failed to fetch kiosk bundle manifest from ${backend_url}" 1
-    if [ -n "$key" ]; then
-        # Pass the manifest via env var, NOT a pipe: a heredoc (`<<'PY'`) claims python's
-        # stdin, so a `printf ... | python - <<'PY'` pipe is silently discarded.
-        MANIFEST_JSON="$manifest" CALVIN_KIOSK_SIGNING_KEY="$key" python3 - <<'PY' \
-            || error_exit "kiosk manifest signature verification failed" 1
-import json, hmac, hashlib, os
-m = json.loads(os.environ["MANIFEST_JSON"])
-key = os.environ["CALVIN_KIOSK_SIGNING_KEY"]
-sig = m.pop("signature", None)
-alg = m.pop("sig_alg", None)
-if sig is None or alg is None or alg != "hmac-sha256":
-    raise SystemExit(1)
-canon = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
-raise SystemExit(0 if hmac.compare_digest(
-    hmac.new(bytes.fromhex(key), canon, hashlib.sha256).hexdigest(), str(sig)) else 1)
-PY
+    local updater="${CALVIN_BOOTSTRAP_UPDATER:-}" here
+    if [ -z "$updater" ]; then
+        here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null || echo "")"
+        [ -n "$here" ] && updater="${here}/../deploy/kiosk-agent/update-kiosk.sh"
     fi
-    sha="$(printf '%s' "$manifest" | python3 -c 'import sys, json
-m = json.load(sys.stdin)
-print(next((f["sha256"] for f in m["files"] if f["name"] == "update-kiosk.sh"), ""))')"
-    [ -n "$sha" ] || error_exit "manifest has no update-kiosk.sh entry" 1
-    tmp="$(mktemp)"
-    curl -fsSL "${backend_url}/api/kiosks/agent/files/update-kiosk.sh" -o "$tmp" \
-        || error_exit "Failed to fetch update-kiosk.sh" 1
-    got="$(sha256sum "$tmp" | cut -d' ' -f1)"
-    [ "$got" = "$sha" ] || error_exit "update-kiosk.sh failed checksum verification" 1
-    chmod +x "$tmp"
-    CALVIN_BACKEND_URL="$backend_url" bash "$tmp" --bootstrap \
+    [ -n "$updater" ] && [ -f "$updater" ] \
+        || error_exit "No kiosk updater to bootstrap with. Install with the server's installer: curl -fsSL ${backend_url}/api/kiosks/install.sh | sudo bash" 1
+    CALVIN_BACKEND_URL="$backend_url" bash "$updater" --bootstrap \
         || error_exit "kiosk bootstrap (update-kiosk.sh --bootstrap) failed" 1
-    rm -f "$tmp"
 }
 # Workflow trigger

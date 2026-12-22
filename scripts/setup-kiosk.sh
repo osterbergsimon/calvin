@@ -19,7 +19,6 @@ set -euo pipefail
 # Allow tests to source this file for its functions without executing setup.
 _CALVIN_SOURCE_ONLY=0
 BACKEND_URL=""
-SIGNING_KEY=""
 # --display-stack <x11|wayland|cog>; empty means "environment, then env file, then
 # auto" (auto: cog on every board).
 DISPLAY_STACK_ARG=""
@@ -179,8 +178,6 @@ Required:
                         http://homeserver.local:8000
 
 Options:
-  --signing-key-file <FILE>  File holding the server's kiosk-signing.key (hex)
-  --signing-key <HEX>        Same, inline (visible in ps and shell history)
   --display-stack <STACK>    auto (default; cog on every board), x11 (Chromium),
                              wayland (labwc) or cog (WPE WebKit on DRM/KMS).
                              All stacks stay installed: re-run with another
@@ -205,10 +202,11 @@ parse_args() {
             --display-stack=*) DISPLAY_STACK_ARG="${1#*=}"; shift ;;
             --pair-code) PAIR_CODE="${2:-}"; shift 2 ;;
             --pair-code=*) PAIR_CODE="${1#*=}"; shift ;;
-            --signing-key) SIGNING_KEY="${2:-}"; shift 2 ;;
-            --signing-key=*) SIGNING_KEY="${1#*=}"; shift ;;
-            --signing-key-file) SIGNING_KEY="$(tr -d '[:space:]' < "${2:-}")"; shift 2 ;;
-            --signing-key-file=*) SIGNING_KEY="$(tr -d '[:space:]' < "${1#*=}")"; shift ;;
+            # Retired: the kiosk pins the server's public key; no shared key is used.
+            --signing-key|--signing-key-file)
+                echo "Note: $1 is no longer used and was ignored" >&2; shift 2 ;;
+            --signing-key=*|--signing-key-file=*)
+                echo "Note: ${1%%=*} is no longer used and was ignored" >&2; shift ;;
             --source-only) shift ;;
             -h|--help)
                 usage
@@ -296,6 +294,21 @@ else
         exit 1
     fi
 
+    # The updater that bootstraps the kiosk, from the same ref (unless the
+    # caller, e.g. install-kiosk.sh, already handed one over).
+    if [ -z "${CALVIN_BOOTSTRAP_UPDATER:-}" ]; then
+        updater_url="https://raw.githubusercontent.com/${repo_owner}/${repo_name}/${GIT_BRANCH}/deploy/kiosk-agent/update-kiosk.sh"
+        if command -v curl &> /dev/null; then
+            curl -fsSL -o "${TEMP_DIR}/update-kiosk.sh" "${updater_url}"
+        else
+            wget -q -O "${TEMP_DIR}/update-kiosk.sh" "${updater_url}"
+        fi || {
+            echo "Error: Failed to download update-kiosk.sh from ${updater_url}" >&2
+            exit 1
+        }
+        export CALVIN_BOOTSTRAP_UPDATER="${TEMP_DIR}/update-kiosk.sh"
+    fi
+
     # shellcheck source=setup-common.sh
     . "${TEMP_DIR}/setup-common.sh"
 fi
@@ -376,7 +389,6 @@ main() {
     configure_unattended_upgrades
 
     install_kiosk_config "${DISPLAY_STACK}"
-    install_signing_key "${SIGNING_KEY}"
     log "Bootstrapping kiosk bundle via update-kiosk.sh --bootstrap from ${BACKEND_URL}..."
     bootstrap_kiosk "${BACKEND_URL}"
     if [ -n "${PAIR_CODE}" ]; then
