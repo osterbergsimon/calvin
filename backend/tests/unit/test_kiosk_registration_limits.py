@@ -205,6 +205,24 @@ async def test_another_computer_does_not_report_for_a_live_screen(test_db, clock
     assert await kr.kiosk_has_peer("wall", "192.0.2.10") is True
 
 
+async def test_an_update_request_ends_only_with_the_screens_own_report(test_db, clock):
+    await _wall()
+    await kr.request_agent_update("wall")
+
+    async def report(hostname: str, peer_ip: str) -> bool:
+        await kr.record_kiosk(
+            "wall",
+            hostname=hostname,
+            agent_version="v2",
+            available_version="v2",
+            peer_ip=peer_ip,
+        )
+        return kr.agent_update_requested((await _row()).overrides)
+
+    assert await report("laptop", "192.0.2.77") is True
+    assert await report("wall-pi", "192.0.2.10") is False
+
+
 @pytest.mark.parametrize("name", [None, ""])
 async def test_a_caller_without_a_name_does_not_join_a_live_screen(test_db, clock, name):
     await _wall()
