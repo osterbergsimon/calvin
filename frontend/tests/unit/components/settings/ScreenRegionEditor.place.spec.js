@@ -15,6 +15,8 @@ vi.mock("@/composables", async () => {
 });
 
 import ScreenRegionEditor from "@/components/settings/shared/ScreenRegionEditor.vue";
+import { useWebServicesStore } from "@/stores/webServices";
+import { createDashboardScreenFromPreset, normalizeDashboardScreens } from "@/utils/layout";
 
 const nodeStub = {
   name: "RegionNode",
@@ -140,6 +142,84 @@ describe("Pages & regions place mode", () => {
       .layout.regions.find(r => r.id === "r1");
     expect(placed.kind).toBe("calendar");
     expect(placed.instanceIds).toEqual([]);
+  });
+});
+
+// calvin-twpa: every page made from a preset has a region-1 and a region-2.
+describe("Pages & regions place mode with two pages from one preset", () => {
+  const service = id => ({ kind: "service", serviceId: id, instanceIds: [id] });
+  const twoPages = activeScreenId => {
+    const page = (id, name, serviceId) => {
+      const screen = { ...createDashboardScreenFromPreset("split_two"), id, name };
+      Object.assign(screen.layout.regions[0], service(serviceId));
+      return screen;
+    };
+    return {
+      dashboardScreens: normalizeDashboardScreens({
+        version: 2,
+        activeScreenId,
+        screens: [page("home", "Home", "recipes"), page("kitchen", "Kitchen", "shopping")],
+      }),
+    };
+  };
+  const pageOf = (screens, id) => screens.screens.find(s => s.id === id);
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    useWebServicesStore().services = [
+      { id: "recipes", name: "Recipes" },
+      { id: "shopping", name: "Shopping list" },
+    ];
+  });
+
+  it.each([
+    ["home", "kitchen", "Replace Recipes with Bus times?"],
+    ["kitchen", "home", "Replace Shopping list with Bus times?"],
+  ])("on %s, asks about its own region and leaves %s alone", async (inView, other, message) => {
+    const two = twoPages(inView);
+    const w = await mountEditor({ config: two, placeSource: { id: "buses", name: "Bus times" } });
+
+    node(w, "region-1").vm.$emit("select", "region-1");
+    await flushPromises();
+    const confirm = w.findComponent({ name: "ConfirmModal" });
+    expect(confirm.props("message")).toBe(message);
+
+    confirm.vm.$emit("confirm");
+    await flushPromises();
+    const next = w.emitted("update:config")[0][0].dashboardScreens;
+    expect(pageOf(next, inView).layout.regions[0].serviceId).toBe("buses");
+    expect(pageOf(next, other)).toEqual(pageOf(two.dashboardScreens, other));
+  });
+
+  it("places a kind on the page in view only", async () => {
+    const two = twoPages("kitchen");
+    const w = await mountEditor({
+      config: two,
+      placeSource: { id: "calendar", name: "calendars", kind: "calendar" },
+    });
+
+    node(w, "region-2").vm.$emit("select", "region-2");
+    await flushPromises();
+    const next = w.emitted("update:config")[0][0].dashboardScreens;
+    expect(pageOf(next, "kitchen").layout.regions[1].kind).toBe("calendar");
+    expect(pageOf(next, "home")).toEqual(pageOf(two.dashboardScreens, "home"));
+  });
+
+  // The page in view can change under the open confirm: another device saves.
+  it("fills the page the confirm asked about", async () => {
+    const w = await mountEditor({
+      config: twoPages("kitchen"),
+      placeSource: { id: "buses", name: "Bus times" },
+    });
+    node(w, "region-1").vm.$emit("select", "region-1");
+    await flushPromises();
+    await w.setProps({ config: twoPages("home") });
+    w.findComponent({ name: "ConfirmModal" }).vm.$emit("confirm");
+    await flushPromises();
+
+    const next = w.emitted("update:config")[0][0].dashboardScreens;
+    expect(pageOf(next, "kitchen").layout.regions[0].serviceId).toBe("buses");
+    expect(pageOf(next, "home").layout.regions[0].serviceId).toBe("recipes");
   });
 });
 

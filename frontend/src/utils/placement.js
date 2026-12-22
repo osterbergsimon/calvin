@@ -33,60 +33,51 @@ export const pagesUsingService = (config, serviceId) => {
 export const pageNamesLabel = pages => (pages || []).map(page => page.name).join(", ");
 
 /**
- * Put a service source in a leaf region, returning a screens config ready to be
- * saved through `update:config`. When the region id is unknown the input is
- * returned unchanged so a stale tap can never move content somewhere else.
+ * Give one region on one page new content. Region ids are only unique inside a
+ * page (every page from a preset has a region-1), so the page is always named.
+ * An unknown page or region changes nothing: a stale tap can never move content
+ * somewhere else.
  */
-export const placeServiceInRegion = (screensConfig, serviceId, regionId) => {
+const setContentOnPage = (screensConfig, pageId, regionId, content) => {
   const screens = normalizeDashboardScreens(screensConfig);
-  let changed = false;
-  const nextScreens = screens.screens.map(screen => {
-    const path = getPathById(screen.layout, regionId);
-    if (!path) return screen;
-    changed = true;
-    return {
-      ...screen,
-      layout: setRegionContentAtPath(screen.layout, path, {
-        kind: "service",
-        serviceId,
-        instanceIds: [serviceId],
-      }),
-    };
-  });
-  return changed ? { ...screens, screens: nextScreens } : screens;
-};
-
-/** The leaf region a tap in place mode would fill. */
-export const findPlaceableRegion = (config, regionId) => {
-  const screens = normalizeDashboardScreens(config?.dashboardScreens);
-  for (const screen of screens.screens) {
-    const path = getPathById(screen.layout, regionId);
-    if (path) {
-      const leaf = getLeafRegions(screen.layout).find(region => region.id === regionId);
-      if (leaf) return { screen, path, region: leaf };
-    }
-  }
-  return null;
+  const path = getPathById(screens.screens.find(screen => screen.id === pageId)?.layout, regionId);
+  if (!path) return screens;
+  return {
+    ...screens,
+    screens: screens.screens.map(screen =>
+      screen.id === pageId
+        ? { ...screen, layout: setRegionContentAtPath(screen.layout, path, content) }
+        : screen
+    ),
+  };
 };
 
 /**
- * Put a calendar or photos region on a page (CLV-49 §5 "Put it on a page").
- * All sources of that kind show, so the region carries no instance filter.
+ * Put a service source in a leaf region of page `pageId`, returning a screens
+ * config ready to be saved through `update:config`.
  */
-export const placeKindInRegion = (screensConfig, kind, regionId) => {
+export const placeServiceInRegion = (screensConfig, serviceId, pageId, regionId) =>
+  setContentOnPage(screensConfig, pageId, regionId, {
+    kind: "service",
+    serviceId,
+    instanceIds: [serviceId],
+  });
+
+/** The leaf region a tap in place mode on page `pageId` would fill. */
+export const findPlaceableRegion = (config, pageId, regionId) => {
+  const { screens } = normalizeDashboardScreens(config?.dashboardScreens);
+  const screen = screens.find(s => s.id === pageId);
+  const region = getLeafRegions(screen?.layout).find(leaf => leaf.id === regionId);
+  return region ? { screen, path: getPathById(screen.layout, regionId), region } : null;
+};
+
+/**
+ * Put a calendar or photos region on page `pageId` (CLV-49 §5 "Put it on a
+ * page"). All sources of that kind show, so the region carries no instance filter.
+ */
+export const placeKindInRegion = (screensConfig, kind, pageId, regionId) => {
   if (kind !== "calendar" && kind !== "photos") {
     return normalizeDashboardScreens(screensConfig);
   }
-  const screens = normalizeDashboardScreens(screensConfig);
-  let changed = false;
-  const nextScreens = screens.screens.map(screen => {
-    const path = getPathById(screen.layout, regionId);
-    if (!path) return screen;
-    changed = true;
-    return {
-      ...screen,
-      layout: setRegionContentAtPath(screen.layout, path, { kind, instanceIds: [] }),
-    };
-  });
-  return changed ? { ...screens, screens: nextScreens } : screens;
+  return setContentOnPage(screensConfig, pageId, regionId, { kind, instanceIds: [] });
 };

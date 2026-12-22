@@ -64,3 +64,6 @@ month-all-day-many-panel /ui-gallery.html?section=month-all-day&state=many&size=
 month-all-day-family /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14
 month-all-day-family-panel /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14&size=panel
 month-all-day-six-panel /ui-gallery.html?section=month-all-day&state=six&today=2026-08-12&size=panel
+# "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
+place-source /ui-gallery.html?section=place-source
+place-source-replace /ui-gallery.html?section=place-source&state=replace

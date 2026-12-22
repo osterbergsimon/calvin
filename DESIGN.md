@@ -383,6 +383,13 @@ given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
 
 Hover and focus are the shared blocks' own, shown in the main UI gallery.
 
+### Pages editor
+
+[ScreenRegionEditor](frontend/src/components/settings/shared/ScreenRegionEditor.vue) edits the page in its
+selected tab, and "Put it on a page" fills a region of that page only. Region ids repeat from page to page, so
+anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
+`/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -731,3 +738,5 @@ specs mock every API route.
   rows give way before the last ribbon line does, in the current week last. The least row is again its 1.2
   line, not its em, so no descender is cut. Rule: a cell's shortage is its own; never size the month by its
   smallest cell.
+- 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
+  page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
