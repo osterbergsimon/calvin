@@ -115,22 +115,28 @@ async def test_heartbeat_leaves_the_command(test_db):
 async def test_agent_feature_report(test_db):
     await _register()
     assert (await _listed())["agentHolds"] is None  # no agent poll yet
-    await kiosk_registry.record_kiosk(KIOSK, agent_version="v1", agent_features="hold")
+    await kiosk_registry.record_kiosk(
+        KIOSK, hostname="pi", agent_version="v1", agent_features="hold"
+    )
     assert (await _listed())["agentHolds"] is True
     # The browser's own poll carries no agent fields and changes nothing.
     await kiosk_registry.record_kiosk(KIOSK, hostname="pi")
     assert (await _listed())["agentHolds"] is True
     # An agent poll without the flag is an agent that cannot hold.
-    await kiosk_registry.record_kiosk(KIOSK, agent_version="v0")
+    await kiosk_registry.record_kiosk(KIOSK, hostname="pi", agent_version="v0")
     assert (await _listed())["agentHolds"] is False
 
 
 async def test_unknown_features_are_ignored(test_db):
     await _register()
-    await kiosk_registry.record_kiosk(KIOSK, agent_version="v1", agent_features="x" * 300)
+    await kiosk_registry.record_kiosk(
+        KIOSK, hostname="pi", agent_version="v1", agent_features="x" * 300
+    )
     row = await KioskDB.objects.get(id=KIOSK)
     assert row.agent_features == ""
-    await kiosk_registry.record_kiosk(KIOSK, agent_version="v1", agent_features="later, hold")
+    await kiosk_registry.record_kiosk(
+        KIOSK, hostname="pi", agent_version="v1", agent_features="later, hold"
+    )
     row = await KioskDB.objects.get(id=KIOSK)
     assert row.agent_features == "hold"
 

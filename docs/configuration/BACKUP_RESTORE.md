@@ -57,7 +57,8 @@ plugin declares it as a password field.
 
 Each kiosk row for a paired screen carries a **one-way fingerprint** of that
 screen's pairing secret, never the secret itself. It cannot be used to pretend to
-be the screen, and it is not a plugin password. Pending pairings and one-time
+be the screen, and it is not a plugin password. A screen that was paired once and is
+unpaired now carries only the time of that pairing, which pairs nothing. Pending pairings and one-time
 install codes are never exported.
 
 The backup also carries the `kioskRemoved` household setting: the ids of screens
@@ -73,7 +74,8 @@ Restoring keeps the current pairing where it matters:
   breaks a screen paired since.
 - A screen whose id is in `kioskRemoved` comes back **unpaired**, even when the
   backup carries its pairing. That is what keeps a removed or stolen screen from
-  coming back usable from an older backup. The effective list is the union of the
+  coming back usable from an older backup. The list keeps 50 ids, and screens that were
+  never paired leave it first. The effective list is the union of the
   backup's list and the list the server had before the restore.
 - The result names how many screens came back paired, and how many came back
   unpaired because they had been removed.
@@ -258,7 +260,7 @@ migration the source was on, for information), `source` (hostname, deploy
 kind), the export `options`, `stripped_secrets`, the `packages` list and
 `data` (`config`, `keyboard_mappings`, `plugin_types`, `plugin_instances`,
 `kiosks`). A paired kiosk row also carries `pairing` (`credentialHash`,
-`pairedAt`). `format_version` stays `1`: an older restorer ignores the field and
+`pairedAt`; only `pairedAt` for a screen that was paired once). `format_version` stays `1`: an older restorer ignores the field and
 restores that screen unpaired, which is safe.
 
 `format_version` is the backup's own version, separate from the database

@@ -2,24 +2,32 @@
 
 import asyncio
 from datetime import timedelta
+from sqlite3 import OperationalError
 
 import pytest
 
 from app.models.db_models import KioskDB
 from app.services import kiosk_registry as kr
+from app.services.config_service import config_service
 from app.utils.utc import utcnow
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.unit]
 
 START = 1_000_000.0
 HASH = "a" * 64
+DAY = 24 * 3600
 
 
 @pytest.fixture
 def clock(monkeypatch):
-    state = {"now": START}
-    monkeypatch.setattr(kr, "_now", lambda: state["now"])
+    """``now`` is time passing; ``set_by`` is how far the system time was corrected."""
+    state = {"now": START, "set_by": 0.0}
+    monkeypatch.setattr(kr, "_now", lambda: state["now"] + state["set_by"])
     monkeypatch.setattr(kr, "_uptime", lambda: state["now"])
+    monkeypatch.setattr(
+        kr, "utcnow", lambda: utcnow() + timedelta(seconds=state["now"] - START + state["set_by"])
+    )
+    monkeypatch.setattr(kr, "_clock_offset", 0.0, raising=False)
     monkeypatch.setattr(kr, "_next_drop_check", START + kr.UNSEEN_CHECK_INTERVAL_S)
     return state
 
@@ -63,10 +71,14 @@ async def test_ipv6_addresses_of_one_network_share_the_hourly_limit(test_db, clo
     assert "other-net" in await _ids()
 
 
-async def test_polls_through_a_proxy_share_the_hourly_limit(test_db, clock):
-    for n in range(kr.NEW_SCREENS_PER_ADDRESS + 1):
-        await kr.record_kiosk(f"room-{n}", hostname="pi", peer_ip=None)
-    assert len(await _ids()) == kr.NEW_SCREENS_PER_ADDRESS
+async def test_a_corrected_clock_does_not_prolong_the_hourly_limit(test_db, clock):
+    clock["set_by"] = 30 * DAY
+    for n in range(kr.NEW_SCREENS_PER_ADDRESS):
+        await kr.record_kiosk(f"room-{n}", hostname="pi", peer_ip="192.0.2.1")
+    clock["set_by"] = 0
+    clock["now"] += kr.NEW_SCREENS_WINDOW_S
+    await kr.record_kiosk("later", hostname="pi", peer_ip="192.0.2.1")
+    assert "later" in await _ids()
 
 
 async def test_never_paired_screens_are_limited_in_total(test_db, clock):
@@ -142,21 +154,64 @@ async def test_a_never_paired_screen_not_seen_for_30_days_is_dropped(test_db, cl
         {"paired_at": utcnow()},
         {"overrides": {"displayName": "Kitchen"}},
         {"overrides": {"orientation": "portrait"}},
+        {"overrides": {"showUI": False, "orientation": "portrait"}},
+        {"overrides": {"tapAnywhereReveal": False}},
         {"display_check": {"runId": "r"}},
         {"display_check_findings": {"writes": "yes"}},
         {"power_hold": {"power": "off"}},
     ],
-    ids=["paired", "once-paired", "named", "configured", "checked", "findings", "power"],
+    ids=[
+        "paired",
+        "once-paired",
+        "named",
+        "configured",
+        "both",
+        "control",
+        "checked",
+        "findings",
+        "power",
+    ],
 )
 async def test_a_screen_someone_set_up_is_never_dropped(test_db, clock, columns):
     await _old("kept", days=400, **columns)
     assert "kept" in await _poll_after_an_hour(clock)
 
 
-async def test_a_screen_on_the_removed_list_is_never_dropped(test_db, clock):
-    await kr.note_kiosk_removed("kept")
-    await _old("kept", days=400)
-    assert "kept" in await _poll_after_an_hour(clock)
+@pytest.mark.parametrize("key", ["showUI", "show_ui"])
+async def test_hide_controls_alone_does_not_keep_a_screen(test_db, clock, key):
+    await _old("gone", overrides={key: False})
+    assert await _poll_after_an_hour(clock) == {"live"}
+
+
+async def test_a_control_copied_from_the_household_does_not_keep_a_screen(test_db, clock):
+    await config_service.set_value("tap_anywhere_reveal", False)
+    await config_service.set_value("photo_frame_timeout", 120)
+    await _old("gone", overrides={"tapAnywhereReveal": False, "photoFrameTimeout": 120})
+    await _old("own", overrides={"tapAnywhereReveal": True})
+    assert await _poll_after_an_hour(clock) == {"own", "live"}
+
+
+async def test_a_removed_screen_that_came_back_is_dropped_like_any_other(test_db, clock):
+    await kr.note_kiosk_removed("gone")
+    await _old("gone")
+    assert await _poll_after_an_hour(clock) == {"live"}
+    assert await kr.removed_kiosk_ids() == ["gone"]
+
+
+async def test_a_corrected_clock_drops_no_live_screen(test_db, clock):
+    async def poll(*ids: str) -> None:
+        for kiosk_id in ids:
+            await kr.record_kiosk(kiosk_id, hostname=kiosk_id, peer_ip="192.0.2.1")
+
+    await poll("one", "two", "three")
+    clock["now"] += kr.UNSEEN_CHECK_INTERVAL_S
+    clock["set_by"] = 35 * DAY
+    await poll("one")
+    assert await _ids() == {"one", "two", "three"}
+    await poll("two")  # "three" is switched off
+    clock["now"] += kr.UNSEEN_CHECK_INTERVAL_S
+    await poll("one")
+    assert await _ids() == {"one", "two"}
 
 
 async def test_a_screen_with_no_last_seen_time_is_never_dropped(test_db, clock):
@@ -250,23 +305,101 @@ async def test_a_renamed_screen_at_its_own_address_keeps_reporting(test_db, cloc
     assert (await _row()).hostname == "hall-pi"
 
 
-async def test_a_new_name_and_address_count_once_the_old_address_is_quiet(test_db, clock):
+async def _poll_for(clock, seconds: int, **poll) -> None:
+    for _ in range(seconds // 60):
+        clock["now"] += 60
+        await kr.record_kiosk("wall", **poll)
+
+
+async def test_a_new_name_and_address_count_after_five_minutes_of_polling(test_db, clock):
     await _wall()
-    clock["now"] += kr.PEER_HOLD_S
-    await kr.record_kiosk("wall", hostname="new-pi", peer_ip="192.0.2.55")
+    new = {"hostname": "new-pi", "peer_ip": "192.0.2.55"}
+    await _poll_for(clock, kr.PEER_HOLD_S, **new)
     assert (await _row()).hostname == "wall-pi"
-    clock["now"] += 1
-    await kr.record_kiosk("wall", hostname="new-pi", peer_ip="192.0.2.55")
+    # A computer that still polls with the first name does not hold it up.
+    await _wall()
+    await _poll_for(clock, 60, **new)
+    assert (await _row()).hostname == "new-pi"
+    assert await kr.kiosk_has_peer("wall", "192.0.2.55") is True
+
+
+async def test_a_busy_database_does_not_restart_the_five_minutes(test_db, clock, monkeypatch):
+    await _wall()
+    new = {"hostname": "new-pi", "peer_ip": "192.0.2.55"}
+    await _poll_for(clock, kr.PEER_HOLD_S, **new)
+    write = KioskDB.update
+    failures = [OperationalError("database is locked")]
+
+    async def busy_once(self, *args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return await write(self, *args, **kwargs)
+
+    monkeypatch.setattr(KioskDB, "update", busy_once)
+    await _poll_for(clock, 60, **new)
+    assert not failures
     assert (await _row()).hostname == "new-pi"
 
 
-async def test_a_screen_that_polls_stays_live(test_db, clock):
+async def test_five_minutes_do_not_depend_on_the_system_time(test_db, clock):
+    clock["set_by"] = DAY
     await _wall()
-    for _ in range(20):  # the agent polls once a minute
-        clock["now"] += 60
-        await _wall()
+    clock["set_by"] = 0
+    await _poll_for(clock, kr.PEER_HOLD_S + 60, hostname="new-pi", peer_ip="192.0.2.55")
+    assert (await _row()).hostname == "new-pi"
+
+
+async def test_single_polls_hours_apart_do_not_add_up(test_db, clock):
+    await _wall()
+    for _ in range(4):
         await kr.record_kiosk("wall", hostname="laptop", peer_ip="192.0.2.77")
+        clock["now"] += kr.PEER_IP_TTL_S + 1
     assert (await _row()).hostname == "wall-pi"
+
+
+async def _screen_is_back(address: str) -> None:
+    await kr.record_kiosk("wall", hostname="wall-pi", agent_version="v3", peer_ip=address)
+    row = await _row()
+    assert (row.hostname, row.agent_version) == ("wall-pi", "v3")
+    assert await kr.kiosk_has_peer("wall", address) is True
+
+
+@pytest.mark.parametrize("address", ["192.0.2.10", "192.0.2.11"], ids=["same", "new-lease"])
+async def test_a_screen_reports_whatever_addresses_polled_for_it(test_db, clock, address):
+    await _wall()
+    for n in range(kr._MAX_PEER_IPS):
+        clock["now"] += 1
+        await kr.record_kiosk("wall", hostname="wall-pi", peer_ip=f"192.0.2.{70 + n}")
+    await kr.record_kiosk("wall", hostname="laptop", agent_version="v9", peer_ip="192.0.2.70")
+    clock["now"] += 1
+    await _screen_is_back(address)
+
+
+@pytest.mark.parametrize("hours", [0, 3, 12])
+async def test_a_screen_reports_at_once_after_a_quiet_time(test_db, clock, hours):
+    await _wall()
+    clock["now"] += hours * 3600
+    for n in range(20):  # others polled under many names meanwhile
+        other = {"hostname": f"laptop-{n}", "peer_ip": f"192.0.2.{100 + n}"}
+        await _poll_for(clock, kr.PEER_HOLD_S + 60, **other)
+    await _screen_is_back("192.0.2.11")
+
+
+async def test_a_screen_without_a_name_reports_whatever_named_it(test_db, clock):
+    await kr.record_kiosk("wall", agent_version="v1", peer_ip="192.0.2.10")
+    for n in range(kr._MAX_PEER_IPS):
+        clock["now"] += 1
+        await kr.record_kiosk("wall", hostname="laptop", peer_ip=f"192.0.2.{70 + n}")
+    await kr.record_kiosk("wall", agent_version="v3", peer_ip="192.0.2.10")
+    assert (await _row()).agent_version == "v3"
+
+
+async def test_a_screen_reports_after_pairing_and_unpairing(test_db, clock):
+    await _wall()
+    await kr.record_kiosk("wall", hostname="laptop", peer_ip="192.0.2.10")
+    await kr.set_credential("wall", HASH)
+    await kr.clear_credential("wall")
+    await _screen_is_back("192.0.2.11")
 
 
 async def test_screens_that_share_one_address_all_keep_reporting(test_db, clock):

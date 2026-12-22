@@ -216,22 +216,23 @@ shows a code.
 **Settings → Screens** by itself, within these limits:
 
 - At most 60 screens that were never paired, and at most 30 new ones an hour from one
-  network address (an IPv6 network counts as one address, and so does everything that
-  comes through a proxy). A screen over a limit still shows the dashboard, with the
-  household's settings, but it is not in the list and cannot have settings of its own.
-  Pair it with the code it shows, which works at either limit, or remove screens you no
-  longer use. After the hourly limit you can also just wait: the screen is added by itself.
+  network address (an IPv6 network counts as one address). A screen over a limit still
+  shows the dashboard, with the household's settings, but it is not in the list and
+  cannot have settings of its own. Pair it with the code it shows, which works at either
+  limit, or remove screens you no longer use. After the hourly limit you can also just wait: the screen is added by
+  itself if fewer than 60 are listed.
 - A screen that was never paired, that nobody gave a name or any setting, and that has
-  not been seen for 30 days is dropped from the list. It comes back by itself when it is
-  switched on again.
-- While an unpaired screen is on, Calvin takes its reports from the network address it
-  uses, or from a computer with the same name. After five quiet minutes a computer with
-  another name and address can take its place, for example a new Pi with the old id.
+  not been seen for 30 days is dropped from the list. **Hide controls** alone does not
+  keep it, nor does a control that is set as in the household. It is listed again when it
+  is switched on, if there is room.
+- A new Pi that takes over the id of an unpaired screen counts as that screen within about
+  six minutes. Until then it shows the dashboard, but its status in Settings stands still.
+  This keeps computers from being mixed up by accident. It does not stop someone who
+  imitates a screen; pairing does.
 
 **What optional mode leaves open.** An unpaired screen can be imitated by another
-device on the same network, exactly as every screen could before pairing existed: it
-can report status for that screen and read its presence fields. Pairing closes that
-for each screen, and **Only paired screens** closes it for all of them. Two smaller
+device on the same network: it can report status for that screen and read its presence
+fields. Pairing closes that for each screen, and **Only paired screens** closes it for all of them. Two smaller
 things stay true:
 
 - A caller on the local network can start pairings for a screen id and hold its three

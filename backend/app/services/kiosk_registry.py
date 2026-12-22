@@ -182,10 +182,12 @@ def _valid_command(raw: object) -> dict | None:
 _MAX_PEER_IPS = 4
 PEER_IP_TTL_S = 2 * 3600
 _PEER_IP_REFRESH_S = 60
-# An unpaired screen's address is live while its last poll is at most this old:
-# about five missed polls. After that a caller with a new name and a new address
-# can take over, so a renamed screen on a new lease is back within minutes.
+# How long a caller with another name and another address polls for an unpaired
+# screen before it counts, so a renamed screen on a new lease is back in minutes.
 PEER_HOLD_S = 5 * 60
+# Kept beside the addresses in ``peer_ips`` once an unpaired screen has reported
+# under two names: from then on every caller counts (see _own_report).
+_ANY_CALLER = "*"
 
 # How many screens register by polling (calvin-zg5v). A big home has 20 to 30,
 # all of which can sit behind one address (Docker, a proxy, a second router) and
@@ -212,6 +214,9 @@ def _uptime() -> float:
 
 
 _next_drop_check = _uptime() + UNSEEN_CHECK_INTERVAL_S
+# System time minus uptime. A change means the system time was corrected.
+_clock_offset = _now() - _uptime()
+_CLOCK_STEP_S = 60
 
 
 def _live_peers(raw: object, now: float) -> dict[str, float]:
@@ -221,43 +226,83 @@ def _live_peers(raw: object, now: float) -> dict[str, float]:
     return {
         ip: float(seen)
         for ip, seen in raw.items()
-        if isinstance(ip, str) and isinstance(seen, (int, float)) and now - seen <= PEER_IP_TTL_S
+        if isinstance(ip, str)
+        and ip != _ANY_CALLER
+        and isinstance(seen, (int, float))
+        and now - seen <= PEER_IP_TTL_S
     }
+
+
+def _any_caller_counts(raw: object) -> bool:
+    return isinstance(raw, dict) and _ANY_CALLER in raw
 
 
 def _with_peer(raw: object, peer_ip: str, now: float) -> dict[str, float] | None:
     """The peer map after seeing ``peer_ip`` now, or ``None`` when nothing needs writing."""
     live = _live_peers(raw, now)
+    mark = {_ANY_CALLER: now} if _any_caller_counts(raw) else {}
     seen = live.get(peer_ip)
-    if seen is not None and now - seen < _PEER_IP_REFRESH_S and live == raw:
+    if (
+        seen is not None
+        and now - seen < _PEER_IP_REFRESH_S
+        and isinstance(raw, dict)
+        and len(live) + len(mark) == len(raw)
+    ):
         return None
     live[peer_ip] = now
     newest = sorted(live.items(), key=lambda item: item[1])[-_MAX_PEER_IPS:]
-    return dict(newest)
+    return dict(newest) | mark
 
 
-def _reports_for_itself(row: KioskDB, hostname: str | None, peer_ip: str | None) -> bool:
-    """Whether an unproven poll is plausibly this unpaired screen (calvin-zg5v).
+# Unpaired screens for which a caller with another name and address is polling:
+# ``{kiosk id: (first poll, latest poll)}`` by :func:`_uptime`.
+_other_callers: dict[str, tuple[float, float]] = {}
 
-    Yes from an address the screen polled from lately, or with the computer name
-    the screen reports: a new DHCP lease, an IPv6 privacy address or a proxy put
-    in between changes the address, not the name. Anyone else counts only once
-    the screen has been quiet for :data:`PEER_HOLD_S`. ``peer_ip`` is ``None``
-    for every poll that came through a proxy, so those share one "address".
+
+def _has_polled_long_enough(kiosk_id: str) -> bool:
+    """Note a poll from another caller; True once such polls span PEER_HOLD_S.
+
+    Not kept per caller: another computer's polls can only make a screen with a
+    new name and address count sooner, never later.
     """
-    now = _now()
-    peers = _live_peers(row.peer_ips, now)
-    if peers:
-        if peer_ip in peers or all(now - seen > PEER_HOLD_S for seen in peers.values()):
-            return True
-    elif (
-        peer_ip is None
-        or not row.hostname  # set up in Settings, but no screen has reported yet
-        or row.last_seen is None
-        or (utcnow() - as_utc(row.last_seen)).total_seconds() > PEER_HOLD_S
-    ):
-        return True
-    return bool(hostname and row.hostname and hostname.casefold() == row.hostname.casefold())
+    now = _uptime()
+    first, latest = _other_callers.get(kiosk_id, (now, now))
+    if now - latest > PEER_IP_TTL_S:
+        first = now
+    _other_callers[kiosk_id] = (first, now)
+    return now - first >= PEER_HOLD_S
+
+
+def _own_report(row: KioskDB, hostname: str | None, peer_ip: str | None) -> tuple[bool, bool]:
+    """Whether an unproven poll counts as this unpaired screen's own (calvin-zg5v).
+
+    This keeps computers from being mixed up by accident. It does not stop
+    someone who imitates a screen; pairing does.
+
+    A poll counts with the screen's computer name or from an address the screen
+    polled from lately; anything else once it has gone on for
+    :data:`PEER_HOLD_S`. The rule holds only while the screen has had one name.
+    After a second one was accepted nobody can say which is the screen, so every
+    caller counts: a screen must never be kept out of its own row. The second
+    value says that this poll is what ends the rule.
+    """
+    if _any_caller_counts(row.peer_ips):
+        return True, False
+    if row.last_seen is None:  # set up in Settings or restored: its first poll
+        return True, bool(row.hostname and hostname and not _same_name(row.hostname, hostname))
+    if not row.hostname:
+        return True, bool(hostname)
+    if hostname and _same_name(row.hostname, hostname):
+        return True, False
+    if peer_ip and peer_ip in _live_peers(row.peer_ips, _now()):
+        return True, bool(hostname)
+    if _has_polled_long_enough(row.id):
+        return True, True
+    return False, False
+
+
+def _same_name(one: str, other: str) -> bool:
+    return one.casefold() == other.casefold()
 
 
 # When each address (see :func:`_address_group`) registered new screens. In
@@ -270,7 +315,7 @@ _limit_logged: dict[str, float] = {}
 def _address_group(peer_ip: str | None) -> str:
     """What the hourly limit counts by: an IPv4 address or an IPv6 /64 network."""
     if peer_ip is None:
-        return "proxy"
+        return "unknown"
     try:
         address = ipaddress.ip_address(peer_ip)
     except ValueError:
@@ -284,7 +329,7 @@ def _address_group(peer_ip: str | None) -> str:
 
 async def _may_register(kiosk_id: str, group: str) -> bool:
     """Whether a poll may add this unknown screen now; logs why not, once an hour."""
-    now = _now()
+    now = _uptime()
     for key, stamps in list(_new_screens.items()):
         recent = [stamp for stamp in stamps if now - stamp < NEW_SCREENS_WINDOW_S]
         if recent:
@@ -311,12 +356,41 @@ async def _may_register(kiosk_id: str, group: str) -> bool:
     return False
 
 
-def _set_up_by_someone(row: KioskDB) -> bool:
-    """Whether the row holds anything besides what the screen itself reported."""
+async def _household_controls() -> dict[str, list[Any]]:
+    """The household values the server itself copies onto screens, by setting."""
+    from app.services.config_service import config_service
+
+    return {
+        _spelling_signature(canonical): [
+            await config_service.get_value(spelling) for spelling in spellings
+        ]
+        for canonical, spellings in (*_SCREEN_CONTROL_KEYS, *_PHOTO_FRAME_KEYS)
+    }
+
+
+def _has_own_settings(overrides: dict | None, household: dict[str, list[Any]]) -> bool:
+    """Whether a layer holds anything an admin put there.
+
+    Not what a screen may write without a sign-in, and not a control that only
+    repeats the household value, which the server may have copied.
+    """
+    from app.security.route_policy import KIOSK_SELF_WRITE_KEYS
+
+    self_written = {_spelling_signature(key) for key in KIOSK_SELF_WRITE_KEYS}
+    for key, value in (overrides or {}).items():
+        signature = _spelling_signature(key)
+        if signature in self_written or value in household.get(signature, []):
+            continue
+        return True
+    return False
+
+
+def _set_up_by_someone(row: KioskDB, household: dict[str, list[Any]]) -> bool:
+    """Whether an admin did anything with this screen."""
     return bool(
         row.credential_hash
         or row.paired_at  # paired once, even if unpaired since
-        or row.overrides  # a name or any setting
+        or _has_own_settings(row.overrides, household)  # a name or a setting
         or row.display_check
         or row.display_check_findings
         or row.power_hold
@@ -327,17 +401,23 @@ async def _drop_unseen_screens(polling: str) -> None:
     """Drop never-paired screens nobody set up or saw for :data:`UNSEEN_DROP_DAYS`.
 
     At most once an hour, from a screen's poll; never the screen that is polling.
-    Best effort: a failure is logged and the poll goes on.
+    After a correction of the system time the check waits another hour, so every
+    screen that is on has polled by the new time. Best effort: a failure is logged
+    and the poll goes on.
     """
-    global _next_drop_check
+    global _next_drop_check, _clock_offset
+    offset = _now() - _uptime()
+    if abs(offset - _clock_offset) > _CLOCK_STEP_S:
+        _next_drop_check = _uptime() + UNSEEN_CHECK_INTERVAL_S
+    _clock_offset = offset
     if _uptime() < _next_drop_check:
         return
     _next_drop_check = _uptime() + UNSEEN_CHECK_INTERVAL_S
     try:
         cutoff = utcnow() - timedelta(days=UNSEEN_DROP_DAYS)
-        removed = await removed_kiosk_ids()
+        household = await _household_controls()
         for row in await KioskDB.objects.all():
-            if row.id == polling or row.id in removed or _set_up_by_someone(row):
+            if row.id == polling or _set_up_by_someone(row, household):
                 continue
             if row.last_seen is None or as_utc(row.last_seen) >= cutoff:
                 continue
@@ -466,6 +546,7 @@ def _forget_view_state(kiosk_id: str) -> None:
     browser_seen.pop(kiosk_id, None)
     auth_peer_ips.pop(kiosk_id, None)
     agent_polls.pop(kiosk_id, None)
+    _other_callers.pop(kiosk_id, None)
 
 
 def note_browser_seen(kiosk_id: str, carried_cookie: bool, now: float | None = None) -> None:
@@ -536,6 +617,7 @@ async def record_kiosk(
     peer_ip: str | None = None,
     agent_features: str | None = None,
     authenticated: bool = False,
+    connection: str | None = None,
 ) -> None:
     """Upsert a kiosk's registry row. No-op when kiosk_id is empty/None.
 
@@ -544,7 +626,8 @@ async def record_kiosk(
     ``authenticated`` says the caller proved it was this screen; only such a
     poll makes its address count on a gated screen (calvin-0xns). Without it, a
     poll that is not plausibly from this screen changes nothing, and an unknown
-    screen is added only within the limits above (calvin-zg5v).
+    screen is added only within the limits above (calvin-zg5v). ``connection`` is
+    the TCP peer, a proxy's own address included: the hourly limit counts by it.
     """
     if not kiosk_id:
         return
@@ -569,7 +652,7 @@ async def record_kiosk(
         try:
             # One at a time, so screens that arrive together are all counted.
             async with _register_lock:
-                group = _address_group(peer_ip)
+                group = _address_group(connection or peer_ip)
                 if not await _may_register(kiosk_id, group):
                     return
                 await KioskDB.objects.create(
@@ -585,7 +668,7 @@ async def record_kiosk(
                     peer_ips={peer_ip: _now()} if peer_ip else None,
                     agent_features=features,
                 )
-                _new_screens.setdefault(group, []).append(_now())
+                _new_screens.setdefault(group, []).append(_uptime())
             logger.info(f"Registered new kiosk: {kiosk_id!r} (hostname={hostname!r})")
             if authenticated:
                 _note_auth_peer(kiosk_id, peer_ip)
@@ -602,12 +685,16 @@ async def record_kiosk(
                 # Extremely unlikely (row vanished again); nothing safe to do.
                 return
 
-    if not authenticated and not _reports_for_itself(existing, hostname, peer_ip):
-        logger.debug(f"Ignoring a report for kiosk {kiosk_id!r} from another computer")
-        return
-
     changed = False
     clear_flag = False
+    if not authenticated:
+        counts, ends_rule = _own_report(existing, hostname, peer_ip)
+        if not counts:
+            logger.debug(f"Ignoring a report for kiosk {kiosk_id!r} from another computer")
+            return
+        if ends_rule:
+            existing.peer_ips = {**(existing.peer_ips or {}), _ANY_CALLER: _now()}
+            changed = True
     if hostname and existing.hostname != hostname:
         existing.hostname = hostname
         changed = True
@@ -666,6 +753,8 @@ async def record_kiosk(
     # legacy ``screenNow`` (calvin-25g9).
     columns = [*_HEARTBEAT_COLUMNS, "overrides"] if clear_flag else _HEARTBEAT_COLUMNS
     await existing.update(_columns=columns)
+    if _any_caller_counts(existing.peer_ips):
+        _other_callers.pop(kiosk_id, None)  # only now: a busy database repeats this call
 
 
 def _to_utc_iso(dt: datetime | None) -> str | None:
@@ -735,6 +824,12 @@ async def get_credential_hash(kiosk_id: str) -> str | None:
         return None
     row = await KioskDB.objects.get_or_none(id=kiosk_id)
     return row.credential_hash if row is not None else None
+
+
+async def was_paired(kiosk_id: str) -> bool:
+    """Whether the screen is paired now or was paired once."""
+    row = await KioskDB.objects.get_or_none(id=kiosk_id)
+    return row is not None and bool(row.credential_hash or row.paired_at)
 
 
 @retry_on_db_locked()
@@ -811,7 +906,8 @@ async def set_credential(
     existing.paired_at = moment
     # A screen becomes gated the moment it is paired: anything recorded about
     # its addresses or browser before that no longer counts (calvin-0xns §7).
-    existing.peer_ips = {}
+    # Only the mark stays, for a screen that is unpaired again later.
+    existing.peer_ips = {_ANY_CALLER: _now()} if _any_caller_counts(existing.peer_ips) else {}
     _forget_view_state(kiosk_id)
     await existing.update(_columns=["credential_hash", "paired_at", "peer_ips"])
 
@@ -879,14 +975,19 @@ async def removed_kiosk_ids() -> list[str]:
 
 
 @retry_on_db_locked()
-async def note_kiosk_removed(kiosk_id: str) -> list[str]:
-    """Record a removed screen's id, oldest first, dropping the oldest over the cap."""
+async def note_kiosk_removed(kiosk_id: str, once_paired: bool = True) -> list[str]:
+    """Record a removed screen's id, oldest first, dropping the oldest over the cap.
+
+    A screen that was never paired goes first in the list, so it is the first to
+    be dropped and never pushes off one whose pairing an older backup may hold.
+    """
     from app.services.config_service import config_service
 
     current = await removed_kiosk_ids()
     if not valid_kiosk_id(kiosk_id) or kiosk_id in current:
         return current
-    updated = (current + [kiosk_id])[-REMOVED_KIOSK_CAP:]
+    updated = [*current, kiosk_id] if once_paired else [kiosk_id, *current]
+    updated = updated[-REMOVED_KIOSK_CAP:]
     await config_service.set_value(REMOVED_KIOSK_KEY, updated, value_type="json")
     return updated
 

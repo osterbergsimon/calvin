@@ -53,8 +53,9 @@ class KioskRow(_Lenient):
     id: str
     hostname: str | None = None
     overrides: dict[str, Any] | None = None
-    # {"credentialHash", "pairedAt"} for a paired screen; absent for an unpaired
-    # one. It is a one-way fingerprint, never the screen's secret (calvin-0xns).
+    # {"credentialHash", "pairedAt"} for a paired screen; only "pairedAt" for one
+    # that was paired once; absent for one that never was. The hash is a one-way
+    # fingerprint, never the screen's secret (calvin-0xns).
     pairing: dict[str, Any] | None = None
 
 

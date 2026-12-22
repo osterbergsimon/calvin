@@ -92,3 +92,13 @@ async def test_forget_removes_an_id_and_is_a_no_op_otherwise(test_db):
     assert await kiosk_registry.removed_kiosk_ids() == ["kitchen", "hall"]
     await kiosk_registry.forget_kiosk_removed("kitchen")
     assert await kiosk_registry.removed_kiosk_ids() == ["hall"]
+
+
+async def test_a_never_paired_screen_pushes_no_other_off_the_list(test_db):
+    paired = [f"paired-{index}" for index in range(49)]
+    await config_service.set_value("kioskRemoved", paired, value_type="json")
+    for index in range(60):
+        await kiosk_registry.note_kiosk_removed(f"plain-{index}", once_paired=False)
+    assert (await kiosk_registry.removed_kiosk_ids())[1:] == paired
+    await kiosk_registry.note_kiosk_removed("paired-49")
+    assert await kiosk_registry.removed_kiosk_ids() == [*paired, "paired-49"]
