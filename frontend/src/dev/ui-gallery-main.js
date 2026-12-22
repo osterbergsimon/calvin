@@ -29,8 +29,7 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, holidays, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill, place-source and theme-editor show those pieces
-// ?section=screens, holidays, month-busy, month-all-day, week-chips, day-sheet, sources, osk-select, osk-popover, select-pill and theme-editor show those pieces
+// ?section=screens, holidays, month-busy, month-all-day, week-chips, day-sheet, sources, osk-select, osk-popover, select-pill, place-source and theme-editor show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
