@@ -28,6 +28,8 @@ from app.security.route_policy import (
     PUBLIC_WRITES,
     enforce_route_policy,
 )
+from app.services import plugin_image_service
+from app.services.event_system import event_system
 from tests.test_utils import create_test_image
 
 PASSWORD = "test-admin-password"
@@ -46,7 +48,7 @@ def image_dir(tmp_path, monkeypatch):
 def app(tmp_path, image_dir, monkeypatch):
     monkeypatch.setattr(settings, "admin_auth_path", tmp_path / "admin-auth.json")
     get_admin_store().set_password(PASSWORD)
-    from app.api.routes import share
+    from app.api.routes import images, share
     from app.security.admin_auth import api_key_limiter, login_limiter
 
     for limiter in (login_limiter, api_key_limiter, share.guest_token_limiter):
@@ -63,6 +65,15 @@ def app(tmp_path, image_dir, monkeypatch):
     test_app = FastAPI(dependencies=[Depends(enforce_route_policy)])
     test_app.include_router(share.router, prefix="/api")
     test_app.include_router(share.share_target_router)
+    # The owner's own delete (Manage photos) goes through the real route.
+    test_app.include_router(images.router, prefix="/api")
+
+    async def no_database(*args, **kwargs):
+        """Stands in for the two steps after a delete that need the database."""
+        return []
+
+    monkeypatch.setattr(event_system, "emit_event", no_database)
+    monkeypatch.setattr(plugin_image_service, "get_images", no_database)
     install_security(test_app)
     yield test_app
     asyncio.run(plugin_manager.unregister("local-images"))
@@ -998,3 +1009,239 @@ def test_see_all_stays_inside_its_own_link(admin, app, image_dir):
     assert phone.delete(f"/api/guest/{token_a}/uploads/{other_id}").status_code == 404
     assert (image_dir / "family.jpg").exists()
     assert (image_dir / "Guests" / "a.jpg").exists()
+
+
+# -- a link's usage counts the photos that still exist (calvin-hx4a) -------
+
+
+def _listed(admin, link_id):
+    links = admin.get("/api/share/links").json()["links"]
+    return next(item for item in links if item["id"] == link_id)
+
+
+def _usage(admin, link_id):
+    item = _listed(admin, link_id)
+    return item["uploadCount"], item["uploadBytes"]
+
+
+def _recorded(link_id):
+    """The upload records in the links file itself."""
+    from app.security.share_links import get_share_link_store
+
+    return get_share_link_store().uploads_for(link_id)
+
+
+def _owner_deletes(admin, image_id):
+    assert admin.delete(f"/api/images/{image_id}").status_code == 200
+
+
+@pytest.fixture
+def drive(image_dir, tmp_path):
+    """Unmount and mount the drive that holds the photo folder."""
+    away = tmp_path / "drive"
+
+    class Drive:
+        def unmount(self):
+            image_dir.rename(away)
+            image_dir.mkdir()  # the empty mount point
+
+        def mount(self):
+            image_dir.rename(tmp_path / "mount-point")
+            away.rename(image_dir)
+
+    return Drive()
+
+
+def test_owner_delete_makes_room_under_the_photo_limit(admin, guest, image_dir):
+    link, token = _make_link(admin, max_photos=2)
+    uploaded = _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo())).json()["uploaded"]
+    size = (image_dir / "Guests" / "a.jpg").stat().st_size
+    assert _usage(admin, link["id"]) == (2, 2 * size)
+    assert _upload(guest, token, ("c.jpg", _photo())).status_code == 400
+
+    _owner_deletes(admin, uploaded[0]["imageId"])
+
+    assert _usage(admin, link["id"]) == (1, size)
+    assert _upload(guest, token, ("c.jpg", _photo())).status_code == 200
+    assert _upload(guest, token, ("d.jpg", _photo())).status_code == 400
+    assert _usage(admin, link["id"]) == (2, 2 * size)
+
+
+def test_owner_delete_makes_room_under_the_space_limit(admin, guest, image_dir):
+    link, token = _make_link(admin, max_mb=2)
+    first = _upload(guest, token, ("a.png", _big_photo())).json()["uploaded"][0]
+    refused = _upload(guest, token, ("b.png", _big_photo()))
+    assert refused.status_code == 400
+    assert refused.json()["detail"]["message"] == "This link has run out of space."
+
+    _owner_deletes(admin, first["imageId"])
+
+    assert _usage(admin, link["id"]) == (0, 0)
+    assert _upload(guest, token, ("b.png", _big_photo())).status_code == 200
+
+
+def test_create_and_update_answers_carry_the_same_usage_as_the_list(admin, guest):
+    link, token = _make_link(admin)
+    assert (link["uploadCount"], link["uploadBytes"]) == (0, 0)
+    uploaded = _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo())).json()["uploaded"]
+    _owner_deletes(admin, uploaded[0]["imageId"])
+    answer = admin.patch(f"/api/share/links/{link['id']}", json={"name": "Nana"}).json()["link"]
+    assert answer["uploadCount"] == 1
+    assert answer == _listed(admin, link["id"])
+    assert "uploads" not in answer  # paths and devices stay on the server
+
+
+def test_a_file_that_replaced_the_upload_does_not_count(admin, guest, image_dir):
+    import os
+
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    path = image_dir / "Guests" / "a.jpg"
+    path.unlink()
+    path.write_bytes(_photo(size=(80, 80)))
+    os.utime(path, (1, 1))
+    assert _usage(admin, link["id"]) == (0, 0)
+
+
+def test_records_survive_a_missing_file(admin, guest, image_dir, tmp_path):
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo()))
+    path = image_dir / "Guests" / "a.jpg"
+    path.rename(tmp_path / "a.jpg")
+    assert _usage(admin, link["id"])[0] == 1
+    _upload(guest, token, ("c.jpg", _photo()))
+    assert len(_recorded(link["id"])) == 3
+
+    (tmp_path / "a.jpg").rename(path)
+    assert _usage(admin, link["id"])[0] == 3
+    assert admin.delete(f"/api/share/links/{link['id']}?remove_photos=true").status_code == 204
+    assert not path.exists()
+
+
+def test_local_photos_off_shows_the_recorded_counts(admin, guest):
+    link, token = _make_link(admin)
+    uploaded = _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo())).json()["uploaded"]
+    _owner_deletes(admin, uploaded[0]["imageId"])
+    assert _usage(admin, link["id"])[0] == 1
+    plugin_manager.get_plugin("local-images").enabled = False
+    assert _usage(admin, link["id"])[0] == 2
+
+
+@pytest.mark.parametrize("max_photos", [2, 3])
+def test_unmounted_drive_takes_no_photos_and_keeps_the_counts(
+    admin, guest, image_dir, drive, max_photos
+):
+    """Full or not: a photo written now would be hidden once the drive is back."""
+    link, token = _make_link(admin, max_photos=max_photos)
+    _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo()))
+    before = _usage(admin, link["id"])
+    drive.unmount()
+
+    assert _usage(admin, link["id"]) == before
+    refused = _upload(guest, token, ("c.jpg", _photo()))
+    assert refused.status_code == 503
+    assert refused.json()["detail"]["code"] == "photo_folder_missing"
+    assert not (image_dir / "Guests").exists()
+    location = _share(guest, token).headers["location"]
+    assert "error=photo_folder_missing" in location
+    assert _usage(admin, link["id"]) == before
+
+    drive.mount()
+    assert _usage(admin, link["id"]) == before
+    assert _upload(guest, token, ("c.jpg", _photo())).status_code == (
+        200 if max_photos == 3 else 400
+    )
+
+
+def test_another_link_to_the_folder_does_not_open_a_full_one_while_unmounted(
+    admin, guest, image_dir, drive
+):
+    link, token = _make_link(admin, max_photos=1)
+    _, earlier = _make_link(admin, "Earlier")
+    _upload(guest, token, ("a.jpg", _photo()))
+    drive.unmount()
+
+    _, later = _make_link(admin, "Later")
+    for other in (earlier, later, token):
+        assert _upload(guest, other, ("b.jpg", _photo())).status_code == 503
+    assert not (image_dir / "Guests").exists()
+    assert _usage(admin, link["id"])[0] == 1
+
+
+def test_drive_unmounted_during_an_upload_refuses_the_photo(
+    admin, guest, image_dir, drive, monkeypatch
+):
+    from app.api.routes import share
+
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    prepare = share.prepare_guest_image
+
+    def unmount_while_decoding(*args):
+        drive.unmount()
+        return prepare(*args)
+
+    monkeypatch.setattr(share, "prepare_guest_image", unmount_while_decoding)
+    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 400
+    assert not (image_dir / "Guests").exists()
+    assert len(_recorded(link["id"])) == 1
+
+
+def test_deleted_folder_works_again_after_revoking_its_links(admin, guest, image_dir):
+    import shutil
+
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    shutil.rmtree(image_dir / "Guests")
+    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 503
+    assert admin.delete(f"/api/share/links/{link['id']}").status_code == 204
+    _, fresh = _make_link(admin, "Fresh")
+    assert _upload(guest, fresh, ("b.jpg", _photo())).status_code == 200
+
+
+def test_concurrent_uploads_share_the_room_one_delete_made(admin, app, image_dir):
+    import httpx
+
+    link, token = _make_link(admin, max_photos=3)
+    photo = _big_photo()
+    files = [(f"old{i}.jpg", _photo()) for i in range(3)]
+    uploaded = _upload(TestClient(app), token, *files).json()["uploaded"]
+    _owner_deletes(admin, uploaded[0]["imageId"])
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+
+            async def one(i):
+                files = [("photos", (f"p{i}.png", photo, "image/png"))]
+                return await client.post(f"/api/guest/{token}/uploads", files=files)
+
+            return await asyncio.gather(*(one(i) for i in range(6)))
+
+    responses = asyncio.run(run())
+    assert sorted(r.status_code for r in responses) == [200] + [400] * 5
+    assert len([p for p in (image_dir / "Guests").iterdir() if p.suffix]) == 3
+    assert _usage(admin, link["id"])[0] == 3
+
+
+def test_usage_is_counted_off_the_event_loop(admin, guest, monkeypatch):
+    import threading
+
+    from app.services import share_link_usage
+
+    _, token = _make_link(admin)
+    on_loop = []
+    real = share_link_usage.LinkUsageCounter.count
+
+    def count(self, *args):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(threading.current_thread().name)
+        except RuntimeError:
+            on_loop.append(None)
+        return real(self, *args)
+
+    monkeypatch.setattr(share_link_usage.LinkUsageCounter, "count", count)
+    assert _upload(guest, token, ("a.jpg", _photo())).status_code == 200
+    admin.get("/api/share/links")
+    assert on_loop and set(on_loop) == {None}

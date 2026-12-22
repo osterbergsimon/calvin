@@ -27,8 +27,22 @@ show the QR code again at any time with **Show QR**, and **Rename** a link
 without changing its address.
 
 The list shows each link's folder, when it was created and last used, whether
-guests see all photos, and how many photos came in through it. The switch on
-each link changes **Guests see all photos** at any time.
+guests see all photos, and how many of the photos sent through it are still
+there. The switch on each link changes **Guests see all photos** at any time.
+
+A photo counts against the link's limits while its file is still in the link's
+folder as Calvin wrote it. **Delete photos in Manage photos and the link has
+room again.** Three cases differ:
+
+- **Local photos is off:** Calvin shows every photo the link took in,
+  including deleted ones.
+- **The link's folder is missing**, for example because its drive isn't
+  mounted: every photo keeps counting, and links to that folder take no new
+  photos until the folder is back. If you deleted the folder yourself, revoke
+  the links that used it and create a new one.
+- **You changed a file outside Calvin** (edited, renamed or moved it, or copied
+  it back without its original time): it no longer counts, even if it is still
+  in the folder. An edit that keeps the file in place can take a minute to show.
 
 Only folders made for share links are part of Local photos: Calvin marks them
 with a hidden `.calvin-share` file. Other subfolders you keep in the photos
@@ -176,6 +190,8 @@ from the internet (a reverse proxy, a tunnel or port forwarding) and set
   route policy repeats the token check for an app without them.
 - The service worker (`frontend/public/sw.js`) leaves `/share/*` and
   `/api/guest/*` alone, so no share-link page or token URL is cached.
+- What counts against a link's limits: `backend/app/services/share_link_usage.py`.
+  Upload records are never removed because a file is missing.
 - Photo checks: `backend/app/services/guest_image.py`
 - Guest page: `frontend/src/views/GuestShare.vue`; admin list:
   `ShareLinksSection.vue` in Settings › Content.

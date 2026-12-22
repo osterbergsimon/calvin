@@ -46,6 +46,7 @@ from app.security.share_links import (
     get_share_link_store,
 )
 from app.services.guest_image import MAX_GUEST_UPLOAD_BYTES, prepare_guest_image
+from app.services.share_link_usage import LinkUsageCounter, share_folder_present
 
 __all__ = ["guest_token_limiter", "guest_upload_limiter", "router", "share_target_router"]
 
@@ -134,6 +135,54 @@ def _local_photos_off() -> HTTPException:
             "message": "Calvin can't take photos right now. Ask the owner to turn on Local photos.",
         },
     )
+
+
+_usage_counter = LinkUsageCounter()
+
+
+async def _links_with_usage(link_id: str | None = None) -> list[dict[str, Any]]:
+    """Every link (or just ``link_id``), counting only photos that still exist.
+
+    The one source of ``uploadCount`` and ``uploadBytes`` for the admin answers
+    and both limit checks. Reads the files, so it runs in a worker thread.
+    """
+    store = get_share_link_store()
+    plugin = _local_photos()
+    image_dir = plugin.image_dir if plugin is not None else None
+
+    def count() -> list[dict[str, Any]]:
+        links = store.with_uploads(link_id)
+        for link in links:
+            link["uploadCount"], link["uploadBytes"] = _usage_counter.count(
+                image_dir, link["folder"], link.pop("uploads")
+            )
+        return links
+
+    return await asyncio.to_thread(count)
+
+
+async def _with_usage(link: dict[str, Any]) -> dict[str, Any]:
+    """``link`` as the list shows it (unchanged if it was revoked just now)."""
+    return next(iter(await _links_with_usage(link["id"])), link)
+
+
+async def _photo_folder_missing(plugin: Any, folder: str) -> bool:
+    """Whether a folder that took guest photos before is not there now.
+
+    Most likely its drive is not mounted. Creating the folder again would hide
+    new photos under the drive and make the earlier ones look deleted.
+    """
+    store = get_share_link_store()
+
+    def missing() -> bool:
+        return not share_folder_present(plugin.image_dir, folder) and any(
+            link["folder"] == folder and link["uploads"] for link in store.with_uploads()
+        )
+
+    return await asyncio.to_thread(missing)
+
+
+_FOLDER_MISSING = "Calvin can't find its photo folder right now. Ask the owner to check it."
 
 
 def _with_path(link: dict[str, Any]) -> dict[str, Any]:
@@ -243,6 +292,17 @@ async def _save_files(
                 "message": f"Send at most {MAX_FILES_PER_REQUEST} photos at a time.",
             },
         )
+    if await _photo_folder_missing(plugin, link["folder"]):
+        logger.warning(
+            "Share link {} ({}): photo refused, folder {} is missing from {}. Is its drive mounted?",
+            link["id"],
+            link["name"],
+            link["folder"],
+            plugin.image_dir,
+        )
+        raise HTTPException(
+            status_code=503, detail={"code": "photo_folder_missing", "message": _FOLDER_MISSING}
+        )
     plugin.image_dir.mkdir(parents=True, exist_ok=True)
     if _free_bytes(plugin.image_dir) < MIN_FREE_BYTES:
         raise _disk_full()
@@ -253,8 +313,8 @@ async def _save_files(
     failed: list[dict[str, str]] = []
     for file in files:
         filename = file.filename or "photo"
-        current = store.get(link["id"])
-        if current is not None and current["uploadCount"] >= current["maxPhotos"]:
+        current = await _with_usage(link)
+        if current["uploadCount"] >= current["maxPhotos"]:
             # Already full: skip decoding. The authoritative check is under the lock.
             failed.append(
                 {
@@ -293,19 +353,24 @@ async def _save_one(
 ) -> dict[str, Any] | str:
     """Check, reserve and write one photo; the caller holds the link's lock.
 
-    The counts are re-read from the store (not the snapshot the gate took),
-    and the limiter event is recorded before the write and taken back if the
-    write fails. Returns the upload, or the message for a refused photo.
+    The usage is counted again here (not the snapshot the gate took). Only an
+    upload through this link adds to it, and those wait for the lock, so it
+    can't grow before this photo is recorded. The limiter event is recorded before the
+    write and taken back if the write fails. Returns the upload, or the message for a refused photo.
     """
     from app.services import plugin_image_service
 
+    usage = await _with_usage(link)
+    if await _photo_folder_missing(plugin, link["folder"]):
+        return _FOLDER_MISSING
+    # Read last, with no await before the write: a revoke or a new limit applies.
     current = store.get(link["id"])
     if current is None:
         return "This link doesn't work any more."
     max_photos = int(current["maxPhotos"])
-    if int(current["uploadCount"]) >= max_photos:
+    if int(usage["uploadCount"]) >= max_photos:
         return f"This link has reached its limit of {max_photos} photos."
-    if int(current["uploadBytes"]) + len(prepared) > int(current["maxBytes"]):
+    if int(usage["uploadBytes"]) + len(prepared) > int(current["maxBytes"]):
         return "This link has run out of space."
     if _free_bytes(plugin.image_dir) - len(prepared) < MIN_FREE_BYTES:
         return "Calvin is out of space for photos."
@@ -392,7 +457,7 @@ def _duplicate(name: str) -> HTTPException:
 @router.get("/share/links")
 async def list_share_links():
     """Every link, newest first, with its guest URL path (admin read)."""
-    return {"links": [_with_path(link) for link in get_share_link_store().list()]}
+    return {"links": [_with_path(link) for link in await _links_with_usage()]}
 
 
 @router.get("/share/folders")
@@ -428,11 +493,11 @@ async def create_share_link(body: CreateLinkBody):
             },
         ) from None
     plugin = _local_photos()
-    if plugin is not None:
+    if plugin is not None and not await _photo_folder_missing(plugin, link["folder"]):
         # Make the folder part of the library now; the first upload would too.
         plugin.mark_share_folder(link["folder"])
     logger.info("Share link created: {} ({}) -> {}", link["id"], link["name"], link["folder"])
-    return {"link": _with_path(link)}
+    return {"link": _with_path(await _with_usage(link))}
 
 
 @router.patch("/share/links/{link_id}")
@@ -450,7 +515,7 @@ async def update_share_link(link_id: str, body: UpdateLinkBody):
         raise _duplicate(str(name)) from None
     if link is None:
         raise _link_not_found()
-    return {"link": _with_path(link)}
+    return {"link": _with_path(await _with_usage(link))}
 
 
 @router.delete("/share/links/{link_id}", status_code=204)
