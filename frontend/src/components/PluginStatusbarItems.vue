@@ -171,6 +171,41 @@ onMounted(() => {
   gap: 0.5rem;
 }
 
+/* In a side bar a tile's cells stack, and a name or value too long for the
+   capped bar wraps: nothing is cut or left out (calvin-p2g5). */
+.plugin-statusbar-items.orientation-vertical :deep(.status--row) {
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell) {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 0;
+  white-space: normal;
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell + .status__cell) {
+  margin-top: var(--gap-1);
+  padding-top: var(--gap-1);
+  border-left: 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-label),
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-text),
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-value) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Every tile in this group was left out of a crowded bar (CLV-514). */
 .plugin-statusbar-items.plugin-statusbar-items[data-fit-dropped] {
   display: none;

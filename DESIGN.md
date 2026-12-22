@@ -126,7 +126,7 @@ shown again returns to the place it was hidden from.
 
 ## The clock bar's fit rule
 
-One pass per bar ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
+One pass per top or bottom bar (a side bar never drops a tile, see below) ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
 [useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
 starts with every tile restored, so what is drawn never depends on load order or earlier sizes.
 
@@ -139,9 +139,20 @@ starts with every tile restored, so what is drawn never depends on load order or
 4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
 
 A pass runs when a tile changes, a part is added or removed, or a box in the bar changes size, never for a
-clock tick that keeps its width. It reads each natural size once and costs one layout per trial. The side
-bar is never wider than the room it is in; past that its rows give way the same way. A status `row` outside
-a clock bar gets no weights: it is a statusbar layout.
+clock tick that keeps its width. It reads each natural size once and costs one layout per trial. A status
+`row` outside a clock bar gets no weights: it is a statusbar layout.
+
+### Size limits (calvin-p2g5, calvin-n12y)
+
+A side bar is as wide as its widest part, up to `min(40%, 18rem)` of the screen: 40% leaves the dashboard the
+larger share on a phone (156px of 390), and 18rem stops long tile text taking a wide screen (288px of 800 or
+1280). Under the cap a tile's cells stack with a hairline between them, and names, values, the time and the
+date wrap. Nothing is cut or left out. When the bar is too short, the tiles scroll (by finger too) and the
+time, date and menu stay put.
+
+A top or bottom bar never runs past its own box: a Centre zone without tiles wraps, so the date drops under
+the time, and the date wraps itself if it must. A Centre zone holding tiles stays on one line and follows the
+fit rule.
 
 ## Components
 
@@ -378,6 +389,7 @@ fill the region.
 | --- | --- | --- |
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
 | `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps), Marquee at 1.15, scale 0.9, light and dark |
 | `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
@@ -690,3 +702,6 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-22 — CLV-596 (calvin-p2g5): the side clock bar is capped at `min(40%, 18rem)`; its tiles stack, wrap
+  and scroll instead of being cut or dropped. This replaces CLV-514's give-way rule for the side bar.
+- 2026-12-22 — CLV-596 (calvin-n12y): on a narrow top or bottom bar the date drops under the time.

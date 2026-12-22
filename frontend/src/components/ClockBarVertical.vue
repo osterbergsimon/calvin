@@ -268,10 +268,11 @@ const partFor = partId => {
 .clock-bar-vertical {
   height: 100%;
   width: auto;
-  /* As wide as its widest part, but never wider than the room it is in: past
-     that the tiles give way instead of running off the screen (CLV-514). */
+  /* As wide as its widest part, up to 40% of the screen and never past 18rem:
+     the dashboard keeps the larger share on a phone, and a wide screen does not
+     spend width on long tile text. Past that the tiles wrap (calvin-p2g5). */
   min-width: 0;
-  max-width: 100%;
+  max-width: min(40%, 18rem);
   background: var(--bg-1);
   border-right: 1px solid var(--line);
   display: flex;
@@ -345,8 +346,44 @@ const partFor = partId => {
   align-items: center;
   justify-content: center;
   gap: var(--gap-1);
-  white-space: nowrap;
   text-align: center;
+}
+
+/* A capped bar wraps a long time or date rather than cutting it. */
+.clock-bar-vertical :deep(.clock-time),
+.clock-bar-vertical :deep(.clock-date:not(.compact-date)) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Tiles that do not fit the bar's height scroll; the time, date and menu stay
+   where they are (calvin-p2g5). */
+.clock-bar-zone:has(.plugin-statusbar-items) {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  justify-content: flex-start;
+}
+
+.clock-bar-middle:has(.plugin-statusbar-items) {
+  justify-content: safe center;
+}
+
+.clock-bar-middle:not(:has(.plugin-statusbar-items)) {
+  flex-shrink: 0;
+}
+
+.clock-bar-zone:has(.plugin-statusbar-items) > :deep(*) {
+  flex-shrink: 0;
+}
+
+.clock-bar-zone > :deep(.plugin-statusbar-items) {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .clock-bar-time-stack {

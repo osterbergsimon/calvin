@@ -1,0 +1,141 @@
+<template>
+  <div v-if="ready" class="clock-gallery" :class="`is-${position}`" data-gallery-ready>
+    <ClockBarHorizontal v-if="!side" :position="position" :design="design" :always-show="true" />
+    <ClockBarVertical v-else :position="position" :design="design" :always-show="true" />
+    <p class="clock-gallery__body">
+      Dashboard area. Clock bar: {{ position }}, {{ count }} tiles, text scale {{ scale }}.
+    </p>
+  </div>
+</template>
+
+<script setup>
+// The real clock bars over fixed data, one bar per page (calvin-p2g5, n12y):
+// ?section=clock-bar&bar=left|right|between|top|bottom&tiles=4&time=32&date=18
+// &scale=1.15&font=marquee&theme=light|dark
+import { onMounted, ref } from "vue";
+import ClockBarHorizontal from "../components/ClockBarHorizontal.vue";
+import ClockBarVertical from "../components/ClockBarVertical.vue";
+import { useConfigStore } from "../stores/config";
+import { useWebServicesStore } from "../stores/webServices";
+import { TYPE_THEMES, DEFAULT_TYPE_THEME, isTypeTheme } from "../styles/typeThemes";
+import api from "../services/api";
+
+const params = new URLSearchParams(window.location.search);
+const position = params.get("bar") || "left";
+const side = !["top", "bottom"].includes(position);
+const count = Number(params.get("tiles") ?? 4);
+const scale = Number(params.get("scale") ?? 1);
+const theme =
+  params.get("theme") ??
+  (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+// A still page: the clock always reads the same.
+const NOW = new Date(2026, 11, 22, 15, 31, 0).getTime();
+window.Date = class extends Date {
+  constructor(...args) {
+    super(...(args.length ? args : [NOW]));
+  }
+  static now() {
+    return NOW;
+  }
+};
+
+const row = (label, value, unit) => ({ label, value, unit });
+const TILES = [
+  { id: "sl", items: [row("Tappström", "176·5' · 176·9'")] },
+  { id: "yr", items: [row("Yr", "2", "°")] },
+  {
+    id: "trafik",
+    items: [row("Stockholms central", "Pendeltåg 41 · 3 min"), row("Slussen", "Buss 53 · 7 min")],
+  },
+  {
+    id: "energy",
+    items: [row("Elpris just nu", "148,2 öre/kWh"), row("Solceller idag", "12,4 kWh")],
+  },
+].slice(0, count);
+
+const respond = config => ({ data: { items: [] }, status: 200, headers: {}, config });
+api.defaults.adapter = async config => {
+  const tile = TILES.find(t => config.url === `/plugins/${t.id}/data`);
+  return { ...respond(config), data: tile ? { items: tile.items } : {} };
+};
+
+const ids = TILES.map(tile => `tile:${tile.id}`);
+const part = (sizePx, extra = {}) => ({ visible: true, size: "m", sizePx, ...extra });
+const design = {
+  paddingPx: 8,
+  tileSizePx: 16,
+  zones: side
+    ? { top: ["logo"], middle: ["time", "date"], bottom: [...ids, "status"] }
+    : { left: ["logo"], center: ["time", "date"], right: [...ids, "status"] },
+  parts: {
+    time: part(Number(params.get("time") ?? (side ? 18 : 16))),
+    date: part(Number(params.get("date") ?? (side ? 11 : 14)), { underTime: side }),
+  },
+};
+
+const root = document.documentElement;
+root.classList.add(theme === "dark" ? "dark" : "light");
+root.style.setProperty("--theme-text-scale", String(scale));
+const font = isTypeTheme(params.get("font")) ? params.get("font") : DEFAULT_TYPE_THEME;
+for (const [role, family] of Object.entries(TYPE_THEMES[font])) {
+  root.style.setProperty(`--font-${role}`, family);
+}
+
+useConfigStore().$patch({ timezone: null, timeFormat: "24h" });
+const services = useWebServicesStore();
+services.services = TILES.map(tile => ({
+  id: tile.id,
+  name: tile.id,
+  enabled: true,
+  config: {},
+  statusbar_schema: {
+    kind: "status",
+    layout: "row",
+    data_path: "items",
+    item: { label_path: "label", value_path: "value", unit_path: "unit" },
+  },
+}));
+
+const ready = ref(false);
+onMounted(async () => {
+  await document.fonts?.ready;
+  ready.value = true;
+});
+</script>
+
+<style scoped>
+.clock-gallery {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-0);
+}
+
+.clock-gallery.is-left,
+.clock-gallery.is-between,
+.clock-gallery.is-right {
+  flex-direction: row;
+}
+
+.clock-gallery.is-right,
+.clock-gallery.is-bottom {
+  flex-direction: column-reverse;
+}
+
+.clock-gallery.is-right {
+  flex-direction: row-reverse;
+}
+
+.clock-gallery__body {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: var(--gap-3);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+}
+</style>

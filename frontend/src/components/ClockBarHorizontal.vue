@@ -413,4 +413,18 @@ onMounted(() => {
   gap: var(--gap-4);
   min-width: min-content;
 }
+
+/* A large clock on a phone: rather than run past the bar, the date drops under
+   the time, and wraps itself if it still does not fit (calvin-n12y). A Centre
+   zone holding tiles stays on one line, so the tiles give way as above. */
+.clock-bar-content:not(:has(.plugin-statusbar-items)) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.clock-bar-horizontal :deep(.clock-date) {
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
 </style>

@@ -222,6 +222,8 @@ function hideNameSlivers(cells) {
  */
 export function fitClockBar(root) {
   if (!root?.getClientRects().length) return null;
+  // A side bar wraps and scrolls its tiles, so none is ever left out.
+  if (root.classList.contains("clock-bar-vertical")) return [];
   const rows = [...root.querySelectorAll(".status--row")].map(element => ({
     element,
     cells: [...element.querySelectorAll(".status__cell")].map(cell => ({ element: cell })),

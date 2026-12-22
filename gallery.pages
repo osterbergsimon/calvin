@@ -52,3 +52,14 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# The real clock bars: side bar with four wide tiles, top/bottom with a large clock (calvin-p2g5, n12y).
+clock-bar-left /ui-gallery.html?section=clock-bar&bar=left
+clock-bar-right /ui-gallery.html?section=clock-bar&bar=right
+clock-bar-between /ui-gallery.html?section=clock-bar&bar=between
+clock-bar-left-big /ui-gallery.html?section=clock-bar&bar=left&time=36&date=14&scale=1.15&font=marquee
+clock-bar-top /ui-gallery.html?section=clock-bar&bar=top
+clock-bar-top-big /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18
+clock-bar-bottom /ui-gallery.html?section=clock-bar&bar=bottom
+clock-bar-bottom-big /ui-gallery.html?section=clock-bar&bar=bottom&tiles=0&time=32&date=18
+clock-bar-top-marquee /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=1.15&font=marquee
+clock-bar-top-small /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=0.9

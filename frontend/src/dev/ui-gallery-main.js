@@ -1,6 +1,7 @@
 // Dev-only entry for the UI gallery (see /ui-gallery.html).
 import { createApp } from "vue";
 import { createPinia } from "pinia";
+import { VueQueryPlugin } from "@tanstack/vue-query";
 import { createMemoryHistory, createRouter } from "vue-router";
 import "../styles/main.css";
 import "../styles/theme.css";
@@ -18,6 +19,7 @@ import SelectPillRowsGallery from "./SelectPillRowsGallery.vue";
 import MonthBusyGallery from "./MonthBusyGallery.vue";
 import DayEventsGallery from "./DayEventsGallery.vue";
 import MonthAllDayGallery from "./MonthAllDayGallery.vue";
+import ClockBarGallery from "./ClockBarGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -27,7 +29,7 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, holidays, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill and theme-editor show those pieces
+// ?section=screens, holidays, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill, theme-editor and clock-bar show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
@@ -41,7 +43,8 @@ const sections = {
   "osk-popover": OskPopoverGallery,
   "select-pill": SelectPillRowsGallery,
   "theme-editor": ThemeEditorGallery,
+  "clock-bar": ClockBarGallery,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;
 
-createApp(root).use(createPinia()).use(router).mount("#gallery");
+createApp(root).use(createPinia()).use(router).use(VueQueryPlugin).mount("#gallery");
