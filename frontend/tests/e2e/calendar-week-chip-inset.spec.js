@@ -1,7 +1,7 @@
 /**
  * calvin-b898 — in the phone week view a chip's text starts at least 3px in on
  * every side, so the ring and its 1px band never touch it, focused or selected.
- * Columns wide enough to need no squeeze keep the usual spacing. In tests/e2e
+ * Wide columns on landscape sizes keep the usual spacing. In tests/e2e
  * so that it runs in Chromium and WebKit. Real week view, fixed data (the
  * week-chips gallery page).
  */

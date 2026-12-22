@@ -425,7 +425,9 @@ const handleFocus = () => {
 
   /* Box shadows are dropped here, and the outline belongs to focus, so
      selection is a dashed line of its own just inside the 2px border. It takes
-     no layout room, and stays within the 4px that the text already clears. */
+     no layout room, and stays within the 4px that the text already clears,
+     except in the narrow week view: text starts 3px in there, so the line covers
+     1px of the text box. */
   .event-item.selected::after {
     content: "";
     position: absolute;

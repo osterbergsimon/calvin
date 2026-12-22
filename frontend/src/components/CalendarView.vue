@@ -1346,9 +1346,9 @@ const revealFocusedChip = (dayIndex, eventIndex) => {
   else if (pastTop > 0) list.scrollTop -= Math.ceil(pastTop);
 };
 
-// With effects full a chip still eases its margins on focus (not its border
-// width or padding), so its width is not final when the focus scroll runs.
-// Correct again once the chips have settled (CLV-519).
+// A safeguard (CLV-519): correct again when a chip's transition ends. With
+// effects full a chip still eases on focus, though not its border width or
+// padding; nothing known there still moves its top or bottom enough to need it.
 const revealAfterTransition = () => {
   if (focusedDayIndex.value === null || focusedEventIndex.value === null) return;
   revealFocusedChip(focusedDayIndex.value, focusedEventIndex.value);
@@ -2545,11 +2545,19 @@ onActivated(() => {
 
 /* Phone week view with narrow columns (seven days on a portrait phone): the
    gap, the cell padding and the chip padding go to the text, so common words
-   stay whole (calvin-b898); a wider word still breaks. A phone on its side
-   matches the phone rule too, but its columns have room and keep their spacing.
-   "Narrow" is a day cell of 4.5rem inside its borders: the day cells query
-   themselves, and the gap and cell padding, which a cell cannot query for
-   itself, are worked out from the strip's width and the day count. */
+   stay whole (calvin-b898); a wider word still breaks.
+   Two limits decide this, and they differ slightly:
+   - Chips go narrow when a day cell's content box (inside border and padding)
+     is 4.5rem or less; the day cells query themselves.
+   - The gap and the cells' side padding, which a cell cannot query for itself,
+     go when the strip is at most days x (4.5rem + 2px of borders). That sum
+     leaves out the gap and padding, so just above it (5 days on a 390px phone)
+     chips are narrow while the gap and padding stay.
+   Above the second limit the gap and side padding take the phone rule's
+   width-based (vw) values, which on short portrait phones replace the portrait
+   rules' height-based ones. A phone on its side matches the phone rule too and
+   keeps its spacing where columns are wider than both limits.
+   Follow-up: calvin-zv6c. */
 @media (--bp-phone) {
   .calendar-grid.agenda-view {
     container: week-strip / inline-size;
