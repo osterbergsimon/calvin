@@ -68,6 +68,7 @@ async def test_list_kiosks_shape(test_db):
         "paired",
         "pairedAt",
         "agentPairs",
+        "serverKey",
     }
     assert isinstance(kiosks[0]["lastSeen"], str)  # ISO-8601
 

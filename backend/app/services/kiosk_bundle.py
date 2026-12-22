@@ -211,6 +211,15 @@ def signing_public_key() -> str:
     return kiosk_signing.public_key_hex(key)
 
 
+def signing_public_keys() -> list[str]:
+    """The keys updates are signed with, current first; empty when they cannot be read."""
+    try:
+        keys = kiosk_signing.load_update_keys(settings.kiosk_update_key_path)
+    except (OSError, ValueError):
+        return []
+    return [kiosk_signing.public_key_hex(key) for key in keys]
+
+
 def signing_key_info() -> dict[str, str]:
     """What a screen pins and what a person compares."""
     public = signing_public_key()

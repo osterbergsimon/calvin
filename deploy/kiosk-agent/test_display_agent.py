@@ -1341,6 +1341,72 @@ def test_maybe_update_durable_guard_clears_on_new_version(tmp_path):
     assert calls == ["go"]
 
 
+def _pin(tmp_path, key):
+    path = tmp_path / "server-key"
+    path.write_text(key + "\n")
+    return str(path)
+
+
+KEY_OLD, KEY_NEW = "a" * 64, "b" * 64
+
+
+def _key_update(tmp_path, *, requested=True, state=None, version="same", key=KEY_NEW):
+    (tmp_path / "agent-version.json").write_text('{"version": "same"}')
+    calls = []
+    agent.maybe_update(
+        {
+            "agentUpdateRequested": requested,
+            "agentAvailableVersion": version,
+            "agentSigningKey": key,
+        },
+        trigger=lambda: calls.append("go"),
+        state={"attempted": set()} if state is None else state,
+        state_dir=str(tmp_path),
+        pin_file=_pin(tmp_path, KEY_OLD),
+    )
+    return calls
+
+
+def test_maybe_update_runs_for_a_new_server_key_on_the_same_version(tmp_path):
+    assert _key_update(tmp_path) == ["go"]
+
+
+def test_maybe_update_ignores_a_new_server_key_nobody_asked_for(tmp_path):
+    assert _key_update(tmp_path, requested=False) == []
+
+
+def test_maybe_update_tries_a_new_server_key_once_per_request(tmp_path):
+    state = {"attempted": set()}
+    assert _key_update(tmp_path, state=state) == ["go"]
+    assert _key_update(tmp_path, state=state) == []  # same request: no loop
+    assert _key_update(tmp_path, state=state, requested=False) == []
+    assert _key_update(tmp_path, state=state) == ["go"]  # Update pressed again
+
+
+@pytest.mark.parametrize("key", [None, "", "not-a-key", KEY_OLD])
+def test_maybe_update_needs_a_real_and_different_key(tmp_path, key):
+    assert _key_update(tmp_path, key=key) == []
+
+
+def test_maybe_update_new_key_does_not_retry_a_failed_version(tmp_path):
+    (tmp_path / "agent-update-state.json").write_text(
+        '{"status": "error", "message": "rolled back", "version": "bad"}'
+    )
+    assert _key_update(tmp_path, version="bad") == []
+
+
+def test_pinned_server_key_reads_only_a_real_key(tmp_path):
+    assert agent.pinned_server_key(_pin(tmp_path, KEY_OLD)) == KEY_OLD
+    assert agent.pinned_server_key(_pin(tmp_path, "damaged")) is None
+    assert agent.pinned_server_key(str(tmp_path / "missing")) is None
+
+
+def test_config_url_reports_the_pinned_server_key():
+    url = agent._config_url("http://s:8000", "k1", "pi", kkey=KEY_OLD)
+    assert f"kkey={KEY_OLD}" in url
+    assert "kkey" not in agent._config_url("http://s:8000", "k1", "pi")
+
+
 def test_last_failed_version_returns_version_on_error(tmp_path):
     (tmp_path / "agent-update-state.json").write_text(
         '{"status": "error", "phase": "rollback", "message": "rolled back", "version": "bad0000000000000"}'

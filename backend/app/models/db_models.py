@@ -198,6 +198,9 @@ class KioskDB(ormar.Model):
     agent_features: str | None = ormar.String(
         max_length=64, nullable=True
     )  # comma-separated features the display agent reports (kfeat), "" for none (calvin-2ifv)
+    server_key: str | None = ormar.String(
+        max_length=64, nullable=True
+    )  # the server's public update key this screen saved (kkey), "none" without one (calvin-edzq)
     credential_hash: str | None = ormar.String(
         max_length=64, nullable=True
     )  # SHA-256 hex of the screen's pairing secret; absent while unpaired (calvin-0xns)

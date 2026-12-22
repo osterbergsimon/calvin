@@ -38,6 +38,8 @@ STATE_DIR = "/var/lib/calvin"
 # update-kiosk.sh creates and chowns (calvin-r3wt).
 RUNTIME_STATE_DIR = os.path.join(STATE_DIR, "agent")
 READY_MARKER = "/run/calvin/agent-ready"
+SERVER_KEY_FILE = "/etc/calvin-kiosk/server-key"
+SERVER_KEY_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def check_python():
@@ -55,6 +57,20 @@ def running_version(state_dir=STATE_DIR):
             return json.load(f).get("version")
     except (OSError, ValueError):
         return None
+
+
+def pinned_server_key(path=None):
+    """The server's public update key saved on this screen (64 hex), or None.
+
+    The updater writes the file; it is public and readable by the agent.
+    """
+    path = path or os.environ.get("CALVIN_KIOSK_SERVER_KEY_FILE") or SERVER_KEY_FILE
+    try:
+        with open(path) as f:
+            key = "".join(f.read(256).split())
+    except (OSError, ValueError):
+        return None
+    return key if SERVER_KEY_RE.fullmatch(key) else None
 
 
 def touch_ready(marker=READY_MARKER):
@@ -2989,25 +3005,43 @@ def last_failed_version(state_dir=STATE_DIR):
     return st.get("version") if status.startswith("error") else None
 
 
-def maybe_update(cfg, *, trigger=_fire_updater, state=None, state_dir=STATE_DIR):
+def maybe_update(cfg, *, trigger=_fire_updater, state=None, state_dir=STATE_DIR,
+                 pin_file=None):
     """Trigger a self-update when the server requested one and we're stale.
 
-    `state["attempted"]` is a set of versions already tried this process, so a
-    failed/rolled-back version is not retried in a loop within one process lifetime.
+    Stale is another version, or (same version) a server that signs with another
+    key than the one saved here: the updater then moves the saved key if the old
+    one vouches for the new one, and refuses otherwise.
+
+    `state["attempted"]` is a set of what was already tried for this request, so a
+    failure is not retried in a loop. The server ends a request that failed; only a
+    new one (someone pressed Update again) is tried again.
     `last_failed_version` provides a durable guard across restarts: if the updater
     recorded an error for the available version, skip it even after a fresh start.
     """
-    if state is None or not cfg_get(cfg, "agentUpdateRequested", default=False):
+    if state is None:
+        return False
+    if not cfg_get(cfg, "agentUpdateRequested", default=False):
+        state["attempted"].clear()
         return False
     available = cfg_get(cfg, "agentAvailableVersion")
-    if not available or available == running_version(state_dir):
+    if not available:
         return False
-    if available in state["attempted"]:
+    current = running_version(state_dir)
+    if available == current:
+        key = cfg_get(cfg, "agentSigningKey")
+        pinned = pinned_server_key(pin_file)
+        if not pinned or key == pinned or not SERVER_KEY_RE.fullmatch(str(key)):
+            return False
+        attempt, what = f"key {key}", "new server key"
+    else:
+        if available == last_failed_version(state_dir):
+            return False
+        attempt, what = available, f"{current} -> {available}"
+    if attempt in state["attempted"]:
         return False
-    if available == last_failed_version(state_dir):
-        return False
-    state["attempted"].add(available)
-    log(f"update requested: {running_version(state_dir)} -> {available}; triggering updater")
+    state["attempted"].add(attempt)
+    log(f"update requested: {what}; triggering updater")
     trigger()
     return True
 
@@ -3077,6 +3111,7 @@ def _config_url(
     kstack=None,
     kwifi=None,
     kfeat=None,
+    kkey=None,
 ):
     """Effective-config URL: per-kiosk endpoint when a kiosk id is set, else global."""
     base = backend_url.rstrip("/")
@@ -3096,6 +3131,8 @@ def _config_url(
             params["kwifi"] = kwifi
         if kfeat:
             params["kfeat"] = kfeat
+        if kkey:
+            params["kkey"] = kkey
         q = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
         return f"{base}/api/kiosks/{kiosk_id}/config" + (f"?{q}" if q else "")
     return base + "/api/config"
@@ -3118,6 +3155,7 @@ def fetch_config(backend_url, kstat=None, kmsg=None, timeout=HTTP_TIMEOUT, opene
         # Ethernet must not keep showing a stale Wi-Fi state.
         kwifi=wifi_power_save_state() or "none",
         kfeat=",".join(AGENT_FEATURES),
+        kkey=pinned_server_key() or "none",
     )
     with _request(url, timeout=timeout, opener=opener) as r:
         cfg = json.load(r)

@@ -189,7 +189,7 @@ def check_manifest():
         if legacy_alg != "hmac-sha256" or not tag or not hmac.compare_digest(tag, str(legacy_sig)):
             fail("Update refused: it is not signed by the Calvin server this screen trusts. "
                  "Nothing was changed. If the server was reinstalled or moved, run the "
-                 "install command on this screen again.")
+                 "install command here again, ending with: sudo bash -s -- --replace-key")
     signatures = m.pop("ed25519_signatures", None)
     current = m.get("signing_key")
     if not is_key(current) or not isinstance(signatures, list):
@@ -212,7 +212,7 @@ def check_manifest():
     if pinned and not signed_by(pinned):
         fail("Update refused: it is not signed by the Calvin server this screen trusts. "
              "Nothing was changed. If the server was reinstalled or moved, run the "
-             "install command on this screen again.")
+             "install command here again, ending with: sudo bash -s -- --replace-key")
     if current != pinned and not signed_by(current):
         fail("Update refused: its signature does not match the key the server names. "
              "Nothing was changed.")

@@ -819,6 +819,7 @@ async def get_kiosk_config(
     kstack: str | None = None,
     kwifi: str | None = None,
     kfeat: str | None = None,
+    kkey: str | None = None,
     vw: int | None = None,
     vh: int | None = None,
 ):
@@ -828,6 +829,9 @@ async def get_kiosk_config(
     reported at load and on resize) so the layout editor can preview a screen at
     its real aspect ratio (CLV-36). ``kfeat`` is what the display agent
     understands, comma-separated (``hold``: it obeys ``screenHold``).
+    ``kkey`` is the server's public update key the screen has saved ("none"
+    without one); ``agentSigningKey`` is the one this server signs with now, so
+    the agent can tell that an update also has to move it to a new key.
 
     A screen's power mode (calvin-25g9) is projected as the agent obeys it:
     Schedule sends the command as ``screenNow`` (until its boundary), External
@@ -877,6 +881,7 @@ async def get_kiosk_config(
                 wifi_power_save=kwifi,
                 peer_ip=direct_peer_ip(request),
                 agent_features=kfeat,
+                server_key=kkey,
                 authenticated=principal == kiosk_id,
             )
     except Exception as exc:
@@ -920,6 +925,7 @@ async def get_kiosk_config(
     merged["overrideKeys"] = sorted(k for k in (overrides or {}) if not k.startswith("_"))
     merged["agentAvailableVersion"] = available
     merged["agentUpdateRequested"] = update_requested
+    merged["agentSigningKey"] = next(iter(kiosk_bundle.signing_public_keys()), None)
     job = display_check.job_for_config(await display_check.get_run(kiosk_id), _settings_of(merged))
     if job is not None:
         # Both spellings, like every other key the agent reads (snake_case first).
