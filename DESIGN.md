@@ -39,6 +39,16 @@ The clock bar is
 | Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
 | Focus `--focus` | `#e08a1e` | `#f3b052` |
 
+Field boundaries have their own tokens, apart from `--line`, which draws dividers. In light themes
+`--field-border` (text, password, select, number, colour, search, plugin and chip fields) and the off
+switch track (`--switch-track-off`) are 60% `--ink` over `--bg-1`, 3:1 or better on every surface in every
+shipped theme; hover and focus take `--focus-ring` (`--field-border-hover`, `-focus`, and `--field-halo`
+for the password and plugin fields' focus shadow), and error stays `--err`. A custom theme with soft ink
+can land under 3:1 (`#6b6b6b` on white gives 2.43:1; calvin-pvde). Dark themes keep `--line`, the accent
+states and a 28% track. All are derived; a theme cannot set them. Native checkboxes and radios are the
+browser's own. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`; checked by
+`fieldBorder.spec.js`.
+
 Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
 theme contrast spec pins AA in every theme and mode.
 
@@ -789,3 +799,7 @@ specs mock every API route.
 - 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
   neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
   longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
+- 2026-12-22 — CLV-627 (calvin-ut6x): in light themes field borders and the off switch track are 60% `--ink`
+  over `--bg-1` (owner's pick from the CLV-621 mocks), through the new `--field-border*` and `--field-halo`
+  tokens; `--line` and dark themes are unchanged. Rule: a field's boundary reads `--field-border`, never
+  `--line`.

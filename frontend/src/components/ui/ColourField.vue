@@ -423,13 +423,13 @@ onBeforeUnmount(() => observer?.disconnect());
   font-weight: var(--weight-strong);
   color: var(--ink);
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   cursor: pointer;
 }
 
 .colour-field__trigger:hover {
-  border-color: var(--focus-edge);
+  border-color: var(--field-border-hover);
 }
 
 .colour-field__trigger:focus-visible {
