@@ -310,6 +310,20 @@ describe("AuthLockScreen", () => {
       );
     });
 
+    it("says the password is set in the ok tone, not the warn one (calvin-bi4f n1)", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: false, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockRejectedValue(new Error("timeout"));
+      const wrapper = mountLock();
+
+      await submitWith(wrapper, setupFields);
+
+      const notice = wrapper.get(".auth-card__notice");
+      expect(notice.classes()).toContain("inline-note--ok");
+      expect(notice.classes()).not.toContain("inline-note--warn");
+    });
+
     it("does not say the password is set when a plain sign-in goes unanswered", async () => {
       const auth = useAuthStore();
       auth.applyStatus({ configured: true, authenticated: false });
