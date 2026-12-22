@@ -42,16 +42,17 @@ plain text: store it like a password.** Backups that Calvin writes to its own
 backup folder are readable only by the Calvin user (`0600`).
 
 Turn off **Include passwords and API keys** (or pass `--no-secrets` /
-`include_secrets=false`) to blank them. On restore, a blanked value is taken
-from the server's current settings when it has one, so a blank never
-overwrites a password the server already has (sources and plugin-level
-settings alike). A source still missing one is restored **switched off**, with
-its other settings intact, and listed under "needs credentials"; enter the
-password in Settings and switch it on.
+`include_secrets=false`) to blank them. On restore, a password or key that is
+blank in the backup is taken from the server's current settings when it has one,
+so a blank never overwrites a password the server already has. That holds for
+sources and plugin-level settings alike, **while the address stays the same**: a
+password belongs to the address it was stored for.
 
-A password or key that is simply blank in the backup also keeps the server's
-current one, unless the backup gives that source another address: then it is
-restored switched off and listed under "needs credentials".
+A source still missing one, or that the backup gives another address, is
+restored **switched off**, with its other settings intact, and listed under
+"needs credentials"; enter the password in Settings and switch it on. For
+plugin-level settings with another address, the password is left blank and a
+warning names what to enter again.
 
 A setting counts as secret when its name contains `password`, `api_key`,
 `api_token`, `token`, `secret`, `access_token` or `refresh_token`, or when the

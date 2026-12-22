@@ -117,3 +117,8 @@ def test_source_put_changes_only_the_fields_it_carries(test_client, ical_source)
         "color": "#ff0000",
         "show_time": False,
     }
+    answer = response.json()
+    assert (answer["name"], answer["enabled"]) == ("Renamed", False)
+    assert (answer["color"], answer["show_time"]) == ("#ff0000", False)
+    assert (answer["ical_url"], answer["api_key"]) == ("", "")
+    assert answer["has_value"] == {"ical_url": True, "api_key": True}

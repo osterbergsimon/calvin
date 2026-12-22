@@ -206,12 +206,14 @@ Each `instance_config_schema` entry is a field dict in one canonical shape:
   case). A schema that declares one of them without the password type still
   loads, but Calvin logs a warning that names the plugin and the field.
 - **A request changes only the settings it carries.** Saving over an existing
-  instance leaves the other settings and the name as stored, and a blank secret
-  keeps the stored one. Turning the plugin on or off carries no settings.
+  instance leaves the other settings, the name and the on/off state as stored,
+  and a blank secret keeps the stored one. Turning the plugin on or off carries
+  no settings. Saves of one plugin are stored in the order they come in, before
+  `configure()` runs; settings `configure()` raises on are taken back out.
 - **`ui.endpoint: true` names the address a secret is sent to.** A stored
   secret (`password` field) is reused when the settings form sends it blank,
   but never when the same request changes the address, which would make Calvin
-  send it to any host. The host finds the address field by `ui.endpoint: true`,
+  send it to any host. A blank address counts as the field's default. The host finds the address field by `ui.endpoint: true`,
   a `url` type or validation type, or a key name containing `url`, `uri`,
   `host`, `server`, `endpoint`, `domain` or `port`. Name your address field
   anything you like, but mark it `ui.endpoint: true` unless it matches one of

@@ -17,8 +17,10 @@ from loguru import logger
 
 from app.config import settings
 from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
+from app.plugins.instance_store import save_columns, saving, switch_row_off
 from app.services.config_service import config_service, is_plugin_type_config_key
 from app.utils.db_retry import retry_on_db_locked
+from app.utils.errors import raise_site
 
 from .exporter import (
     DOCUMENT_NAME,
@@ -28,7 +30,7 @@ from .exporter import (
     THEME_PACKAGES,
 )
 from .format import BackupDocument, BackupError, PluginInstanceRow, load_document
-from .secrets import keep_blank_secrets, refill_secrets
+from .secrets import fill_secrets
 
 MODES = ("replace", "merge")
 MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -315,8 +317,44 @@ async def _install_packages(loaded: LoadedBackup, plan: dict[str, Any], out: _Ou
             out.errors.append(f"Theme {theme_id} could not be installed: {exc}")
 
 
+async def _restore_type_config(
+    type_id: str, wanted: Any, stripped: set[str], out: _Outcome
+) -> None:
+    """Restore a plugin type's saved settings. The caller holds ``saving``.
+
+    A secret left out of the backup keeps the one already here, for the same address.
+    """
+    existing = await ConfigDB.objects.get_or_none(key=wanted.key)
+    if existing is None:
+        await ConfigDB.objects.create(
+            key=wanted.key, value=wanted.value, value_type=wanted.value_type
+        )
+        return
+    value = wanted.value
+    moved: set[str] = set()
+    if value and existing.value:
+        try:
+            filled, _, moved = fill_secrets(
+                type_id, json.loads(value), json.loads(existing.value), stripped
+            )
+            value = json.dumps(filled)
+        except (TypeError, ValueError, AttributeError):
+            pass
+    existing.value = value
+    existing.value_type = wanted.value_type
+    await existing.update()
+    if moved:
+        db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
+        warning = (
+            f"The settings of plugin {db_type.name if db_type else type_id} have another address "
+            f"in the backup; enter again: {', '.join(sorted(moved))}."
+        )
+        if warning not in out.warnings:  # this may be a retry
+            out.warnings.append(warning)
+
+
 @retry_on_db_locked(max_retries=5)
-async def _restore_config(doc: BackupDocument, mode: str) -> None:
+async def _restore_config(doc: BackupDocument, mode: str, out: _Outcome) -> None:
     rows = {c.key: c for c in doc.data.config if not c.key.startswith(LOCAL_CONFIG_PREFIX)}
     stripped: dict[str, set[str]] = {}
     for secret in doc.stripped_secrets:
@@ -328,20 +366,12 @@ async def _restore_config(doc: BackupDocument, mode: str) -> None:
             if mode == "replace" and not existing.key.startswith(LOCAL_CONFIG_PREFIX):
                 await existing.delete()
             continue
-        value = wanted.value
-        if is_plugin_type_config_key(existing.key) and value and existing.value:
-            # A secret left out of the backup never blanks the one already here.
-            try:
-                type_id = existing.key[len("plugin_") : -len("_config")]
-                stored = json.loads(existing.value)
-                refilled, _ = refill_secrets(
-                    json.loads(value), stored, stripped.get(existing.key, set())
-                )
-                refilled, _ = keep_blank_secrets(type_id, refilled, stored)
-                value = json.dumps(refilled)
-            except (TypeError, ValueError, AttributeError):
-                pass
-        existing.value = value
+        if is_plugin_type_config_key(existing.key):
+            type_id = existing.key[len("plugin_") : -len("_config")]
+            async with saving(type_id):
+                await _restore_type_config(type_id, wanted, stripped.get(existing.key, set()), out)
+            continue
+        existing.value = wanted.value
         existing.value_type = wanted.value_type
         await existing.update()
     for row in rows.values():
@@ -366,29 +396,26 @@ async def _restore_plugin_types(doc: BackupDocument, out: _Outcome) -> None:
     from app.plugins.registry.loader import load_plugin_types_for_single
 
     for row in doc.data.plugin_types:
-        db_type = await PluginTypeDB.objects.get_or_none(type_id=row.type_id)
-        if db_type is None:
-            await load_plugin_types_for_single(row.type_id)
+        async with saving(row.type_id):
             db_type = await PluginTypeDB.objects.get_or_none(type_id=row.type_id)
-        if db_type is None:
-            out.warnings.append(
-                f"Plugin type {row.type_id} is not available; its settings were skipped."
-            )
-            continue
-        db_type.common_config_schema = {
-            **(db_type.common_config_schema or {}),
-            **(row.common_config_schema or {}),
-        }
-        if row.enabled:
+            if db_type is None:
+                await load_plugin_types_for_single(row.type_id)
+                db_type = await PluginTypeDB.objects.get_or_none(type_id=row.type_id)
+            if db_type is None:
+                out.warnings.append(
+                    f"Plugin type {row.type_id} is not available; its settings were skipped."
+                )
+                continue
+            schema = {**(db_type.common_config_schema or {}), **(row.common_config_schema or {})}
+            if not row.enabled:
+                await save_columns(db_type, common_config_schema=schema, enabled=False)
+                continue
             # Turning on follows the same sealed-mode rule as every other enable path.
-            await db_type.save_with_timestamp()
+            await save_columns(db_type, common_config_schema=schema)
             if not await turn_type_on(row.type_id):
                 out.warnings.append(
                     f"Plugin {row.type_id} stays off: it needs sealed mode to be turned off first."
                 )
-        else:
-            db_type.enabled = False
-            await db_type.save_with_timestamp()
 
 
 @retry_on_db_locked(max_retries=5)
@@ -613,31 +640,26 @@ async def _write_disabled_row(inst: PluginInstanceRow, config: dict[str, Any]) -
             display_order=inst.display_order,
         )
         return
-    row.type_id = inst.type_id
-    row.name = inst.name
-    row.enabled = False
-    row.config = config
-    row.display_order = inst.display_order
-    await row.save_with_timestamp()
+    await save_columns(
+        row,
+        type_id=inst.type_id,
+        name=inst.name,
+        enabled=False,
+        config=config,
+        display_order=inst.display_order,
+    )
 
 
 @retry_on_db_locked(max_retries=5)
 async def _set_display_order(instance_id: str, display_order: int) -> None:
     row = await PluginDB.objects.get_or_none(id=instance_id)
     if row and row.display_order != display_order:
-        row.display_order = display_order
-        await row.save_with_timestamp()
+        await save_columns(row, display_order=display_order)
 
 
 async def _restore_instances(
     doc: BackupDocument, plan: dict[str, Any], mode: str, out: _Outcome
 ) -> None:
-    from app.plugins.loader import plugin_loader
-    from app.plugins.utils.instance_manager import (
-        apply_plugin_config_update,
-        find_stored_instance,
-    )
-
     for instance_id in plan["instances"]["remove"]:
         await _stop_and_unregister(instance_id)
         await _delete_instance_row(instance_id)
@@ -649,6 +671,21 @@ async def _restore_instances(
             stripped.setdefault(secret.id, set()).add(secret.field)
 
     for inst in doc.data.plugin_instances:
+        await _restore_instance(inst, stripped.get(inst.id, set()), out)
+
+
+async def _restore_instance(inst: PluginInstanceRow, stripped: set[str], out: _Outcome) -> None:
+    from app.plugins.loader import plugin_loader
+    from app.plugins.utils.instance_manager import (
+        SavedUpdate,
+        find_stored_instance,
+        finish_update,
+        save_update,
+    )
+
+    saved: SavedUpdate | None = None
+    result: dict[str, Any] = {}
+    async with saving(inst.type_id):
         existing = await PluginDB.objects.get_or_none(id=inst.id)
         if existing and existing.type_id != inst.type_id:
             await _stop_and_unregister(inst.id)
@@ -660,10 +697,9 @@ async def _restore_instances(
         current = existing or await find_stored_instance(
             inst.type_id, {**inst.config, "_instance_id": inst.id}
         )
-        stored = (current.config if current else None) or {}
-        config, missing = refill_secrets(inst.config, stored, stripped.get(inst.id, set()))
-        config, unfilled = keep_blank_secrets(inst.type_id, config, stored)
-        missing |= unfilled
+        config, missing, _ = fill_secrets(
+            inst.type_id, inst.config, (current.config if current else None) or {}, stripped
+        )
         if missing:
             out.needs_credentials.append(inst.id)
 
@@ -674,11 +710,11 @@ async def _restore_instances(
             out.warnings.append(
                 f"Instance {inst.id} was kept switched off: plugin {inst.type_id} is not available."
             )
-            continue
+            return
 
         db_type = await PluginTypeDB.objects.get_or_none(type_id=inst.type_id)
         try:
-            result = await apply_plugin_config_update(
+            saved = await save_update(
                 inst.type_id,
                 {
                     **config,
@@ -690,29 +726,46 @@ async def _restore_instances(
                 db_type,
                 replace_config=True,
             )
+            result = (saved.result if saved else None) or {}
         except Exception as exc:
-            logger.exception("Restoring instance {} failed", inst.id)
-            result = {"error": str(exc)}
+            result = _restore_failed(inst.id, exc)
+        if saved is None or (saved.result is not None and not result.get("instance_id")):
+            # The settings were refused, or no instance could be made: keep it,
+            # disabled, under the same id so the layout still points at it.
+            await _stop_and_unregister(inst.id)
+            await _write_disabled_row(inst, config)
+        else:
+            await _set_display_order(saved.instance_id, inst.display_order)
 
-        restored_id = (result or {}).get("instance_id")
-        if restored_id and not (result or {}).get("error"):
-            if restored_id != inst.id:
-                out.warnings.append(
-                    f"Instance {inst.id} was restored as {restored_id} (single-instance plugin); "
-                    "screens that referenced the old id need to be pointed at it."
-                )
-            await _set_display_order(restored_id, inst.display_order)
-            (out.updated if existing else out.created).append(restored_id)
-            continue
+    if saved is not None and saved.result is None:
+        try:
+            result = await finish_update(saved, undo_refused=False)
+        except Exception as exc:
+            result = _restore_failed(inst.id, exc)
+        if result.get("error"):
+            # It did not come up: keep it, disabled.
+            await _stop_and_unregister(saved.instance_id)
+            await switch_row_off(saved.instance_id)
+        result = {**result, "instance_id": saved.instance_id}
 
-        # Config rejected by the plugin or the instance failed to start: keep
-        # it, disabled, under the same id so the layout still points at it.
-        await _stop_and_unregister(inst.id)
-        await _write_disabled_row(inst, config)
-        (out.updated if existing else out.created).append(inst.id)
-        if not missing:
-            reason = (result or {}).get("error") or "its settings did not pass validation"
-            out.warnings.append(f"Instance {inst.id} was restored disabled: {reason}.")
+    restored_id = result.get("instance_id") or inst.id
+    (out.updated if existing else out.created).append(restored_id)
+    if restored_id != inst.id:
+        out.warnings.append(
+            f"Instance {inst.id} was restored as {restored_id} (single-instance plugin); "
+            "screens that referenced the old id need to be pointed at it."
+        )
+    if (result.get("error") or not result.get("instance_id")) and not missing:
+        reason = result.get("error") or "its settings did not pass validation"
+        out.warnings.append(f"Instance {inst.id} was restored disabled: {reason}.")
+
+
+def _restore_failed(instance_id: str, exc: Exception) -> dict[str, Any]:
+    from app.plugins.manager import failure_reason
+
+    reason = failure_reason(exc)
+    logger.error("Restoring instance {} failed: {} at {}", instance_id, reason, raise_site(exc))
+    return {"error": reason}
 
 
 def _write_signing_key(key: str) -> None:
@@ -756,7 +809,7 @@ async def apply_restore(
             safety_name = (await write_backup_unlocked(kind="pre-restore")).name
 
         await _install_packages(loaded, plan, out)
-        await _restore_config(doc, mode)
+        await _restore_config(doc, mode, out)
         # Straight after the config restore, before anything slow (an instance
         # start, the network): a later failure must not leave the household mode
         # loosened or the removed list lost (calvin-0xns, PR #385 review).

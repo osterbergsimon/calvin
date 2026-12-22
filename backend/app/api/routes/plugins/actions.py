@@ -32,6 +32,7 @@ from app.plugins.actions import (
 )
 from app.plugins.manager import plugin_manager
 from app.plugins.protocols import ServicePlugin
+from app.utils.errors import raise_site
 
 router = APIRouter()
 
@@ -54,17 +55,6 @@ def _error(status_code: int, code: str, message: str, **kwargs: Any) -> HTTPExce
     )
 
 
-def _raise_site(error: BaseException) -> str:
-    """``file:line in function`` of the innermost frame, with no values."""
-    tb = error.__traceback__
-    if tb is None:
-        return "unknown"
-    while tb.tb_next is not None:
-        tb = tb.tb_next
-    code = tb.tb_frame.f_code
-    return f"{code.co_filename}:{tb.tb_lineno} in {code.co_name}"
-
-
 def _plugin_message(error: PluginActionError) -> str:
     message = error.message if isinstance(error.message, str) else ""
     return message[:MAX_ERROR_MESSAGE] or "The action failed."
@@ -82,7 +72,7 @@ def _unexpected_error(error: BaseException, action: str, plugin_id: str) -> HTTP
         action,
         plugin_id,
         type(error).__name__,
-        _raise_site(error),
+        raise_site(error),
     )
     return _error(
         500,

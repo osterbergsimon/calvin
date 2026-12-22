@@ -57,6 +57,19 @@ class NeedsKeyPlugin(SinglePlugin):
     )
 
 
+class DefaultAddressPlugin(SinglePlugin):
+    """The single-instance plugin, with an address of its own for a blank one."""
+
+    metadata = SinglePlugin.metadata.model_copy(
+        update={
+            "instance_config_schema": {
+                **SCHEMA,
+                "url": {"type": "string", "default": "http://default.local"},
+            }
+        }
+    )
+
+
 class MultiPlugin(ServicePlugin):
     metadata = PluginMetadata(
         type_id=MULTI,
@@ -264,12 +277,119 @@ def test_type_reorder_keeps_instance_and_type_settings(test_client, single):
     response = test_client.put(f"/api/plugins/{SINGLE}", json={"display_order": "2"})
 
     assert response.status_code == 200
-    assert {k: _row().config[k] for k in STORED} == STORED
+    assert _row().config == STORED
     assert json.loads(_run(config_service.get_value(row))) == {
         "api_key": KEY,
         "count": 3,
         "display_order": "2",
     }
+
+
+@pytest.mark.parametrize("sent", [{"url": ""}, {"url": None, "api_key": ""}, {"url": "***"}])
+@pytest.mark.parametrize("how", ["type", "post", "instance", "test"])
+def test_a_blank_address_counts_as_the_default_one(test_client, types, monkeypatch, how, sent):
+    monkeypatch.setitem(plugin_loader._types, SINGLE, DefaultAddressPlugin)
+    _run(_add(DefaultAddressPlugin, SINGLE_ID))
+
+    if how == "type":
+        response = test_client.put(f"/api/plugins/{SINGLE}", json=sent)
+    elif how == "post":
+        response = _post(test_client, SINGLE, sent)
+    elif how == "instance":
+        response = test_client.put(f"/api/plugins/instances/{SINGLE_ID}", json={"config": sent})
+    else:
+        response = test_client.post(
+            f"/api/plugins/{SINGLE}/test",
+            params={"instance_id": SINGLE_ID},
+            json={**sent, "api_key": ""},
+        )
+
+    assert response.status_code == 400
+    assert "api_key" in response.json()["detail"]
+    assert _row().config == STORED
+
+
+def test_the_default_address_written_out_is_the_same_address(test_client, types, monkeypatch):
+    monkeypatch.setitem(plugin_loader._types, SINGLE, DefaultAddressPlugin)
+    _run(_add(DefaultAddressPlugin, SINGLE_ID, config={**STORED, "url": ""}))
+
+    response = test_client.put(
+        f"/api/plugins/{SINGLE}", json={"url": "http://default.local", "api_key": ""}
+    )
+
+    assert response.status_code == 200
+    assert _row().config == {**STORED, "url": "http://default.local"}
+
+
+def _save_type_config(type_id, config):
+    _run(config_service.set_value(f"plugin_{type_id}_config", json.dumps(config)))
+
+
+@pytest.mark.parametrize(
+    ("type_url", "key"), [("http://older.local", ""), (STORED["url"], "type-key")]
+)
+def test_an_instance_takes_the_types_secret_only_for_the_same_address(
+    test_client, types, type_url, key
+):
+    without_key = {k: v for k, v in STORED.items() if k != "api_key"}
+    _run(_add(SinglePlugin, SINGLE_ID, config=without_key))
+    _save_type_config(SINGLE, {"url": type_url, "api_key": "type-key"})
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"api_key": "", "count": 2})
+
+    assert response.status_code == 200
+    assert _row().config == {**STORED, "api_key": key, "count": 2}
+
+
+def test_a_new_instance_takes_the_types_secret_only_for_the_same_address(test_client, types):
+    _save_type_config(SINGLE, {"url": "http://older.local", "api_key": "type-key"})
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"api_key": "", "count": 2})
+
+    assert response.status_code == 200
+    assert _row().config == {"url": "", "api_key": "", "count": 2}
+
+
+@pytest.mark.parametrize("body", [{"count": 7}, {"display_order": "2"}])
+def test_type_put_without_a_state_leaves_a_paused_instance_off(test_client, types, body):
+    _run(_add(SinglePlugin, SINGLE_ID, enabled=False))
+
+    assert test_client.put(f"/api/plugins/{SINGLE}", json=body).status_code == 200
+
+    settings = {k: v for k, v in body.items() if k in STORED}
+    assert _row().enabled is False
+    assert _row().config == {**STORED, **settings}
+    assert not plugin_manager.get_plugin(SINGLE_ID).is_running()
+
+
+def test_type_put_without_a_state_leaves_a_stopped_instance_stopped(test_client, single):
+    assert test_client.post(f"/api/plugins/instances/{SINGLE_ID}/stop").status_code == 200
+
+    assert test_client.put(f"/api/plugins/{SINGLE}", json={"count": 7}).status_code == 200
+
+    assert _row().enabled is True
+    assert not plugin_manager.get_plugin(SINGLE_ID).is_running()
+
+
+@pytest.mark.parametrize("identity", [["url"], []], ids=["identity", "no-identity"])
+def test_type_reorder_adds_no_instance(test_client, types, monkeypatch, identity):
+    class Reordered(MultiPlugin):
+        metadata = MultiPlugin.metadata.model_copy(update={"instance_identity": identity})
+
+    monkeypatch.setitem(plugin_loader._types, MULTI, Reordered)
+    _run(_add(Reordered, MULTI_ID))
+
+    for place in ("2", "3"):
+        response = test_client.put(f"/api/plugins/{MULTI}", json={"display_order": place})
+        assert response.status_code == 200
+
+    assert _row(MULTI).config == STORED  # the only row
+
+
+def test_type_reorder_makes_no_single_instance(test_client, types):
+    assert test_client.put(f"/api/plugins/{SINGLE}", json={"display_order": "2"}).status_code == 200
+
+    assert _rows(SINGLE) == []
 
 
 def test_type_put_uses_the_instances_own_secret_not_the_types(test_client, single):
@@ -481,3 +601,130 @@ def test_restore_with_a_blank_type_secret_keeps_the_stored_one(test_client, sing
     _restore(test_client, STORED, mode=mode, type_config={"api_key": "", "count": 8})
 
     assert json.loads(_run(config_service.get_value(row))) == {"api_key": KEY, "count": 8}
+
+
+def _upload(client, content, name="backup.json", mode="replace"):
+    response = client.post(
+        "/api/backup/restore",
+        files={"file": (name, content, "application/octet-stream")},
+        data={"mode": mode},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.usefixtures("backup_dir")
+def test_restore_without_an_address_waits_for_the_secret(test_client, types, monkeypatch):
+    monkeypatch.setitem(plugin_loader._types, SINGLE, DefaultAddressPlugin)
+    _run(_add(DefaultAddressPlugin, SINGLE_ID))
+
+    result = _restore(test_client, {"api_key": "", "count": 8})
+
+    assert result["needs_credentials"] == [SINGLE_ID]
+    assert _row().enabled is False
+    assert _row().config == {"url": "http://default.local", "api_key": "", "count": 8}
+
+
+@pytest.mark.parametrize("same_address", [True, False], ids=["same", "other"])
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+@pytest.mark.parametrize(
+    ("cls", "instance_id"), [(SinglePlugin, SINGLE_ID), (MultiPlugin, MULTI_ID)]
+)
+@pytest.mark.usefixtures("backup_dir")
+def test_restore_of_an_export_without_secrets(
+    test_client, types, cls, instance_id, mode, same_address
+):
+    type_id = cls.metadata.type_id
+    _run(_add(cls, instance_id))
+    _save_type_config(type_id, {"url": STORED["url"], "api_key": KEY})
+    export = test_client.get(
+        "/api/backup/export", params={"include_secrets": False, "include_packages": False}
+    )
+    assert KEY.encode() not in export.content
+    now = {
+        **STORED,
+        "url": STORED["url"] if same_address else "http://new.local",
+        "api_key": "new-key",
+    }
+    changed = test_client.put(f"/api/plugins/instances/{instance_id}", json={"config": now})
+    assert changed.status_code == 200
+    _save_type_config(type_id, {"url": now["url"], "api_key": "new-key"})
+
+    name = export.headers["content-disposition"].split("filename=")[-1].strip('"')
+    result = _upload(test_client, export.content, name, mode)
+
+    kept = "new-key" if same_address else ""
+    row = _row(type_id)
+    assert row.config == {**STORED, "api_key": kept}
+    assert row.enabled is same_address
+    assert (instance_id in result["needs_credentials"]) is not same_address
+    type_config = json.loads(_run(config_service.get_value(f"plugin_{type_id}_config")))
+    assert type_config == {"url": STORED["url"], "api_key": kept}
+    assert any(cls.metadata.name in w for w in result["warnings"]) is not same_address
+
+
+@pytest.mark.usefixtures("backup_dir")
+def test_restore_of_type_settings_with_another_address_says_what_is_missing(test_client, single):
+    _save_type_config(SINGLE, {"url": STORED["url"], "api_key": KEY})
+
+    result = _restore(test_client, STORED, type_config={"url": "http://other.local", "api_key": ""})
+
+    stored = json.loads(_run(config_service.get_value(f"plugin_{SINGLE}_config")))
+    assert stored == {"url": "http://other.local", "api_key": ""}
+    assert any("Keep Single" in warning for warning in result["warnings"])
+
+
+def _fill(config, current, paths=()):
+    from app.services.backup.secrets import fill_secrets
+
+    return fill_secrets(SINGLE, config, current, set(paths))
+
+
+@pytest.mark.parametrize("same_address", [True, False], ids=["same", "other"])
+def test_a_secret_inside_a_list_stays_with_its_address(types, same_address):
+    current = {"feeds": [{"url": "http://a.local", "token": "t"}], "count": 3}
+    url = "http://a.local" if same_address else "http://b.local"
+    backup = {"feeds": [{"url": url, "token": ""}], "count": 4}
+
+    config, missing, moved = _fill(backup, current, ["feeds.0.token"])
+
+    token = "t" if same_address else ""
+    assert config == {"feeds": [{"url": url, "token": token}], "count": 4}
+    assert missing == moved == (set() if same_address else {"feeds.0.token"})
+
+
+@pytest.mark.parametrize("place", ["here", "there"])
+def test_without_the_plugin_any_other_setting_may_be_the_address(test_client, place):
+    # The type is not registered, so nothing says that "place" is the address.
+    config, missing, _ = _fill({"place": place, "api_key": ""}, {"place": "here", "api_key": KEY})
+
+    kept = place == "here"
+    assert config == {"place": place, "api_key": KEY if kept else ""}
+    assert missing == (set() if kept else {"api_key"})
+
+
+@pytest.mark.parametrize("live", [True, False], ids=["loaded", "not-loaded"])
+@pytest.mark.usefixtures("backup_dir")
+def test_a_plugins_error_is_named_by_its_type_only(test_client, types, monkeypatch, live):
+    from loguru import logger
+
+    _run(_add(SinglePlugin, SINGLE_ID, live=live))
+
+    async def refuse(self, config):
+        raise ValueError(f"bad key {config['api_key']}")
+
+    monkeypatch.setattr(SinglePlugin, "configure", refuse)
+    lines = []
+    sink = logger.add(lines.append, level="DEBUG", diagnose=False)
+    try:
+        result = _restore(test_client, STORED)
+        assert _row().enabled is False
+        put = test_client.put(f"/api/plugins/{SINGLE}", json={"count": 4, "enabled": True})
+        post = _post(test_client, SINGLE, {"count": 4})
+    finally:
+        logger.remove(sink)
+
+    assert any("ValueError" in warning for warning in result["warnings"])
+    assert KEY not in json.dumps(result) + put.text + post.text
+    assert any("ValueError" in line for line in lines)
+    assert KEY not in "".join(lines)

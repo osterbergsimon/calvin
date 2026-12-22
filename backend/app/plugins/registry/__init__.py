@@ -6,7 +6,7 @@ from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager as instance_manager
 
 from .loader import load_plugin_instances, load_plugin_types
-from .manager import register_plugin, unregister_plugin
+from .manager import register_plugin, start_new_plugin, unregister_plugin
 
 
 class PluginRegistry:
@@ -39,6 +39,7 @@ class PluginRegistry:
         name: str,
         config: dict[str, Any],
         enabled: bool = False,
+        start: bool = True,
     ) -> Any:
         """
         Register a new plugin instance.
@@ -49,11 +50,16 @@ class PluginRegistry:
             name: Human-readable name
             config: Plugin configuration dictionary
             enabled: Whether the plugin is enabled
+            start: Also start it; with False the caller calls ``start_new_plugin``
 
         Returns:
             Registered plugin instance
         """
-        return await register_plugin(plugin_id, type_id, name, config, enabled)
+        return await register_plugin(plugin_id, type_id, name, config, enabled, start)
+
+    async def start_new_plugin(self, plugin: Any) -> None:
+        """Start an instance registered with ``start=False``."""
+        await start_new_plugin(plugin)
 
     async def unregister_plugin(self, plugin_id: str) -> bool:
         """

@@ -5,8 +5,9 @@ from typing import Any
 from loguru import logger
 
 from app.models.db_models import PluginDB, PluginTypeDB
+from app.plugins.instance_store import switch_row_off
 from app.plugins.loader import plugin_loader
-from app.plugins.manager import call_plugin
+from app.plugins.manager import PluginCallError, call_plugin
 from app.plugins.manager import plugin_manager as instance_manager
 from app.plugins.registry.enable_policy import turn_type_on
 
@@ -17,6 +18,7 @@ async def register_plugin(
     name: str,
     config: dict[str, Any],
     enabled: bool = False,  # Default to disabled - user must explicitly enable
+    start: bool = True,
 ) -> Any:
     """
     Register a new plugin instance.
@@ -27,6 +29,7 @@ async def register_plugin(
         name: Human-readable name
         config: Plugin configuration dictionary
         enabled: Whether the plugin is enabled
+        start: Also start it; with False the caller calls ``start_new_plugin``
 
     Returns:
         Registered plugin instance
@@ -47,7 +50,7 @@ async def register_plugin(
         )
 
     # Configure plugin
-    await plugin.configure(config)
+    await call_plugin(plugin.configure(config))
 
     # Set enabled status
     if enabled:
@@ -84,59 +87,66 @@ async def register_plugin(
 
     await _save_plugin_to_db()
 
-    # Initialize plugin, and mark an enabled one running: data routes (e.g.
-    # GET /plugins/{id}/data) refuse instances that aren't running.
-    try:
-        await plugin.initialize()
-    except SystemExit as exc:
-        # A plugin calling sys.exit() during initialize() must not take the
-        # process down; leave it registered but disabled (audit R12).
-        logger.opt(exception=exc).error(
-            "Plugin {} called sys.exit() during initialize(); marking it disabled", plugin_id
-        )
-        plugin.stop()
-        try:
-
-            @retry_on_db_locked(max_retries=3, initial_delay=0.1, max_delay=0.5)
-            async def _disable_row() -> None:
-                db_plugin = await PluginDB.objects.get_or_none(id=plugin_id)
-                if db_plugin:
-                    db_plugin.enabled = False
-                    await db_plugin.save_with_timestamp()
-
-            await _disable_row()
-        except Exception:
-            logger.exception("Failed to mark plugin {} disabled", plugin_id)
-    else:
-        if plugin.enabled:
-            # Mirror plugin_manager.start_plugin(): a newly created backend
-            # plugin must start its worker and scheduled tasks now, not wait for
-            # the next restart (calvin-qq4l).
-            from app.plugins.protocols import BackendPlugin
-            from app.services.backend_scheduler import backend_plugin_scheduler
-
-            if isinstance(plugin, BackendPlugin):
-                try:
-                    await plugin.start_worker()
-                except NotImplementedError:
-                    # Plugin doesn't implement start_worker, that's fine
-                    pass
-                except Exception:
-                    logger.opt(exception=True).warning(
-                        "Error starting worker for backend plugin {}", plugin_id
-                    )
-
-            plugin.start()
-
-            if isinstance(plugin, BackendPlugin):
-                try:
-                    await backend_plugin_scheduler.register_plugin_tasks(plugin)
-                except Exception:
-                    logger.exception(
-                        "Error registering scheduled tasks for backend plugin {}", plugin_id
-                    )
-
+    if start:
+        await start_new_plugin(plugin)
     return plugin
+
+
+async def start_new_plugin(plugin: Any) -> None:
+    """Initialize an instance ``register_plugin`` has just made, and start it if it is on."""
+    from app.services.backend_scheduler import backend_plugin_scheduler
+
+    plugin_id = plugin.plugin_id
+    # A switch pressed meanwhile waits here and finds the instance started.
+    async with instance_manager.get_lifecycle_lock(plugin_id):
+        # Initialize plugin, and mark an enabled one running: data routes (e.g.
+        # GET /plugins/{id}/data) refuse instances that aren't running.
+        wanted = plugin.enabled
+        try:
+            await call_plugin(plugin.initialize())
+        except PluginCallError as exc:
+            if not isinstance(exc.__cause__, SystemExit):
+                raise
+            # A plugin calling sys.exit() during initialize() must not take the
+            # process down; leave it registered but disabled (audit R12).
+            logger.opt(exception=exc).error(
+                "Plugin {} called sys.exit() during initialize(); marking it disabled", plugin_id
+            )
+            plugin.stop()
+            try:
+                await switch_row_off(plugin_id)
+            except Exception:
+                logger.exception("Failed to mark plugin {} disabled", plugin_id)
+        else:
+            if wanted and not plugin.enabled:
+                # Switched off while it was starting.
+                await call_plugin(plugin.cleanup(), stopping=True)
+            elif plugin.enabled:
+                # Mirror plugin_manager.start_plugin(): a newly created backend
+                # plugin must start its worker and scheduled tasks now, not wait for
+                # the next restart (calvin-qq4l).
+                from app.plugins.protocols import BackendPlugin
+
+                if isinstance(plugin, BackendPlugin):
+                    try:
+                        await plugin.start_worker()
+                    except NotImplementedError:
+                        # Plugin doesn't implement start_worker, that's fine
+                        pass
+                    except Exception:
+                        logger.opt(exception=True).warning(
+                            "Error starting worker for backend plugin {}", plugin_id
+                        )
+
+                plugin.start()
+
+                if isinstance(plugin, BackendPlugin):
+                    try:
+                        await backend_plugin_scheduler.register_plugin_tasks(plugin)
+                    except Exception:
+                        logger.exception(
+                            "Error registering scheduled tasks for backend plugin {}", plugin_id
+                        )
 
 
 async def unregister_plugin(plugin_id: str) -> bool:
