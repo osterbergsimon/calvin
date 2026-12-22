@@ -136,42 +136,49 @@ describe("Add a screen: the one-time install code", () => {
     );
   });
 
-  it("shows the server key's fingerprint beside the install command", async () => {
+  it("says what the Pi shows, what to compare and what to press", async () => {
     const { wrapper, store } = mountPanel();
     await flushPromises();
     expect(store.fetchSigningKey).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
-    expect(wrapper.find('[data-test="add-kiosk-key"]').text()).toContain(
-      "the installer shows this server's key"
-    );
-    // The full public key is not what a person compares; only the fingerprint shows.
+    const line = wrapper.get('[data-test="add-kiosk-key"]');
+    expect(line.classes()).toContain("inline-note");
+    // The Pi's own words, then the value alone: no full stop to compare.
+    expect(line.text()).toContain("server key fingerprint");
+    expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
+    expect(line.text()).not.toContain(`${KEY.fingerprint}.`);
+    expect(line.text()).toContain("If the Pi shows a different one, press Ctrl+C there");
+    // A match must not be sold as proof.
+    expect(line.text()).toContain("The same one doesn't prove");
     expect(wrapper.text()).not.toContain(KEY.publicKey);
     wrapper.unmount();
   });
 
-  it("leaves the key line out when the server cannot give the key", async () => {
+  it.each([
+    ["fails", () => Promise.reject(new Error("503"))],
+    ["answers without a fingerprint", () => Promise.resolve({ alg: "ed25519" })],
+  ])("says so and offers Try again when the key request %s", async (_name, answer) => {
     setActivePinia(createPinia());
     const store = useKiosksStore();
     store.newInstallCode = vi.fn(async () => READY);
-    store.fetchSigningKey = vi.fn(async () => {
-      throw new Error("503");
-    });
+    store.fetchSigningKey = vi.fn(answer);
     const wrapper = mount(AddKioskPanel, { attachTo: document.body });
     await flushPromises();
     expect(wrapper.find('[data-test="add-kiosk-key"]').exists()).toBe(false);
+    const failed = wrapper.get('[data-test="add-kiosk-key-failed"]');
+    expect(failed.text()).toContain("Couldn't get this server's key, so you can't compare it yet.");
+    expect(failed.classes()).toContain("inline-note--warn");
     // The command itself is unaffected.
     expect(wrapper.find('[data-test="add-kiosk-command"]').text()).toBe(READY.command);
-    wrapper.unmount();
-  });
 
-  it("ignores an answer without a fingerprint", async () => {
-    setActivePinia(createPinia());
-    const store = useKiosksStore();
-    store.newInstallCode = vi.fn(async () => READY);
-    store.fetchSigningKey = vi.fn(async () => ({ alg: "ed25519" }));
-    const wrapper = mount(AddKioskPanel, { attachTo: document.body });
+    store.fetchSigningKey.mockImplementation(async () => KEY);
+    const retry = wrapper.get('[data-test="add-kiosk-key-retry"]');
+    retry.element.focus();
+    await retry.trigger("click");
     await flushPromises();
-    expect(wrapper.find('[data-test="add-kiosk-key"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="add-kiosk-key-failed"]').exists()).toBe(false);
+    expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
+    // The button is gone: focus must not fall back to the page.
+    expect(document.activeElement).toBe(wrapper.get("[data-test='add-kiosk-copy']").element);
     wrapper.unmount();
   });
 });

@@ -13,6 +13,9 @@
         <InlineNote v-if="isUpdateBlocked(kiosk)">
           Reinstall this kiosk with a current Raspberry Pi OS, then update.
         </InlineNote>
+        <InlineNote v-if="problem" tone="err" data-test="screen-software-problem">
+          {{ problem.text }} <code v-if="problem.command">{{ problem.command }}</code>
+        </InlineNote>
       </template>
       <Button
         v-if="showUpdateButton(kiosk, availableVersion) || kiosk.agentUpdateRequested"
@@ -22,7 +25,9 @@
         @click="onUpdate"
       >
         <template v-if="kiosk.agentUpdateRequested">Updating…</template>
-        <template v-else-if="hasUpdateError(kiosk)">Try again</template>
+        <template v-else-if="hasUpdateError(kiosk) && !skipsFailedVersion(kiosk)">
+          Try again
+        </template>
         <template v-else>Update</template>
       </Button>
     </SettingRow>
@@ -37,12 +42,18 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import Button from "@/components/ui/Button.vue";
 import InlineNote from "@/components/ui/InlineNote.vue";
 import SettingRow from "@/components/settings/shell/SettingRow.vue";
 import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
 import { useKiosksStore } from "@/stores/kiosks";
-import { hasUpdateError, isUpdateBlocked } from "@/utils/kioskSoftware";
+import {
+  hasUpdateError,
+  isUpdateBlocked,
+  skipsFailedVersion,
+  updateProblem,
+} from "@/utils/kioskSoftware";
 import { showUpdateButton, softwareLine } from "./screenSoftware";
 
 const props = defineProps({
@@ -53,6 +64,7 @@ const props = defineProps({
   showStack: { type: Boolean, default: false },
 });
 const store = useKiosksStore();
+const problem = computed(() => updateProblem(props.kiosk));
 
 async function onUpdate() {
   await store.triggerUpdate(props.kiosk.id);

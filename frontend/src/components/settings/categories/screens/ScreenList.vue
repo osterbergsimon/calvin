@@ -46,9 +46,15 @@
             Couldn't check for kiosk updates. The kiosks keep working.
           </template>
           <template v-else-if="updatingKiosks.length > 0">{{ updatingCopy }}</template>
-          <template v-else-if="blocked.length > 0 && behind.length === 0">
+          <template v-else-if="(blocked.length > 0 || refused.length > 0) && behind.length === 0">
             No kiosk can be updated right now.
-            {{ blocked.length }} {{ blocked.length === 1 ? "needs" : "need" }} a newer OS first.
+            <template v-if="blocked.length > 0">
+              {{ blocked.length }} {{ blocked.length === 1 ? "needs" : "need" }} a newer OS first.
+            </template>
+            <template v-if="refused.length > 0">
+              {{ refused.length }} refused this server's update: open
+              {{ refused.length === 1 ? "it" : "them" }} to see why.
+            </template>
           </template>
           <template v-else-if="behind.length === 0">
             All kiosks are up to date ({{ shortVersion(availableVersion) }}).
@@ -223,7 +229,7 @@ import { useKiosksStore } from "@/stores/kiosks";
 import { useNotificationsStore } from "@/stores/notifications";
 import { formatKeyDate } from "@/utils/apiKeyFormat";
 import { effectiveAvailablePages } from "@/utils/availablePages";
-import { kiosksBehind, kiosksBlocked, shortVersion } from "@/utils/kioskSoftware";
+import { kiosksBehind, kiosksBlocked, kiosksRefused, shortVersion } from "@/utils/kioskSoftware";
 import { normalizeDashboardScreens } from "@/utils/layout";
 import { screenLabel } from "@/utils/screenLabel";
 import { changedSettingCount, hasOwnSettings } from "@/utils/screenOverrides";
@@ -268,6 +274,7 @@ const notifications = useNotificationsStore();
 const agentKiosks = computed(() => props.kiosks.filter(k => k.agentVersion != null));
 const behind = computed(() => kiosksBehind(agentKiosks.value, props.availableVersion));
 const blocked = computed(() => kiosksBlocked(agentKiosks.value, props.availableVersion));
+const refused = computed(() => kiosksRefused(agentKiosks.value, props.availableVersion));
 const updatingKiosks = computed(() => agentKiosks.value.filter(k => k.agentUpdateRequested));
 
 const behindCopy = computed(() =>

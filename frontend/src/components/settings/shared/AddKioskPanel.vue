@@ -42,13 +42,34 @@
             </Button>
           </template>
         </InlineNote>
-        <p v-if="keyFingerprint" class="add-kiosk__key" data-test="add-kiosk-key">
-          When it starts, the installer shows this server's key. It should read
+        <InlineNote v-if="keyFingerprint" data-test="add-kiosk-key">
+          The Pi shows a line called "server key fingerprint" and waits. It should be:
           <code class="add-kiosk__key-value" data-test="add-kiosk-key-fingerprint">{{
             keyFingerprint
-          }}</code
-          >. If it shows another key, stop: the Pi is not talking to this server.
-        </p>
+          }}</code>
+          If the Pi shows a different one, press Ctrl+C there and check the address in the command.
+          The same one doesn't prove the download came from this server. The SSH and SD card ways in
+          the kiosk install guide do check that.
+        </InlineNote>
+        <InlineNote
+          v-else-if="keyFailed"
+          tone="warn"
+          data-test="add-kiosk-key-failed"
+          role="status"
+        >
+          Couldn't get this server's key, so you can't compare it yet.
+          <template #action>
+            <Button
+              ref="keyAction"
+              variant="link"
+              size="sm"
+              data-test="add-kiosk-key-retry"
+              @click="retryKeyFingerprint"
+            >
+              Try again
+            </Button>
+          </template>
+        </InlineNote>
       </div>
     </Card>
 
@@ -108,6 +129,8 @@ const installError = ref(null);
 // Fingerprint of the key this server signs kiosk updates with; the installer
 // prints the same one on the Pi, so the two can be compared.
 const keyFingerprint = ref("");
+const keyFailed = ref(false);
+const keyAction = ref(null);
 const codeAction = ref(null);
 const copyButton = ref(null);
 let expiryTimer = null;
@@ -242,9 +265,18 @@ async function loadKeyFingerprint() {
     const key = await store.fetchSigningKey();
     keyFingerprint.value = typeof key?.fingerprint === "string" ? key.fingerprint : "";
   } catch {
-    // The install command still works without it; the line just stays away.
     keyFingerprint.value = "";
   }
+  keyFailed.value = keyFingerprint.value === "";
+}
+
+async function retryKeyFingerprint() {
+  const focused = document.activeElement === keyAction.value?.$el;
+  await loadKeyFingerprint();
+  if (!focused || keyFailed.value) return;
+  await nextTick();
+  // Try again is gone with its note, so focus lands on Copy rather than the page body.
+  copyButton.value?.$el?.focus?.();
 }
 
 onMounted(async () => {
@@ -291,13 +323,10 @@ onUnmounted(clearExpiryTimer);
   border-radius: var(--radius-control);
 }
 
-.add-kiosk__key {
-  margin: 0;
-  font-size: var(--text-meta);
-  color: var(--ink-2);
-}
-
 .add-kiosk__key-value {
+  /* On its own line, so the eight groups are easy to compare. */
+  display: block;
+  margin: var(--gap-tight) 0;
   font-family: var(--font-data);
   color: var(--ink);
   overflow-wrap: anywhere;
