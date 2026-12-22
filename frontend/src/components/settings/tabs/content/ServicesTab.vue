@@ -17,10 +17,14 @@
       @order-change="handleInstanceOrderChange"
     >
       <template #meta="{ row }">
-        <span class="svc-place">
+        <span class="svc-place sl-meta__line">
           <template v-if="row.pages.length">
             On
-            <Button variant="link" class="svc-link" @click="openPage(row.pages[0].id)">
+            <Button
+              variant="link"
+              class="svc-link sl-meta__link"
+              @click="openPage(row.pages[0].id)"
+            >
               {{ pageNamesLabel(row.pages) }}
             </Button>
           </template>
@@ -29,13 +33,15 @@
             <Button
               :variant="row.id === savedHighlightId ? 'primary' : 'link'"
               :size="row.id === savedHighlightId ? 'sm' : 'md'"
-              class="svc-link"
+              class="svc-link sl-meta__link"
               @click="placeOnPage(row)"
             >
               Put it on a page
             </Button>
           </template>
-          <template v-if="row.inClockBar"> · in the clock bar</template>
+          <span v-if="row.inClockBar" class="svc-clockbar">{{
+            row.pages.length ? "and in the clock bar" : "In the clock bar"
+          }}</span>
         </span>
       </template>
     </SourceList>
@@ -178,11 +184,18 @@ const handleRemove = async row => {
   }
 };
 
+// The just-saved row: tinted, and its "Put it on a page" is the primary button.
+// Exposed so the dev gallery can show that state without saving anything.
+const markSaved = id => {
+  savedHighlightId.value = id;
+};
+defineExpose({ markSaved });
+
 const handleSaved = async payload => {
   const instance = (pluginInstances.value[payload?.pluginId] || []).find(
     item => item.name === payload?.instanceName
   );
-  savedHighlightId.value = instance?.id || payload?.pluginId || "";
+  markSaved(instance?.id || payload?.pluginId || "");
   setTimeout(() => {
     savedHighlightId.value = "";
   }, 1500);
