@@ -214,13 +214,19 @@ describe("Clock bar info section", () => {
       });
       const w = await mountSection();
       const add = w.findComponent({ name: "AddSourceButton" });
+      // Each show ends with a reload, so the second reload is the end of the work.
+      // Waiting a set time instead lost the second save on a busy machine.
+      const bothShown = new Promise(resolve => {
+        mockLoadPlugins
+          .mockResolvedValueOnce(undefined)
+          .mockImplementationOnce(async () => resolve());
+      });
 
       add.vm.$emit("show-hidden", [
         { id: "sl1", name: "Home stop", enabled: true, config: { show_in_statusbar: false } },
         { id: "sl2", name: "Work stop", enabled: true, config: { show_in_statusbar: false } },
       ]);
-      await new Promise(resolve => setTimeout(resolve, 60));
-      await flushPromises();
+      await bothShown;
 
       const hidden = config.clockBarDesign.horizontal.hidden;
       expect(hidden).not.toContain("tile:sl1");
