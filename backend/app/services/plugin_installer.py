@@ -7,22 +7,29 @@ import subprocess
 import sys
 import threading
 import zipfile
-from collections.abc import Callable
-from importlib import metadata
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from loguru import logger
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name
 
 from app.config import settings
 from app.plugins.compat import check_requirement, require_compatible, requirement_of
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
+from app.services.plugin_package_state import (
+    Needs,
+    TargetPackage,
+    find_needs,
+    read_target,
+    requirement_name,
+)
 from app.services.plugin_packages import (
+    dependency_stamp_path,
     ensure_plugin_packages_dir,
     ensure_plugin_packages_on_path,
     plugin_packages_dir,
+    python_version_key,
     write_dependency_stamp,
 )
 from app.services.validation import (
@@ -51,28 +58,64 @@ def _is_within(base: Path, target: Path) -> bool:
 
 
 # Where a reinstall keeps the copy it is replacing until the new one has loaded.
-# It has no plugin.json of its own, so nothing lists or loads it.
+# It has no plugin.json of its own, so nothing lists or loads it. Next to the
+# copies is one ``<plugin id>.json`` per install that is not settled: its _Trial.
 REPLACED_DIR = ".replaced"
-# In that copy: the package versions to put back if the reinstall is undone.
-VERSIONS_FILE = ".package-versions.json"
+# Older versions of Calvin kept the package versions in the replaced copy.
+_OLD_VERSIONS_FILE = ".package-versions.json"
+
+# Phases of a _Trial.
+INSTALLING = "installing"  # files and packages are changing
+INSTALLED = "installed"  # waiting for finish_install or rollback_install
+UNDOING = "undoing"  # rolling back; stays until the packages are restored
+FINISHING = "finishing"  # accepted; the replaced copy is going
 
 
-def _package_name(requirement: str) -> str:
-    try:
-        return canonicalize_name(Requirement(requirement).name)
-    except InvalidRequirement:
-        return requirement
+@dataclass
+class _Trial:
+    """An install that may still have to be undone, and what it takes to do so."""
+
+    phase: str
+    # No copy was replaced, so undoing it removes the plugin directory.
+    fresh: bool
+    # The package target before the install; None if that is not known.
+    before: dict[str, TargetPackage] | None
+
+    def to_json(self) -> str:
+        before = None
+        if self.before is not None:
+            before = {
+                name: {"version": pkg.version, "requires": pkg.requires}
+                for name, pkg in self.before.items()
+            }
+        return json.dumps(
+            {**asdict(replace(self, before=None)), "before": before, "python": python_version_key()}
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> "_Trial":
+        data = json.loads(text)
+        before = None
+        # Packages of another Python live in another target.
+        if data["before"] is not None and data["python"] == python_version_key():
+            before = {
+                name: TargetPackage(pkg["version"], tuple(pkg["requires"]))
+                for name, pkg in data["before"].items()
+            }
+        return cls(data["phase"], data["fresh"], before)
 
 
-def _target_versions() -> dict[str, str]:
-    """Name and version of every package in the plugin package target."""
-    target = plugin_packages_dir()
-    if not target.is_dir():
-        return {}
-    return {
-        canonicalize_name(dist.metadata["Name"]): dist.version
-        for dist in metadata.distributions(path=[str(target)])
-    }
+def _declared_packages(manifest: dict[str, Any]) -> list[str]:
+    """The ``dependencies.packages`` of a stored manifest, whatever its shape."""
+    dependencies = manifest.get("dependencies")
+    packages = dependencies.get("packages") if isinstance(dependencies, dict) else None
+    if not isinstance(packages, list):
+        return []
+    return [pkg for pkg in packages if isinstance(pkg, str) and pkg.strip()]
+
+
+def _names(requirements: Iterable[str]) -> set[str]:
+    return {name for name in map(requirement_name, requirements) if name}
 
 
 def _compat_fields(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -211,15 +254,16 @@ class PluginInstaller:
         # Use provided plugin_id or manifest ID
         install_id = plugin_id or manifest["id"]
         require_compatible(install_id, manifest)
+        # What was installed is for the host to say, never for the package.
+        manifest.pop("_installed_packages", None)
+
+        self._settle_unfinished()
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)
-        replacing = False
         if plugin_path.exists():
             if force:
                 logger.info(f"Force installing plugin {install_id}, replacing the installed copy")
-                self._set_aside(install_id)
-                replacing = True
             else:
                 # Check version if requested
                 if check_version:
@@ -255,14 +299,12 @@ class PluginInstaller:
                     "Uninstall the existing plugin first or use force=True to override."
                 )
 
-        # Create plugin directory
-        plugin_path.mkdir(parents=True, exist_ok=True)
-
-        # Tracked outside the try so a later-stage failure can roll back any
-        # pip packages already installed (calvin-10s).
-        installed_packages: list[str] = []
+        trial = self._begin_trial(install_id)
 
         try:
+            # Create plugin directory
+            plugin_path.mkdir(parents=True, exist_ok=True)
+
             # If source is a zip file, extract it
             if source_path.suffix == ".zip":
                 with zipfile.ZipFile(source_path, "r") as zip_ref:
@@ -336,32 +378,182 @@ class PluginInstaller:
             with open(manifest_path, "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=2)
 
-            # The persistent target now holds exactly what the installed plugins
-            # declare, so a container restart can trust it and skip the
-            # entrypoint's network restore (calvin-26c).
-            write_dependency_stamp(self.plugins_dir)
+            trial.phase = INSTALLED
+            self._write_trial(install_id, trial)
+            self._write_stamp()
 
             return manifest
 
         except Exception as e:
-            # Cleanup on error — use ignore_errors so a locked file on Windows
-            # doesn't mask the real install error. Roll back any pip packages
-            # this attempt installed so a failed install doesn't leak them into
-            # the shared venv (calvin-10s).
-            if installed_packages:
-                self._uninstall_unneeded(installed_packages, install_id, replacing)
-            if plugin_path.exists():
-                shutil.rmtree(plugin_path, ignore_errors=True)
-            if replacing:
-                self._restore_replaced(install_id)
+            # Undo it all: the directory and every package this attempt added or
+            # changed (calvin-10s). What cannot be undone now (a locked file on
+            # Windows, no network) must not mask the real install error; the next
+            # install or start tries again.
+            try:
+                self._undo(install_id)
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not undo the failed install of plugin {}", install_id)
             raise ValueError(f"Failed to install plugin: {e}") from e
 
     # ------------------------------------------------------------------
-    # Reinstall: keep the old copy until the new one has proved itself
+    # Every install is on trial until it has proved itself
+    #
+    # The trial records what the package target held before. Undoing it puts the
+    # changed versions back first, and removes what it added only once that has
+    # worked. A package that any plugin needs, also through another package, is
+    # neither removed nor taken back to a version that plugin does not accept.
     # ------------------------------------------------------------------
 
     def _replaced_path(self, plugin_id: str) -> Path:
         return resolve_child_dir(self.plugins_dir / REPLACED_DIR, plugin_id)
+
+    def _trial_path(self, plugin_id: str) -> Path:
+        # Plugin ids have no dots, so this cannot be another plugin's copy.
+        return self._replaced_path(plugin_id).with_name(f"{plugin_id}.json")
+
+    def _read_trial(self, plugin_id: str) -> _Trial | None:
+        path = self._trial_path(plugin_id)
+        if not path.exists():
+            if not self._replaced_path(plugin_id).exists():
+                return None
+            # Left by an older Calvin: only the directory can be put back.
+            return _Trial(INSTALLED, fresh=False, before=None)
+        try:
+            return _Trial.from_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            logger.exception("Could not read the install record of plugin {}", plugin_id)
+            return _Trial(INSTALLING, fresh=False, before=None)
+
+    def _write_trial(self, plugin_id: str, trial: _Trial) -> None:
+        path = self._trial_path(plugin_id)
+        path.parent.mkdir(exist_ok=True)
+        partial = path.with_name(f"{path.name}.tmp")
+        partial.write_text(trial.to_json(), encoding="utf-8")
+        partial.replace(path)
+
+    def _drop_trial(self, plugin_id: str) -> None:
+        self._trial_path(plugin_id).unlink(missing_ok=True)
+        try:
+            (self.plugins_dir / REPLACED_DIR).rmdir()
+        except OSError:
+            pass  # Another plugin's trial.
+
+    def _trial_ids(self) -> list[str]:
+        """Plugins with a trial record, a replaced copy, or both."""
+        replaced_dir = self.plugins_dir / REPLACED_DIR
+        if not replaced_dir.is_dir():
+            return []
+        items = list(replaced_dir.iterdir())
+        return sorted(
+            {p.stem for p in items if p.suffix == ".json"} | {p.name for p in items if p.is_dir()}
+        )
+
+    def _begin_trial(self, plugin_id: str) -> _Trial:
+        """Record what the target holds, and set an installed copy aside."""
+        replaced = self._replaced_path(plugin_id)
+        if replaced.exists():
+            raise ValueError(
+                f"An earlier reinstall of plugin {plugin_id} has not finished. Try again when "
+                "it has, or restart Calvin to undo it."
+            )
+        plugin_path = self.get_plugin_path(plugin_id)
+        before = read_target(plugin_packages_dir())
+        earlier = self._read_trial(plugin_id)
+        if earlier and earlier.phase == UNDOING and earlier.before is not None:
+            # Its packages are not restored yet; do not forget what they were.
+            before = earlier.before
+        trial = _Trial(INSTALLING, fresh=not plugin_path.exists(), before=before)
+        self._write_trial(plugin_id, trial)
+        if not trial.fresh:
+            plugin_path.rename(replaced)
+        return trial
+
+    def _undo(self, plugin_id: str) -> None:
+        """Put back what was there before the install. Safe to run again."""
+        trial = self._read_trial(plugin_id)
+        if trial is None:
+            return
+        trial.phase = UNDOING
+        self._write_trial(plugin_id, trial)
+        plugin_path = self.get_plugin_path(plugin_id)
+        replaced = self._replaced_path(plugin_id)
+        if (trial.fresh or replaced.exists()) and plugin_path.exists():
+            shutil.rmtree(plugin_path)
+        if replaced.exists():
+            replaced.rename(plugin_path)
+            (plugin_path / _OLD_VERSIONS_FILE).unlink(missing_ok=True)
+        trial.fresh = False  # The directory is settled; only packages are left.
+        self._write_trial(plugin_id, trial)
+
+        if trial.before is None:
+            # Let the container's own restore check the target at the next start.
+            self._drop_trial(plugin_id)
+            dependency_stamp_path().unlink(missing_ok=True)
+            return
+        if self._restore_packages(plugin_id, trial.before):
+            self._drop_trial(plugin_id)
+        self._write_stamp()
+
+    def _restore_packages(self, plugin_id: str, before: dict[str, TargetPackage]) -> bool:
+        """Take the target back to ``before``, except for what other plugins need now.
+
+        Returns False, having removed nothing, if the versions could not be restored.
+        """
+        target = plugin_packages_dir()
+        now = read_target(target)
+        changed = {
+            name
+            for name, pkg in before.items()
+            if name not in now or now[name].version != pkg.version
+        }
+        # A plugin installed since may need the newer version of a package, and
+        # then also the newer version of what that one depends on.
+        held: set[str] = set()
+        while True:
+            planned = {**now, **{name: before[name] for name in changed - held}}
+            needs = self._needs(planned)
+            broken = {
+                name
+                for name in changed - held
+                if name in now and needs.broken_by(name, before[name].version, now[name].version)
+            }
+            if not broken:
+                break
+            held |= broken
+        if held:
+            logger.warning("Keeping {}: another plugin needs the newer version", sorted(held))
+
+        # A changed package that no plugin needs is not worth a failed restore.
+        restore = sorted(name for name in changed - held if needs.keeps(name))
+        if restore:
+            pins = []
+            for name in restore:
+                urls = [req.url for req in needs.requirements.get(name, []) if req.url]
+                pins.append(f"{name} @ {urls[0]}" if urls else f"{name}=={before[name].version}")
+            # --no-deps: exactly these packages, so nothing else moves with them.
+            error = self._run_uv("install", "--no-deps", *pins)
+            restored = read_target(target)
+            if error is None and not all(name in restored for name in restore):
+                error = "uv did not install them"
+            if error is not None:
+                logger.error(
+                    "Could not restore packages {} for plugin {}; the next plugin install or "
+                    "start tries again: {}",
+                    pins,
+                    plugin_id,
+                    error,
+                )
+                return False
+        self._remove_packages(set(now) - set(before))
+        self._update_other_trials(plugin_id, now)
+        return True
+
+    def _needs(self, packages: dict[str, TargetPackage]) -> Needs:
+        """What every plugin on disk needs, replaced copies included."""
+        manifests = self.get_installed_plugins()
+        manifests += [self._replaced_manifest(plugin_id) for plugin_id in self._trial_ids()]
+        declared = [pkg for manifest in manifests for pkg in _declared_packages(manifest)]
+        return find_needs(declared, packages)
 
     def _replaced_manifest(self, plugin_id: str) -> dict[str, Any]:
         try:
@@ -371,134 +563,115 @@ class PluginInstaller:
             return {}
         return manifest if isinstance(manifest, dict) else {}
 
-    def _set_aside(self, plugin_id: str) -> None:
-        replaced = self._replaced_path(plugin_id)
-        replaced.parent.mkdir(exist_ok=True)
-        if replaced.exists():
-            shutil.rmtree(replaced)
-        plugin_path = self.get_plugin_path(plugin_id)
-        (plugin_path / VERSIONS_FILE).write_text(json.dumps(_target_versions()), encoding="utf-8")
-        plugin_path.rename(replaced)
+    def _remove_packages(self, names: set[str]) -> None:
+        """Uninstall those of ``names`` that no plugin needs. Best-effort."""
+        packages = read_target(plugin_packages_dir())
+        needs = self._needs(packages)
+        going = {name for name in names if name in packages and not needs.keeps(name)}
+        staying: set[str] = set()
+        for name, pkg in packages.items():
+            if name not in going:
+                staying |= pkg.files or set()
+        for name in sorted(going):
+            files = packages[name].files
+            # uv deletes whatever the package lists as its files.
+            if files is None or files & staying:
+                logger.warning("Keeping package {}: its files are not only its own", name)
+                continue
+            error = self._run_uv("uninstall", name)
+            if error is None:
+                logger.info("Uninstalled package {}", name)
+            else:
+                logger.warning("Could not uninstall package {}: {}", name, error)
 
-    def _restore_replaced(self, plugin_id: str) -> None:
-        plugin_path = self.get_plugin_path(plugin_id)
-        if plugin_path.exists():
-            shutil.rmtree(plugin_path)
-        self._replaced_path(plugin_id).rename(plugin_path)
-        self._remove_empty_replaced_dir()
-        self._restore_versions(plugin_path / VERSIONS_FILE, plugin_id)
-        write_dependency_stamp(self.plugins_dir)
+    def _update_other_trials(self, plugin_id: str, was: dict[str, TargetPackage]) -> None:
+        """Undoing another trial must not bring back what was just taken out."""
+        now = read_target(plugin_packages_dir())
 
-    def _kept_by_others(self, plugin_id: str) -> set[str]:
-        """Names another installed plugin needs, plus their Requires-Dist closure."""
-        kept = {_package_name(pkg) for pkg in self._packages_required_by_others(plugin_id)}
-        target = plugin_packages_dir()
-        if not kept or not target.is_dir():
-            return kept
-        requires: dict[str, list[str]] = {}
-        for dist in metadata.distributions(path=[str(target)]):
-            names = []
-            for line in dist.requires or []:
-                try:
-                    req = Requirement(line)
-                except InvalidRequirement:
-                    continue
-                if req.marker is None or req.marker.evaluate({"extra": ""}):
-                    names.append(canonicalize_name(req.name))
-            requires[canonicalize_name(dist.metadata["Name"])] = names
-        pending = list(kept)
-        while pending:
-            for dep in requires.get(pending.pop(), []):
-                if dep not in kept:
-                    kept.add(dep)
-                    pending.append(dep)
-        return kept
+        def version(packages: dict[str, TargetPackage], name: str) -> str | None:
+            return packages[name].version if name in packages else None
 
-    def _restore_versions(self, versions_file: Path, plugin_id: str) -> None:
-        """Reinstall the packages a reinstall changed or removed. Best-effort."""
-        try:
-            before = json.loads(versions_file.read_text(encoding="utf-8"))
-            versions_file.unlink()
-        except (OSError, ValueError):
-            return
-        now = _target_versions()
-        # Packages pip pulled in as dependencies of the replacement were absent
-        # before it ran, so this plugin's rollback may remove them, unless a
-        # plugin installed since (the install lock is not held across the
-        # check) needs them or something they depend on.
-        kept = self._kept_by_others(plugin_id)
-        self._uninstall_pip_requirements(
-            [name for name in now if name not in before and name not in kept]
-        )
-        pins = [
-            f"{name}=={version}" for name, version in before.items() if now.get(name) != version
-        ]
-        if not pins:
-            return
-        cmd = [*self._resolve_pip(plugin_packages_dir()), "--upgrade", *pins]
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            if result.returncode != 0:
-                logger.error(
-                    "Could not restore packages {}: {}",
-                    pins,
-                    (result.stderr or result.stdout or "").strip(),
-                )
-        except (subprocess.TimeoutExpired, OSError) as e:
-            logger.error("Could not restore packages {}: {}", pins, e)
+        moved = {name for name in {*was, *now} if version(was, name) != version(now, name)}
+        for other_id in self._trial_ids():
+            trial = self._read_trial(other_id)
+            if other_id == plugin_id or trial is None or trial.before is None:
+                continue
+            stale = {n for n in moved if version(trial.before, n) == version(was, n)}
+            if not stale:
+                continue
+            for name in stale:
+                if name in now:
+                    trial.before[name] = now[name]
+                else:
+                    del trial.before[name]
+            self._write_trial(other_id, trial)
 
-    def _remove_empty_replaced_dir(self) -> None:
-        try:
-            (self.plugins_dir / REPLACED_DIR).rmdir()
-        except OSError:
-            pass
+    def _write_stamp(self) -> None:
+        """Tell the container's entrypoint that it can trust the target (calvin-26c).
 
-    def _uninstall_unneeded(self, packages: list[str], plugin_id: str, replacing: bool) -> None:
-        """Uninstall ``packages`` except those another copy or plugin still declares."""
-        needed = self._packages_required_by_others(plugin_id)
-        if replacing:
-            needed |= set(self._replaced_manifest(plugin_id).get("_installed_packages") or [])
-        names = {_package_name(pkg) for pkg in needed}
-        self._uninstall_pip_requirements(
-            [pkg for pkg in packages if _package_name(pkg) not in names]
-        )
+        Not while versions still have to be restored: then its restore at the next
+        start helps too.
+        """
+        trials = [self._read_trial(plugin_id) for plugin_id in self._trial_ids()]
+        if any(trial and trial.phase == UNDOING for trial in trials):
+            dependency_stamp_path().unlink(missing_ok=True)
+        else:
+            write_dependency_stamp(self.plugins_dir)
 
     def finish_install(self, plugin_id: str) -> None:
         """The install passed its checks: drop the copy it replaced, if any."""
-        if not self._replaced_path(plugin_id).exists():
+        trial = self._read_trial(plugin_id)
+        if trial is None or trial.phase == UNDOING:
             return
-        old = self._replaced_manifest(plugin_id).get("_installed_packages") or []
-        new = (self.get_plugin_manifest(plugin_id) or {}).get("_installed_packages") or []
-        still_needed = {
-            _package_name(pkg) for pkg in [*new, *self._packages_required_by_others(plugin_id)]
-        }
-        self._uninstall_pip_requirements(
-            [pkg for pkg in old if _package_name(pkg) not in still_needed]
-        )
-        shutil.rmtree(self._replaced_path(plugin_id), ignore_errors=True)
-        self._remove_empty_replaced_dir()
-        write_dependency_stamp(self.plugins_dir)
+        old = _declared_packages(self._replaced_manifest(plugin_id))
+        trial.phase = FINISHING
+        self._write_trial(plugin_id, trial)
+        replaced = self._replaced_path(plugin_id)
+        shutil.rmtree(replaced, ignore_errors=True)
+        if replaced.exists():
+            logger.warning("Could not delete all of {}; trying again later", replaced)
+            return
+        now = read_target(plugin_packages_dir())
+        self._remove_packages(_names(old))
+        self._update_other_trials(plugin_id, now)
+        self._drop_trial(plugin_id)
+        self._write_stamp()
 
     def rollback_install(self, plugin_id: str) -> None:
         """The install failed its checks: put back what was there before it."""
-        if not self._replaced_path(plugin_id).exists():
-            self.uninstall_plugin(plugin_id)
+        if self._read_trial(plugin_id) is None:
+            logger.warning("Plugin {} has no install to roll back", plugin_id)
             return
-        new = (self.get_plugin_manifest(plugin_id) or {}).get("_installed_packages") or []
-        self._uninstall_unneeded(new, plugin_id, replacing=True)
-        self._restore_replaced(plugin_id)
+        self._undo(plugin_id)
+
+    def _settle_unfinished(self) -> None:
+        """Try again what an earlier rollback or finish could not complete."""
+        for plugin_id in self._trial_ids():
+            try:
+                trial = self._read_trial(plugin_id)
+                if trial and trial.phase == UNDOING:
+                    self._undo(plugin_id)
+                elif trial and trial.phase == FINISHING:
+                    self.finish_install(plugin_id)
+            except Exception:  # noqa: BLE001 - must not block other plugins
+                logger.exception("Could not settle the last install of plugin {}", plugin_id)
 
     def recover_interrupted_reinstalls(self) -> None:
-        """At start: a copy still set aside means its reinstall never finished."""
-        replaced_dir = self.plugins_dir / REPLACED_DIR
-        if not replaced_dir.is_dir():
-            return
-        for item in list(replaced_dir.iterdir()):
+        """At start no install is running, so settle every trial that is left."""
+        for plugin_id in self._trial_ids():
             try:
-                logger.warning("Restoring plugin {}: its reinstall did not finish", item.name)
-                self._restore_replaced(item.name)
-            except (OSError, ValueError):
-                logger.exception("Could not restore plugin {}", item.name)
+                trial = self._read_trial(plugin_id)
+                if trial is None:
+                    continue
+                if trial.phase == FINISHING or (trial.phase == INSTALLED and trial.fresh):
+                    # Nothing to go back to: a first install is kept, and the
+                    # loader reports it if it does not load.
+                    self.finish_install(plugin_id)
+                else:
+                    logger.warning("Undoing the last install of {}: it did not finish", plugin_id)
+                    self._undo(plugin_id)
+            except Exception:  # noqa: BLE001 - one plugin must never stop a start
+                logger.exception("Could not restore plugin {}", plugin_id)
 
     def _install_pip_requirements(self, manifest: dict[str, Any]) -> list[str]:
         """Install Python packages declared in plugin.json under dependencies.packages.
@@ -510,13 +683,12 @@ class PluginInstaller:
         freshly installed plugin can be imported in this process right away.
         Raises ValueError if any package fails to install so the caller can roll back.
         """
-        requirements: list[str] = (manifest.get("dependencies") or {}).get("packages", [])
+        requirements = _declared_packages(manifest)
         if not requirements:
             return []
 
-        target = ensure_plugin_packages_dir()
-        ensure_plugin_packages_on_path(target)
-        pip_cmd = self._resolve_pip(target)
+        pip_cmd = self._uv_pip("install")
+        ensure_plugin_packages_on_path(ensure_plugin_packages_dir())
         logger.info(
             f"Installing pip packages for plugin {manifest.get('id')} "
             f"using {pip_cmd}: {requirements}"
@@ -550,115 +722,35 @@ class PluginInstaller:
 
         return installed
 
-    def _uninstall_pip_requirements(self, packages: list[str]) -> None:
-        """Best-effort pip-uninstall of packages a plugin installed.
-
-        Failures are logged, not raised — uninstall/rollback must not be blocked
-        by a package that pip can't remove. See calvin-10s.
-        """
-        if not packages:
-            return
-        # Packages installed before calvin-26c live in the venv; newer ones live
-        # in the persistent target. Uninstall from the target when it exists, and
-        # fall back to the venv for a pre-upgrade install that has none.
-        target = plugin_packages_dir()
-        pip_cmd = self._resolve_uninstall_pip(target if target.is_dir() else None)
-        for req in packages:
-            cmd = [*pip_cmd, req]
-            logger.info(f"Uninstalling pip package: {' '.join(str(c) for c in cmd)}")
-            try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-                if result.returncode == 0:
-                    logger.info(f"Uninstalled: {req}")
-                else:
-                    logger.warning(
-                        f"pip uninstall failed for '{req}' (exit {result.returncode}): "
-                        f"{(result.stderr or result.stdout or '').strip()}"
-                    )
-            except (subprocess.TimeoutExpired, OSError) as e:
-                logger.warning(f"Could not uninstall package '{req}': {e}")
-
-    def _packages_required_by_others(self, exclude_plugin_id: str) -> set[str]:
-        """Union of _installed_packages across all OTHER installed plugins.
-
-        Used to avoid pip-uninstalling a package a different plugin still needs.
-        """
-        required: set[str] = set()
-        for plugin in self.get_installed_plugins():
-            if plugin.get("id") == exclude_plugin_id:
-                continue
-            required.update(plugin.get("_installed_packages") or [])
-        return required
+    def _run_uv(self, action: str, *args: str) -> str | None:
+        """Run ``uv pip <action>`` on the target. Returns the error, or None."""
+        try:
+            cmd = [*self._uv_pip(action), *args]
+            logger.info(f"Running: {' '.join(cmd)}")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        except (subprocess.TimeoutExpired, OSError, ValueError) as e:
+            return str(e)
+        if result.returncode == 0:
+            return None
+        return (result.stderr or result.stdout or f"exit {result.returncode}").strip()
 
     @staticmethod
-    def _resolve_uninstall_pip(target: Path | None = None) -> list[str]:
-        """Like _resolve_pip but for uninstall (adds -y / --python as needed).
+    def _uv_pip(action: str) -> list[str]:
+        """The ``uv pip install`` or ``uninstall`` prefix for the package target.
 
-        With a ``target`` the packages are removed from that directory (the
-        persistent plugin-packages target); without one, from the venv.
+        Always the persistent target, never Calvin's own environment. There is no
+        fallback to pip: it can neither uninstall from a target nor replace a
+        version in one, so nothing it installed could be undone.
+        ``--python`` goes *after* the action (CLAUDE.md gotcha, commit 4d73ca2).
         """
         uv = shutil.which("uv")
-        if uv:
-            cmd = [uv, "pip", "uninstall"]
-            if target is not None:
-                cmd += ["--target", str(target)]
-            cmd += ["--python", sys.executable]
-            if sys.platform == "win32":
-                return ["cmd", "/c"] + cmd
-            return cmd
-        bin_dir = Path(sys.executable).parent
-        for candidate in ("pip", "pip3"):
-            pip_bin = bin_dir / candidate
-            if pip_bin.exists():
-                cmd = [str(pip_bin), "uninstall", "-y"]
-                if target is not None:
-                    cmd += ["--target", str(target)]
-                return cmd
-        cmd = [sys.executable, "-m", "pip", "uninstall", "-y"]
-        if target is not None:
-            cmd += ["--target", str(target)]
-        return cmd
-
-    @staticmethod
-    def _resolve_pip(target: Path | None = None) -> list[str]:
-        """Return the best pip invocation prefix for the running venv or a target.
-
-        Resolution order:
-        1. uv pip install --python <exe> [--target <dir>] — UV-managed venvs (no pip binary)
-        2. bin/pip install / bin/pip3 install [--target <dir>] — conventional venvs
-        3. python -m pip install [--target <dir>] — last resort
-
-        The returned list already includes "install"; append only the package name.
-        ``--python`` goes *after* ``install`` (CLAUDE.md gotcha, commit 4d73ca2).
-        """
-        # 1. Prefer uv when available — works even when pip is absent from the venv.
+        if not uv:
+            raise ValueError("Plugin packages need uv, and it is not on the PATH")
+        cmd = [uv, "pip", action, "--target", str(plugin_packages_dir())]
+        cmd += ["--python", sys.executable]
         # On Windows, uv.exe must be launched via cmd /c (same pattern as npm) to avoid
         # STATUS_FATAL_APP_EXIT when spawning from within a running Python process.
-        uv = shutil.which("uv")
-        if uv:
-            cmd = [uv, "pip", "install"]
-            if target is not None:
-                cmd += ["--target", str(target)]
-            cmd += ["--python", sys.executable]
-            if sys.platform == "win32":
-                return ["cmd", "/c"] + cmd
-            return cmd
-
-        # 2. pip/pip3 binary sitting next to the interpreter
-        bin_dir = Path(sys.executable).parent
-        for candidate in ("pip", "pip3"):
-            pip_bin = bin_dir / candidate
-            if pip_bin.exists():
-                cmd = [str(pip_bin), "install"]
-                if target is not None:
-                    cmd += ["--target", str(target)]
-                return cmd
-
-        # 3. Last resort
-        cmd = [sys.executable, "-m", "pip", "install"]
-        if target is not None:
-            cmd += ["--target", str(target)]
-        return cmd
+        return ["cmd", "/c", *cmd] if sys.platform == "win32" else cmd
 
     def uninstall_plugin(self, plugin_id: str) -> None:
         """
@@ -680,20 +772,23 @@ class PluginInstaller:
                 "by Calvin; remove it by hand"
             )
 
-        # Remove pip packages this plugin installed, but keep any that another
-        # installed plugin still declares — avoids breaking a sibling's deps
-        # while preventing shared-venv bloat across install/uninstall cycles
-        # (calvin-10s). Read the manifest before the dir is deleted.
-        manifest = self.get_plugin_manifest(plugin_id) or {}
-        installed = manifest.get("_installed_packages") or []
-        if installed:
-            still_needed = self._packages_required_by_others(plugin_id)
-            removable = [pkg for pkg in installed if pkg not in still_needed]
-            self._uninstall_pip_requirements(removable)
+        old = _declared_packages(self.get_plugin_manifest(plugin_id) or {})
+        old += _declared_packages(self._replaced_manifest(plugin_id))
 
-        # Remove plugin directory (frontend assets live inside it, so they go too)
+        # The files go first (frontend assets live inside the directory): if that
+        # fails, the plugin still has its packages.
+        if self._replaced_path(plugin_id).exists():
+            shutil.rmtree(self._replaced_path(plugin_id))
         shutil.rmtree(plugin_path)
-        write_dependency_stamp(self.plugins_dir)
+
+        # Then the packages it declared, except those another plugin needs.
+        now = read_target(plugin_packages_dir())
+        self._remove_packages(_names(old))
+        self._update_other_trials(plugin_id, now)
+        trial = self._read_trial(plugin_id)
+        if trial and trial.phase != UNDOING:
+            self._drop_trial(plugin_id)
+        self._write_stamp()
 
     def get_installed_plugins(self) -> list[dict[str, Any]]:
         """
