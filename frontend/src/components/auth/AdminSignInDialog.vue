@@ -153,8 +153,10 @@ watch(rateLocked, lockedNow => {
 // under the field can sit below it. Bring the field and its notes into view (nothing
 // moves when they already are). Reduced motion jumps instead of gliding.
 function scrollFeedbackIntoView() {
+  // The delayed calls below can outlive the dialog.
+  if (!fieldsEl.value) return;
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  fieldsEl.value?.scrollIntoView?.({
+  fieldsEl.value.scrollIntoView?.({
     block: "nearest",
     inline: "nearest",
     behavior: reduced ? "auto" : "smooth",
