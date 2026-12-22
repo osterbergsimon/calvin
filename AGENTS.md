@@ -50,14 +50,44 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
 **Host storage.** Build output, archive copies, scratch venvs and caches go on
 `/mnt/storage/build-cache/calvin` (shared caches in `/mnt/storage/cache`), never on `/home`.
 
-**Playwright.** The e2e suite starts a Vite dev server on port 5173. Set
-`E2E_PORT=<free port>` so parallel runs do not clash, and run one e2e project at a time.
-Local runs need `PLAYWRIGHT_BROWSERS_PATH=~/.cache/ms-playwright`: the repo's Playwright 1.57
-wants chromium-1200, while the environment default path holds chromium-1217, which does not
-match. design-shots run from the repo root needs
-`DESIGN_SHOTS_PLAYWRIGHT='npx --prefix frontend --no-install playwright'`.
-The Desktop E2E CI job sits near its 20-minute cap (calvin-645g): a cancelled run with no
-failed test hit that cap, not a failure.
+**Playwright.** The e2e suite starts a Vite dev server on port 5173, or reuses whatever already
+answers there. Set `E2E_PORT=<free port>` so parallel runs do not clash or test another worktree's
+code, and run one e2e project at a time.
+
+Leave `PLAYWRIGHT_BROWSERS_PATH` as the environment sets it: every Playwright version wants its own
+browser builds, so a path written down here goes stale with the next upgrade. "Executable doesn't
+exist" means the installed Playwright and the browsers path do not match. First run `npm ci` in
+`frontend/` if `npx --no-install playwright --version` there differs from `@playwright/test` in
+`package-lock.json`. Then list the builds it looks for (this downloads nothing):
+
+```bash
+(cd frontend && npx --no-install playwright install --dry-run chromium webkit) |
+  sed -n 's/^ *Install location: *//p' | sort -u | xargs ls -d
+```
+
+Each "No such file" line is a missing build. Only then set `PLAYWRIGHT_BROWSERS_PATH`, to a
+directory that holds the listed builds.
+
+**Screenshots (design-shots or your own script).** Serve on a free port bound to 127.0.0.1, and
+check that the server you shoot serves your worktree. design-shots shoots whatever answers at its
+URL, even when its own `--serve` command failed because the port was taken. From the repo root:
+
+```bash
+PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+(cd frontend && exec node_modules/.bin/vite --host 127.0.0.1 --port "$PORT" --strictPort) & SERVER=$!
+# Prints the package name only if the server serves this worktree; another worktree's answers 403.
+curl -sf --retry 20 --retry-delay 1 --retry-connrefused \
+  "http://127.0.0.1:$PORT/@fs$PWD/frontend/package.json" | grep '"name": "calvin-frontend"' &&
+  DESIGN_SHOTS_PLAYWRIGHT='npx --prefix frontend --no-install playwright' \
+    design-shots shoot "http://127.0.0.1:$PORT" --page /ui-gallery.html \
+    --out "$(git rev-parse --git-dir)/design-shots/after"
+kill "$SERVER"
+```
+
+[DESIGN.md](DESIGN.md) "Seeing it run" lists the gallery pages; use your free port in place of its 5179.
+
+The Desktop E2E CI job runs as shards, each with its own `timeout-minutes` cap in
+`.github/workflows/e2e.yml`: a cancelled shard with no failed test hit that cap, not a failure.
 
 **Private data.** Never read, print or commit `data/`, `backend/data/` (DB, images, plugins,
 `kiosk-signing.key`, `setup-code.txt`), `docker/.env`, `.env*`, `.beads/` or `.dolt/`.
