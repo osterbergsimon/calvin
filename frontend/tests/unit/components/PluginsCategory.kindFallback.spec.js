@@ -124,17 +124,32 @@ describe("PluginsCategory kind filter when a kind disappears", () => {
     expect(cards()).toEqual(["other-background"]);
   });
 
-  it("keeps the chosen kind through a failed load that empties the list", async () => {
-    const list = deferred();
-    pluginsApi.getPlugins.mockReturnValueOnce(list.promise.then(() => Promise.reject(new Error())));
+  it("keeps the list and the chosen kind through a failed load", async () => {
     await open();
     await choose("Background");
-    list.resolve();
-    await flushPromises();
-    expect(cards()).toEqual([]);
-
+    pluginsApi.getPlugins.mockRejectedValueOnce(new Error("down"));
     await usePlugins().loadPlugins();
     await flushPromises();
+
+    expect(selected()).toBe("Background");
+    expect(cards()).toEqual(["imap-background"]);
+  });
+
+  it("does not leave the chosen kind while the list is still loading", async () => {
+    await open();
+    await choose("Background");
+    // A list without the kind lands, and its load is not over...
+    const instances = deferred();
+    pluginsApi.getPlugins.mockResolvedValueOnce({ plugins: [ical, mealie] });
+    pluginsApi.getPluginInstances.mockReturnValueOnce(instances.promise);
+    const older = usePlugins().loadPlugins();
+    await flushPromises();
+    // ...before a newer one brings the kind back.
+    await usePlugins().loadPlugins();
+    instances.resolve({ instances: [] });
+    await older;
+    await flushPromises();
+
     expect(selected()).toBe("Background");
     expect(cards()).toEqual(["imap-background"]);
   });
