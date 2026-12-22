@@ -36,8 +36,10 @@ describe("EmbedOverlay", () => {
   it("emits close on the Dialog's close button and on the scrim", async () => {
     const w = mountIt();
     await w.find("[aria-label='Close']").trigger("click");
-    w.findComponent(DialogScrim).vm.$emit("dismiss");
-    expect(w.emitted("close")?.length).toBeGreaterThanOrEqual(1);
+    const scrim = w.findComponent(DialogScrim);
+    await scrim.trigger("pointerdown");
+    await scrim.trigger("click");
+    expect(w.emitted("close")).toHaveLength(2);
   });
 
   it("re-emits IframeViewer error as fallback", () => {

@@ -120,8 +120,9 @@ describe("ConfirmModal", () => {
 
     it("emits cancel when the scrim is dismissed", async () => {
       const wrapper = mountConfirm({ show: true });
-      wrapper.findComponent(DialogScrim).vm.$emit("dismiss");
-      await wrapper.vm.$nextTick();
+      const scrim = wrapper.findComponent(DialogScrim);
+      await scrim.trigger("pointerdown");
+      await scrim.trigger("click");
 
       expect(wrapper.emitted("cancel")).toHaveLength(1);
     });

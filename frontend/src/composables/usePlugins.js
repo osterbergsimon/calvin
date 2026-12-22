@@ -20,9 +20,13 @@ const pluginDisplayOrders = ref({});
 const imagePluginDisplayOrders = ref({});
 const loadingPlugins = ref(false);
 // Loads can overlap (an install refreshes the list while the page still loads).
-// An older load that answers late must not overwrite a newer one's list.
-let lastLoadStarted = 0;
-let lastLoadApplied = 0;
+// Each load is a generation and only one numbered `oldestWritable` or higher may
+// write, so the newest load that answered wins. Every caller shares one promise,
+// `inFlight`, settled when the newest load has answered, or when none is running.
+let lastLoad = 0;
+let oldestWritable = 0;
+let runningLoads = 0;
+let inFlight = null;
 const installingPlugin = ref(false);
 const enumeratingPlugins = ref(false);
 const selectedPluginZip = ref(null);
@@ -71,127 +75,159 @@ const sortedPluginCategories = computed(() => {
   return categories.filter(c => c.plugins.length > 0);
 });
 
-export function usePlugins() {
-  // Load plugins
-  const loadPlugins = async () => {
-    const load = ++lastLoadStarted;
-    loadingPlugins.value = true;
-    try {
-      const [pluginsResponse, installedResponse] = await Promise.all([
-        pluginsApi.getPlugins(),
-        pluginsApi.getInstalledPlugins().catch(error => {
-          // Silently handle 404 for installed plugins endpoint
-          if (error.response?.status === 404) {
-            return { plugins: [] };
-          }
-          logWarn("[usePlugins]", "Failed to load installed plugins:", error);
+// One load. Answers true if it got the list and nothing newer replaced it.
+const runLoad = async load => {
+  const replaced = () => load < oldestWritable;
+  try {
+    const [pluginsResponse, installedResponse] = await Promise.all([
+      pluginsApi.getPlugins(),
+      pluginsApi.getInstalledPlugins().catch(error => {
+        // Silently handle 404 for installed plugins endpoint
+        if (error.response?.status === 404) {
           return { plugins: [] };
-        }),
-      ]);
+        }
+        logWarn("[usePlugins]", "Failed to load installed plugins:", error);
+        return { plugins: [] };
+      }),
+    ]);
 
-      if (load < lastLoadApplied) return;
-      lastLoadApplied = load;
+    if (replaced()) return false;
+    oldestWritable = load;
 
-      const allPlugins = pluginsResponse.plugins || [];
-      const installed = installedResponse.plugins || [];
-      const installedById = Object.fromEntries(installed.map(p => [p.id, p]));
+    const allPlugins = pluginsResponse.plugins || [];
+    const installed = installedResponse.plugins || [];
+    const installedById = Object.fromEntries(installed.map(p => [p.id, p]));
 
-      // Mark installed plugins. The type list has no version of its own; the
-      // installed manifest does, and Update compares against it.
-      plugins.value = allPlugins.map(plugin => {
-        const manifest = installedById[plugin.id];
-        return manifest
-          ? { ...plugin, version: manifest.version ?? plugin.version, _installed: true }
-          : { ...plugin, _installed: false };
-      });
+    // Mark installed plugins. The type list has no version of its own; the
+    // installed manifest does, and Update compares against it.
+    plugins.value = allPlugins.map(plugin => {
+      const manifest = installedById[plugin.id];
+      return manifest
+        ? { ...plugin, version: manifest.version ?? plugin.version, _installed: true }
+        : { ...plugin, _installed: false };
+    });
 
-      const loadedIds = new Set(allPlugins.map(p => p.id));
-      unloadedPlugins.value = installed
-        .filter(p => !loadedIds.has(p.id) && (p.needs_calvin || p.load_error))
-        .map(p => ({
-          id: p.id,
-          name: p.name,
-          type: p.type,
-          version: p.version,
-          needs_calvin: p.needs_calvin,
-          load_error: p.load_error,
-          enabled: false,
-          _installed: true,
-        }));
-      for (const plugin of unloadedPlugins.value) {
-        const response = await pluginsApi
-          .getPluginInstances(plugin.id)
-          .catch(() => ({ instances: [] }));
-        pluginInstances.value[plugin.id] = response.instances || [];
-      }
+    const loadedIds = new Set(allPlugins.map(p => p.id));
+    unloadedPlugins.value = installed
+      .filter(p => !loadedIds.has(p.id) && (p.needs_calvin || p.load_error))
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        type: p.type,
+        version: p.version,
+        needs_calvin: p.needs_calvin,
+        load_error: p.load_error,
+        enabled: false,
+        _installed: true,
+      }));
+    for (const plugin of unloadedPlugins.value) {
+      const response = await pluginsApi.getPluginInstances(plugin.id).catch(() => null);
+      if (replaced()) return false;
+      keepInstances(plugin.id, response);
+    }
 
-      // Load instances and configs for each plugin
-      for (const plugin of plugins.value) {
-        try {
-          // Skip config loading for themes (they don't have configs)
-          if (plugin.type === "theme") {
-            pluginInstances.value[plugin.id] = [];
-            pluginConfigs.value[plugin.id] = {};
-            continue;
-          }
-
-          // Get display_order from plugin's common_config_schema first (from plugin list)
-          // This is the source of truth and avoids needing to fetch config separately
-          const pluginSchema = plugin.common_config_schema || {};
-          let displayOrder = pluginSchema.display_order;
-
-          const [instancesResponse, configResponse] = await Promise.all([
-            pluginsApi.getPluginInstances(plugin.id).catch(() => ({ instances: [] })),
-            pluginsApi.getPluginConfig(plugin.id).catch(() => ({})),
-          ]);
-
-          pluginInstances.value[plugin.id] = instancesResponse.instances || [];
-          pluginConfigs.value[plugin.id] = configResponse || {};
-
-          // Load display orders from config (fallback to config API if not in schema)
-          const config = configResponse || {};
-          // Use config API value only if schema doesn't have it
-          if (displayOrder === undefined || displayOrder === null) {
-            displayOrder = config.display_order;
-          }
-
-          // Handle display_order being an object (from schema with type/description)
-          if (typeof displayOrder === "object" && displayOrder !== null) {
-            displayOrder = displayOrder.value || displayOrder.default || "0";
-          }
-
-          // Parse and set display order
-          let parsedOrder = parseInt(String(displayOrder || "0"), 10);
-          // Handle NaN case
-          if (isNaN(parsedOrder)) {
-            logWarn(
-              "[usePlugins]",
-              `Invalid display_order for ${plugin.id}: ${displayOrder}, defaulting to 0`
-            );
-            parsedOrder = 0;
-          }
-
-          if (plugin.type === "service") {
-            pluginDisplayOrders.value[plugin.id] = parsedOrder;
-          } else if (plugin.type === "image") {
-            imagePluginDisplayOrders.value[plugin.id] = parsedOrder;
-          }
-        } catch (error) {
-          logError("[usePlugins]", `Failed to load data for plugin ${plugin.id}:`, error);
+    // Load instances and configs for each plugin
+    for (const plugin of plugins.value) {
+      try {
+        // Skip config loading for themes (they don't have configs)
+        if (plugin.type === "theme") {
           pluginInstances.value[plugin.id] = [];
           pluginConfigs.value[plugin.id] = {};
+          continue;
         }
-      }
-    } catch (error) {
-      logError("[usePlugins]", "Failed to load plugins:", error);
-      if (load < lastLoadApplied) return;
-      plugins.value = [];
-      unloadedPlugins.value = [];
-    } finally {
-      loadingPlugins.value = false;
-    }
-  };
 
+        // Get display_order from plugin's common_config_schema first (from plugin list)
+        // This is the source of truth and avoids needing to fetch config separately
+        const pluginSchema = plugin.common_config_schema || {};
+        let displayOrder = pluginSchema.display_order;
+
+        const [instancesResponse, configResponse] = await Promise.all([
+          pluginsApi.getPluginInstances(plugin.id).catch(() => null),
+          pluginsApi.getPluginConfig(plugin.id).catch(() => null),
+        ]);
+        if (replaced()) return false;
+
+        keepInstances(plugin.id, instancesResponse);
+        // A failed request keeps what an earlier load got.
+        pluginConfigs.value[plugin.id] = configResponse || pluginConfigs.value[plugin.id] || {};
+
+        // Load display orders from config (fallback to config API if not in schema)
+        const config = pluginConfigs.value[plugin.id];
+        // Use config API value only if schema doesn't have it
+        if (displayOrder === undefined || displayOrder === null) {
+          displayOrder = config.display_order;
+        }
+
+        // Handle display_order being an object (from schema with type/description)
+        if (typeof displayOrder === "object" && displayOrder !== null) {
+          displayOrder = displayOrder.value || displayOrder.default || "0";
+        }
+
+        // Parse and set display order
+        let parsedOrder = parseInt(String(displayOrder || "0"), 10);
+        // Handle NaN case
+        if (isNaN(parsedOrder)) {
+          logWarn(
+            "[usePlugins]",
+            `Invalid display_order for ${plugin.id}: ${displayOrder}, defaulting to 0`
+          );
+          parsedOrder = 0;
+        }
+
+        if (plugin.type === "service") {
+          pluginDisplayOrders.value[plugin.id] = parsedOrder;
+        } else if (plugin.type === "image") {
+          imagePluginDisplayOrders.value[plugin.id] = parsedOrder;
+        }
+      } catch (error) {
+        logError("[usePlugins]", `Failed to load data for plugin ${plugin.id}:`, error);
+        keepInstances(plugin.id, null);
+        pluginConfigs.value[plugin.id] ||= {};
+      }
+    }
+    return true;
+  } catch (error) {
+    // The list, instances and configs stay as the last good load left them.
+    logError("[usePlugins]", "Failed to load plugins:", error);
+    return false;
+  }
+};
+
+const keepInstances = (pluginId, response) => {
+  if (response) pluginInstances.value[pluginId] = response.instances || [];
+  else pluginInstances.value[pluginId] ||= [];
+};
+
+const loadPlugins = () => {
+  const load = ++lastLoad;
+  runningLoads += 1;
+  loadingPlugins.value = true;
+  if (!inFlight) {
+    let settle;
+    const promise = new Promise(resolve => (settle = resolve));
+    inFlight = { promise, settle };
+  }
+  const { promise } = inFlight;
+  runLoad(load).then(answered => {
+    runningLoads -= 1;
+    const newestAnswered = answered && load === lastLoad;
+    if (!inFlight || (!newestAnswered && runningLoads > 0)) return;
+    loadingPlugins.value = false;
+    inFlight.settle();
+    inFlight = null;
+  });
+  return promise;
+};
+
+// Something changed on the server, so what a running load asked for is out of
+// date: stop those loads writing and ask again.
+const reloadIfLoading = () => {
+  if (!inFlight) return;
+  oldestWritable = lastLoad + 1;
+  loadPlugins();
+};
+
+export function usePlugins() {
   // Install plugin from zip
   const installPluginFromZip = async file => {
     installingPlugin.value = true;
@@ -651,6 +687,10 @@ export function usePlugins() {
   const uninstallPlugin = async (pluginId, pluginType = null) => {
     try {
       await pluginsApi.uninstallPlugin(pluginId, pluginType);
+      // Gone on the server: drop it now, and let no earlier load bring it back.
+      oldestWritable = lastLoad + 1;
+      plugins.value = plugins.value.filter(p => p.id !== pluginId);
+      unloadedPlugins.value = unloadedPlugins.value.filter(p => p.id !== pluginId);
       await loadPlugins();
     } catch (error) {
       logError("[usePlugins]", "Failed to uninstall plugin:", error);
@@ -766,6 +806,7 @@ export function usePlugins() {
       if (plugin) {
         plugin.enabled = enabled;
       }
+      reloadIfLoading();
 
       // Turning on starts the instances that are themselves enabled (a paused one
       // would answer /start with a 400), working from a fresh list because the
@@ -803,6 +844,9 @@ export function usePlugins() {
         const promises = instances.map(instance => pluginsApi.stopPluginInstance(instance.id));
         await Promise.all(promises);
       }
+
+      // A load made since the change above asked before the starts and stops.
+      reloadIfLoading();
 
       // Only reload instances for this specific plugin to update running status
       // This avoids reloading the entire plugins list
