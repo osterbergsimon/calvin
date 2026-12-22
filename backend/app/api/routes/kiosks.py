@@ -202,6 +202,11 @@ def _checked_overrides(overrides: dict) -> None:
             status_code=422,
             detail=f"{', '.join(household)}: set for the household (Content), not per screen",
         )
+    if "dashboardScreensChange" in overrides:
+        raise HTTPException(
+            status_code=422,
+            detail="dashboardScreensChange: send it to POST /api/config; it is not a setting",
+        )
     # Type-check declared config keys via the shared update schema. Unknown keys
     # are still allowed (plugin and future settings), but a declared key with a
     # bad value is a 400 here instead of a stored value that breaks the screen.

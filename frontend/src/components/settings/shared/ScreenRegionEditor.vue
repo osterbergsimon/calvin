@@ -1077,7 +1077,8 @@ const pagesAreFull = () => {
   if (screens.value.screens.length < MAX_PAGES) return false;
   selectedRegionId.value = null; // the page's own panel shows the reason
   addedNotice.value = null;
-  shownOnError.value = `You can have up to ${MAX_PAGES} pages. Delete one to add another.`;
+  shownOnError.value = `You can have up to ${MAX_PAGES} pages. Delete pages until there are fewer than ${MAX_PAGES} to add another.`;
+  if (isPhone.value) sheetOpen.value = true; // that panel is in the sheet
   return true;
 };
 

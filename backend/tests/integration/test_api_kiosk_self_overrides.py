@@ -304,3 +304,19 @@ def test_admin_patch_merges_any_declared_key(test_client: TestClient):
 
     assert response.status_code == 200, response.text
     assert _layer(test_client) == {"showUI": True, "orientation": "portrait"}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("method", ["put", "patch"])
+def test_a_screens_layer_does_not_hold_a_page_change(test_client: TestClient, method: str):
+    """``dashboardScreensChange`` is applied to the household's pages, never stored."""
+    _seed_layer(test_client, {"showUI": True})
+    _login(test_client)
+    change = {"dashboardScreensChange": {"activeScreenId": "photos"}}
+
+    response = getattr(test_client, method)(
+        f"/api/kiosks/{KIOSK}/overrides", json={"overrides": change}
+    )
+
+    assert response.status_code == 422
+    assert _layer(test_client) == {"showUI": True}

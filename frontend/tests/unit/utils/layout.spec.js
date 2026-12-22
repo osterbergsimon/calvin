@@ -998,6 +998,27 @@ describe("path addressing", () => {
     expect(getNodeAtPath(layout, [0, 1, 1]).split).toBeNull(); // level-3: deeper split dropped
   });
 
+  // The server fills these in too: _fill_regions in backend/app/services/dashboard_screens.py.
+  it.each(["single", "split_two", "split_four", undefined])(
+    "fills in a missing or unknown kind (preset %s)",
+    preset => {
+      const regions = [{}, { kind: "cal" }, { kind: ["x"] }, {}].map((region, i) => ({
+        ...region,
+        id: `r${i}`,
+        size: 25,
+      }));
+      regions[3].split = { regions: [{ id: "a" }, { id: "b", kind: "service" }] };
+      const filled = normalizeDashboardLayout({ preset, regions }).regions;
+      expect(filled.map(region => region.kind)).toEqual([
+        "calendar",
+        "photos",
+        "service",
+        "service",
+      ]);
+      expect(filled[3].split.regions.map(sub => sub.kind)).toEqual(["photos", "service"]);
+    }
+  );
+
   it("getLeafRegions recurses to the deepest leaves", () => {
     const layout = normalizeDashboardLayout({
       version: 1,

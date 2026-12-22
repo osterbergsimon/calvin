@@ -249,6 +249,13 @@ def test_page_switch_with_another_structure_saves_only_the_switch(signed_out, ch
     assert _stored(signed_out) == expected
 
 
+def test_view_change_with_another_name_saves_only_the_view(signed_out):
+    screens = _week_on_home()
+    _rename(screens)
+    assert _save(signed_out, screens).status_code == 200
+    assert _stored(signed_out) == _week_on_home()
+
+
 def test_resize_needs_admin_when_no_active_ids_are_stored(test_client):
     """The frontend fills in the first page and region; that is no change of state."""
     stored = _screens()
@@ -524,6 +531,19 @@ def test_drag_after_another_browser_switched_page_needs_admin(signed_out):
     assert _stored(signed_out) == {**_screens(), "activeScreenId": "photos"}
 
 
+def test_view_change_after_the_region_shows_another_service_is_saved(signed_out):
+    """The kind of content decides whether a setting fits, not the service."""
+    stored = _screens()
+    service = stored["screens"][0]["layout"]["regions"][1]["split"]["regions"][1]
+    service["serviceId"], service["instanceIds"] = "weather", ["weather"]
+    _store_directly(stored)
+
+    change = _view_change({"cardSize": "small"}, "region-2-b")
+    assert _change(signed_out, regionView=change).status_code == 200
+    service["view"] = {"cardSize": "small"}
+    assert _stored(signed_out) == stored
+
+
 def test_drag_next_to_a_page_change_saves_neither_signed_out(signed_out):
     assert _change(signed_out, activeScreenId="photos", regionSizes=DRAG).status_code == 401
     assert _stored(signed_out) == _screens()
@@ -553,6 +573,28 @@ def test_signed_in_drag_inside_a_split(test_client):
     subs = expected["screens"][0]["layout"]["regions"][1]["split"]["regions"]
     subs[0]["size"], subs[1]["size"] = 25, 75
     assert _stored(test_client) == expected
+
+
+def _swap_regions(s):
+    s["screens"][0]["layout"]["regions"].reverse()
+
+
+def _change_kind_on_home(s):
+    s["screens"][0]["layout"]["regions"][0]["kind"] = "photos"
+
+
+@pytest.mark.parametrize("change", [_swap_regions, _change_kind_on_home, _change_direction])
+def test_signed_in_drag_fits_a_row_with_the_same_regions(test_client, change):
+    """Another order, content or direction keeps the ids, so the sizes still fit."""
+    stored = _screens()
+    change(stored)
+    _store_directly(stored)
+
+    assert _change(test_client, regionSizes=DRAG).status_code == 200
+
+    for region in stored["screens"][0]["layout"]["regions"]:
+        region["size"] = DRAG["sizes"][region["id"]]
+    assert _stored(test_client) == stored
 
 
 @pytest.mark.parametrize(
@@ -621,6 +663,19 @@ def test_admin_cannot_go_further_over_a_limit(test_client):
     response = _save(test_client, named)
     assert response.status_code == 422
     assert "200" in response.json()["detail"]
+
+
+def test_admin_can_shorten_a_long_name_in_steps(test_client):
+    stored = _many(2)
+    stored["screens"][0]["name"] = "n" * 300
+    _store_directly(stored)
+
+    stored["screens"][0]["name"] = "m" * 250
+    assert _save(test_client, stored).status_code == 200
+    longer = copy.deepcopy(stored)
+    longer["screens"][0]["name"] = "m" * 251
+    assert _save(test_client, longer).status_code == 422
+    assert _stored(test_client) == stored
 
 
 # ── one refusal refuses the whole request ────────────────────────────────────
@@ -696,6 +751,18 @@ def _broken_split(s):
     s["screens"][0]["layout"]["regions"][1]["split"] = "x"
 
 
+def _no_kind(s):
+    del s["screens"][0]["layout"]["regions"][0]["kind"]
+
+
+def _unknown_kind(s):
+    s["screens"][0]["layout"]["regions"][0]["kind"] = "cal"
+
+
+def _list_kind(s):
+    s["screens"][0]["layout"]["regions"][0]["kind"] = ["x"]
+
+
 @pytest.mark.parametrize("whole", [True, False])
 @pytest.mark.parametrize(
     "damage",
@@ -708,6 +775,9 @@ def _broken_split(s):
         _no_layout,
         _no_pages,
         _broken_split,
+        _no_kind,
+        _unknown_kind,
+        _list_kind,
     ],
 )
 def test_view_change_on_malformed_stored_pages(signed_out, damage, whole):
@@ -737,6 +807,19 @@ def test_filled_in_region_ids_are_the_ones_the_dashboard_uses(signed_out):
     _no_region_ids(damaged)
     _store_directly(damaged)
     assert _stored(signed_out) == _screens()
+
+
+def test_filled_in_region_kinds_are_the_ones_the_dashboard_uses(signed_out):
+    """The same kinds as "fills in a missing or unknown kind" in layout.spec.js."""
+    damaged = _screens()
+    layout = damaged["screens"][0]["layout"]
+    layout["regions"] = [{"id": f"r{n}", "size": 25} for n in range(4)]
+    layout["regions"][3]["split"] = {"regions": [{"id": "a"}, {"id": "b", "kind": "service"}]}
+    _store_directly(damaged)
+
+    regions = _stored(signed_out)["screens"][0]["layout"]["regions"]
+    assert [region["kind"] for region in regions] == ["calendar", "photos", "service", "service"]
+    assert [sub["kind"] for sub in regions[3]["split"]["regions"]] == ["photos", "service"]
 
 
 # ── the demo seed's pages ────────────────────────────────────────────────────

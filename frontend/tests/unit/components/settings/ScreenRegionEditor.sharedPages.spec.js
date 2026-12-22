@@ -156,7 +156,7 @@ describe("Pages & regions shared pages", () => {
     await run(full.w);
     expect(full.saveConfig).not.toHaveBeenCalled();
     expect(full.w.find('[data-test="shown-on-error"]').text()).toBe(
-      "You can have up to 50 pages. Delete one to add another."
+      "You can have up to 50 pages. Delete pages until there are fewer than 50 to add another."
     );
   });
 

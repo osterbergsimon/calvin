@@ -197,7 +197,7 @@ sources, clock bar - need admin. A request that changes only those is answered
 Pages an admin saves are checked: at most 50 pages, names of at most 200 letters,
 8 regions in a row or split, splits 3 levels deep, and 256 KiB in total. Anything
 else is a `422`. A household that already has more pages or a longer name can keep
-saving them, but not add to them.
+saving them, but not add pages or make that name longer.
 
 An unauthenticated admin request answers
 `401 {"detail":{"code":"admin_required"}}`. Before a password exists it answers

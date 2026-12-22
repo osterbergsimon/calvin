@@ -109,4 +109,29 @@ describe("config store — a failed load never leads to a save", () => {
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post.mock.calls[0][1].displaySettingsMigrated).toBe(true);
   });
+
+  it("a page switch made while the server is away stays through the next failed polls", async () => {
+    setActivePinia(createPinia());
+    api.get.mockResolvedValueOnce({ data: payload() });
+    await useConfigStore().fetchConfig();
+
+    setActivePinia(createPinia());
+    const store = useConfigStore();
+    api.get.mockRejectedValue(new Error("Network Error"));
+    await store.fetchConfig();
+    expect(store.effectiveDashboardScreens.activeScreenId).toBe("a");
+
+    api.post.mockRejectedValueOnce(new Error("Network Error"));
+    await store.activateDashboardScreen("b").catch(() => {});
+    const shown = store.dashboardScreens;
+    await store.fetchConfig();
+    expect(store.effectiveDashboardScreens.activeScreenId).toBe("b");
+
+    // Also when a save reached the server between two failed polls.
+    await store.updateConfig({ regionsLocked: false });
+    await store.fetchConfig();
+    expect(store.effectiveDashboardScreens.activeScreenId).toBe("b");
+    expect(store.dashboardScreens).toBe(shown); // the regions get no new objects
+    api.get.mockReset();
+  });
 });

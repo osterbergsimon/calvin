@@ -168,6 +168,9 @@ export const useConfigStore = defineStore("config", () => {
   // returns the same payload most of the time; re-applying it replaces every
   // reactive object and re-renders all dashboard regions for nothing.
   let lastAppliedPayloadSignature = null;
+  // The offline copy is shown until the server's first answer. It is applied
+  // once, and that first answer counts as new, also when it is the same.
+  let showingOfflineCopy = false;
   const payloadSignature = payload => JSON.stringify(payload ?? null);
   // Latches true once the initial config load has settled. Consumers use this
   // to ignore the boot-time hydration, where refs flip from their defaults to
@@ -408,7 +411,7 @@ export const useConfigStore = defineStore("config", () => {
     const cacheKey = `config_${path}`;
     const applyFetched = data => {
       const signature = payloadSignature(data);
-      if (signature === lastAppliedPayloadSignature) return false;
+      if (signature === lastAppliedPayloadSignature && !showingOfflineCopy) return false;
       applyConfigPayload(data, configRefs, { useDefaults: true });
       if (getKioskId()) {
         availableScreens.value = data?.availableScreens ?? null;
@@ -426,6 +429,7 @@ export const useConfigStore = defineStore("config", () => {
       // pairing; the secret never travels through the config.
       void usePairingStore().observeConfig(response.data?.kioskAuth);
       const applied = applyFetched(response.data);
+      showingOfflineCopy = false;
       if (applied) {
         await migrateDisplaySettingsOnce(response.data);
         syncActiveRegions();
@@ -439,12 +443,11 @@ export const useConfigStore = defineStore("config", () => {
         const cached = getCachedData(cacheKey, CONFIG_CACHE_TTL, { allowStale: true });
         if (cached) {
           logInfo("[ConfigStore]", "Backend unreachable, using cached config");
-          const applied = applyFetched(cached);
-          if (applied) {
+          if (!showingOfflineCopy) {
+            applyFetched(cached);
+            showingOfflineCopy = true;
             await migrateDisplaySettingsOnce(cached, { save: false });
             syncActiveRegions();
-            // The server's first answer counts as new, also when it is the same.
-            lastAppliedPayloadSignature = null;
           }
           stale.value = true;
           return cached;

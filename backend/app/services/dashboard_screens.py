@@ -88,11 +88,14 @@ def _has_id(item: dict[str, Any]) -> bool:
     return isinstance(item.get("id"), str) and bool(item["id"])
 
 
-def _fill_regions(regions: list[dict[str, Any]], ids: Iterator[str]) -> None:
-    """Give regions the ids that normalizeDashboardLayout in layout.js would."""
-    for region, fallback in zip(regions, ids, strict=False):
+def _fill_regions(regions: list[dict[str, Any]], ids: Iterator[str], kinds: Iterator[str]) -> None:
+    """Give regions the ids and kinds that normalizeDashboardLayout in layout.js would."""
+    for region, fallback, fallback_kind in zip(regions, ids, kinds, strict=False):
         if not _has_id(region):
             region["id"] = fallback
+        kind = region.get("kind")
+        if not isinstance(kind, str) or kind not in _VIEW_DEFAULTS:
+            region["kind"] = fallback_kind
         if not isinstance(region.get("view") or {}, dict):
             del region["view"]
         split = region.get("split")
@@ -103,15 +106,19 @@ def _fill_regions(regions: list[dict[str, Any]], ids: Iterator[str]) -> None:
             continue
         split["regions"] = _dicts(split.get("regions"))
         parent = region["id"]
-        _fill_regions(split["regions"], (f"{parent}-{chr(97 + n)}" for n in itertools.count()))
+        _fill_regions(
+            split["regions"],
+            (f"{parent}-{chr(97 + n)}" for n in itertools.count()),
+            itertools.repeat("photos"),
+        )
 
 
 def usable_dashboard_screens(stored: Any) -> dict[str, Any]:
     """The stored pages as every screen gets them, and as changes are applied.
 
     A value that holds no page at all is the built-in page. Entries that are no
-    page or region are left out, and a missing id is filled in the same way each
-    time, so a screen and the server mean the same region by it.
+    page or region are left out, and a missing id or an unknown kind is filled in
+    the same way each time, so a screen and the server mean the same region by it.
     """
     pages = _dicts(stored.get("screens")) if isinstance(stored, dict) else []
     if not pages:
@@ -129,7 +136,11 @@ def usable_dashboard_screens(stored: Any) -> dict[str, Any]:
             _dicts(layout.get("regions"))
             or (default_dashboard_screens()["screens"][0]["layout"]["regions"])
         )
-        _fill_regions(layout["regions"], (f"region-{n}" for n in itertools.count(1)))
+        _fill_regions(
+            layout["regions"],
+            (f"region-{n}" for n in itertools.count(1)),
+            itertools.chain(("calendar", "photos"), itertools.repeat("service")),
+        )
     return screens
 
 
@@ -341,7 +352,7 @@ async def _check_limits(sent: dict[str, Any]) -> None:
     if count > MAX_PAGES and count > len(stored):
         raise PageLimitError(f"dashboardScreens: at most {MAX_PAGES} pages")
     stored_names = {page["id"]: page.get("name") for page in stored}
-    if any(stored_names.get(page_id) != name for page_id, name in long_names.items()):
+    if any(len(name) > len(stored_names.get(id_) or "") for id_, name in long_names.items()):
         raise PageLimitError(f"dashboardScreens: a page name has at most {MAX_NAME_LENGTH} letters")
 
 
