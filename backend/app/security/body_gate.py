@@ -108,7 +108,7 @@ def _admit(scope: Scope) -> tuple[BodyLimit, int | None]:
         match, child_scope = route.matches(scope)
         if match is not Match.FULL:
             continue
-        path = getattr(route, "path_format", path)
+        path = str(getattr(route, "path_format", path))
         if isinstance(route, APIRoute):
             # The state dict is shared, so what the policy resolves is kept.
             scope.setdefault("state", {})
