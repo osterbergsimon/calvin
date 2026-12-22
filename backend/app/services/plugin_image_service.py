@@ -170,7 +170,9 @@ class PluginImageService:
         self._all_images = images.copy()
         self._randomized_order = []
         self._randomized_orders_by_source_key = {}
-        self._images_cache_time = datetime.now()
+        # A plugin reinstalled while it answered: these are the old version's images.
+        replaced = any(plugin_manager.get_plugin(p.plugin_id) is not p for p in plugins)
+        self._images_cache_time = None if replaced else datetime.now()
         logger.info("Total images collected: {}", len(images))
 
         source_key = self._source_key(source_ids)

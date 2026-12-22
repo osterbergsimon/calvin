@@ -438,7 +438,7 @@ class TestBackendPluginInstanceUpdate:
             mock_plugin.configure = AsyncMock()
             mock_plugin.stop = MagicMock()
             mock_plugin.cleanup = AsyncMock()
-            mock_plugin.disable = MagicMock()
+            mock_plugin.disable.side_effect = lambda: setattr(mock_plugin, "enabled", False)
 
             with (
                 patch.object(plugin_manager, "get_plugin", return_value=mock_plugin),

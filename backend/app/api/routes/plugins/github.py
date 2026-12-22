@@ -4,6 +4,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +23,77 @@ from app.api.routes.plugins.management import (
 from app.api.routes.plugins.themes import _register_theme_in_db
 from app.config import settings
 from app.plugins.compat import PluginNeedsNewerCalvinError, needs_newer_calvin_detail
-from app.plugins.loader import plugin_loader
 from app.plugins.registry.loader import load_plugin_types_for_single
+from app.plugins.reinstall import PluginReinstall, one_plugin_change_at_a_time
+from app.services import plugin_catalog
 from app.services.plugin_installer import plugin_installer, run_installer_op
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
 
 router = APIRouter()
+
+
+async def _activate_install(plugin_id: str) -> Awaitable[list[str]]:
+    """Put a checked install into service, replacing a running older version.
+
+    On any failure the old version goes back, on disk and in the loader; its
+    instances never stopped. Dropping the old copy is the last step that can
+    fail; from there on the new version is in, whatever its instances do.
+
+    Returns:
+        To await without the change lock: the instances that did not start.
+    """
+    reinstall = PluginReinstall(plugin_id)
+    try:
+        reinstall.load()
+        errors = _validate_just_installed_plugin(plugin_id) or await reinstall.prepare()
+        if errors:
+            detail = f"Plugin {plugin_id} failed validation:\n  - " + "\n  - ".join(errors)
+            raise HTTPException(status_code=400, detail=detail)
+        # Register the plugin type now so it appears without a restart.
+        await load_plugin_types_for_single(plugin_id)
+        await _finish_install(plugin_id)
+    except Exception:
+        await reinstall.undo()
+        try:
+            await _rollback_install(plugin_id)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            logger.warning(f"Failed to roll back plugin {plugin_id}: {cleanup_exc}")
+        raise
+    return reinstall.commit()
+
+
+@one_plugin_change_at_a_time
+async def _install_and_activate(
+    repo_root: Path,
+    plugin_path: str,
+    plugin_id: str | None,
+    force: bool,
+    installed_from: dict[str, Any],
+    temp_dir: str | None = None,
+) -> tuple[dict[str, Any], Awaitable[list[str]]]:
+    """Install and activate. Removes ``temp_dir``, which a cancelled request would do too early."""
+    try:
+        manifest = await run_installer_op(
+            plugin_installer.install_plugin_from_repo,
+            repo_root,
+            plugin_path,
+            plugin_id,
+            force=force,
+            installed_from=installed_from,
+        )
+    finally:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+    # Validate in a child interpreter before the server imports it.
+    await _check_plugin_in_child(manifest["id"])
+    return manifest, await _activate_install(manifest["id"])
+
+
+def _not_started_note(not_started: list[str]) -> str:
+    if not not_started:
+        return ""
+    return f". These instances did not start, check the server logs: {', '.join(not_started)}"
 
 
 class CatalogPluginEntry(BaseModel):
@@ -317,57 +382,23 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                     "requires_restart": False,  # Themes don't require restart
                 }
             elif plugin_path_check.exists():
-                # Install plugin
-                manifest = await run_installer_op(
-                    plugin_installer.install_plugin_from_repo,
-                    repo_root,
-                    plugin_path,
-                    plugin_id,
-                    force=force,
+                origin = await plugin_catalog.github_origin(
+                    owner, repo, "master" if branch_switched else branch
                 )
-
-                # Validate in a child interpreter before the server imports it.
-                installed_id = manifest["id"]
-                was_off = plugin_loader.get_needs_calvin(installed_id) is not None
-                await _check_plugin_in_child(installed_id)
-
-                # Reload plugins to include the newly installed one
-                # Wrap in try-except to handle loading errors gracefully
-                try:
-                    plugin_loader.load_installed_plugins()
-                except Exception:
-                    logger.opt(exception=True).warning(
-                        "Plugin {} installed but failed to load. "
-                        "It will be available after server restart.",
-                        manifest["id"],
-                    )
-                    # Don't fail the installation - the plugin files are installed correctly
-                    # It just needs a restart to be loaded
-
-                # Surface metadata validation failures immediately. See
-                # _validate_just_installed_plugin for details.
-                validation_errors = _validate_just_installed_plugin(installed_id)
-                if validation_errors:
-                    try:
-                        await _rollback_install(installed_id)
-                    except Exception as cleanup_exc:  # noqa: BLE001
-                        logger.warning(
-                            f"Failed to roll back invalid plugin {installed_id} "
-                            f"after validation errors: {cleanup_exc}"
-                        )
-                    detail = f"Plugin {installed_id} failed validation:\n  - " + "\n  - ".join(
-                        validation_errors
-                    )
-                    raise HTTPException(status_code=400, detail=detail)
+                # Install plugin. The change removes the folder itself.
+                handed_over, temp_dir = temp_dir, None
+                manifest, restarted = await _install_and_activate(
+                    repo_root, plugin_path, plugin_id, force, origin, handed_over
+                )
+                not_started = await restarted
 
                 actual_branch = "master" if branch_switched else branch
-                # Register the plugin type now so it appears without a restart.
-                await load_plugin_types_for_single(manifest["id"])
-                await _finish_install(installed_id, was_off)
                 return {
                     "success": True,
-                    "message": f"Plugin {manifest['id']} installed successfully from {repo_url}",
+                    "message": f"Plugin {manifest['id']} installed successfully from {repo_url}"
+                    + _not_started_note(not_started),
                     "manifest": manifest,
+                    "not_started": not_started,
                     "branch": actual_branch,
                     "branch_switched": branch_switched,
                     "requires_restart": manifest.get("requirements", {}).get(
@@ -546,47 +577,21 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
                 "requires_restart": False,
             }
         elif plugin_json_path.exists():
-            manifest = await run_installer_op(
-                plugin_installer.install_plugin_from_repo,
+            manifest, restarted = await _install_and_activate(
                 repo_path,
                 plugin_path,
                 plugin_id,
-                force=force,
+                force,
+                # No path: this record is readable without logging in.
+                installed_from={"kind": "local"},
             )
-
-            # Validate in a child interpreter before the server imports it.
-            installed_id = manifest["id"]
-            was_off = plugin_loader.get_needs_calvin(installed_id) is not None
-            await _check_plugin_in_child(installed_id)
-
-            try:
-                plugin_loader.load_installed_plugins()
-            except Exception as load_error:
-                logger.warning(
-                    f"Plugin {manifest['id']} installed but failed to load: {load_error}. "
-                    "It will be available after server restart."
-                )
-
-            validation_errors = _validate_just_installed_plugin(installed_id)
-            if validation_errors:
-                try:
-                    await _rollback_install(installed_id)
-                except Exception as cleanup_exc:  # noqa: BLE001
-                    logger.warning(
-                        f"Failed to roll back invalid plugin {installed_id} "
-                        f"after validation errors: {cleanup_exc}"
-                    )
-                detail = f"Plugin {installed_id} failed validation:\n  - " + "\n  - ".join(
-                    validation_errors
-                )
-                raise HTTPException(status_code=400, detail=detail)
-
-            await load_plugin_types_for_single(manifest["id"])
-            await _finish_install(installed_id, was_off)
+            not_started = await restarted
             return {
                 "success": True,
-                "message": f"Plugin {manifest['id']} installed successfully",
+                "message": f"Plugin {manifest['id']} installed successfully"
+                + _not_started_note(not_started),
                 "manifest": manifest,
+                "not_started": not_started,
                 "requires_restart": manifest.get("requirements", {}).get("restart_required", False),
             }
         else:
