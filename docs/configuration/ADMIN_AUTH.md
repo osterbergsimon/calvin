@@ -204,6 +204,37 @@ An unauthenticated admin request answers
 `401 {"detail":{"code":"setup_required"}}`. Kiosk dashboards should never see
 either.
 
+## Request bodies
+
+A `POST`, `PUT`, `PATCH` or `DELETE` is checked in this order, before the route
+reads its body: the Host and Origin checks, the credential the route needs (the
+table above), then the size of the body.
+
+| Requests | Largest body |
+|---|---|
+| Everything not listed below (JSON) | 1 MB |
+| `POST /api/images/upload` | 10 MB photo + 1 MB for the form |
+| `POST /api/themes/install` | 2 MB file + 64 KB for the form |
+| `POST /api/backup/preview`, `POST /api/backup/restore` | 512 MB + 1 MB for the form |
+| `POST /api/plugins/inspect`, `POST /api/plugins/install` | the same as a backup |
+| `POST /api/mcp` | a 10 MB photo as base64 + 1 MB |
+| `POST /api/guest/{token}/uploads` | 25 MB photo + 1 MB for the form |
+| `POST /share/{token}/receive` | 256 MB |
+
+A larger body answers `413`. The body is also counted as it arrives, so one
+without a `Content-Length` stops at the limit. Two exceptions:
+
+- The guest routes and the theme upload need a `Content-Length` and answer `411`
+  without one.
+- The share target (`POST /share/{token}/receive`) answers these refusals with a
+  `303` back to the share page, with the reason in `?error=`, not with `411` or
+  `413`.
+
+The server cuts a body at its declared `Content-Length`, so the bytes after it
+are not part of the request. As a second guard for a server that does not, the
+body gate answers `400 {"detail":{"code":"length_mismatch"}}` to a longer body.
+The code is `backend/app/security/body_gate.py`.
+
 ## Screens and pairing
 
 A screen proves which screen it is with its own pairing secret, approved once from
