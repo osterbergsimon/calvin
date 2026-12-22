@@ -19,7 +19,7 @@ from app.schemas.config_update import (
 from app.security.admin_auth import get_admin_store
 from app.security.route_policy import CONFIG_DISPLAY_KEYS, admin_error, is_admin
 from app.services import holidays_service, screen_power
-from app.services.config_service import config_service
+from app.services.config_service import config_service, is_plugin_type_config_key
 from app.services.display_orientation_service import display_orientation_service
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
@@ -108,7 +108,13 @@ async def build_global_config() -> dict:
     Shared by GET /api/config and the per-kiosk effective-config endpoint so the
     ~370-line defaulting block is not duplicated.
     """
-    config = await config_service.get_config()
+    # A plugin type's saved settings are not household config: they have their
+    # own route, GET /api/plugins/{id}/config.
+    config = {
+        key: value
+        for key, value in (await config_service.get_config()).items()
+        if not is_plugin_type_config_key(key)
+    }
 
     # Set defaults if not present
     if "orientation" not in config:
