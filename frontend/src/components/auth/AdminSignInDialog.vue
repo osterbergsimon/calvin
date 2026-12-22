@@ -338,6 +338,8 @@ function openSettings() {
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);
+  /* Air under the message when it is scrolled into view. */
+  scroll-margin-bottom: var(--gap-2);
 }
 
 .admin-signin__actions {

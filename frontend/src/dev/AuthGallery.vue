@@ -6,8 +6,9 @@
      password, no answer, a 429), `lock` (the Settings lock screen), `lock-setup`
      (choosing the first password), `lock-signed-out` (a session that ended on its
      own), `lock-ok` (the password was set but the check got no answer). `?touch=1`
-     makes the page a touch screen (the dialog's two columns, the phone card). One
-     state per page, so a fixed overlay never covers another. -->
+     makes the page a touch screen (the dialog's two columns, the phone card);
+     without it the page removes the `calvin-touch-controls` override, so it does not
+     stick on this origin. One state per page, so a fixed overlay never covers another. -->
 <template>
   <div
     class="auth-gallery"
@@ -59,8 +60,10 @@ const state = STATES.includes(requested) ? requested : "dialog";
 const FAKE_CODE = "FAKE-1234";
 const FAKE_SERVER = "http://calvin.example.test:8000";
 
-// A touch screen on request: the dialog's two columns and the phone card.
+// A touch screen on request: the dialog's two columns and the phone card. The
+// override lives in storage, so take it away again when it is not asked for.
 if (params.get("touch") === "1") window.localStorage.setItem("calvin-touch-controls", "on");
+else window.localStorage.removeItem("calvin-touch-controls");
 
 // The store is set directly and the requests it would send are replaced, so the page
 // is the same every time and says nothing about the backend it is open next to.
@@ -71,7 +74,13 @@ presetServerUrl(FAKE_SERVER);
 const refused = status => async () => {
   throw { response: { status, data: {}, headers: status === 429 ? { "retry-after": "272" } : {} } };
 };
-if (state === "dialog-wrong") auth.login = refused(401);
+// Every state answers for itself, so pressing a button by hand sends nothing either.
+auth.fetchStatus = async () => {};
+auth.login = refused(401);
+auth.setup = async () => {
+  auth.applyStatus({ configured: true, authenticated: false });
+  throw Object.assign(new Error("unconfirmed"), { signInUnconfirmed: true });
+};
 if (state === "dialog-limit") {
   auth.login = refused(429);
   // The countdown reads the clock: stop it, so the shot says the same minute every time.
@@ -81,12 +90,6 @@ if (state === "dialog-limit") {
 if (state === "dialog-network") {
   auth.login = async () => {
     throw new Error("Network Error");
-  };
-}
-if (state === "lock-ok") {
-  auth.setup = async () => {
-    auth.applyStatus({ configured: true, authenticated: false });
-    throw Object.assign(new Error("unconfirmed"), { signInUnconfirmed: true });
   };
 }
 

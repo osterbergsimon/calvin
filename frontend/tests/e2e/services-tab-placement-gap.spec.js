@@ -191,3 +191,71 @@ test.describe("the wrapping reaches only the placement line", () => {
     expect(text).not.toContain("·");
   });
 });
+
+test.describe("page links", () => {
+  const widthsOf = locator =>
+    locator.evaluate(el => {
+      const row = el.closest(".sl-row").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return {
+        width: box.width,
+        inside: box.right <= row.right + 0.5,
+        clipped: el.scrollWidth - el.clientWidth,
+      };
+    });
+
+  for (const width of [390, 1280]) {
+    test(`a short page name keeps the touch width at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/ui-gallery.html?section=services-tab");
+      const link = page
+        .locator(".sl-row", { hasText: "Hallway forecast" })
+        .first()
+        .locator(".sl-meta__link");
+      await link.evaluate(el => {
+        el.querySelector("span:last-child, span").textContent = "TV";
+      });
+      expect((await widthsOf(link)).width).toBeGreaterThanOrEqual(44);
+    });
+  }
+
+  for (const width of [320, 390]) {
+    test(`one long word wraps inside the row at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/ui-gallery.html?section=services-tab");
+      const link = page
+        .locator(".sl-row", { hasText: "Hallway forecast" })
+        .first()
+        .locator(".sl-meta__link");
+      await link.evaluate(el => {
+        el.querySelector("span:last-child, span").textContent =
+          "Donaudampfschifffahrtsgesellschaftskapitänszimmer";
+      });
+      const box = await widthsOf(link);
+      expect(box.inside).toBe(true);
+      expect(box.clipped).toBeLessThanOrEqual(0);
+    });
+  }
+
+  for (const width of [320, 390]) {
+    test(`"Where web pages & apps show" wraps inside the screen at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/ui-gallery.html?section=services-tab");
+      const rows = page.locator('[data-test="where-shows-row"] .where-shows__where');
+      await expect(rows.first()).toBeVisible();
+      const right = await rows.evaluateAll(els =>
+        Math.max(...els.map(el => el.getBoundingClientRect().right))
+      );
+      expect(right).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width
+      );
+    });
+  }
+});
+
+test("state=saved shows the real just-saved row, with its primary button", async ({ page }) => {
+  await page.goto("/ui-gallery.html?section=services-tab&state=saved");
+  const row = page.locator(".sl-row", { hasText: "Garden forecast" }).first();
+  await expect(row.getByRole("button", { name: "Put it on a page" })).toHaveClass(/btn--primary/);
+});

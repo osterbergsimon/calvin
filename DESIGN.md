@@ -345,7 +345,8 @@ off. The source is kept." and "What went wrong" holds the reason. Sealed mode's 
 ### Web pages & apps rows
 
 [ServicesTab](frontend/src/components/settings/tabs/content/ServicesTab.vue) on a `SourceList`, gallery
-`/ui-gallery.html?section=services-tab` (`&state=saved` marks a row as just saved): on a page, on two, on a
+`/ui-gallery.html?section=services-tab` (`&state=saved` shows a row just saved: tinted, its "Put it on a
+page" a small primary button): on a page, on two, on a
 page and in the clock bar, on no page, on no page and in the clock bar, on a page with a long name, on five
 pages. A row's placement line (`.svc-place`) is a wrapping flex row: its words ("On", the page link, "Not on
 any page yet", "Put it on a page", "and in the clock bar") are separate items and the space between them is
@@ -353,19 +354,30 @@ any page yet", "Put it on a page", "and in the clock bar") are separate items an
 and "In the clock bar" alone, in words and not behind a dot, because a line that wraps there would start with
 the dot. The rule is `SourceList`'s `.sl-meta__line` (a tab owns no style block); any meta phrase of separate
 items can take it. A link in that line takes `.sl-meta__link`, which lets it shrink and wrap inside the row
-(`min-width: 0`, `white-space: normal`, `text-align: start`, a line height above 1): a Button is one nowrap
+(`min-width: var(--touch-target)`, so a short name keeps its touch width; `overflow-wrap: anywhere`, so one
+long word breaks; `white-space: normal`, `text-align: start`, a line height above 1): a Button is one nowrap
 line otherwise, and a long page name or several pages joined by commas would run out of the row at 390 and
-320. Other link buttons keep their nowrap; at 800 and 1280 the text fits on one line as before.
+320. Other link buttons keep their nowrap; at 800 and 1280 the text fits on one line as before. The rows of
+"Where … show" (`WhereItShows`) wrap the same way, since they carry the page names too.
+
+### Dialog
+
+[Dialog](frontend/src/components/ui/Dialog.vue) closes on Escape, its close button, and a click outside
+whose press also began outside (on the overlay or the scrim). A press that begins inside never closes it,
+wherever the click lands: on a touch screen the keyboard can open, or the layout change, between the two, and
+the dialog moves from under the finger.
 
 ### Admin sign-in
 
 Gallery `/ui-gallery.html?section=auth&state=dialog|dialog-setup|dialog-wrong|dialog-network|dialog-limit|lock|lock-setup|lock-signed-out|lock-ok`,
-one state per page (`&touch=1` makes it a touch screen: the dialog's two columns and the phone card): the
+one state per page (`&touch=1` makes it a touch screen: the dialog's two columns and the phone card; without it the touch
+override is removed): the
 in-place [AdminSignInDialog](frontend/src/components/auth/AdminSignInDialog.vue) (signing in; no password yet;
 after a refused password, no answer, a 429) and the Settings
 [AuthLockScreen](frontend/src/components/settings/auth/AuthLockScreen.vue) (signing in; choosing the first
 password; signed out on its own; password set but the check got no answer). The gallery sends no `/api`
-request in any state: it replaces the store's setup-code read and the server-address lookup with made-up
+request in any state, on load or by hand: it replaces the store's sign-in, setup, status and setup-code calls
+and the server-address lookup with made-up
 values (`FAKE-1234`, an `example.test` address) and types into the real form for the states that show an
 answer, so a shot never shows the running backend's setup code. The dialog puts its buttons in `Dialog`'s
 default slot, which has no bottom padding, so `.admin-signin` pads its own bottom with `--gap-5` (a dialog's
@@ -732,3 +744,6 @@ specs mock every API route.
   with `--gap-tight` and its page link wraps inside the row; the dialog's field, notes and buttons share
   `--gap-stack` and the answer is scrolled into view above the keyboard; the gallery gained the `auth` and `services-tab` sections, and its `SettingsSection`s
   take unique ids.
+- 2026-12-22 — CLV-602 (calvin-5dg7, calvin-pirb): `Dialog` closes on an outside click only when the press
+  began outside; a wrapped page link keeps the `--touch-target` width and breaks a long word; the "Where …
+  show" rows wrap.

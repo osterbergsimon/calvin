@@ -184,11 +184,18 @@ const handleRemove = async row => {
   }
 };
 
+// The just-saved row: tinted, and its "Put it on a page" is the primary button.
+// Exposed so the dev gallery can show that state without saving anything.
+const markSaved = id => {
+  savedHighlightId.value = id;
+};
+defineExpose({ markSaved });
+
 const handleSaved = async payload => {
   const instance = (pluginInstances.value[payload?.pluginId] || []).find(
     item => item.name === payload?.instanceName
   );
-  savedHighlightId.value = instance?.id || payload?.pluginId || "";
+  markSaved(instance?.id || payload?.pluginId || "");
   setTimeout(() => {
     savedHighlightId.value = "";
   }, 1500);

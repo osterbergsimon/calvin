@@ -50,6 +50,43 @@ for (const touch of [false, true]) {
   });
 }
 
+// By hand too: fill what the form asks for and press its button.
+for (const state of [
+  "dialog",
+  "dialog-setup",
+  "lock",
+  "lock-setup",
+  "lock-signed-out",
+  "lock-ok",
+]) {
+  test(`${state}: pressing the button sends no /api request`, async ({ page }) => {
+    const requests = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname.startsWith("/api")) requests.push(request.url());
+    });
+    await page.route("**/api/**", route => route.abort());
+    await page.goto(`/ui-gallery.html?section=auth&state=${state}`);
+    const form = page.locator(".admin-signin__form, [data-test='auth-card']").first();
+    await expect(form).toBeVisible();
+    await page.waitForTimeout(500);
+    for (const input of await form.locator("input[type='password']").all()) {
+      await input.fill("made-up-password");
+    }
+    const button = form.locator("button[type='submit']");
+    if (await button.count()) await button.first().click();
+    await page.waitForTimeout(500);
+    expect(requests).toEqual([]);
+  });
+}
+
+test("touch=1 does not stick", async ({ page }) => {
+  const stored = () => page.evaluate(() => localStorage.getItem("calvin-touch-controls"));
+  await page.goto("/ui-gallery.html?section=auth&state=dialog&touch=1");
+  await expect.poll(stored).toBe("on");
+  await page.goto("/ui-gallery.html?section=auth&state=dialog");
+  await expect.poll(stored).toBeNull();
+});
+
 test("lock-setup shows the made-up setup code, not the server's", async ({ page }) => {
   await page.route("**/api/**", route => route.abort());
   await page.goto("/ui-gallery.html?section=auth&state=lock-setup");

@@ -1,8 +1,8 @@
 <!-- Dev-only: /ui-gallery.html?section=services-tab. The Web pages & apps list as
      Settings draws it, one row per placement line: on a page, on two, on a page and
      in the clock bar, on no page, on no page and in the clock bar, on a page with a
-     long name, on five pages. `?state=saved` marks the "Garden forecast" row as just
-     saved. Fixed data and no backend: the plugin list is set directly, so
+     long name, on five pages. `?state=saved` shows the "Garden forecast" row as just
+     saved (tinted, with its primary button). Fixed data and no backend: the plugin list is set directly, so
      ServicesTab never loads it. -->
 <template>
   <div
@@ -14,11 +14,12 @@
     data-test="services-tab-gallery"
   >
     <h1 class="services-gallery__title">Calvin web pages &amp; apps</h1>
-    <ServicesTab :config="config" :highlight-id="saved ? 'weather-2' : ''" />
+    <ServicesTab ref="tab" :config="config" />
   </div>
 </template>
 
 <script setup>
+import { onMounted, ref } from "vue";
 import ServicesTab from "@/components/settings/tabs/content/ServicesTab.vue";
 import { usePlugins } from "@/composables";
 import { galleryTheme } from "./galleryThemes.js";
@@ -32,6 +33,10 @@ const preset = galleryTheme(
 );
 
 const saved = params.get("state") === "saved";
+const tab = ref(null);
+onMounted(() => {
+  if (saved) tab.value.markSaved("weather-2");
+});
 
 const plugin = (id, name, over = {}) => ({
   id,

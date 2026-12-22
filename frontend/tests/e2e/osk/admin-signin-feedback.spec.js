@@ -71,16 +71,14 @@ async function expectInView(dialog, locator, osk, what) {
 test.describe("800x480 touch screen with the keyboard up", () => {
   test.use({ viewport: { width: 800, height: 480 }, hasTouch: true });
 
-  for (const [name, message] of [
-    ["wrong", "That's not the admin password."],
-    [
-      "network",
-      "Couldn't reach Calvin. Check the connection and try again.",
-      ".note, [role=alert]",
-    ],
-    ["limit", /Too many wrong passwords\. Try again in/],
+  // "wrong" proves the scroll. "network" and "limit" are guards: with those answers
+  // the keyboard goes away and the dialog is whole, so they pass without the scroll too.
+  for (const [name, message, kind] of [
+    ["wrong", "That's not the admin password.", ""],
+    ["network", "Couldn't reach Calvin. Check the connection and try again.", "guard, "],
+    ["limit", /Too many wrong passwords\. Try again in/, "guard, "],
   ]) {
-    test(`${name}: the whole message shows above the keyboard, with the field`, async ({
+    test(`${name}: ${kind}the whole message shows above the keyboard, with the field`, async ({
       page,
     }) => {
       const dialog = await openDialog(page, ANSWERS[name]);

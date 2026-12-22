@@ -347,10 +347,12 @@ onBeforeUnmount(() => {
 }
 
 /* A link in that line may be a long name or a list of them: it wraps inside the
-   row instead of running out of it (a Button is one nowrap line otherwise). */
+   row instead of running out of it (a Button is one nowrap line otherwise), a
+   single long word included. A short one keeps the touch width. */
 .sl-meta :slotted(.sl-meta__link) {
-  min-width: 0;
+  min-width: var(--touch-target);
   max-width: 100%;
+  overflow-wrap: anywhere;
   white-space: normal;
   text-align: start;
   line-height: 1.3;
