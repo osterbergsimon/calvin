@@ -256,7 +256,7 @@ describe("ShareLinksSection", () => {
       await wrapper.get("#share-link-name").setValue("Later");
       api.post.mockRejectedValueOnce({
         response: {
-          status: 503,
+          status: 409,
           data: { detail: { code: "photo_folder_missing", message: PROBLEM } },
         },
       });
@@ -264,6 +264,7 @@ describe("ShareLinksSection", () => {
       await flushPromises();
       expect(get("share-link-form").text()).toContain(PROBLEM);
       expect(get("share-link-form").text()).not.toContain("Couldn't create the link");
+      expect(get("share-link-form").text()).not.toContain("You already have a link");
       // The existing links' rows catch up too.
       expect(problems()).toHaveLength(1);
     });

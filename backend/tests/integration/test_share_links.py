@@ -1161,7 +1161,7 @@ def test_another_link_to_the_folder_does_not_open_a_full_one_while_unmounted(
     _upload(guest, token, ("a.jpg", _photo()))
     drive.unmount()
 
-    assert _create(admin, "Later").status_code == 503
+    assert _create(admin, "Later").status_code == 409
     for other in (earlier, token):
         assert _upload(guest, other, ("b.jpg", _photo())).status_code == 503
     assert not (image_dir / "Guests").exists()
@@ -1236,7 +1236,7 @@ def test_a_link_to_a_missing_folder_is_not_created_and_says_why(admin, guest, im
 
     refused = _create(admin, "Later")
 
-    assert refused.status_code == 503
+    assert refused.status_code == 409
     detail = refused.json()["detail"]
     assert detail["code"] == "photo_folder_missing"
     assert detail["message"] == _listed(admin, link["id"])["folderProblem"]

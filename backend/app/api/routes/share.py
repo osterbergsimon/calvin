@@ -228,12 +228,13 @@ async def _missing_photo_folder(plugin: Any, folder: str) -> str | None:
     return await asyncio.get_running_loop().run_in_executor(_drive_threads, missing)
 
 
-_GUEST_FOLDER_MISSING = "Calvin can't find its photo folder right now. Ask the owner to check it."
-
-
-def _folder_missing(message: str) -> HTTPException:
+def _folder_missing() -> HTTPException:
     return HTTPException(
-        status_code=503, detail={"code": "photo_folder_missing", "message": message}
+        status_code=503,
+        detail={
+            "code": "photo_folder_missing",
+            "message": "Calvin can't find its photo folder right now. Ask the owner to check it.",
+        },
     )
 
 
@@ -364,7 +365,7 @@ async def _save_files(
             lost,
             plugin.image_dir,
         )
-        raise _folder_missing(_GUEST_FOLDER_MISSING)
+        raise _folder_missing()
     plugin.image_dir.mkdir(parents=True, exist_ok=True)
     if _free_bytes(plugin.image_dir) < MIN_FREE_BYTES:
         raise _disk_full()
@@ -424,7 +425,7 @@ async def _save_one(
 
     usage = await _with_usage(link)
     if await _missing_photo_folder(plugin, link["folder"]):
-        return _GUEST_FOLDER_MISSING
+        return "Calvin can't find its photo folder right now. Ask the owner to check it."
     # Read last, with no await before the write: a revoke or a new limit applies.
     current = store.get(link["id"])
     if current is None:
@@ -551,7 +552,13 @@ async def create_share_link(body: CreateLinkBody):
         raise _invalid_folder() from None
     plugin = _local_photos()
     if plugin is not None and (missing := await _missing_photo_folder(plugin, folder)):
-        raise _folder_missing(_folder_problem_text(missing, folder))
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "photo_folder_missing",
+                "message": _folder_problem_text(missing, folder),
+            },
+        )
     try:
         link, _token = get_share_link_store().create(
             name,

@@ -364,13 +364,13 @@ async function submit() {
     liveMessage.value = `${link.name} created. Scan the QR code on the guest's phone.`;
   } catch (err) {
     const status = err?.response?.status;
-    if (status === 409) nameError.value = `You already have a link called ${trimmed}.`;
-    else if (status === 422 && invalidField(err) === "name")
-      nameError.value = "Use a shorter name.";
-    else if (err?.response?.data?.detail?.code === "photo_folder_missing") {
+    if (err?.response?.data?.detail?.code === "photo_folder_missing") {
       folderError.value = err.response.data.detail.message;
       load(); // the rows of the folder's other links say it too
-    } else if (status === 422) folderError.value = "Use letters, numbers, spaces, - or _.";
+    } else if (status === 409) nameError.value = `You already have a link called ${trimmed}.`;
+    else if (status === 422 && invalidField(err) === "name")
+      nameError.value = "Use a shorter name.";
+    else if (status === 422) folderError.value = "Use letters, numbers, spaces, - or _.";
     else if (status !== 401) {
       createError.value = "Couldn't create the link. Try again.";
       logError("[ShareLinksSection]", "create failed", status);
