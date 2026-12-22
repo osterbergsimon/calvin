@@ -1971,6 +1971,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/plugins/updates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Plugin Updates
+     * @description When the plugin catalog was last read, and why the latest try failed.
+     */
+    get: operations["get_plugin_updates_api_plugins_updates_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/plugins/updates/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check Plugin Updates
+     * @description Read the plugin catalog again, at most once a minute.
+     */
+    post: operations["check_plugin_updates_api_plugins_updates_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/plugins/{plugin_id}": {
     parameters: {
       query?: never;
@@ -3557,11 +3597,26 @@ export interface components {
       /** Expiresat */
       expiresAt: string;
     };
+    /** InstalledFrom */
+    InstalledFrom: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "catalog" | "github" | "local" | "zip";
+      /** Ref */
+      ref: string | null;
+      /** Repo */
+      repo: string | null;
+    };
     /**
      * InstalledPluginEntry
-     * @description A manifest, plus what the host says about it (themes carry neither field).
+     * @description A manifest, plus what the host says about it (themes carry none of these).
      */
     InstalledPluginEntry: {
+      /** Error Message */
+      error_message?: string | null;
+      installed_from?: components["schemas"]["InstalledFrom"] | null;
       /** Load Error */
       load_error?: string | null;
       needs_calvin?: components["schemas"]["NeedsCalvin"] | null;
@@ -3837,6 +3892,13 @@ export interface components {
       plugin_id: string;
       /** Success */
       success: boolean;
+    };
+    /** PluginUpdatesResponse */
+    PluginUpdatesResponse: {
+      /** Check Error */
+      check_error: string | null;
+      /** Checked At */
+      checked_at: string | null;
     };
     /**
      * Preflight
@@ -7036,6 +7098,46 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+    };
+  };
+  get_plugin_updates_api_plugins_updates_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PluginUpdatesResponse"];
+        };
+      };
+    };
+  };
+  check_plugin_updates_api_plugins_updates_check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PluginUpdatesResponse"];
         };
       };
     };

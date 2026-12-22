@@ -268,6 +268,23 @@ class _Outcome:
     errors: list[str] = field(default_factory=list)
 
 
+async def _recorded_origin(package: Path) -> dict[str, Any] | None:
+    """Where the backup says a plugin came from, with ``kind`` worked out again.
+
+    Runs before the backup's config is restored, so "the catalog" is the one this
+    server already uses, never one the backup names (calvin-c25j.1).
+    """
+    from app.services.plugin_catalog import github_origin
+    from app.services.plugin_installer import read_origin
+
+    manifest = json.loads((package / "plugin.json").read_text(encoding="utf-8"))
+    origin = read_origin(manifest.get("_installed_from"))
+    if origin is None or origin["repo"] is None:
+        return origin
+    owner, repo = origin["repo"].split("/")[-2:]
+    return await github_origin(owner, repo, origin["ref"] or "")
+
+
 async def _install_packages(loaded: LoadedBackup, plan: dict[str, Any], out: _Outcome) -> None:
     from app.api.routes.plugins.themes import _register_theme_in_db
     from app.plugins.loader import plugin_loader
@@ -281,8 +298,11 @@ async def _install_packages(loaded: LoadedBackup, plan: dict[str, Any], out: _Ou
             out.errors.append(f"Plugin {package_id} is listed but its files are missing.")
             continue
         try:
+            origin = await _recorded_origin(source)
             # Sync and may run pip: keep it off the event loop.
-            await asyncio.to_thread(plugin_installer.install_plugin, source, package_id)
+            await asyncio.to_thread(
+                plugin_installer.install_plugin, source, package_id, installed_from=origin
+            )
         except Exception as exc:
             out.errors.append(f"Plugin {package_id} could not be installed: {exc}")
             continue
