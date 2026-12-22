@@ -481,16 +481,16 @@ async def _shutdown_services():
 
 
 def _ensure_kiosk_signing_key():
-    """Create the kiosk manifest signing key at startup (best-effort).
+    """Create the kiosk update signing key at startup (best-effort).
 
-    Provisioning a signed kiosk needs this key out-of-band, so it must exist before
-    the first kiosk ever contacts the server.
+    Settings shows its fingerprint and the installer pins its public half, so it
+    must exist before the first screen contacts the server.
     """
     from app.services import kiosk_bundle
 
     try:
         path = kiosk_bundle.ensure_signing_key()
-        logger.info(f"Kiosk manifest signing key: {path.resolve()}")
+        logger.info(f"Kiosk update signing key: {path.resolve()}")
     except Exception as e:
         logger.warning(f"Could not create kiosk signing key: {e}")
 

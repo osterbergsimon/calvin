@@ -8,6 +8,7 @@ restored. The restored setup must export to the same data as the original.
 import asyncio
 import io
 import json
+import stat
 import zipfile
 
 import pytest
@@ -89,6 +90,7 @@ def isolated_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(theme_installer, "themes_dir", themes)
     monkeypatch.setattr(settings, "backup_dir", backups)
     monkeypatch.setattr(settings, "kiosk_signing_key_path", env / "kiosk-signing.key")
+    monkeypatch.setattr(settings, "kiosk_update_key_path", env / "kiosk-update-signing.key")
     yield
     from app.plugins.loader import plugin_loader
 
@@ -345,6 +347,64 @@ def test_backup_without_secrets_restores_instance_disabled(test_client, tmp_path
     assert row is not None
     assert row.enabled is False
     assert row.config["host"] == "pantry.lan"
+
+
+def test_update_signing_key_travels_with_the_signing_key_option(test_client):
+    """A restored server keeps the key its screens pinned, rotation state included."""
+    from app.config import settings
+    from app.services import kiosk_signing
+
+    current = settings.kiosk_update_key_path
+    previous = kiosk_signing.previous_key_path(current)
+    current.write_text("11" * 32)
+    previous.write_text("22" * 32)
+
+    without = _export(test_client)
+    with zipfile.ZipFile(io.BytesIO(without)) as zf:
+        assert not {"update-signing-key", "update-signing-key-previous"} & set(zf.namelist())
+
+    with_key = _export(test_client, include_signing_key="true")
+    with zipfile.ZipFile(io.BytesIO(with_key)) as zf:
+        assert zf.read("update-signing-key").decode().strip() == "11" * 32
+        assert zf.read("update-signing-key-previous").decode().strip() == "22" * 32
+
+    # Another server: its own key, no rotation open.
+    current.write_text("33" * 32)
+    previous.unlink()
+    r = _restore(test_client, with_key, mode="merge")
+    assert r.status_code == 200
+    assert current.read_text().strip() == "33" * 32  # opt-in on restore too
+    assert any("signing key" in w for w in r.json()["warnings"])
+
+    r = _restore(test_client, with_key, mode="merge", restore_signing_key="true")
+    assert r.status_code == 200
+    assert current.read_text().strip() == "11" * 32
+    assert previous.read_text().strip() == "22" * 32
+    assert stat.S_IMODE(current.stat().st_mode) == 0o600
+
+    # A backup taken with no rotation open closes one on the restoring server.
+    previous.unlink()
+    single = _export(test_client, include_signing_key="true")
+    previous.write_text("44" * 32)
+    assert (
+        _restore(test_client, single, mode="merge", restore_signing_key="true").status_code == 200
+    )
+    assert not previous.exists()
+
+
+def test_damaged_update_signing_key_in_backup_is_refused(test_client):
+    from app.config import settings
+
+    settings.kiosk_update_key_path.write_text("11" * 32)
+    data = _export(test_client, include_signing_key="true")
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            body = b"zz" if item.filename == "update-signing-key" else src.read(item.filename)
+            dst.writestr(item, body)
+    r = _restore(test_client, out.getvalue(), mode="merge", restore_signing_key="true")
+    assert r.status_code == 400
+    assert settings.kiosk_update_key_path.read_text().strip() == "11" * 32
 
 
 def test_signing_key_is_opt_in_on_both_sides(test_client, tmp_path):

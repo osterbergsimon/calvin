@@ -21,6 +21,9 @@ from .secrets import strip_secrets
 
 DOCUMENT_NAME = "backup.json"
 SIGNING_KEY_NAME = "signing-key"
+# The Ed25519 key that signs kiosk updates, and the one being rotated out.
+UPDATE_KEY_NAME = "update-signing-key"
+UPDATE_KEY_PREVIOUS_NAME = "update-signing-key-previous"
 PLUGIN_PACKAGES = "packages/plugins"
 THEME_PACKAGES = "packages/themes"
 
@@ -168,6 +171,18 @@ def _installed_packages() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     return plugin_installer.get_installed_plugins(), theme_installer.get_installed_themes()
 
 
+def signing_key_files() -> dict[str, Path]:
+    """Backup entry name -> key file, for every kiosk signing key the server may hold."""
+    from app.services import kiosk_signing
+
+    update_key = Path(settings.kiosk_update_key_path)
+    return {
+        SIGNING_KEY_NAME: Path(settings.kiosk_signing_key_path),
+        UPDATE_KEY_NAME: update_key,
+        UPDATE_KEY_PREVIOUS_NAME: kiosk_signing.previous_key_path(update_key),
+    }
+
+
 def _add_tree(zf: zipfile.ZipFile, root: Path, prefix: str) -> None:
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)
@@ -199,11 +214,13 @@ async def export_backup(options: ExportOptions | None = None) -> bytes:
                     {"id": package_id, "version": manifest.get("version")}
                 )
         if options.include_signing_key:
-            key_path = Path(settings.kiosk_signing_key_path)
-            if key_path.is_file():
-                zf.writestr(SIGNING_KEY_NAME, key_path.read_text().strip() + "\n")
-            else:
-                logger.warning(f"No kiosk signing key at {key_path}; backup has none")
+            wrote = False
+            for entry, key_path in signing_key_files().items():
+                if key_path.is_file():
+                    zf.writestr(entry, key_path.read_text().strip() + "\n")
+                    wrote = True
+            if not wrote:
+                logger.warning("No kiosk signing key in the data directory; backup has none")
                 document["options"]["include_signing_key"] = False
         zf.writestr(DOCUMENT_NAME, json.dumps(document, indent=2, sort_keys=True))
     return buffer.getvalue()

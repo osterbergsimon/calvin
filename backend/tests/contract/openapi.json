@@ -3302,6 +3302,29 @@
         "title": "SetupBody",
         "type": "object"
       },
+      "SigningKeyInfo": {
+        "properties": {
+          "alg": {
+            "title": "Alg",
+            "type": "string"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "publicKey": {
+            "title": "Publickey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alg",
+          "publicKey",
+          "fingerprint"
+        ],
+        "title": "SigningKeyInfo",
+        "type": "object"
+      },
       "SingleMapping": {
         "description": "Action for a single key.",
         "properties": {
@@ -5795,7 +5818,7 @@
     },
     "/api/kiosks/agent/manifest": {
       "get": {
-        "description": "Serve the signed kiosk bundle manifest (version + per-file hashes + HMAC signature).",
+        "description": "Serve the signed kiosk bundle manifest (version, per-file hashes, signatures).",
         "operationId": "get_agent_manifest_api_kiosks_agent_manifest_get",
         "responses": {
           "200": {
@@ -5808,6 +5831,28 @@
           }
         },
         "summary": "Get Agent Manifest",
+        "tags": [
+          "kiosks"
+        ]
+      }
+    },
+    "/api/kiosks/agent/signing-key": {
+      "get": {
+        "description": "The public key this server signs kiosk updates with, and its fingerprint.\n\nScreens pin the key; Settings shows the fingerprint beside the install command.",
+        "operationId": "get_agent_signing_key_api_kiosks_agent_signing_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningKeyInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Agent Signing Key",
         "tags": [
           "kiosks"
         ]

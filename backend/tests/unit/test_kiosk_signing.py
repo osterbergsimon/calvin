@@ -33,3 +33,105 @@ def test_sign_verify_roundtrip_and_tamper():
     assert kiosk_signing.verify(m, sig, key) is True
     assert kiosk_signing.verify({**m, "version": "abd"}, sig, key) is False
     assert kiosk_signing.verify(m, "deadbeef", key) is False
+
+
+# --- Ed25519 update key -----------------------------------------------------
+
+
+def test_update_key_created_0600_and_idempotent(tmp_path):
+    p = tmp_path / "sub" / "kiosk-update-signing.key"
+    k1 = kiosk_signing.load_or_create_update_key(p)
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    assert len(bytes.fromhex(p.read_text())) == 32
+    k2 = kiosk_signing.load_or_create_update_key(p)
+    assert kiosk_signing.public_key_hex(k1) == kiosk_signing.public_key_hex(k2)
+
+
+@pytest.mark.parametrize("content", ["not-hex-zzzz", "abcd", ""])
+def test_corrupt_update_key_names_path_and_is_not_replaced(tmp_path, content):
+    p = tmp_path / "k.key"
+    p.write_text(content)
+    with pytest.raises(ValueError, match=str(p)):
+        kiosk_signing.load_or_create_update_key(p)
+    assert p.read_text() == content
+
+
+def test_fingerprint_is_128_bits_of_sha256_in_groups():
+    import hashlib
+
+    public = "ab" * 32
+    want = hashlib.sha256(bytes.fromhex(public)).hexdigest()[:32]
+    got = kiosk_signing.fingerprint(public)
+    assert got.replace("-", "") == want
+    assert [len(g) for g in got.split("-")] == [4] * 8
+
+
+def test_ed25519_sign_verify_and_tamper(tmp_path):
+    key = kiosk_signing.load_or_create_update_key(tmp_path / "a.key")
+    other = kiosk_signing.load_or_create_update_key(tmp_path / "b.key")
+    m = kiosk_signing.sign_ed25519(
+        {"version": "abc", "files": [{"name": "x", "sha256": "1"}]}, [key]
+    )
+    public = kiosk_signing.public_key_hex(key)
+    assert m["signing_key"] == public
+    assert kiosk_signing.verify_ed25519(m, public) is True
+    assert kiosk_signing.verify_ed25519(m, kiosk_signing.public_key_hex(other)) is False
+    assert kiosk_signing.verify_ed25519(m, "zz") is False
+    assert kiosk_signing.verify_ed25519({**m, "version": "abd"}, public) is False
+    # A signature entry that only carries the right key's name does not count.
+    forged = kiosk_signing.sign_ed25519({"version": "abc", "files": []}, [other])
+    forged["ed25519_signatures"][0]["key"] = public
+    assert kiosk_signing.verify_ed25519(forged, public) is False
+    # Unsigned, and junk in the list.
+    assert kiosk_signing.verify_ed25519({"version": "abc"}, public) is False
+    assert (
+        kiosk_signing.verify_ed25519({**m, "ed25519_signatures": ["x", {"key": public}]}, public)
+        is False
+    )
+
+
+def test_signature_is_bound_to_the_manifest_context(tmp_path):
+    """The signed bytes carry a fixed prefix, so the key signs nothing else by accident."""
+    key = kiosk_signing.load_or_create_update_key(tmp_path / "a.key")
+    m = kiosk_signing.sign_ed25519({"version": "abc"}, [key])
+    assert kiosk_signing.signed_bytes(m).startswith(b"calvin-kiosk-manifest-v1\n")
+    assert b"ed25519_signatures" not in kiosk_signing.signed_bytes(m)
+
+
+def test_rotate_keeps_previous_and_refuses_a_second_open_rotation(tmp_path):
+    p = tmp_path / "kiosk-update-signing.key"
+    old = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(p))
+    new = kiosk_signing.rotate(p)
+    previous = kiosk_signing.previous_key_path(p)
+    assert previous.name == "kiosk-update-signing.previous.key"
+    assert stat.S_IMODE(previous.stat().st_mode) == 0o600
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(p)]
+    assert keys == [new, old]
+    with pytest.raises(RuntimeError, match="already open"):
+        kiosk_signing.rotate(p)
+    assert [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(p)] == keys
+    assert kiosk_signing.finish_rotation(p) is True
+    assert kiosk_signing.finish_rotation(p) is False
+    assert [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(p)] == [new]
+
+
+def test_cli_show_rotate_finish(tmp_path, monkeypatch, capsys):
+    from app.config import settings
+
+    p = tmp_path / "kiosk-update-signing.key"
+    monkeypatch.setattr(settings, "kiosk_update_key_path", p)
+    assert kiosk_signing._main(["show"]) == 0
+    first = kiosk_signing.fingerprint(
+        kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(p))
+    )
+    out = capsys.readouterr().out
+    assert first in out
+    assert p.read_text().strip() not in out  # never the private key
+    assert kiosk_signing._main(["rotate"]) == 0
+    assert kiosk_signing._main(["rotate"]) == 1  # still open
+    capsys.readouterr()
+    assert kiosk_signing._main(["show"]) == 0
+    assert first in capsys.readouterr().out  # listed as the previous key
+    assert kiosk_signing._main(["finish-rotation"]) == 0
+    assert kiosk_signing._main(["bogus"]) == 2

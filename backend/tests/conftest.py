@@ -479,6 +479,16 @@ def patch_data_directories(monkeypatch, tmp_path, temp_plugins_dir, temp_themes_
     plugin_packages.settings = SimpleNamespace(
         data_dir=tmp_path / "data", plugins_dir=temp_plugins_dir
     )
+    # The kiosk signing keys are created on first use; keep them out of the
+    # real data dir, and keep a developer's own keys out of the tests.
+    from app.config import settings as app_settings
+
+    monkeypatch.setattr(
+        app_settings, "kiosk_update_key_path", tmp_path / "data" / "kiosk-update-signing.key"
+    )
+    monkeypatch.setattr(
+        app_settings, "kiosk_signing_key_path", tmp_path / "data" / "kiosk-signing.key"
+    )
 
     yield
 

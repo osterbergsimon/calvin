@@ -687,15 +687,38 @@ async def post_display_check_report(
 
 @router.get("/kiosks/agent/manifest")
 async def get_agent_manifest():
-    """Serve the signed kiosk bundle manifest (version + per-file hashes + HMAC signature)."""
+    """Serve the signed kiosk bundle manifest (version, per-file hashes, signatures)."""
     try:
         return kiosk_bundle.build_signed_manifest()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         # Broken/incomplete server checkout (missing bundle file): degrade like the
         # config poll does instead of a 500 stack (calvin-exe).
         raise internal_error(
             "kiosk_bundle_unavailable",
             "The kiosk bundle is unavailable on this server.",
+            status_code=503,
+            error=exc,
+        ) from exc
+
+
+class SigningKeyInfo(BaseModel):
+    alg: str
+    publicKey: str  # noqa: N815 - wire name
+    fingerprint: str
+
+
+@router.get("/kiosks/agent/signing-key", response_model=SigningKeyInfo)
+async def get_agent_signing_key() -> SigningKeyInfo:
+    """The public key this server signs kiosk updates with, and its fingerprint.
+
+    Screens pin the key; Settings shows the fingerprint beside the install command.
+    """
+    try:
+        return SigningKeyInfo(**kiosk_bundle.signing_key_info())
+    except (OSError, ValueError) as exc:
+        raise internal_error(
+            "kiosk_signing_key_unavailable",
+            "The kiosk update key is unavailable on this server.",
             status_code=503,
             error=exc,
         ) from exc
@@ -721,7 +744,7 @@ async def get_install_script(request: Request):
         script = kiosk_bundle.render_install_script(
             public_base_url(request), pair_code=request.query_params.get("pair")
         )
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise internal_error(
             "kiosk_installer_unavailable",
             "The kiosk installer is unavailable on this server.",

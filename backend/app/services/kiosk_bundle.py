@@ -144,6 +144,8 @@ INSTALLER_FILES: dict[str, str] = {
 
 INSTALL_SCRIPT_PATH = "deploy/kiosk-agent/install-kiosk.sh"
 _SERVER_URL_PLACEHOLDER = "@CALVIN_SERVER_URL@"
+# The server's public update key (64 hex characters), pinned by the installer.
+_SERVER_KEY_PLACEHOLDER = "@CALVIN_SERVER_KEY@"
 # Replaced only with a code that has the install-code shape, so nothing a caller
 # sends can break out of the bash single-quoted assignment (calvin-0xns).
 PAIR_CODE_PLACEHOLDER = "__PAIR_CODE__"
@@ -177,7 +179,8 @@ def read_installer_file(name: str, root: Path | None = None) -> bytes:
 def render_install_script(
     server_url: str, root: Path | None = None, pair_code: str | None = None
 ) -> str:
-    """The kiosk installer with this server's URL (and optional pair code) baked in.
+    """The kiosk installer with this server's URL, public update key (and optional
+    pair code) baked in.
 
     Empty URL if it is unsafe. The pair code is embedded only when it has the
     install-code shape; anything else (quotes, ``$``, spaces, a newline) is
@@ -190,15 +193,32 @@ def render_install_script(
         url = ""  # installer then insists on --backend-url
     template = (_root(root) / INSTALL_SCRIPT_PATH).read_text()
     script = template.replace(_SERVER_URL_PLACEHOLDER, url)
+    script = script.replace(_SERVER_KEY_PLACEHOLDER, signing_public_key())
     if pair_code is not None and is_install_code(pair_code):
         script = script.replace(PAIR_CODE_PLACEHOLDER, pair_code)
     return script
 
 
 def ensure_signing_key() -> Path:
-    """Create the manifest signing key up front so it can be read before any kiosk exists."""
-    kiosk_signing.load_or_create_key(settings.kiosk_signing_key_path)
-    return settings.kiosk_signing_key_path
+    """Create the update signing key up front, before any screen asks for it."""
+    kiosk_signing.load_or_create_update_key(settings.kiosk_update_key_path)
+    return settings.kiosk_update_key_path
+
+
+def signing_public_key() -> str:
+    """This server's public update key (64 hex characters)."""
+    key = kiosk_signing.load_or_create_update_key(settings.kiosk_update_key_path)
+    return kiosk_signing.public_key_hex(key)
+
+
+def signing_key_info() -> dict[str, str]:
+    """What a screen pins and what a person compares."""
+    public = signing_public_key()
+    return {
+        "alg": kiosk_signing.ED25519_ALG,
+        "publicKey": public,
+        "fingerprint": kiosk_signing.fingerprint(public),
+    }
 
 
 def build_manifest(root: Path | None = None) -> dict:
@@ -227,10 +247,20 @@ def build_manifest(root: Path | None = None) -> dict:
 
 
 def build_signed_manifest(root: Path | None = None) -> dict:
-    """build_manifest() plus an HMAC signature over its canonical form."""
-    m = build_manifest(root)
-    key = kiosk_signing.load_or_create_key(settings.kiosk_signing_key_path)
-    return {**m, "signature": kiosk_signing.sign(m, key), "sig_alg": kiosk_signing.ALG}
+    """build_manifest() plus the signatures screens check.
+
+    Ed25519: ``signing_key`` and ``ed25519_signatures`` (one per key; two while a
+    rotation is open). The HMAC fields are added only when a shared key from an
+    earlier version exists, for screens that still verify with it; that signature
+    covers the Ed25519 fields too.
+    """
+    keys = kiosk_signing.load_update_keys(settings.kiosk_update_key_path)
+    m = kiosk_signing.sign_ed25519(build_manifest(root), keys)
+    legacy_path = Path(settings.kiosk_signing_key_path)
+    if legacy_path.is_file():
+        legacy = kiosk_signing.load_or_create_key(legacy_path)
+        m = {**m, "signature": kiosk_signing.sign(m, legacy), "sig_alg": kiosk_signing.ALG}
+    return m
 
 
 def _version_from(files: list[dict]) -> str:
