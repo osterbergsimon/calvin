@@ -198,6 +198,13 @@ Each `instance_config_schema` entry is a field dict in one canonical shape:
 - **`hidden: true` keeps a field out of the form** while its default still
   applies to the saved config. Type-level internals such as `display_order`
   are never shown even if a plugin leaves the flag off.
+- **Declare every secret as a password field** (`"type": "password"`, or
+  `password_field()`). Calvin blanks the value of a password field when it
+  returns saved settings. It treats these names as secret whatever their type: `password`,
+  `email_password`, `api_key`, `api_token`, `token`, `access_token`,
+  `refresh_token`, `secret`, `client_secret` and `ical_url` (upper or lower
+  case). A schema that declares one of them without the password type still
+  loads, but Calvin logs a warning that names the plugin and the field.
 - **`ui.endpoint: true` names the address a secret is sent to.** A stored
   secret (`password` field) is reused when the settings form sends it blank,
   but never when the same request changes the address, which would make Calvin
