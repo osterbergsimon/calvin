@@ -86,10 +86,11 @@ def _branch(ref: Any) -> str | None:
 def read_origin(value: Any) -> dict[str, str | None] | None:
     """A stored ``_installed_from`` record, or None for anything else.
 
-    A restored backup's record is read as-is from its manifest, so nothing in it
-    is trusted: ``repo`` is kept only as a plain GitHub repo address for
-    ``catalog`` and ``github`` (else the record is dropped), ``ref`` only as a
-    valid branch name, and ``local`` and ``zip`` keep neither.
+    The record may come from a backup, so only a known shape is accepted:
+    ``repo`` is kept only as a plain GitHub repo address for ``catalog`` and
+    ``github`` (else the record is dropped), ``ref`` only as a valid branch name,
+    and ``local`` and ``zip`` keep neither. Whether the repo is the catalog is
+    for ``plugin_catalog.github_origin`` to say.
     """
     if not isinstance(value, dict) or value.get("kind") not in ORIGIN_KINDS:
         return None
@@ -232,7 +233,6 @@ class PluginInstaller:
         check_version: bool = True,
         force: bool = False,
         installed_from: dict[str, Any] | None = None,
-        keep_recorded_origin: bool = False,
     ) -> dict[str, Any]:
         """
         Install a plugin from a directory or zip file.
@@ -245,9 +245,7 @@ class PluginInstaller:
                 aside, restored if this install fails, and kept until the caller
                 calls ``finish_install`` or ``rollback_install``.
             installed_from: Where it came from (``kind``, ``repo``, ``ref``),
-                stored in the manifest.
-            keep_recorded_origin: Keep the record the source's manifest carries
-                (a backup restore). Otherwise a package's own claim is dropped.
+                stored in the manifest. A package's own claim is dropped.
 
         Returns:
             Plugin manifest dictionary
@@ -264,8 +262,8 @@ class PluginInstaller:
         require_compatible(install_id, manifest)
 
         # Only the host says where a plugin came from, never the package.
-        recorded = manifest.pop("_installed_from", None)
-        origin = read_origin(recorded if keep_recorded_origin else installed_from)
+        manifest.pop("_installed_from", None)
+        origin = read_origin(installed_from)
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)

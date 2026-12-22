@@ -204,7 +204,8 @@ curl -X DELETE "http://localhost:8000/api/plugins/installed/{plugin_id}"
   `repo` and `ref` are set for `catalog` and `github` only: `repo` is always
   `https://github.com/<owner>/<repo>` and `ref` a branch name or `null`. A backup
   restore keeps the record only in that shape (one whose `repo` is anything else
-  reads as `null`). `GET /api/plugins/installed/{plugin_id}` carries the same
+  reads as `null`) and works out `catalog` or `github` again, against the catalog
+  repository this server used before the restore. `GET /api/plugins/installed/{plugin_id}` carries the same
   field. Themes carry neither this nor `error_message`.
 - `error_message`: why the plugin cannot load or was kept off, or `null`.
 
