@@ -17,6 +17,7 @@ class BackendPluginScheduler:
         """Initialize scheduler."""
         self.scheduler = AsyncIOScheduler()
         self._registered_tasks: dict[str, str] = {}  # plugin_id -> job_id
+        self._task_owners: dict[str, BackendPlugin] = {}  # plugin_id -> object the job runs
 
     async def start(self) -> None:
         """Start the scheduler."""
@@ -29,6 +30,7 @@ class BackendPluginScheduler:
         if self.scheduler.running:
             self.scheduler.shutdown()
             self._registered_tasks.clear()
+            self._task_owners.clear()
             logger.info("Backend plugin scheduler stopped")
 
     async def register_plugin_tasks(self, plugin: BackendPlugin) -> None:
@@ -38,6 +40,10 @@ class BackendPluginScheduler:
             plugin: Backend plugin instance
         """
         schedule_config = await plugin.get_schedule_config()
+
+        if plugin.stopped_by_request:
+            # Stopped or deleted while it answered; the id may be another object's now.
+            return
 
         if not schedule_config or not schedule_config.get("enabled", False):
             # Plugin doesn't support scheduling or scheduling is disabled
@@ -138,6 +144,7 @@ class BackendPluginScheduler:
                 max_instances=max_concurrent,
             )
             self._registered_tasks[plugin_id] = job_id
+            self._task_owners[plugin_id] = plugin
 
             trigger_description = (
                 f"cron '{schedule_config.get('cron')}'"
@@ -161,6 +168,7 @@ class BackendPluginScheduler:
             return
 
         job_id = self._registered_tasks[plugin_id]
+        self._task_owners.pop(plugin_id, None)
         try:
             if self.scheduler.running:
                 self.scheduler.remove_job(job_id)
@@ -172,6 +180,10 @@ class BackendPluginScheduler:
             )
             # Clean up entry even if removal failed
             self._registered_tasks.pop(plugin_id, None)
+
+    def get_task_owner(self, plugin_id: str) -> BackendPlugin | None:
+        """Return the plugin object whose scheduled task is registered under this id."""
+        return self._task_owners.get(plugin_id)
 
     def get_registered_tasks(self) -> dict[str, str]:
         """Get all registered tasks.
