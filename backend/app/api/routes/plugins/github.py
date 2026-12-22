@@ -64,15 +64,24 @@ async def _activate_install(plugin_id: str) -> Awaitable[list[str]]:
 
 @one_plugin_change_at_a_time
 async def _install_and_activate(
-    repo_root: Path, plugin_path: str, plugin_id: str | None, force: bool
+    repo_root: Path,
+    plugin_path: str,
+    plugin_id: str | None,
+    force: bool,
+    temp_dir: str | None = None,
 ) -> tuple[dict[str, Any], Awaitable[list[str]]]:
-    manifest = await run_installer_op(
-        plugin_installer.install_plugin_from_repo,
-        repo_root,
-        plugin_path,
-        plugin_id,
-        force=force,
-    )
+    """Install and activate. Removes ``temp_dir``, which a cancelled request would do too early."""
+    try:
+        manifest = await run_installer_op(
+            plugin_installer.install_plugin_from_repo,
+            repo_root,
+            plugin_path,
+            plugin_id,
+            force=force,
+        )
+    finally:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
     # Validate in a child interpreter before the server imports it.
     await _check_plugin_in_child(manifest["id"])
     return manifest, await _activate_install(manifest["id"])
@@ -370,9 +379,10 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                     "requires_restart": False,  # Themes don't require restart
                 }
             elif plugin_path_check.exists():
-                # Install plugin
+                # Install plugin. The change removes the folder itself.
+                handed_over, temp_dir = temp_dir, None
                 manifest, restarted = await _install_and_activate(
-                    repo_root, plugin_path, plugin_id, force
+                    repo_root, plugin_path, plugin_id, force, handed_over
                 )
                 not_started = await restarted
 

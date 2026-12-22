@@ -669,6 +669,13 @@ def short_timeouts(monkeypatch):
     monkeypatch.setattr(manager_module, "PLUGIN_STOP_TIMEOUT", 0.3, raising=False)
 
 
+@pytest.fixture
+def no_timeouts(monkeypatch):
+    """For a test that holds a plugin and must not see the host give up on it."""
+    monkeypatch.setattr(manager_module, "PLUGIN_START_TIMEOUT", 3600.0)
+    monkeypatch.setattr(manager_module, "PLUGIN_STOP_TIMEOUT", 3600.0)
+
+
 def on_disk(plugin_id=SERVICE_ID):
     manifest = plugin_installer.get_plugin_manifest(plugin_id)
     return manifest and manifest["version"]
@@ -696,7 +703,7 @@ def waits_for_its_turn():
 
 @pytest.mark.parametrize("version, hook", [("1.0.0", "cleanup"), ("2.0.0", "initialize")])
 def test_hanging_instance_holds_up_only_itself(
-    test_client, install, plugins_dir, gate, version, hook
+    test_client, install, plugins_dir, gate, no_timeouts, version, hook
 ):
     assert install(package("1.0.0")).status_code == 200
     create(test_client, "stuck", url="a")
@@ -1107,3 +1114,106 @@ def test_response_names_the_instances_that_did_not_start(test_client, install):
     assert response.status_code == 200
     assert response.json()["not_started"] == [instance_id]
     assert instance_id in response.json()["message"]
+
+
+# Review round 2
+
+
+def test_plugin_that_handles_its_own_network_timeout_starts(test_client, install, monkeypatch):
+    """The photo plugins wait 30 s for their server, handle that and start anyway.
+
+    Both limits at 1/50: the host's real one, and the 30 s inside the plugin.
+    """
+    scale = 1 / 50
+    monkeypatch.setattr(
+        manager_module, "PLUGIN_START_TIMEOUT", manager_module.PLUGIN_START_TIMEOUT * scale
+    )
+    initialize = f"""try:
+            await asyncio.wait_for(asyncio.Event().wait(), {30 * scale})
+        except TimeoutError:
+            pass"""
+    assert install(package("1.0.0")).status_code == 200
+    instance_id = create(test_client, "one")
+
+    response = install(package("2.0.0", initialize=initialize))
+
+    assert response.json()["not_started"] == []
+    assert plugin_manager.get_plugin(instance_id).is_running()
+    assert act_on(test_client, instance_id, "stop").status_code == 200
+    assert act_on(test_client, instance_id, "start").status_code == 200
+    assert data(test_client, instance_id).json()["version"] == "2.0.0"
+
+
+@pytest.mark.parametrize(
+    "problem", ["raise RuntimeError('down')", "await asyncio.sleep(3600)"], ids=["raises", "hangs"]
+)
+def test_failed_start_closes_what_it_opened(test_client, install, short_timeouts, problem):
+    initialize = f"""self.client_open = True
+        type(self).opened = getattr(type(self), "opened", 0) + 1
+        {problem}"""
+    assert install(package("1.0.0")).status_code == 200
+    instance_id = create(test_client, "one")
+
+    response = install(package("2.0.0", initialize=initialize))
+
+    assert response.json()["not_started"] == [instance_id]
+    plugin = plugin_manager.get_plugin(instance_id)
+    assert not plugin.client_open
+    assert data(test_client, instance_id).status_code == 503
+    assert type(plugin).opened == 2
+    assert not plugin.client_open
+
+
+def test_edit_is_kept_when_configure_does_not_answer(test_client, install, monkeypatch):
+    configure = """if config.get("url") == "http://slow":
+            await asyncio.sleep(3600)"""
+    assert install(package("1.0.0", configure=configure)).status_code == 200
+    instance_id = create(test_client, "one", url="http://before")
+    monkeypatch.setattr(manager_module, "PLUGIN_START_TIMEOUT", 0.3)
+
+    response = test_client.put(
+        f"/api/plugins/{SERVICE_ID}", json={"_instance_id": instance_id, "url": "http://slow"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert rows(test_client)[0]["config"]["url"] == "http://slow"
+    assert data(test_client, instance_id).json()["url"] == "http://slow"
+
+
+def test_cancelled_github_install_runs_to_its_end(test_client, tmp_path, monkeypatch, plugins_dir):
+    """Cancelled before the change had its turn, so before it read the downloaded files."""
+    from app.api.routes.plugins import github
+
+    upload = io.BytesIO()
+    with zipfile.ZipFile(upload, "w") as archive:
+        for name, text in package("1.0.0").items():
+            archive.writestr(f"repo-main/demo/{name}", text)
+    client = MagicMock()
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=None)
+    client.get = AsyncMock(return_value=MagicMock(status_code=200, content=upload.getvalue()))
+    monkeypatch.setattr("httpx.AsyncClient", MagicMock(return_value=client))
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(downloads))
+
+    async def cancel_it():
+        async with reinstall_module._change_lock:
+            task = asyncio.create_task(
+                github.install_plugin_from_github(
+                    {"repo_url": "https://github.com/user/repo", "plugin_path": "demo"}
+                )
+            )
+            while not waits_for_its_turn():
+                assert not task.done(), task.result()
+                await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+    test_client.portal.call(cancel_it)
+
+    wait_for(lambda: plugin_loader.get_plugin_class(SERVICE_ID), "the change to finish")
+    wait_for(lambda: not reinstall_module._tasks, "the change to finish")
+    assert_final(plugins_dir, "1.0.0")
+    assert list(downloads.iterdir()) == []

@@ -108,15 +108,21 @@ After step 5:
 
 ### Limits and Locks
 
-- Calvin waits 30 seconds for `configure()`, `initialize()`, `start_worker()` and the schedule
+- Calvin waits 120 seconds for `configure()`, `initialize()`, `start_worker()` and the schedule
   and event hooks, and 10 seconds for `stop_worker()` and `cleanup()`. Then it cancels the
   call, logs it and goes on. Before step 4 that fails the reinstall; after it, only that
   instance. The limits also hold when a running Calvin starts, stops or edits an existing
   instance, but not while an instance is first created or while Calvin itself starts. A hook
   that blocks without `await` cannot be interrupted.
+- Keep the network timeouts inside `configure()` and `initialize()` well below that limit, all
+  requests together, and handle them there. An `initialize()` that needs longer is cancelled on
+  every try. Note that `httpx.AsyncClient(timeout=30.0)` allows 30 seconds to connect and
+  another 30 for each read.
+- After an `initialize()` that fails or is cancelled, Calvin calls `cleanup()`, so `cleanup()`
+  must cope with a start that got only part of the way.
 - One change of the installed plugins runs at a time: a GitHub or local install up to
-  step 5, a zip upload, an uninstall. The next one waits. A request that is cancelled does
-  not stop its change.
+  step 5, a zip upload, an uninstall. The next one waits. A request that is cancelled
+  while its change waits or runs does not stop the change. Stopping Calvin does.
 - The start, stop and configuration of one instance are serialised by its own lock, which is
   only ever taken after the lock for plugin changes, never before it.
 

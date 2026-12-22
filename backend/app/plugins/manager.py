@@ -1,7 +1,7 @@
 """Plugin manager for registering and managing plugins."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from functools import partial
 from typing import Any
 
@@ -15,7 +15,12 @@ from app.plugins.protocols import BackendPlugin
 # Seconds the host waits for one call into a plugin. Whoever makes the call holds
 # the instance's lifecycle lock, so without a limit one hanging plugin would block
 # every later start, stop and edit of that instance.
-PLUGIN_START_TIMEOUT = 30.0
+#
+# The start limit must stay clearly above the timeouts inside the plugins, or a
+# plugin that would have handled its own timeout is cancelled first, on every try.
+# The photo plugins fetch in initialize() with httpx's timeout at 30 s, which
+# counts for connecting and for reading separately: about 60 s for one request.
+PLUGIN_START_TIMEOUT = 120.0
 PLUGIN_STOP_TIMEOUT = 10.0
 
 # Calls given up on. The event loop keeps only weak references to tasks.
@@ -26,22 +31,50 @@ class PluginCallError(RuntimeError):
     """A plugin did not answer in time, cancelled itself or tried to exit."""
 
 
-def _drop_abandoned_call(task: asyncio.Task[Any]) -> None:
-    _abandoned_calls.discard(task)
-    if not task.cancelled():
+class PluginCallTimeoutError(PluginCallError):
+    """A plugin did not answer in time."""
+
+
+def _abandon(
+    task: asyncio.Task[Any], if_it_ends: Callable[[], Coroutine[Any, Any, None]] | None
+) -> None:
+    """Cancel a call and stop waiting for it.
+
+    ``if_it_ends`` runs if the plugin swallows the cancellation and ends later.
+    """
+
+    def ended(task: asyncio.Task[Any]) -> None:
+        _abandoned_calls.discard(task)
+        if task.cancelled():
+            return
         task.exception()  # mark it retrieved
+        if if_it_ends is not None:
+            follow_up = asyncio.create_task(if_it_ends())
+            _abandoned_calls.add(follow_up)
+            follow_up.add_done_callback(_abandoned_calls.discard)
+
+    _abandoned_calls.add(task)
+    task.add_done_callback(ended)
+    task.cancel()
 
 
-async def call_plugin[T](call: Awaitable[T], *, stopping: bool = False) -> T:
+async def call_plugin[T](
+    call: Awaitable[T],
+    *,
+    stopping: bool = False,
+    if_abandoned_ends: Callable[[], Coroutine[Any, Any, None]] | None = None,
+) -> T:
     """Await a plugin's own code, for a limited time.
 
     It runs in a task of its own, so a plugin that swallows the cancellation
     cannot hold the caller, and a ``CancelledError`` the plugin lets out (the
     usual ``task.cancel(); await task``) is not taken for the caller's own.
-    Ordinary exceptions pass through.
+    Ordinary exceptions pass through. ``if_abandoned_ends`` is run when a call
+    that was given up on ignores that and ends later.
 
     Raises:
-        PluginCallError: On a timeout, or when the plugin cancelled itself or exited.
+        PluginCallTimeoutError: When it did not answer in time.
+        PluginCallError: When the plugin cancelled itself or exited.
     """
 
     timeout = PLUGIN_STOP_TIMEOUT if stopping else PLUGIN_START_TIMEOUT
@@ -57,13 +90,11 @@ async def call_plugin[T](call: Awaitable[T], *, stopping: bool = False) -> T:
     try:
         done, _ = await asyncio.wait({task}, timeout=timeout)
     except asyncio.CancelledError:
-        task.cancel()
+        _abandon(task, if_abandoned_ends)
         raise
     if not done:
-        _abandoned_calls.add(task)
-        task.add_done_callback(_drop_abandoned_call)
-        task.cancel()
-        raise PluginCallError(f"it did not finish within {timeout:g} s")
+        _abandon(task, if_abandoned_ends)
+        raise PluginCallTimeoutError(f"it did not finish within {timeout:g} s")
     if task.cancelled():
         raise PluginCallError("it cancelled itself")
     return task.result()
@@ -193,6 +224,8 @@ class PluginManager:
         if plugin is None:
             return False
         self._remove(plugin)
+        # A start still in flight must not register its scheduled job any more.
+        plugin.stopped_by_request = True
         if plugin.is_running():
             async with self.get_lifecycle_lock(plugin_id):
                 if plugin.is_running():
@@ -226,6 +259,11 @@ class PluginManager:
             self._handovers.setdefault(plugin.plugin_id, []).extend(steps)
             ids.append(plugin.plugin_id)
 
+        def shut_down(old: BasePlugin) -> Callable[[], Awaitable[Any]]:
+            # Whether its worker runs is read now: a shutdown that is cancelled
+            # midway is run again, and is_running() is False by then.
+            return partial(self._shut_down, old, worker=old.is_running())
+
         for old, new in pairs:
             if self._plugins.get(old.plugin_id) is not old:
                 # Deleted while the new version was being prepared.
@@ -234,7 +272,7 @@ class PluginManager:
                 continue
             if new is None:
                 self._remove(old)
-                hand_over(old, partial(self._shut_down, old))
+                hand_over(old, shut_down(old))
                 continue
             new.enabled = old.enabled
             new.stopped_by_request = old.stopped_by_request
@@ -248,7 +286,7 @@ class PluginManager:
                 family.remove(old)
                 self._plugins_by_type.setdefault(new.plugin_type, []).append(new)
             event_system.unsubscribe(old.plugin_id)
-            hand_over(new, partial(self._shut_down, old), partial(refresh, new))
+            hand_over(new, shut_down(old), partial(refresh, new))
         for new in added:
             if new.plugin_id not in self._plugins:
                 self._add(new)
@@ -311,7 +349,9 @@ class PluginManager:
             is shut down again then.
 
         Raises:
-            Exception: What the plugin's ``initialize()`` raised.
+            Exception: What the plugin's ``initialize()`` raised. The instance is
+                shut down first, so that the next try does not add to what this
+                one left open.
         """
         from app.services.backend_scheduler import backend_plugin_scheduler
 
@@ -319,14 +359,20 @@ class PluginManager:
         if not self._is_wanted(plugin):
             return False
         worker = False
+        failure: Exception | SystemExit | None = None
         try:
-            await call_plugin(plugin.initialize())
+            await call_plugin(
+                plugin.initialize(), if_abandoned_ends=partial(self._clean_up_late, plugin)
+            )
 
             # Start background worker if backend plugin
             if isinstance(plugin, BackendPlugin) and self._is_wanted(plugin):
                 worker = True
                 try:
-                    await call_plugin(plugin.start_worker())
+                    await call_plugin(
+                        plugin.start_worker(),
+                        if_abandoned_ends=partial(self._clean_up_late, plugin, worker=True),
+                    )
                 except NotImplementedError:
                     # Plugin doesn't implement start_worker, that's fine
                     worker = False
@@ -348,13 +394,23 @@ class PluginManager:
                     await self._subscribe_to_events(plugin)
                 if self._is_wanted(plugin):
                     return True
-        except (Exception, SystemExit):
-            plugin.stop()
-            if self._is_wanted(plugin):
-                raise
-            logger.exception("Error starting plugin {}", plugin.plugin_id)
+        except (Exception, SystemExit) as exc:
+            failure = exc
         await self._shut_down(plugin, worker=worker)
+        if failure is not None:
+            if self._is_wanted(plugin):
+                raise failure
+            logger.opt(exception=failure).error("Error starting plugin {}", plugin.plugin_id)
         return False
+
+    async def _clean_up_late(self, plugin: BasePlugin, worker: bool = False) -> None:
+        """Close what a start that was given up on opened after all.
+
+        Not when the instance runs: another try succeeded, and it is in use.
+        """
+        async with self.get_lifecycle_lock(plugin.plugin_id):
+            if not plugin.is_running():
+                await self._shut_down(plugin, worker=worker)
 
     async def apply_config(self, plugin_id: str, config: dict[str, Any]) -> None:
         """Configure the registered instance, if any. Raises what ``configure()`` raises."""
@@ -378,7 +434,10 @@ class PluginManager:
         if worker is None:
             worker = plugin.is_running()
         clean = True
-        if isinstance(plugin, BackendPlugin):
+        # A deleted instance may have been created again under the same id.
+        job_owner = backend_plugin_scheduler.get_task_owner(plugin_id)
+        job_is_anothers = isinstance(job_owner, BackendPlugin) and job_owner is not plugin
+        if isinstance(plugin, BackendPlugin) and not job_is_anothers:
             try:
                 await backend_plugin_scheduler.unregister_plugin_tasks(plugin_id)
             except Exception:
