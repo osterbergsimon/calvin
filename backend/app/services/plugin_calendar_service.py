@@ -19,6 +19,15 @@ def _normalize_datetime_for_comparison(dt: datetime) -> datetime:
     return dt.astimezone(UTC)
 
 
+def _is_from(plugin: CalendarPlugin, entry: dict) -> bool:
+    """Whether a cache entry came from this object.
+
+    A fetch that began before a plugin reinstall can store the old version's
+    events, under the same instance id, after the cache was cleared.
+    """
+    return entry.get("plugin", plugin) is plugin
+
+
 class PluginCalendarService:
     """Calendar service using plugin architecture."""
 
@@ -225,8 +234,8 @@ class PluginCalendarService:
 
                 # First, check for exact match (fastest)
                 exact_cache_key = f"{plugin.plugin_id}:{start_date_only}:{end_date_only}"
-                if exact_cache_key in cache:
-                    data = cache[exact_cache_key]
+                data = cache.get(exact_cache_key)
+                if data is not None and _is_from(plugin, data):
                     # Ensure both datetimes are timezone-aware for comparison
                     now = datetime.now(UTC)
                     if now.tzinfo is None:
@@ -259,6 +268,8 @@ class PluginCalendarService:
 
                     for key, data in list(cache.items()):
                         if not key.startswith(f"{plugin.plugin_id}:"):
+                            continue
+                        if not _is_from(plugin, data):
                             continue
 
                         # Clean up expired entries
@@ -352,6 +363,7 @@ class PluginCalendarService:
                 cache[cache_key] = {
                     "events": plugin_events,
                     "timestamp": now,
+                    "plugin": plugin,
                 }
                 logger.debug(
                     "💾 Cached {} events for {} (date range: {} to {})",

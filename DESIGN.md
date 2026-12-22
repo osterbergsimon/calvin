@@ -374,6 +374,13 @@ given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
 
 Hover and focus are the shared blocks' own, shown in the main UI gallery.
 
+### Pages editor
+
+[ScreenRegionEditor](frontend/src/components/settings/shared/ScreenRegionEditor.vue) edits the page in its
+selected tab, and "Put it on a page" fills a region of that page only. Region ids repeat from page to page, so
+anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
+`/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -703,10 +710,12 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
+  page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
 - 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
   theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
-  element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
+  element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
   `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.
 - 2026-12-22 — CLV-601 (calvin-rxr3): on short screens a theme's name wraps to two lines instead of being cut to one,
   and where the picker is narrower than 32rem the theme's actions go under it, so names that differ only at the end
-  stay apart.
+  stay apart. The selected mark moved to the preview's corner.
