@@ -211,7 +211,10 @@ a clock bar gets no weights: it is a statusbar layout.
   No timed row is drawn under its title's 1.2 line, which holds the descenders. Today's 1px edge comes out of
   its padding, so its header and list are the size of its neighbours'. The fit (`settleMonthRows`) starts from the
   month with nothing cut, plans the weeks, then cuts each day by its list as that plan draws it, all before the
-  browser paints: the same sizes and events give the same rows whatever was shown before.
+  browser paints: the same sizes and events give the same rows whatever was shown before. In a cell under 3rem
+  (a phone, a half-width region of the 800x480 wall) a "+N more" has a line of its own, as tall as a row: a day
+  with one event draws it in the count's place, in a tight week with no gap above it, and every week gets that
+  row before a busy day gets one beside its count. The fit always ends on a cut month, at its limit too.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -747,5 +750,9 @@ specs mock every API route.
   keep, a month with every timed event in "+N more". Rule: a resize only says "look again"; the sizes are read from
   the page the plan is on, and nothing half-fitted is painted. A holiday whose events are all in its "+N more" keeps
   its name to one line, as one with a drawn row does. In a wall cell the count's focus ring sits on its text.
+- 2026-12-22 — CLV-597 review 2 (calvin-rger, calvin-6yyl): in a half-width region of the 800x480 wall a quiet
+  month could end as "+1" on every day, because a count's line under the number was charged to the week on top of
+  the row it replaces. Rule: a count never costs a week the row it replaces. A holiday's name gives up its second
+  line only on a day with timed events, drawn or counted; a count of folded all-day events alone leaves it.
 - 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
   page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.

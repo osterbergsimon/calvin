@@ -268,6 +268,16 @@ describe("buildMonthWeeks — ribbon lane cap (calvin-efyr)", () => {
     expect(wk.days.map(d => d.hiddenAllDay).slice(0, 2)).toEqual([1, 0]);
   });
 
+  it("says how many timed events a day has, drawn or hidden (calvin-6yyl)", () => {
+    for (const maxTimed of [0, 1, 5]) {
+      const [wk] = buildMonthWeeks(crowded(), { maxLanes: 0, maxTimed });
+      expect(wk.days[2].timedCount).toBe(1);
+      // Only a folded ribbon.
+      expect(wk.days[3].timedCount).toBe(0);
+      expect(wk.days[3].hiddenCount).toBe(1);
+    }
+  });
+
   it("hides nothing without a cap", () => {
     const [wk] = buildMonthWeeks(crowded());
     expect(wk.laneCount).toBe(6);

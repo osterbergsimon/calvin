@@ -45,10 +45,11 @@ export function autoVisibleEventCount(
  * the list's gap once, as n rows need n * row + (n - 1) * gap.
  *
  * @param {object} d
- * @param {number} d.height the day's list (px); 0 until it is measured
+ * @param {number} d.height the day's list with no "+N more" (px); 0 until it is
+ *   measured
  * @param {number} [d.countLine] what a "+N more" on a line of its own takes from
- *   the list (a phone cell). It goes when nothing is hidden, so a day whose
- *   events all fit without it shows them all.
+ *   the list (a narrow cell). It is there only when something is hidden, so a
+ *   day whose events all fit without it shows them all.
  * @param {number} d.timed how many timed events the day has
  * @param {number} [d.hiddenRibbons] all-day events its count holds anyway
  * @param {number} d.row a whole row (px)
@@ -69,10 +70,10 @@ export function visibleTimedRows({
     const auto = autoVisibleEventCount(list, row, minRow);
     return fixed === null || auto === 0 ? auto : fixed;
   };
-  if (height > 0 && countLine > 0 && !hiddenRibbons && fit(height + countLine) >= timed) {
-    return timed;
-  }
-  return fit(height);
+  if (!(height > 0) || !(countLine > 0)) return fit(height);
+  if (!hiddenRibbons && fit(height) >= timed) return timed;
+  // A list the count uses up is measured, and holds nothing.
+  return fit(Math.max(height - countLine, TOLERANCE_PX));
 }
 
 // Which weeks get a timed row first when not all can: the current one, the
@@ -95,22 +96,40 @@ function weekPriority(weeks) {
  * "+N more". The bands fold (0 lanes) only when the day numbers would not fit
  * beside one lane each. A band of n lanes is `pad + n * lane + (n - 1) * gap`.
  *
+ * In a narrow cell a "+N more" has a line of its own, about as tall as a row
+ * (calvin-rger). A day with one event hides nothing once it is drawn: its row
+ * takes the count's place, gap and all, so every week with such a day gets that
+ * row before any week gets a busier day's, which needs both lines.
+ *
  * @param {object} m
  * @param {number} m.height the month's measured height for weeks (px)
- * @param {{lanes: number, timed: boolean, current: boolean, head: number, chrome: number}[]} m.weeks
- *   each week's lane count (uncapped), whether it has timed events, whether it
- *   holds today, its day row with no list (`head`: top padding, header, rule),
- *   and that plus the list's gap and the bottom padding (`chrome`)
+ * @param {{lanes: number, days: {timed: number, lanes: number}[], current: boolean, head: number, chrome: number}[]} m.weeks
+ *   each week's lane count (uncapped), each day's timed events and the lanes its
+ *   ribbons reach, whether it holds today, its day row with no list and no
+ *   count's line (`head`: top padding, header, rule), and that plus the list's
+ *   gap and the bottom padding (`chrome`)
  * @param {number} m.lane one lane's height (px)
  * @param {number} m.gap the gap between lanes (px)
  * @param {number} m.pad the band's padding, top and bottom together (px)
  * @param {number} m.listGap the gap between a day's header and its list (px)
  * @param {number} m.row a whole timed row (px)
  * @param {number} m.line the least a timed row is drawn at (px)
+ * @param {number} [m.countLine] a count's own line under the day number (px); 0
+ *   when it stands beside the number
  * @returns {{maxLanes: number, basis: number[]|null}} the lanes a week may draw
  *   (Infinity: no cut) and, when the day rows are not uniform, each one's height
  */
-export function planMonthRows({ height, weeks, lane, gap, pad, listGap, row, line }) {
+export function planMonthRows({
+  height,
+  weeks,
+  lane,
+  gap,
+  pad,
+  listGap,
+  row,
+  line,
+  countLine = 0,
+}) {
   if (!(height > 0) || !weeks.length) return { maxLanes: Infinity, basis: null };
   const room = height + TOLERANCE_PX;
   const most = Math.max(...weeks.map(week => week.lanes));
@@ -122,52 +141,83 @@ export function planMonthRows({ height, weeks, lane, gap, pad, listGap, row, lin
         return lanes > 0 ? pad + lanes * lane + (lanes - 1) * gap : 0;
       })
     );
+  const rowRoom = listGap + line;
+  const hasRows = week => week.days.some(day => day.timed > 0);
+  const hides = (day, n) => day.timed > 1 || day.lanes > n;
+  // What a week's day row holds under its numbers with n lanes drawn: only its
+  // counts; a row in the count's place, on a day that hides nothing else; or a
+  // row in every day with timed events, with the count's line where it has one.
+  const counts = (week, n) =>
+    week.days.some(day => day.timed > 0 || day.lanes > n) ? countLine : 0;
+  const swapped = (week, n) => {
+    if (!countLine) return hasRows(week) ? rowRoom : 0;
+    const swaps = week.days.some(day => day.timed > 0 && !hides(day, n));
+    return Math.max(counts(week, n), swaps ? line : 0);
+  };
+  const full = (week, n) =>
+    countLine && week.days.some(day => day.timed > 0 && hides(day, n))
+      ? countLine + rowRoom
+      : swapped(week, n);
+
   const heads = sum(weeks.map(week => week.head));
+  const counted = n => heads + sum(weeks.map(week => counts(week, n)));
   // The fewest lanes a week is cut to: one, unless the numbers need the room.
-  const least = Math.min(most, heads + bands(1) <= room ? 1 : 0);
-  // The most lanes that leave `rest` px for the day rows, or -1.
-  const lanesBeside = rest => {
-    for (let n = most; n >= least; n--) if (bands(n) + rest <= room) return n;
+  const least = Math.min(most, counted(1) + bands(1) <= room ? 1 : 0);
+  // The most lanes that leave the day rows what they need beside them, or -1.
+  const lanesBeside = need => {
+    for (let n = most; n >= least; n--) if (bands(n) + need(n) <= room) return n;
     return -1;
   };
   const cap = n => (n >= most ? Infinity : n);
 
-  const hasTimed = weeks.some(week => week.timed);
+  const days = weeks.flatMap(week => week.days);
   const chrome = Math.max(...weeks.map(week => week.chrome));
-  for (const target of hasTimed ? [Math.max(row, line), line] : [0]) {
-    const n = lanesBeside(weeks.length * (chrome + target));
+  // One height for every day row: the tallest day's, a row and a count's line
+  // where a day may need both.
+  const uniform = (target, n) =>
+    Math.max(
+      target,
+      ...days.map(day => (day.timed > 0 ? target : 0) + (hides(day, n) ? countLine : 0))
+    );
+  for (const target of weeks.some(hasRows) ? [Math.max(row, line), line] : [0]) {
+    const n = lanesBeside(lanes => weeks.length * (chrome + uniform(target, lanes)));
     if (n >= 0) return { maxLanes: cap(n), basis: null };
   }
 
-  const rowRoom = listGap + line;
-  const timedWeeks = weeks.filter(week => week.timed).length;
-  const all = lanesBeside(heads + timedWeeks * rowRoom);
+  const all = lanesBeside(lanes => heads + sum(weeks.map(week => full(week, lanes))));
   const n = all >= 0 ? all : least;
-  let left = room - heads - bands(n);
-  const basis = weeks.map(week => week.head);
-  for (const i of weekPriority(weeks)) {
-    if (!weeks[i].timed || left < rowRoom) continue;
-    basis[i] += rowRoom;
-    left -= rowRoom;
+  const held = weeks.map(week => counts(week, n));
+  let left = room - counted(n) - bands(n);
+  for (const need of [swapped, full]) {
+    for (const i of weekPriority(weeks)) {
+      const more = need(weeks[i], n) - held[i];
+      if (left < more) continue;
+      held[i] += more;
+      left -= more;
+    }
   }
+  const basis = weeks.map((week, i) => week.head + held[i]);
   return { maxLanes: cap(n), basis };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // What the plan is made from, never less than an earlier look in the same fit
-// saw: a header with a count under its number needs its line whether or not the
-// plan it leads to still shows that count, and a title's line is known only
-// while a title is drawn. It can only grow, so the fit cannot go round.
+// saw: a count's line is known only while a count is drawn, and a title's only
+// while a title is, and a row in a count's place has no gap over it. It can only
+// grow, so the fit cannot go round.
 function growPlan(plan, seen) {
   if (!plan) return seen;
+  const most = (now, before = 0) => (now > before + TOLERANCE_PX ? now : before);
   return {
     ...seen,
-    row: Math.max(plan.row, seen.row),
-    minRow: Math.max(plan.minRow, seen.minRow),
+    listGap: most(seen.listGap, plan.listGap),
+    row: most(seen.row, plan.row),
+    minRow: most(seen.minRow, plan.minRow),
+    countLine: most(seen.countLine, plan.countLine),
     weeks: seen.weeks.map((week, i) => ({
-      head: Math.max(week.head, plan.weeks[i]?.head ?? 0),
-      chrome: Math.max(week.chrome, plan.weeks[i]?.chrome ?? 0),
+      head: most(week.head, plan.weeks[i]?.head),
+      chrome: most(week.chrome, plan.weeks[i]?.chrome),
     })),
   };
 }
@@ -184,23 +234,28 @@ function growPlan(plan, seen) {
  *   newer fit has taken over
  * @param {() => {plan: object, lists: object[]}|null} m.read measure the page as
  *   it is now; null when the month is not drawn
- * @param {number} [m.passes] the most looks to take. A fit settles in three to
- *   seven; the limit only makes sure it ends.
+ * @param {number} [m.passes] the most looks to take, 2 or more. A fit takes
+ *   three, and two more when a count turns out to have a line of its own; the
+ *   limit makes sure it ends, always on a month whose days are cut.
  * @returns {Promise<object|null>} what the page measures once it is fitted, or
  *   null when the fit was given up
  */
 export async function settleMonthRows({ show, read, passes = 12 }) {
-  let fit = { plan: null, lists: null };
-  let seen = null;
-  for (let pass = 0; pass < passes; pass++) {
-    if (!(await show(fit))) return null;
-    seen = read();
-    if (!seen) return null;
-    const plan = growPlan(fit.plan, seen.plan);
-    const next = same(plan, fit.plan) ? { plan, lists: seen.lists } : { plan, lists: null };
-    if (same(next, fit)) return seen;
-    // The last look has no pass left to show what it would change.
-    if (pass < passes - 1) fit = next;
+  let plan = null;
+  let lists = null;
+  for (let left = passes; ; left--) {
+    if (!(await show({ plan, lists }))) return null;
+    const seen = read();
+    if (!seen || left <= 1) return seen;
+    const grown = growPlan(plan, seen.plan);
+    // The last two looks keep their plan: one to measure its lists, one to cut.
+    if (left > 2 && !same(grown, plan)) {
+      plan = grown;
+      lists = null;
+    } else if (lists) {
+      return seen;
+    } else {
+      lists = seen.lists;
+    }
   }
-  return seen;
 }

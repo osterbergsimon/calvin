@@ -56,13 +56,19 @@ describe("visibleTimedRows: one day's rows (calvin-dvj6)", () => {
 
   it("shows every event when they fit once the count's own line is gone", () => {
     // A phone cell: 78px without a "+N more" line (three rows), 63px with it (two).
-    expect(visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 3 })).toBe(3);
-    expect(visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 4 })).toBe(2);
+    expect(visibleTimedRows({ ...day, height: 78, countLine: 15, timed: 3 })).toBe(3);
+    expect(visibleTimedRows({ ...day, height: 78, countLine: 15, timed: 4 })).toBe(2);
+  });
+
+  it("gives a count that leaves no room for a row the whole list (calvin-rger)", () => {
+    expect(visibleTimedRows({ ...day, height: 16, countLine: 15, timed: 1 })).toBe(1);
+    expect(visibleTimedRows({ ...day, height: 16, countLine: 15, timed: 2 })).toBe(0);
+    expect(visibleTimedRows({ ...day, height: 10, countLine: 15, timed: 1 })).toBe(0);
   });
 
   it("keeps the count's line while a hidden ribbon needs it", () => {
     expect(
-      visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 3, hiddenRibbons: 1 })
+      visibleTimedRows({ ...day, height: 78, countLine: 15, timed: 3, hiddenRibbons: 1 })
     ).toBe(2);
   });
 
@@ -83,7 +89,7 @@ describe("planMonthRows: a month's height, week by week (calvin-0wme)", () => {
   const geometry = { lane: 15, gap: 2, pad: 5, listGap: 2, row: 24, line: 14 };
   const week = (lanes, timed = false, current = false) => ({
     lanes,
-    timed,
+    days: [{ timed: timed ? 1 : 0, lanes }],
     current,
     head: 19,
     chrome: 26,
@@ -161,6 +167,70 @@ describe("planMonthRows: a month's height, week by week (calvin-0wme)", () => {
   });
 });
 
+describe("planMonthRows: a count on a line of its own (calvin-rger)", () => {
+  // A half-width region of the 800x480 wall: a count under the number is 15px, a
+  // row 14px. In the count's place it needs no gap above it: such a week is 34.
+  const geometry = { lane: 15, gap: 2, pad: 5, listGap: 2, row: 24, line: 14, countLine: 15 };
+  // `timed` is each day's timed events, `lanes` each day's ribbon lanes.
+  const week = (timed, lanes = [], current = false) => ({
+    lanes: Math.max(0, ...lanes),
+    days: timed.map((n, i) => ({ timed: n, lanes: lanes[i] ?? 0 })),
+    current,
+    head: 19,
+    chrome: 26,
+  });
+  const plan = (height, weeks) => planMonthRows({ ...geometry, height, weeks });
+
+  it("lets a row take the count's place in every week that has a day with one event", () => {
+    // 5 * 34 and three bands of 20 is 230; a count's line on top of each row
+    // would be 310.
+    const weeks = [week([1, 1], [0, 1]), week([1, 2]), week([1], [1]), week([1], [1]), week([1])];
+    expect(plan(230, weeks)).toEqual({ maxLanes: Infinity, basis: [34, 34, 34, 34, 34] });
+  });
+
+  it("gives a busy day a row beside its count where there is room, the current week first", () => {
+    // Two events a day everywhere: a row needs 50 (19 + 15 + 16), a count 34.
+    const busy = [0, 1, 2, 3, 4].map(i => week([2], [], i === 1));
+    expect(plan(205, busy)).toEqual({ maxLanes: Infinity, basis: [34, 50, 50, 34, 34] });
+    // A day with one event in the same week does not settle it for less.
+    const mixed = [0, 1, 2, 3, 4].map(i => week([1, 3], [], i === 1));
+    expect(plan(205, mixed)).toEqual({ maxLanes: Infinity, basis: [34, 50, 50, 34, 34] });
+  });
+
+  it("never takes another week's only row for a busy day's", () => {
+    const weeks = [week([1]), week([2], [], true), week([1]), week([1]), week([1])];
+    expect(plan(185, weeks)).toEqual({ maxLanes: Infinity, basis: [34, 34, 34, 34, 34] });
+    expect(plan(186, weeks)).toEqual({ maxLanes: Infinity, basis: [34, 50, 34, 34, 34] });
+    // A row taller than the count's line costs the difference.
+    const tall = { ...geometry, line: 18, weeks };
+    expect(planMonthRows({ ...tall, height: 185 }).basis).toEqual([37, 34, 37, 37, 37]);
+  });
+
+  it("counts a folded ribbon's line: its day cannot give it to a row", () => {
+    // One lane drawn: the second ribbon is counted on the day of the event.
+    const weeks = [week([1], [2]), week([0]), week([0]), week([0]), week([0])];
+    // 5 * 19 + band 20 leaves 31 of 146: the count's line and the row's.
+    expect(plan(146, weeks)).toEqual({ maxLanes: 1, basis: [50, 19, 19, 19, 19] });
+    // On another day it stands beside the row.
+    const beside = [week([1, 0], [0, 2]), ...weeks.slice(1)];
+    expect(plan(131, beside)).toEqual({ maxLanes: 1, basis: [34, 19, 19, 19, 19] });
+  });
+
+  it("keeps uniform rows with room for a busy day's count and its row", () => {
+    // A phone: 26 + 24 + 15 a week.
+    const weeks = [0, 1, 2, 3, 4].map(() => week([4, 1]));
+    expect(plan(325, weeks)).toEqual({ maxLanes: Infinity, basis: null });
+    expect(plan(250, weeks).basis).not.toBeNull();
+    // Without a second event no day needs both.
+    expect(
+      plan(
+        250,
+        [0, 1, 2, 3, 4].map(() => week([1, 1]))
+      )
+    ).toEqual({ maxLanes: Infinity, basis: null });
+  });
+});
+
 describe("settleMonthRows (CLV-597)", () => {
   // A page whose sizes follow from the fit on it. `layout(fit)` gives them.
   const page = layout => {
@@ -174,7 +244,13 @@ describe("settleMonthRows (CLV-597)", () => {
       read: () => layout(shown.at(-1)),
     };
   };
-  const plan = (chrome, minRow = 14) => ({ row: 24, minRow, weeks: [{ head: 18, chrome }] });
+  const plan = (chrome, minRow = 14, countLine = 0) => ({
+    row: 24,
+    minRow,
+    listGap: 2,
+    countLine,
+    weeks: [{ head: 18, chrome }],
+  });
 
   it("cuts a day by its list under the plan, never by the list before it", async () => {
     // The list is 2px in the uncut month and 15px once the weeks are planned.
@@ -194,17 +270,37 @@ describe("settleMonthRows (CLV-597)", () => {
     expect(m.shown[0]).toEqual({ plan: null, lists: null });
   });
 
-  it("ends when a count changes the plan that shows it", async () => {
-    // Cutting shows a count under the number, which makes the header taller;
-    // a taller header leads to a plan that would not show the count.
+  it("plans again once for a count's line, which shows only when a day is cut", async () => {
     const m = page(fit => ({
-      plan: plan(fit.lists ? 43 : 28),
-      lists: [{ height: fit.lists ? 5 : 20, countLine: fit.lists ? 15 : 0 }],
+      plan: plan(28, 14, fit.lists ? 15 : 0),
+      lists: [{ height: fit.plan?.countLine ? 35 : 20 }],
     }));
     await settleMonthRows(m);
-    expect(m.shown.length).toBeLessThan(8);
-    expect(m.shown.at(-1).plan.weeks[0].chrome).toBe(43);
-    expect(m.shown.at(-1).lists).toEqual([{ height: 5, countLine: 15 }]);
+    // Uncut, planned, cut; then planned with the count's line, and cut.
+    expect(m.shown).toHaveLength(5);
+    expect(m.shown.at(-1).plan.countLine).toBe(15);
+    expect(m.shown.at(-1).lists).toEqual([{ height: 35 }]);
+  });
+
+  it("ends on a cut month at the limit, however long the page grows (calvin-6yyl)", async () => {
+    for (let passes = 2; passes <= 12; passes++) {
+      let chrome = 28;
+      const m = page(() => ({ plan: plan((chrome += 1)), lists: [{ height: chrome }] }));
+      const seen = await settleMonthRows({ ...m, passes });
+      expect(m.shown.length, `${passes} passes`).toBeLessThanOrEqual(passes);
+      expect(m.shown.at(-1).lists, `${passes} passes`).not.toBeNull();
+      expect(seen.plan.weeks[0].chrome).toBe(chrome);
+    }
+    // A header that grows each time a cut is shown (the review's proof).
+    for (const steps of [3, 4, 5, 6, 20]) {
+      let grown = 0;
+      const m = page(fit => {
+        if (fit.lists && grown < steps) grown += 1;
+        return { plan: plan(28 + grown), lists: [{ height: 15 }] };
+      });
+      await settleMonthRows(m);
+      expect(m.shown.at(-1).lists, `${steps} growths`).not.toBeNull();
+    }
   });
 
   it("keeps a title's line once seen, though folding takes the title away", async () => {
@@ -216,11 +312,8 @@ describe("settleMonthRows (CLV-597)", () => {
     expect(m.shown.at(-1).plan.minRow).toBe(14);
   });
 
-  it("stops on a page that never holds still, and gives up for a newer fit", async () => {
-    let height = 0;
-    const m = page(() => ({ plan: plan(28), lists: [{ height: (height += 1), countLine: 0 }] }));
-    await settleMonthRows({ ...m, passes: 5 });
-    expect(m.shown).toHaveLength(5);
+  it("gives up for a newer fit", async () => {
+    const m = page(() => ({ plan: plan(28), lists: [{ height: 15 }] }));
     expect(await settleMonthRows({ show: async () => false, read: m.read })).toBeNull();
   });
 });

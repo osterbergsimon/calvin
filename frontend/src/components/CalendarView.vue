@@ -142,7 +142,11 @@
                      hold an event row, else as tall as what it holds (planMonthRows) -->
                 <div
                   class="week-days"
-                  :class="{ 'has-spine': showWeekNumbers, 'is-tight': !!monthPlan.basis }"
+                  :class="{
+                    'has-spine': showWeekNumbers,
+                    'is-tight': !!monthPlan.basis,
+                    'counts-under': countsUnder,
+                  }"
                   :style="weekRowStyle(weekIndex)"
                 >
                   <div
@@ -163,6 +167,7 @@
                       weekend: isWeekend(day.date) || !!holidayName(day),
                       'red-day': !!holidayName(day),
                       'last-col': day.col === 6,
+                      'has-timed': day.timedCount > 0,
                     }"
                   >
                     <div class="day-header" :title="holidayName(day) || undefined">
@@ -1159,7 +1164,15 @@ const monthPlan = computed(() => {
     height: plan.height,
     weeks: weeks.map((wk, i) => ({
       lanes: wk.laneCount,
-      timed: wk.days.some(day => day.timed.length > 0),
+      days: wk.days.map((day, col) => ({
+        timed: day.timedCount,
+        lanes: Math.max(
+          0,
+          ...wk.ribbons
+            .filter(seg => seg.startCol <= col && col < seg.startCol + seg.span)
+            .map(seg => seg.lane + 1)
+        ),
+      })),
       current: wk.days.some(day => day.isToday),
       ...plan.weeks[i],
     })),
@@ -1170,8 +1183,13 @@ const monthPlan = computed(() => {
     row: plan.row || DEFAULT_EVENT_ROW_HEIGHT,
     // Until a title has been measured its line is unknown: keep whole rows.
     line: plan.minRow || plan.row || DEFAULT_EVENT_ROW_HEIGHT,
+    countLine: plan.countLine,
   });
 });
+
+// In a tight week of narrow cells a row stands in the place of the "+N more" it
+// replaces, right under the number: the day has no gap over its list then.
+const countsUnder = computed(() => !!monthPlan.value.basis && monthFit.value.plan.countLine > 0);
 
 const weekRowStyle = weekIndex => {
   const basis = monthPlan.value.basis?.[weekIndex];
@@ -1182,10 +1200,10 @@ const dayRowCap = ({ index, timed, hiddenRibbons }) => {
   const fit = monthFit.value;
   if (fit && !fit.lists) return Infinity;
   const list = fit?.lists[index];
-  const { rowGap: gap = 0, row = 0, minRow = 0 } = fit?.plan ?? {};
+  const { rowGap: gap = 0, row = 0, minRow = 0, countLine = 0, listGap = 0 } = fit?.plan ?? {};
   return visibleTimedRows({
     height: list?.height > 0 ? list.height + gap : 0,
-    countLine: list?.countLine ?? 0,
+    countLine: countLine + (countsUnder.value ? listGap : 0),
     timed,
     hiddenRibbons,
     row: (row || DEFAULT_EVENT_ROW_HEIGHT) + gap,
@@ -1217,8 +1235,9 @@ const monthWeeks = computed(() => {
   return result;
 });
 
-// What a day cell spends besides its list, and what a "+N more" that has a line
-// of its own (a phone cell) takes from the list.
+// What a day cell spends besides its list, and apart from that the line a "+N
+// more" has of its own in a narrow cell: it is there only while the day hides
+// something, so it is the plan's to give, never a cost of the week.
 const measureDayCell = (list, listGap, rem) => {
   const cell = list.parentElement;
   const header = cell?.querySelector(".day-header");
@@ -1231,12 +1250,13 @@ const measureDayCell = (list, listGap, rem) => {
   // and the plan must read the same before and after.
   const pad = side => (parseFloat(style.getPropertyValue(`--day-pad-${side}`)) || 0) * rem;
   const edge = parseFloat(style.borderBottomWidth) || 0;
+  const countLine = wrapped ? layoutHeight(more) : 0;
   // The last 1px is the week's rule, under the cell.
-  const line = header.getBoundingClientRect().height + 1;
+  const line = header.getBoundingClientRect().height - countLine + 1;
   return {
     head: DAY_TIGHT_TOP_PX + line + edge,
     chrome: pad("top") + line + listGap + Math.max(edge, pad("bottom")),
-    countLine: wrapped ? more.offsetHeight : 0,
+    countLine,
   };
 };
 
@@ -1256,7 +1276,10 @@ const readMonth = () => {
   const height = box ? layoutHeight(box) : 0;
   if (!lists.length || !(height > 0)) return null;
   const rem = rootFontSize();
-  const listGap = parseFloat(getComputedStyle(lists[0].parentElement).rowGap) || 0;
+  // A day in a tight week may have given its gap up: take one that has it.
+  const listGap = Math.max(
+    ...lists.map(list => parseFloat(getComputedStyle(list.parentElement).rowGap) || 0)
+  );
   const cells = lists.map(list => measureDayCell(list, listGap, rem));
   const title = box.querySelector(".timed-title");
   const weeks = [];
@@ -1283,13 +1306,16 @@ const readMonth = () => {
           .filter(chip => getComputedStyle(chip).minHeight !== "0px")
           .map(chip => chip.offsetHeight || chip.getBoundingClientRect().height)
       ),
+      countLine: Math.max(0, ...cells.map(cell => cell?.countLine ?? 0)),
       weeks,
     },
-    // 0 means "not measured" to the row count; a list squeezed to nothing is.
-    lists: lists.map((list, i) => ({
-      height: layoutHeight(list) || 0.01,
-      countLine: cells[i]?.countLine ?? 0,
-    })),
+    // Each list as it is with no count's line above it. 0 means "not measured"
+    // to the row count; a list squeezed to nothing is.
+    lists: lists.map((list, i) => {
+      const { countLine = 0 } = cells[i] ?? {};
+      const count = countLine && countLine + (countsUnder.value ? listGap : 0);
+      return { height: layoutHeight(list) + count || 0.01 };
+    }),
   };
 };
 
@@ -2493,8 +2519,13 @@ onActivated(() => {
 .calendar-weeks .week-days.is-tight > .calendar-day.today {
   padding-top: 0;
 }
-/* A day whose rows are all in its "+N more" has events too. */
-.calendar-weeks .calendar-day:has(.timed-event, .month-more-count) {
+/* A row in the place of a "+N more" under the number (countsUnder). */
+.calendar-weeks .week-days.counts-under > .calendar-day:not(:has(.month-more-count)) {
+  gap: 0;
+}
+/* Timed events, drawn or in its "+N more": the list needs the room. A day whose
+   count holds only folded ribbons has no use for it (calvin-6yyl). */
+.calendar-weeks .calendar-day.has-timed {
   --holiday-lines: 1;
 }
 .calendar-weeks .calendar-day .day-number {

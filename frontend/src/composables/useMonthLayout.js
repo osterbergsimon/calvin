@@ -105,7 +105,7 @@ function assignLanes(segments) {
  *   {
  *     laneCount: number,
  *     ribbons: [{ event, startCol, span, lane, continuesLeft, continuesRight }],
- *     days: [{ date, otherMonth, isToday, timed: [...], hiddenCount, hiddenAllDay }]  // length 7
+ *     days: [{ date, otherMonth, isToday, timed: [...], timedCount, hiddenCount, hiddenAllDay }]  // length 7
  *   }
  */
 export function buildMonthWeeks(days, options = {}) {
@@ -142,6 +142,7 @@ export function buildMonthWeeks(days, options = {}) {
         otherMonth: day.otherMonth,
         isToday: day.isToday,
         timed: timedAll.slice(0, maxTimed),
+        timedCount: timedAll.length,
         hiddenCount: Math.max(0, timedAll.length - maxTimed) + hiddenRibbons[col],
         hiddenAllDay: hiddenAllDay[col],
       };
