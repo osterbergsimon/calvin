@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import api from "@/services/api";
-import { clearApiCache, rememberSignedIn, wasSignedIn } from "@/utils/apiCache";
+import { clearApiCache, forgetSignedIn, rememberSignedIn, signedInMark } from "@/utils/apiCache";
 import { logError } from "@/utils/logger";
 import { getKioskId, isKioskDisplay } from "@/utils/kioskId";
 import { useNotificationsStore } from "./notifications";
@@ -150,6 +150,8 @@ export const useAuthStore = defineStore("auth", () => {
   // A touch that has been sent and not answered. Signing out waits for it, so its
   // late Set-Cookie cannot bring a signed-out session back.
   let touchInFlight = null;
+  // The marks from before a touch that was answered "no session".
+  let touchRefused = null;
 
   // The status read that confirms a sign-in is on its retry: the forms say Calvin
   // is slow to answer instead of sitting on "Signing in…" for half a minute.
@@ -157,29 +159,49 @@ export const useAuthStore = defineStore("auth", () => {
   // The rail message for a cookie the browser did not keep: one at a time.
   let cookieLossId = null;
 
-  // The answers stored during a session go when this page learns that it ended:
-  // `authenticated` turns false (every sign-out path sets it), a status read says
-  // signed out after an earlier page was signed in, or an admin route answers
-  // admin_required. A session that ends while no page is open is noticed by the
-  // next page's first status read, not before.
-  let cacheCleared = Promise.resolve();
-  function noteSignedOut() {
-    rememberSignedIn(false);
-    cacheCleared = clearApiCache();
+  // The API answers the browser stored go when a session ends. What is still due is
+  // kept as a mark per session, in this page and in localStorage for the other tabs
+  // and later pages. A sign-in, a signed-in status read, an answered touch and a
+  // password change write a new mark. It goes only when all three hold: the server
+  // said that the session is over, the clear succeeded, and no newer mark was written
+  // since the server was asked. Until then the next signed-out status read clears again.
+  let markHere = null;
+  const marks = () => ({ here: markHere, stored: signedInMark() });
+  const isDue = ({ here, stored }) => here !== null || stored !== null;
+
+  function noteSignedIn() {
+    markHere = rememberSignedIn();
   }
-  watch(
-    authenticated,
-    (now, before) => {
-      if (before && !now) noteSignedOut();
-    },
-    { flush: "sync" }
-  );
+
+  /**
+   * Clear for a session that ended. `asked` holds the marks from before the request
+   * whose answer said so; null when the server did not say it, which keeps the marks.
+   */
+  async function clearForEndedSession(asked) {
+    if (!(await clearApiCache()) || !asked) return;
+    if (markHere === asked.here) markHere = null;
+    forgetSignedIn(asked.stored);
+  }
 
   /** The server said whether this browser has a session. */
-  function applySession(signedIn) {
+  async function applySession(signedIn, asked) {
+    const due = authenticated.value || isDue(marks());
     authenticated.value = signedIn;
-    if (signedIn) rememberSignedIn(true);
-    else if (wasSignedIn()) noteSignedOut();
+    if (signedIn) noteSignedIn();
+    else if (due) await clearForEndedSession(asked);
+  }
+
+  // A 401 can answer a request sent before the last sign-in, so it proves no end and
+  // keeps the marks. Only the first one per mark clears: a page that polls an admin
+  // route must not delete the public offline copies each time.
+  let clearedOn401 = null;
+  async function clearOnceOn401() {
+    const now = marks();
+    if (!authenticated.value && !isDue(now)) return;
+    const key = `${now.here}|${now.stored}`;
+    if (clearedOn401 === key) return;
+    clearedOn401 = key;
+    if (!(await clearApiCache()) && clearedOn401 === key) clearedOn401 = null;
   }
 
   const checking = computed(() => status.value === "checking");
@@ -190,9 +212,10 @@ export const useAuthStore = defineStore("auth", () => {
     cookieLossId = null;
   }
 
-  function applyStatus(data) {
+  /** `asked`: the marks from before the status read; null for a status not read. */
+  function applyStatus(data, asked = null) {
     configured.value = Boolean(data?.configured);
-    applySession(Boolean(data?.authenticated));
+    applySession(Boolean(data?.authenticated), asked);
     sessionKind.value = authenticated.value ? (data?.session ?? null) : null;
     idleSeconds.value = authenticated.value ? (data?.idleSeconds ?? null) : null;
     if (authenticated.value) signedOutReason.value = null;
@@ -202,9 +225,10 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function fetchStatus() {
+    const asked = marks();
     try {
       const { data } = await api.get("/auth/status");
-      applyStatus(data);
+      applyStatus(data, asked);
       return data;
     } catch (err) {
       logError("[auth]", "status check failed", err);
@@ -225,6 +249,9 @@ export const useAuthStore = defineStore("auth", () => {
    * sign-in prompt over the cookie-loss error (CLV-526).
    */
   async function confirmSignIn(signIn) {
+    // Before the read: a page closed, or a read never answered, must not lose it.
+    noteSignedIn();
+    const asked = marks();
     let read;
     try {
       read = await readNewSession(slow => (confirmSlow.value = slow));
@@ -244,7 +271,7 @@ export const useAuthStore = defineStore("auth", () => {
     signedOutReason.value = null;
 
     if (read?.authenticated === false) {
-      applySession(false);
+      applySession(false, asked);
       sessionKind.value = null;
       idleSeconds.value = null;
       status.value = "locked";
@@ -304,13 +331,14 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function login(password) {
+    const asked = marks();
     let data;
     try {
       data = (await api.post("/auth/login", withKiosk({ password })))?.data;
     } catch (err) {
       if (authErrorCode(err) === "setup_required") {
         configured.value = false;
-        authenticated.value = false;
+        applySession(false, asked);
         status.value = "setup";
       }
       throw err;
@@ -322,17 +350,19 @@ export const useAuthStore = defineStore("auth", () => {
     // Let a touch that is on its way finish first: its answer would otherwise set
     // the cookie again after this sign-out cleared it.
     if (touchInFlight) await touchInFlight.catch(() => {});
+    let asked = marks();
     try {
       await api.post("/auth/logout");
     } catch (err) {
       // The cookie is HttpOnly: the server is the source of truth, so clear the
-      // local view anyway and let the next status check settle it.
+      // local view anyway and let the next status check settle it. The session may
+      // live on, so its marks stay.
       logError("[auth]", "logout failed; clearing local session", err);
-    } finally {
-      authenticated.value = false;
-      status.value = configured.value ? "locked" : "setup";
+      asked = null;
     }
-    await cacheCleared;
+    const cleared = applySession(false, asked);
+    status.value = configured.value ? "locked" : "setup";
+    await cleared;
   }
 
   /** No touch for the idle limit: sign out and remember why. */
@@ -344,16 +374,22 @@ export const useAuthStore = defineStore("auth", () => {
 
   /** The server says the session is gone (screen slept, cookie lapsed). */
   function noteSessionEnded() {
-    authenticated.value = false;
+    // After a status read that said so, the clear has been started already.
+    if (authenticated.value) applySession(false, touchRefused);
+    touchRefused = null;
     status.value = configured.value ? "locked" : "setup";
     signedOutReason.value = "ended";
   }
 
   /** Keep this session alive. Resolves to whether it is still signed in. */
   async function touch() {
+    const asked = marks();
     const request = api
       .post("/auth/touch")
       .then(({ data }) => {
+        // The answer renewed the cookie, also when another tab signed out meanwhile.
+        if (data?.authenticated) noteSignedIn();
+        else touchRefused = asked;
         if (data?.session) {
           sessionKind.value = data.session;
           idleSeconds.value = data.idleSeconds ?? null;
@@ -374,7 +410,7 @@ export const useAuthStore = defineStore("auth", () => {
 
   async function changePassword(current, next) {
     await api.post("/auth/password", { current, new: next });
-    authenticated.value = true;
+    applySession(true);
     status.value = "authenticated";
   }
 
@@ -400,11 +436,9 @@ export const useAuthStore = defineStore("auth", () => {
     const code = authErrorCode(error);
     if (code !== "admin_required" && code !== "setup_required") return false;
 
-    // The session is over, whichever route said so. `authenticated` stays as it is:
-    // a status read settles that. A browser that never signed in keeps its copies.
-    if (code === "admin_required" && (authenticated.value || wasSignedIn())) {
-      cacheCleared = clearApiCache();
-    }
+    // `authenticated` stays as it is: a status read settles that. A browser that
+    // never signed in keeps its copies.
+    clearOnceOn401();
 
     const url = String(error?.config?.url || "");
     // /api/auth/* 401s are form errors (setup, login, password) — §2 handles them.
