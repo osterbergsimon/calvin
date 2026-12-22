@@ -84,6 +84,14 @@ describe("PhotoSlideshow pause", () => {
     expect(chip(w).exists()).toBe(true);
   });
 
+  it("keeps the chip outside the panel, so a dimmed region does not fade it", async () => {
+    store.togglePaused();
+    const w = await render({ focused: false, dim: true });
+    expect(w.find(".focus-panel.is-dim").exists()).toBe(true);
+    expect(chip(w).exists()).toBe(true);
+    expect(w.find(".focus-panel .photo-paused").exists()).toBe(false);
+  });
+
   it("no timer advances a paused photo, and play starts a full interval", async () => {
     store.nextImage = vi.fn().mockResolvedValue(undefined);
     await render();

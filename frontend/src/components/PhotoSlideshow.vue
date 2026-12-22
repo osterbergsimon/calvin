@@ -130,17 +130,18 @@
             <p>Loading photos…</p>
           </div>
         </div>
-        <!-- Always in the page, so filling it is announced. -->
-        <div role="status">
-          <span v-if="imagesStore.paused && currentImage" class="photo-paused">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="mdiPause" fill="currentColor" />
-            </svg>
-            Paused
-          </span>
-        </div>
       </div>
     </DashboardPanel>
+    <!-- Outside the panel: a dimmed panel fades and washes all it holds.
+         Always in the page, so filling it is announced. -->
+    <div role="status">
+      <span v-if="imagesStore.paused && currentImage" class="photo-paused">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="mdiPause" fill="currentColor" />
+        </svg>
+        Paused
+      </span>
+    </div>
   </div>
 </template>
 
@@ -609,8 +610,8 @@ watch(sourceKey, async () => {
   z-index: var(--z-raised);
 }
 
-/* At least 8.5:1 over any photo. The transparent border is the chip's edge in
-   forced colours. */
+/* At least 12:1 over any photo, in a dimmed region too: the chip is outside the
+   panel. The transparent border is its edge in forced colours. */
 .photo-paused {
   position: absolute;
   left: var(--gap-3);
@@ -622,7 +623,7 @@ watch(sourceKey, async () => {
   padding: var(--gap-1) var(--gap-3);
   border: 1px solid transparent;
   border-radius: var(--radius-round);
-  background: color-mix(in srgb, var(--scrim-solid) 70%, transparent);
+  background: color-mix(in srgb, var(--scrim-solid) 80%, transparent);
   color: var(--on-scrim);
   font-size: var(--text-body);
   font-weight: var(--weight-strong);
