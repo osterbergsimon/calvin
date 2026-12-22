@@ -438,25 +438,22 @@ async def update_calendar_source(source_id: str, source: CalendarSource):
                 plugin.start()
         else:
             # Plugin exists, just update it
-            await existing_plugin.configure(config)
+            await plugin_manager.apply_config(source_id, config)
+            # A reinstall may have put a new object in its place meanwhile.
+            existing_plugin = plugin_manager.get_plugin(source_id) or existing_plugin
             if not existing_plugin.enabled:
                 existing_plugin.enable()
             # Start the plugin if it's not running
             if not existing_plugin.is_running():
-                await existing_plugin.initialize()
-                existing_plugin.start()
+                if not await plugin_manager.start_plugin(source_id):
+                    raise internal_error(
+                        "plugin_start_failed",
+                        "The calendar was saved but could not start. Check the server logs.",
+                    )
     else:
         # Plugin is being disabled - stop and remove instance
         if existing_plugin and isinstance(existing_plugin, CalendarPlugin):
-            try:
-                # Stop the plugin first
-                if existing_plugin.is_running():
-                    existing_plugin.stop()
-                    await existing_plugin.cleanup()
-                # Then unregister it
-                await plugin_manager.unregister(source_id)
-            except Exception:
-                logger.exception("Error cleaning up disabled plugin {}", source_id)
+            await plugin_manager.remove_plugin(source_id)
 
     return source
 

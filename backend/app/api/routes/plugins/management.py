@@ -1,5 +1,6 @@
 """Plugin management endpoints - CRUD operations, installation, and actions."""
 
+import asyncio
 import json
 import shutil
 import sys
@@ -26,7 +27,8 @@ from app.plugins.isolated_check import run_isolated_plugin_check
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager
 from app.plugins.registry.enable_policy import SEALED_REASON
-from app.plugins.registry.loader import load_plugin_instances, load_plugin_types_for_single
+from app.plugins.registry.loader import load_plugin_types_for_single
+from app.plugins.reinstall import one_plugin_change_at_a_time
 from app.plugins.utils.instance_manager import apply_plugin_config_update
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
@@ -41,7 +43,12 @@ from app.services import plugin_catalog
 from app.services.config_service import config_service
 from app.services.csp import get_sealed_mode
 from app.services.event_system import event_system
-from app.services.plugin_installer import plugin_installer, read_origin, run_installer_op
+from app.services.plugin_installer import (
+    REPLACED_DIR,
+    plugin_installer,
+    read_origin,
+    run_installer_op,
+)
 from app.services.theme_installer import theme_installer
 from app.services.validation import validate_plugin_id
 from app.utils.errors import internal_error
@@ -75,13 +82,17 @@ async def _rollback_install(plugin_id: str) -> None:
         plugin_loader.load_installed_plugins()
 
 
-async def _finish_install(plugin_id: str, was_off: bool) -> None:
-    """The install passed its checks: drop the replaced copy."""
-    await run_installer_op(plugin_installer.finish_install, plugin_id)
-    if was_off:
-        # Its sources were kept while it could not load; start them again.
-        await load_plugin_types_for_single(plugin_id)
-        await load_plugin_instances()
+async def _finish_install(plugin_id: str) -> None:
+    """The install passed its checks: drop the replaced copy, which makes it final.
+
+    Raises only while the old copy is still there to go back to.
+    """
+    try:
+        await run_installer_op(plugin_installer.finish_install, plugin_id)
+    except Exception:
+        if (plugin_installer.plugins_dir / REPLACED_DIR / plugin_id).exists():
+            raise
+        logger.exception("Plugin {} is installed, but tidying up after it failed", plugin_id)
 
 
 async def _check_plugin_in_child(plugin_id: str) -> None:
@@ -484,6 +495,7 @@ async def inspect_plugin(file: UploadFile = File(...)):
 
 
 @router.post("/plugins/install", response_model=PluginInstallResponse)
+@one_plugin_change_at_a_time
 async def install_plugin(
     file: UploadFile = File(...),
     plugin_id: str | None = None,
@@ -569,7 +581,7 @@ async def install_plugin(
 
             # Register the plugin type now so it appears without a restart.
             await load_plugin_types_for_single(installed_id)
-            await _finish_install(installed_id, was_off=False)
+            await _finish_install(installed_id)
             return {
                 "success": True,
                 "message": f"Plugin {manifest['id']} installed successfully",
@@ -618,6 +630,7 @@ async def get_installed_plugin(plugin_id: str):
 
 
 @router.delete("/plugins/installed/{plugin_id}", response_model=PluginDeleteResponse)
+@one_plugin_change_at_a_time
 async def uninstall_plugin(plugin_id: str):
     """
     Uninstall a plugin or theme.
@@ -671,25 +684,9 @@ async def uninstall_plugin(plugin_id: str):
 
             # Stop and delete all instances of this plugin type
             db_instances = await PluginDB.objects.filter(type_id=plugin_id).all()
+            # Together: a plugin that hangs costs one timeout, not one per instance.
+            await asyncio.gather(*(plugin_manager.remove_plugin(row.id) for row in db_instances))
             for db_instance in db_instances:
-                plugin = plugin_manager.get_plugin(db_instance.id)
-                if plugin:
-                    if plugin.is_running():
-                        try:
-                            plugin.stop()
-                            from app.plugins.protocols import BackendPlugin
-                            from app.services.backend_scheduler import backend_plugin_scheduler
-
-                            if isinstance(plugin, BackendPlugin):
-                                await backend_plugin_scheduler.unregister_plugin_tasks(
-                                    db_instance.id
-                                )
-                            await plugin.cleanup()
-                        except Exception as e:
-                            logger.warning(
-                                f"Error stopping instance {db_instance.id} during uninstall: {e}"
-                            )
-                    await plugin_manager.unregister(db_instance.id)
                 await db_instance.delete()
                 logger.info(f"Removed plugin instance {db_instance.id} from database")
 
@@ -1394,13 +1391,16 @@ async def get_plugin_data(
         # the retry per instance — concurrent dashboard polls must not run
         # initialize() in parallel — and re-check inside the lock because the
         # poll we waited behind may already have brought the instance up.
+        started = True
         async with plugin_manager.get_lifecycle_lock(plugin_id):
-            if not plugin_instance.is_running():
+            if (
+                plugin_manager.get_plugin(plugin_id) is plugin_instance
+                and not plugin_instance.is_running()
+            ):
                 if plugin_instance.stopped_by_request:
                     raise HTTPException(status_code=409, detail="Plugin instance is stopped")
                 try:
-                    await plugin_instance.initialize()
-                    plugin_instance.start()
+                    started = await plugin_manager.bring_up(plugin_instance)
                 except Exception as e:
                     raise internal_error(
                         "plugin_start_failed",
@@ -1408,12 +1408,20 @@ async def get_plugin_data(
                         status_code=503,
                         error=e,
                     ) from e
+        if plugin_manager.get_plugin(plugin_id) is not plugin_instance:
+            # A reinstall replaced the instance while this request waited.
+            return await get_plugin_data(plugin_id, start_date, end_date)
+        if not started:
+            raise HTTPException(status_code=409, detail="Plugin instance is stopped")
 
     try:
         data = await plugin_instance.fetch(start_date=start_date, end_date=end_date)
         if data is not None:
             return data
     except Exception as e:
+        if plugin_manager.get_plugin(plugin_id) is not plugin_instance:
+            # A reinstall closed the old instance under this request: ask the new one.
+            return await get_plugin_data(plugin_id, start_date, end_date)
         raise internal_error(
             "plugin_data_fetch_failed",
             "Could not fetch data from the plugin. Check the server logs for details.",

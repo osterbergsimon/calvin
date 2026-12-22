@@ -9,8 +9,10 @@ no module-level hooks.
 
 import importlib
 import importlib.util
+import os
 import pkgutil
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -99,6 +101,36 @@ def import_plugin_module(plugin_id: str, plugin_path: Path, module_name: str) ->
                 sys.path.remove(plugin_dir_str)
             except ValueError:
                 pass
+
+
+def _modules_under(directory: Path) -> dict[str, ModuleType]:
+    """The imported modules whose file, or package directory, is in ``directory``."""
+    prefix = str(directory) + os.sep
+    found: dict[str, ModuleType] = {}
+    for name, module in list(sys.modules.items()):
+        spec = getattr(module, "__dict__", {}).get("__spec__")
+        locations = [getattr(spec, "origin", None)]
+        try:
+            # A namespace package has no file of its own, only these.
+            locations += list(getattr(spec, "submodule_search_locations", None) or [])
+        except Exception:  # noqa: BLE001 - some other library's odd module
+            pass
+        if any(isinstance(loc, str) and loc.startswith(prefix) for loc in locations):
+            found[name] = module
+    return found
+
+
+@dataclass
+class DetachedPlugin:
+    """An installed plugin taken out of the loader, with all that puts it back."""
+
+    plugin_id: str
+    types: dict[str, type[BasePlugin]]
+    type_order: list[str]
+    modules: dict[str, ModuleType]
+    loaded: bool
+    load_error: str | None
+    needs_calvin: Any
 
 
 class PluginLoader:
@@ -326,14 +358,63 @@ class PluginLoader:
                 )
 
     def unload_installed_plugin(self, plugin_id: str) -> None:
-        """Remove an installed plugin's classes and module (on uninstall)."""
+        """Remove an installed plugin's classes and modules (on uninstall)."""
+        self.detach_installed_plugin(plugin_id)
+
+    def detach_installed_plugin(self, plugin_id: str) -> DetachedPlugin:
+        """Take an installed plugin out, so its files are imported afresh.
+
+        Its helper modules go too: they sit in ``sys.modules`` under their own
+        names, where the next version's ``import helper`` would find the old one.
+        Live instances keep their classes and are not touched.
+        """
         module_name = f"installed_plugin_{plugin_id}"
-        for type_id in self._module_types.pop(module_name, set()):
-            self._types.pop(type_id, None)
+        type_order = list(self._types)
+        type_ids = self._module_types.pop(module_name, set())
+        try:
+            modules = _modules_under(plugin_installer.get_plugin_path(plugin_id))
+        except ValueError:
+            modules = {}
+        if module_name in sys.modules:
+            modules[module_name] = sys.modules[module_name]
+        for name in modules:
+            sys.modules.pop(name, None)
+        importlib.invalidate_caches()
+
+        detached = DetachedPlugin(
+            plugin_id=plugin_id,
+            types={t: self._types.pop(t) for t in type_order if t in type_ids},
+            type_order=type_order,
+            modules=modules,
+            loaded=module_name in self._loaded_modules,
+            load_error=self._load_errors.pop(plugin_id, None),
+            needs_calvin=self._needs_calvin.pop(plugin_id, None),
+        )
         self._loaded_modules.discard(module_name)
-        self._load_errors.pop(plugin_id, None)
-        self._needs_calvin.pop(plugin_id, None)
-        sys.modules.pop(module_name, None)
+        return detached
+
+    def reattach_installed_plugin(self, detached: DetachedPlugin) -> None:
+        """Put a detached plugin back, over whatever was loaded in its place."""
+        plugin_id = detached.plugin_id
+        module_name = f"installed_plugin_{plugin_id}"
+        self.detach_installed_plugin(plugin_id)
+        sys.modules.update(detached.modules)
+        self._types.update(detached.types)
+        self.restore_type_order(detached.type_order)
+        if detached.types:
+            self._module_types[module_name] = set(detached.types)
+        if detached.loaded:
+            self._loaded_modules.add(module_name)
+        if detached.load_error is not None:
+            self._load_errors[plugin_id] = detached.load_error
+        if detached.needs_calvin is not None:
+            self._needs_calvin[plugin_id] = detached.needs_calvin
+
+    def restore_type_order(self, type_order: list[str]) -> None:
+        """List the types in an earlier order; types it does not name come last."""
+        ordered = [t for t in type_order if t in self._types]
+        ordered += [t for t in self._types if t not in type_order]
+        self._types = {t: self._types[t] for t in ordered}
 
     def get_needs_calvin(self, plugin_id: str) -> Any:
         """The unmet requirement that keeps an installed plugin off, if any."""
