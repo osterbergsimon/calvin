@@ -30,7 +30,7 @@ None of these stops the build. Without an answer, the lane builds the recommenda
 Four problems follow:
 
 1. **"2,000 photos" can stop early with no explanation.** 2 GB over 2,000 photos is about 1 MB each; over 500 it is
-   about 4 MB each. Photos are stored at up to 2560 px on the long side (`backend/app/services/guest_image.py:26`),
+   about 4 MB each. Photos are stored at up to 2560 px on the long side (`backend/app/services/guest_image.py:24`),
    and a detailed one can pass 1 MB (an estimate, not measured).
 2. **The owner can't see that a link is full**, nor which limit stopped it.
 3. **The guest gets one error line per photo.** The page sends photos one at a time and keeps going after a refusal
