@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import api from "@/services/api";
 import { actionForUrl, authErrorCode, retryAfterSeconds, useAuthStore } from "@/stores/auth";
@@ -111,6 +111,83 @@ describe("auth store", () => {
 
     expect(auth.status).toBe("setup");
     expect(auth.configured).toBe(false);
+  });
+
+  describe("the browser's stored API answers", () => {
+    let names;
+
+    beforeEach(() => {
+      names = new Set(["calvin-api-v2-b1", "calvin-api-old", "calvin-shell-v2-b1", "other-app"]);
+      vi.stubGlobal("caches", {
+        keys: async () => [...names],
+        delete: async name => names.delete(name),
+      });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    const cleared = () =>
+      vi.waitFor(() => expect([...names]).toEqual(["calvin-shell-v2-b1", "other-app"]));
+    const signedIn = () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: true });
+      return auth;
+    };
+
+    it("are cleared by signing out, before logout resolves", async () => {
+      const auth = signedIn();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect([...names]).toEqual(["calvin-shell-v2-b1", "other-app"]);
+    });
+
+    it("are cleared when the sign-out request fails", async () => {
+      const auth = signedIn();
+      api.post.mockRejectedValueOnce(new Error("network"));
+      await auth.logout();
+      await cleared();
+    });
+
+    it("are cleared by the idle sign-out", async () => {
+      const auth = signedIn();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.signOutIdle();
+      await cleared();
+    });
+
+    it("are cleared when the server ended the session", async () => {
+      signedIn().noteSessionEnded();
+      await cleared();
+    });
+
+    it("are cleared when a status read says the session is gone", async () => {
+      const auth = signedIn();
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+      await auth.fetchStatus();
+      await cleared();
+    });
+
+    it("stay for a browser that never signed in, and while signed in", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      auth.applyStatus({ configured: true, authenticated: true });
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.size).toBe(4);
+    });
+
+    it("don't stop a sign-out when the browser refuses or has no cache storage", async () => {
+      const auth = signedIn();
+      vi.stubGlobal("caches", { keys: () => Promise.reject(new Error("denied")) });
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect(auth.authenticated).toBe(false);
+
+      auth.applyStatus({ configured: true, authenticated: true });
+      vi.stubGlobal("caches", undefined);
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect(auth.authenticated).toBe(false);
+    });
   });
 
   it("clears local state even when logout fails on the network", async () => {

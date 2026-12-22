@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/services/api";
+import { clearApiCache } from "@/utils/apiCache";
 import { logError } from "@/utils/logger";
 import { getKioskId, isKioskDisplay } from "@/utils/kioskId";
 import { useNotificationsStore } from "./notifications";
@@ -156,6 +157,17 @@ export const useAuthStore = defineStore("auth", () => {
   // The rail message for a cookie the browser did not keep: one at a time.
   let cookieLossId = null;
 
+  // However the session ends, the answers stored during it go too. Every path sets
+  // `authenticated`, so a new one is covered without calling this itself.
+  let cacheCleared = Promise.resolve();
+  watch(
+    authenticated,
+    (now, before) => {
+      if (before && !now) cacheCleared = clearApiCache();
+    },
+    { flush: "sync" }
+  );
+
   const checking = computed(() => status.value === "checking");
 
   function dismissCookieLoss() {
@@ -306,6 +318,7 @@ export const useAuthStore = defineStore("auth", () => {
       authenticated.value = false;
       status.value = configured.value ? "locked" : "setup";
     }
+    await cacheCleared;
   }
 
   /** No touch for the idle limit: sign out and remember why. */
