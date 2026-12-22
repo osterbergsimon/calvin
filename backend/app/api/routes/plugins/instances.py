@@ -233,7 +233,7 @@ async def start_plugin_instance(instance_id: str):
         return {
             "success": True,
             "message": f"Plugin {instance_id} started successfully",
-            "running": plugin.is_running(),
+            "running": True,
         }
     else:
         raise internal_error(
@@ -352,23 +352,10 @@ async def delete_plugin_instance(instance_id: str):
             status_code=404, detail=f"Plugin instance {instance_id} not found in database"
         )
 
-    plugin = plugin_manager.get_plugin(instance_id)
-    if plugin:
-        if plugin.is_running():
-            try:
-                plugin.stop()
-                from app.plugins.protocols import BackendPlugin
-                from app.services.backend_scheduler import backend_plugin_scheduler
-
-                if isinstance(plugin, BackendPlugin):
-                    await backend_plugin_scheduler.unregister_plugin_tasks(instance_id)
-                await plugin.cleanup()
-            except Exception as e:
-                logger.warning(f"Error stopping plugin {instance_id} during delete: {e}")
-        await plugin_manager.unregister(instance_id)
-
     type_id = db_plugin.type_id
+    # The row first: a reinstall brings back an instance whose row is still there.
     await _delete_instance(db_plugin)
+    await plugin_manager.remove_plugin(instance_id)
 
     try:
         await event_system.emit_event(
@@ -536,14 +523,8 @@ async def update_plugin_instance(instance_id: str, instance_data: dict[str, Any]
                 await plugin.configure(db_plugin.config or {})
                 plugin.enabled = db_plugin.enabled
                 await plugin_manager.register(plugin)
-                await plugin.initialize()
-                plugin.start()
-                # Register scheduled tasks for backend plugins
-                from app.plugins.protocols import BackendPlugin
-                from app.services.backend_scheduler import backend_plugin_scheduler
-
-                if isinstance(plugin, BackendPlugin):
-                    await backend_plugin_scheduler.register_plugin_tasks(plugin)
+                if not await plugin_manager.start_plugin(instance_id):
+                    raise RuntimeError("the instance did not start")
 
                 # Emit plugin_instance_created event
                 try:
@@ -578,37 +559,17 @@ async def update_plugin_instance(instance_id: str, instance_data: dict[str, Any]
                 # Start the plugin if it's not running
                 # Skip initialize/start if plugin was just created (already done above)
                 if not plugin.is_running() and not was_new_instance:
-                    try:
-                        await plugin.initialize()
-                        plugin.start()
-                        # Register scheduled tasks for backend plugins
-                        from app.plugins.protocols import BackendPlugin
-                        from app.services.backend_scheduler import backend_plugin_scheduler
-
-                        if isinstance(plugin, BackendPlugin):
-                            await backend_plugin_scheduler.register_plugin_tasks(plugin)
-                    except Exception:
-                        logger.exception("Error starting plugin {}", instance_id)
+                    await plugin_manager.start_plugin(instance_id)
             else:
                 plugin.disable()
                 # Stop the plugin if it's running
                 if plugin.is_running():
-                    try:
-                        plugin.stop()
-                        # Unregister scheduled tasks for backend plugins
-                        from app.plugins.protocols import BackendPlugin
-                        from app.services.backend_scheduler import backend_plugin_scheduler
-
-                        if isinstance(plugin, BackendPlugin):
-                            await backend_plugin_scheduler.unregister_plugin_tasks(instance_id)
-                        await plugin.cleanup()
-                    except Exception:
-                        logger.opt(exception=True).warning("Error stopping plugin {}", instance_id)
+                    await plugin_manager.settle(instance_id)
 
         # Update config if provided
         if updated_config is not None:
             try:
-                await plugin.configure(updated_config)
+                await plugin_manager.apply_config(instance_id, updated_config)
             except Exception:
                 logger.opt(exception=True).warning("Error updating plugin {} config", instance_id)
 
