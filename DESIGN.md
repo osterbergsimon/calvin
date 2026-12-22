@@ -155,8 +155,8 @@ the bar's one pass, `fitSideBar`). Nobody may take a scrolled list for a whole o
 - it rests on whole rows, and "+N more" stands under it: the month count's words and look (`--font-data`,
   `--text-dense`, `--ink-2`). N counts rows (cells) not wholly in view below. Overflow is measured without that
   line, so it never costs a row that would have fitted; its place is kept at the end of the list;
-- the lower edge takes `.calvin-plugin-scroll-shade--block` at `--gap-2`, no taller than the gap the list ends in,
-  so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge;
+- the lower edge takes `.calvin-plugin-scroll-shade--block` no taller than the gap the list ends in (`--gap-2`
+  at most), so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge;
 - it is a named tab stop ("Clock bar tiles, 3 more below") with the focus ring around it. Up and Down move it a
   row while it has focus (`data-scroll-keys`, read by `KeyboardHandler`); mapped keys keep their action anywhere else.
 
@@ -458,7 +458,7 @@ fill the region.
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
 | `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
 | `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps), Marquee at 1.15, scale 0.9, light and dark |
-| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&scale=1.15&wall=1` (`&state=scrolled\|focus`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused; everything fits (no sign) without `wall=1` |
+| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1` (`&state=scrolled\|focus`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused; everything fits (no sign) without `wall=1` |
 | `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |

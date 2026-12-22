@@ -17,8 +17,8 @@
 // The real clock bars over fixed data, one bar per page (calvin-p2g5, n12y):
 // ?section=clock-bar&bar=left|right|between|top|bottom&tiles=4&time=32&date=18
 // &scale=1.15&font=marquee&theme=light|dark
-// &wall=1 is the 800x480 wall panel's height, where the four tiles do not fit a side
-// bar; &state=scrolled|focus shows its list scrolled to the end, or focused.
+// &wall=1 is the 800x480 wall panel's height, where tiles=6 do not all fit a
+// side bar; &state=scrolled|focus shows its list scrolled to the end, or focused.
 import { onMounted, ref } from "vue";
 import ClockBarHorizontal from "../components/ClockBarHorizontal.vue";
 import ClockBarVertical from "../components/ClockBarVertical.vue";
@@ -61,6 +61,9 @@ const TILES = [
     id: "energy",
     items: [row("Elpris just nu", "148,2 öre/kWh"), row("Solceller idag", "12,4 kWh")],
   },
+  // More than a side bar holds on the wall panel (tiles=6).
+  { id: "climate", items: [row("Ute", "-4", "°"), row("Inne", "21", "°")] },
+  { id: "waste", items: [row("Sophämtning", "tors 24 dec")] },
 ].slice(0, count);
 
 const respond = config => ({ data: { items: [] }, status: 200, headers: {}, config });

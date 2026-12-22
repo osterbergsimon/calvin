@@ -77,10 +77,10 @@ clock-bar-left /ui-gallery.html?section=clock-bar&bar=left
 clock-bar-right /ui-gallery.html?section=clock-bar&bar=right
 clock-bar-between /ui-gallery.html?section=clock-bar&bar=between
 clock-bar-left-big /ui-gallery.html?section=clock-bar&bar=left&time=36&date=14&scale=1.15&font=marquee
-# The same four tiles at the 480px wall height, where they do not all fit: at rest, scrolled to the end, focused.
-clock-bar-left-wall /ui-gallery.html?section=clock-bar&bar=left&scale=1.15&wall=1
-clock-bar-left-wall-scrolled /ui-gallery.html?section=clock-bar&bar=left&scale=1.15&wall=1&state=scrolled
-clock-bar-left-wall-focus /ui-gallery.html?section=clock-bar&bar=left&scale=1.15&wall=1&state=focus
+# Six tiles at the 480px wall height, where they do not all fit: at rest, scrolled to the end, focused.
+clock-bar-left-wall /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1
+clock-bar-left-wall-scrolled /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&state=scrolled
+clock-bar-left-wall-focus /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&state=focus
 clock-bar-top /ui-gallery.html?section=clock-bar&bar=top
 clock-bar-top-big /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18
 clock-bar-bottom /ui-gallery.html?section=clock-bar&bar=bottom

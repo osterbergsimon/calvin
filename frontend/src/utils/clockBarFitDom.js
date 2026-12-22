@@ -243,6 +243,7 @@ function fitSideBar(root) {
   for (const { view } of lists) {
     view.removeAttribute("data-fit-overflow");
     view.style.maxHeight = "";
+    view.style.removeProperty("--shade");
   }
 
   // Where each row lies in the list, whatever it is scrolled to.
@@ -270,13 +271,21 @@ function fitSideBar(root) {
 
   for (const list of lists.filter(({ over }) => over)) {
     const edge = px(getComputedStyle(list.view).paddingBottom);
-    list.fit = computeFitBoundary(boundsOf(list), list.view.clientHeight - edge);
-    list.end = Math.min(list.fit.fits + edge, list.view.clientHeight);
+    const bounds = boundsOf(list);
+    list.fit = computeFitBoundary(bounds, list.view.clientHeight - edge);
+    // Never into the next row, which may stand closer than the edge is deep.
+    const next = bounds[list.fit.fitCount]?.start ?? Infinity;
+    list.end = Math.min(list.fit.fits + edge, next, list.view.clientHeight);
+    list.edge = Math.max(list.end - list.fit.fits, 0);
   }
 
   const tiles = new Map();
-  for (const { view, top, fit, end } of lists) {
-    if (fit) view.style.maxHeight = `${end}px`;
+  for (const { view, top, fit, end, edge } of lists) {
+    if (fit) {
+      view.style.maxHeight = `${end}px`;
+      // The shade covers the gap below the last whole row, not the row.
+      view.style.setProperty("--shade", `${edge}px`);
+    }
     if (view.scrollTop !== top) view.scrollTop = top;
     sideBarRows(view).forEach((row, index) => {
       const { fitTile: id } = row.closest("[data-fit-tile]").dataset;
