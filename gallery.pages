@@ -58,3 +58,6 @@ theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall
 # The same picker with the states that broke on the wall: a long name, a made-here theme (Change), an installed one, one that needs an update, a status-colour warning (calvin-qecq).
 theme-picker-many /ui-gallery.html?section=theme-picker&themes=many
 theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wall
+# Narrow short screens, framed at their own size (calvin-rxr3).
+theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
+theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500

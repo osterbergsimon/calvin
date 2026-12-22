@@ -168,7 +168,8 @@ onMounted(() => {
 <style scoped>
 .theme-picker__panel {
   min-width: 17.5rem;
-  max-width: calc(100vw - 2 * var(--gap-4));
+  /* The popover caps itself at the screen; 100% is what is left inside its border. */
+  max-width: 100%;
   padding: var(--gap-3);
 }
 /* The wall's popover is short: one theme must still show whole. */
@@ -178,14 +179,16 @@ onMounted(() => {
 /* On a short screen (the 800x480 wall, a phone on its side) a theme is one
    compact row: a small preview, the name, and (for an installed or custom
    theme) its own actions at the row's end. A row measures 55px (preview 5.5rem
-   x 2.2rem, padding and border; the actions are 44px targets inside it), so at
-   800x480 two to three whole themes show at every scroll position and the rest
-   scroll. One column, whatever the names: a long name shortens with an
-   ellipsis (its full text stays in the radio's accessible name), while a
-   warning or error wraps inside its own tile. */
+   x 2.2rem, padding and border; the actions are 44px targets inside it), and a
+   row with a warning or error is taller, so at 800x480 usually two to three
+   whole themes show, one where rows with a warning meet, and the rest scroll.
+   One column, whatever the names: a name wraps to two lines and only then
+   shortens with an ellipsis (its full text stays in the radio's accessible
+   name), while a warning or error wraps inside its own tile. */
 @media (max-height: 520px) {
   .theme-picker__panel {
-    width: min(34rem, calc(100vw - 2 * var(--gap-4)));
+    width: 34rem;
+    container: theme-picker / inline-size;
   }
   .theme-picker__panel :deep(.theme-selection-grid) {
     grid-template-columns: minmax(0, 1fr);
@@ -210,7 +213,7 @@ onMounted(() => {
     transform: none;
   }
   .theme-picker__panel :deep(.theme-selection-preview) {
-    position: static;
+    position: relative;
     flex: none;
     width: 5.5rem;
     aspect-ratio: 5 / 2;
@@ -221,11 +224,11 @@ onMounted(() => {
   .theme-picker__panel :deep(.mini-actions) {
     display: none;
   }
-  /* The selected mark sits at the row's end, not over the small preview. */
+  /* The selected mark sits on the preview's corner: the name has the row's width. */
   .theme-picker__panel :deep(.theme-selected-badge) {
-    top: 50%;
-    right: var(--gap-3);
-    transform: translateY(-50%);
+    top: auto;
+    right: 0;
+    bottom: 0;
     width: var(--gap-4);
     height: var(--gap-4);
     font-size: var(--text-caption);
@@ -236,15 +239,19 @@ onMounted(() => {
     align-items: center;
     flex: 1 1 0;
     min-width: 0;
-    padding-right: 2.25rem;
+    padding-right: 0;
     text-align: left;
   }
   .theme-picker__panel :deep(.theme-selection-info strong) {
     min-width: 0;
     margin-bottom: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
   }
   .theme-picker__panel :deep(.theme-badge-small) {
     margin-left: var(--gap-2);
@@ -254,8 +261,11 @@ onMounted(() => {
     grid-column: 1 / -1;
     min-width: 0;
     overflow-wrap: anywhere;
+    /* Tight under a two-line name, so the row beside it still shows whole. */
+    margin-top: 0;
+    line-height: 1.2;
   }
-  /* The actions stay on the row, one line; the name gives way, not they. */
+  /* With room, the actions stay on the row, one line. */
   .theme-picker__panel :deep(.theme-card-actions) {
     flex: none;
     flex-wrap: nowrap;
@@ -265,6 +275,29 @@ onMounted(() => {
   .theme-picker__panel :deep(.theme-card-actions > *) {
     flex: none;
     white-space: nowrap;
+  }
+  /* About 560px of screen and below, the actions would leave the name a few
+     letters: they go under the theme, and the preview narrows. */
+  @container theme-picker (width < 32rem) {
+    /* Actions sit nearer their own theme than the next one. */
+    .theme-picker__panel :deep(.theme-selection-grid) {
+      gap: var(--gap-4);
+    }
+    .theme-picker__panel :deep(.theme-selection-cell) {
+      flex-direction: column;
+      gap: var(--gap-1);
+    }
+    .theme-picker__panel :deep(.theme-selection-item) {
+      flex: none;
+    }
+    .theme-picker__panel :deep(.theme-selection-preview) {
+      width: 3.5rem;
+    }
+    .theme-picker__panel :deep(.theme-card-actions) {
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      column-gap: var(--gap-3);
+    }
   }
 }
 .theme-picker__panel :deep(.theme-selection-grid) {

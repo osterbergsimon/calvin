@@ -1,16 +1,19 @@
-<!-- Dev-only: /ui-gallery.html?section=theme-picker[&size=wall]. The real
+<!-- Dev-only: /ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500]. The real
      settings top bar over a Look row holding the real ThemePicker, open (calvin-qecq).
      The picker lists the built-in sample themes from a fixed answer, no backend.
      `size=wall` frames the page at the 800x480 wall panel, as its own viewport,
-     so the short-screen layout applies as it does on the device. -->
+     so the short-screen layout applies as it does on the device. `480x320` and
+     `390x500` frame narrow short screens the same way. -->
 <template>
   <!-- For --wait-for: the picker is open (in the frame, for the wall). -->
   <span v-if="ready" class="theme-picker-gallery__ready" data-gallery-ready />
   <iframe
-    v-if="wall"
-    class="theme-picker-gallery__wall"
-    title="The 800x480 wall panel"
-    :src="wallSrc"
+    v-if="frame"
+    class="theme-picker-gallery__frame"
+    :title="`A ${frame.width}x${frame.height} screen`"
+    :width="frame.width"
+    :height="frame.height"
+    :src="frameSrc"
   />
   <div v-else class="theme-picker-gallery" data-test="theme-picker-gallery">
     <SettingsTopBar category-label="Screens" section-label="Look" save-state="saved" />
@@ -31,10 +34,16 @@ import { KIOSK_ROOT_CLASS } from "../styles/breakpoints";
 import { setupOskGalleryStage, waitFor } from "./oskGalleryStage.js";
 
 const params = new URLSearchParams(window.location.search);
-const wall = params.get("size") === "wall" && window.self === window.top;
-const wallSrc = (() => {
+const FRAMES = {
+  wall: { width: 800, height: 480 },
+  "480x320": { width: 480, height: 320 },
+  "390x500": { width: 390, height: 500 },
+};
+const size = params.get("size");
+const frame = window.self === window.top ? FRAMES[size] : undefined;
+const frameSrc = (() => {
   const next = new URLSearchParams(params);
-  next.set("size", "wall-inner");
+  next.set("size", size === "wall" ? "wall-inner" : "framed");
   return `?${next}`;
 })();
 
@@ -55,7 +64,10 @@ const MANY = [
     made_here: true,
     validation_warnings: ["Status colours close"],
   },
+  { id: "summer-copy", name: "Grandmother's summer house copy", made_here: true },
   { id: "installed", name: "Nordic Dusk", installed: true },
+  { id: "installed-light", name: "Nordic Dusk light", installed: true },
+  { id: "installed-contrast", name: "Nordic Dusk high contrast", installed: true },
   { id: "old", name: "Retro terminal with a very long name that runs on", selectable: false },
 ].map(theme => ({ ...SHIPPED[1], type: "theme", selectable: true, is_builtin: false, ...theme }));
 const many = params.get("themes") === "many";
@@ -75,7 +87,7 @@ if (params.get("size") === "wall-inner") document.documentElement.classList.add(
 const row = ref(null);
 const ready = ref(false);
 onMounted(async () => {
-  if (wall) return;
+  if (frame) return;
   await nextTick();
   const trigger = await waitFor(() => row.value?.querySelector("button"), "picker trigger");
   trigger.focus();
@@ -125,10 +137,8 @@ window.addEventListener("message", event => {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
-.theme-picker-gallery__wall {
+.theme-picker-gallery__frame {
   display: block;
-  width: 800px;
-  height: 480px;
   border: 1px solid var(--line);
 }
 </style>

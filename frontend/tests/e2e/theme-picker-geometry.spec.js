@@ -9,6 +9,23 @@ import { test, expect } from "@playwright/test";
 import { installApiMock } from "./phone/fixtures/api-mock.js";
 import { gotoSettings, KIOSK, KIOSK_ID } from "./phone/fixtures/navigation.js";
 
+// calvin-rxr3: a theme, its copy and its siblings differ only at the name's end.
+const UNBROKEN = "Supercalifragilisticexpialidocioustheme".padEnd(42, "x");
+const NAMED = [
+  { name: "Grandmother's summer house", made_here: true },
+  { name: "Grandmother's summer house copy", made_here: true },
+  {
+    name: "Family evening colours by Anna",
+    made_here: true,
+    validation_warnings: ["Status colours close"],
+  },
+  { name: "Nordic Dusk" },
+  { name: "Nordic Dusk light" },
+  { name: "Nordic Dusk high contrast", validation_warnings: ["Status colours close"] },
+  { name: "Retro terminal that needs an update", selectable: false },
+  { name: UNBROKEN },
+].map((t, i) => ({ id: `named-${i}`, type: "theme", theme_api: 3, selectable: true, ...t }));
+
 const json = (route, body) =>
   route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
@@ -57,6 +74,9 @@ async function openPicker(page, kiosk = null, themes = THEMES) {
   await gotoSettings(page, "Screens", { kiosk });
   await page.locator('[data-test="screen-default-card"]').click();
   await expect(page.locator('[data-test="default-screen-page"]')).toBeVisible();
+  // The phone layout opens one section of the screen at a time.
+  if ((await page.locator(".category-rail").count()) === 0)
+    await page.getByRole("link", { name: "Look" }).click();
   const trigger = page.locator(".theme-picker__trigger");
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();
@@ -168,8 +188,7 @@ test.describe("Theme picker geometry", () => {
     expect(geo.cols, "one column").toBe(1);
     expect(geo.panel.r, "panel inside the screen").toBeLessThanOrEqual(vw);
     expect(geo.scrollWidth, "no sideways overflow").toBeLessThanOrEqual(geo.clientWidth);
-    const long = geo.cells[0];
-    expect(long.nameClipped, "the long name shortens with an ellipsis").toBe(true);
+    expect(geo.cells[0].nameClipped, "the long name wraps, uncut").toBe(false);
     for (const [i, c] of geo.cells.entries()) {
       expect(c.textsInside, `theme ${i}: name, tag and messages end inside the tile`).toBe(true);
       expect(c.actionsInside, `theme ${i}: actions inside the row`).toBe(true);
@@ -208,11 +227,75 @@ test.describe("Theme picker geometry", () => {
       return out;
     });
     const lo = Math.min(...counts);
-    const share2 = counts.filter(c => c >= 2).length / counts.length;
-    expect(share2, `2+ whole themes at most positions (min ${lo})`).toBeGreaterThan(0.9);
-    // Tab order: a theme's radio, then its own actions, then the next theme.
+    expect(lo, "2+ whole themes at every position for this list").toBeGreaterThanOrEqual(2);
+    // Only the selected radio is a tab stop, so Tab from it walks the actions
+    // of the rows after it (Calvin, selected here, has none of its own).
     await page.locator('.theme-selection-item[role="radio"][tabindex="0"]').focus();
+    for (const name of [
+      "Make a copy of Nordic Dusk to change",
+      "Save Nordic Dusk as a file",
+      "Make a copy of Old retro terminal that needs an update to change",
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName(name);
+    }
   });
+
+  // calvin-rxr3: the name is what tells two themes apart, so it shows in full.
+  for (const { width, height, scale = 1, below } of [
+    { width: 800, height: 480 },
+    { width: 800, height: 480, scale: 1.15 },
+    { width: 640, height: 360 },
+    { width: 568, height: 320, below: true },
+    { width: 480, height: 320, below: true },
+    { width: 427, height: 267, below: true },
+    { width: 390, height: 500, below: true },
+    { width: 360, height: 300, below: true },
+    { width: 320, height: 256, below: true },
+    { width: 320, height: 256, scale: 1.15, below: true },
+  ]) {
+    test(`${width}x${height} text ${scale}: every name shows in full, no sideways scroll`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openPicker(page, width === 800 ? KIOSK_ID : null, NAMED);
+      await page.evaluate(
+        v => document.documentElement.style.setProperty("--theme-text-scale", v),
+        String(scale)
+      );
+      const geo = await page.locator(".popover__panel").evaluate(panel => ({
+        overflow: panel.scrollWidth - panel.clientWidth,
+        rows: [...panel.querySelectorAll(".theme-selection-cell")].map(cell => {
+          const name = cell.querySelector("strong");
+          const tile = cell.querySelector(".theme-selection-item").getBoundingClientRect();
+          const action = cell.querySelector(".theme-card-actions");
+          const box = action?.getBoundingClientRect();
+          return {
+            name: name.textContent.trim(),
+            cut:
+              name.scrollWidth > name.clientWidth + 0.5 ||
+              name.scrollHeight > name.clientHeight + 1,
+            clamp: getComputedStyle(name).webkitLineClamp,
+            nameWidth: name.getBoundingClientRect().width,
+            height: cell.getBoundingClientRect().height,
+            actionsBelow: box ? box.top >= tile.bottom - 0.5 : null,
+          };
+        }),
+      }));
+      expect(geo.overflow, "no sideways scroll").toBe(0);
+      expect(geo.rows).toHaveLength(NAMED.length + 1);
+      for (const row of geo.rows) {
+        if (row.name === UNBROKEN)
+          expect(row.clamp, "a cut unbroken word ends in an ellipsis").toBe("2");
+        else expect(row.cut, `"${row.name}" in ${Math.round(row.nameWidth)}px`).toBe(false);
+        expect(row.height, `"${row.name}" row height`).toBeLessThan(200);
+        if (row.actionsBelow !== null)
+          expect(row.actionsBelow, `"${row.name}" actions under the tile`).toBe(!!below);
+      }
+      const done = page.locator('.settings-topbar [data-action="done"]');
+      if (width === 800) await expect(done).toBeInViewport();
+    });
+  }
 
   test("667x375: still one column with actions on the row", async ({ page }) => {
     await page.setViewportSize({ width: 667, height: 375 });
