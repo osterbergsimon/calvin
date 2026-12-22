@@ -168,11 +168,10 @@ const CELLS = [
 </script>
 
 <style scoped>
-/* The count's keyboard focus, forced for a still shot: the same ring the button
-   draws on :focus-visible. */
-.is-count-focus :deep(.month-more-count) {
+/* The count's keyboard focus, forced for a still shot: the ring a wall cell's
+   count draws round its text on :focus-visible. */
+.is-count-focus :deep(.more-text) {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
   border-radius: var(--radius-control);
 }
 

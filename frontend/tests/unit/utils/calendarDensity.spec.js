@@ -4,6 +4,7 @@ import {
   DEFAULT_EVENT_ROW_HEIGHT,
   MIN_ROW_EMS,
   planMonthRows,
+  settleMonthRows,
   visibleTimedRows,
 } from "@/utils/calendarDensity";
 
@@ -157,5 +158,69 @@ describe("planMonthRows: a month's height, week by week (calvin-0wme)", () => {
     // 5 * 26 + 4 * 20 = 210.
     const weeks = [week(1), week(1), week(0), week(1), week(1)];
     expect(plan(215, weeks)).toEqual({ maxLanes: Infinity, basis: null });
+  });
+});
+
+describe("settleMonthRows (CLV-597)", () => {
+  // A page whose sizes follow from the fit on it. `layout(fit)` gives them.
+  const page = layout => {
+    const shown = [];
+    return {
+      shown,
+      show: async fit => {
+        shown.push(fit);
+        return true;
+      },
+      read: () => layout(shown.at(-1)),
+    };
+  };
+  const plan = (chrome, minRow = 14) => ({ row: 24, minRow, weeks: [{ head: 18, chrome }] });
+
+  it("cuts a day by its list under the plan, never by the list before it", async () => {
+    // The list is 2px in the uncut month and 15px once the weeks are planned.
+    const m = page(fit => ({
+      plan: plan(28),
+      lists: [{ height: fit.plan ? 15 : 2, countLine: 0 }],
+    }));
+    const seen = await settleMonthRows(m);
+    expect(seen.lists[0].height).toBe(15);
+    expect(m.shown.map(fit => fit.lists?.[0].height)).not.toContain(2);
+    expect(m.shown.at(-1).lists[0].height).toBe(15);
+  });
+
+  it("starts from the uncut month every time", async () => {
+    const m = page(() => ({ plan: plan(28), lists: [{ height: 15, countLine: 0 }] }));
+    await settleMonthRows(m);
+    expect(m.shown[0]).toEqual({ plan: null, lists: null });
+  });
+
+  it("ends when a count changes the plan that shows it", async () => {
+    // Cutting shows a count under the number, which makes the header taller;
+    // a taller header leads to a plan that would not show the count.
+    const m = page(fit => ({
+      plan: plan(fit.lists ? 43 : 28),
+      lists: [{ height: fit.lists ? 5 : 20, countLine: fit.lists ? 15 : 0 }],
+    }));
+    await settleMonthRows(m);
+    expect(m.shown.length).toBeLessThan(8);
+    expect(m.shown.at(-1).plan.weeks[0].chrome).toBe(43);
+    expect(m.shown.at(-1).lists).toEqual([{ height: 5, countLine: 15 }]);
+  });
+
+  it("keeps a title's line once seen, though folding takes the title away", async () => {
+    const m = page(fit => ({
+      plan: plan(28, fit.lists ? 0 : 14),
+      lists: [{ height: 5, countLine: 0 }],
+    }));
+    await settleMonthRows(m);
+    expect(m.shown.at(-1).plan.minRow).toBe(14);
+  });
+
+  it("stops on a page that never holds still, and gives up for a newer fit", async () => {
+    let height = 0;
+    const m = page(() => ({ plan: plan(28), lists: [{ height: (height += 1), countLine: 0 }] }));
+    await settleMonthRows({ ...m, passes: 5 });
+    expect(m.shown).toHaveLength(5);
+    expect(await settleMonthRows({ show: async () => false, read: m.read })).toBeNull();
   });
 });

@@ -152,3 +152,55 @@ export function planMonthRows({ height, weeks, lane, gap, pad, listGap, row, lin
   }
   return { maxLanes: cap(n), basis };
 }
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// What the plan is made from, never less than an earlier look in the same fit
+// saw: a header with a count under its number needs its line whether or not the
+// plan it leads to still shows that count, and a title's line is known only
+// while a title is drawn. It can only grow, so the fit cannot go round.
+function growPlan(plan, seen) {
+  if (!plan) return seen;
+  return {
+    ...seen,
+    row: Math.max(plan.row, seen.row),
+    minRow: Math.max(plan.minRow, seen.minRow),
+    weeks: seen.weeks.map((week, i) => ({
+      head: Math.max(week.head, plan.weeks[i]?.head ?? 0),
+      chrome: Math.max(week.chrome, plan.weeks[i]?.chrome ?? 0),
+    })),
+  };
+}
+
+/**
+ * Fit the month's rows to what is on the page (CLV-597). It always starts from
+ * the month with nothing cut, plans the weeks first, and cuts a day's rows only
+ * by its list as that plan draws it, so the answer follows from the sizes alone:
+ * not from the rows shown before, nor from when a browser reports a resize.
+ *
+ * @param {object} m
+ * @param {(fit: {plan: object|null, lists: object[]|null}) => Promise<boolean>} m.show
+ *   put a fit on the page (`lists` null: no day's rows are cut); false when a
+ *   newer fit has taken over
+ * @param {() => {plan: object, lists: object[]}|null} m.read measure the page as
+ *   it is now; null when the month is not drawn
+ * @param {number} [m.passes] the most looks to take. A fit settles in three to
+ *   seven; the limit only makes sure it ends.
+ * @returns {Promise<object|null>} what the page measures once it is fitted, or
+ *   null when the fit was given up
+ */
+export async function settleMonthRows({ show, read, passes = 12 }) {
+  let fit = { plan: null, lists: null };
+  let seen = null;
+  for (let pass = 0; pass < passes; pass++) {
+    if (!(await show(fit))) return null;
+    seen = read();
+    if (!seen) return null;
+    const plan = growPlan(fit.plan, seen.plan);
+    const next = same(plan, fit.plan) ? { plan, lists: seen.lists } : { plan, lists: null };
+    if (same(next, fit)) return seen;
+    // The last look has no pass left to show what it would change.
+    if (pass < passes - 1) fit = next;
+  }
+  return seen;
+}

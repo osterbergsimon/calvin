@@ -209,7 +209,9 @@ a clock bar gets no weights: it is a statusbar layout.
   (`visibleTimedRows`), never the smallest list's, so a short cell folds only its own events. What is not
   drawn, ribbon or row, counts in its days' "+N more" (`MonthMoreCount`), which lists it in the day's sheet.
   No timed row is drawn under its title's 1.2 line, which holds the descenders. Today's 1px edge comes out of
-  its padding, so its header and list are the size of its neighbours'.
+  its padding, so its header and list are the size of its neighbours'. The fit (`settleMonthRows`) starts from the
+  month with nothing cut, plans the weeks, then cuts each day by its list as that plan draws it, all before the
+  browser paints: the same sizes and events give the same rows whatever was shown before.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -287,8 +289,10 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   `<button>` (calvin-5f30) named "N more events on 26 December" ("5 more events, 4 all day, on 21 October"), opening that day's list (`DayEventsSheet`). Its
   hit area is 24×24px at least, from an `::after`, so the line, and the month's density, stay as they were: beside the number it is centred on the 12px line (6px past it above and
   below, `z-index: var(--z-raised)` over the first row's top edge); where the count has its own line under the number (header
-  under 3rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The shared 2px
-  `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
+  under 3rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The one
+  exception is a tight week with no timed row (a six-week month on the wall): it is about 22.6px tall and clips the area to its
+  own height, because the next week's ribbons start right under it. The shared 2px
+  `--focus-ring` shows on `:focus-visible`, in a cell under 100px around the text at offset 0, clear of a two-digit date; `data-native-activation` keeps Enter and Space as the browser's click
   (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
@@ -738,5 +742,10 @@ specs mock every API route.
   rows give way before the last ribbon line does, in the current week last. The least row is again its 1.2
   line, not its em, so no descender is cut. Rule: a cell's shortage is its own; never size the month by its
   smallest cell.
+- 2026-12-22 — CLV-597 design review: the month's rows no longer depend on when the browser reports a resize. A day
+  was cut by its list from before the plan that made room for it, so WebKit could paint, and at a high pixel ratio
+  keep, a month with every timed event in "+N more". Rule: a resize only says "look again"; the sizes are read from
+  the page the plan is on, and nothing half-fitted is painted. A holiday whose events are all in its "+N more" keeps
+  its name to one line, as one with a drawn row does. In a wall cell the count's focus ring sits on its text.
 - 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
   page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.

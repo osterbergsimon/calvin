@@ -111,6 +111,15 @@ const label = computed(() => {
     overflow: hidden;
     white-space: normal;
   }
+  /* The ring goes round the text, at no offset: the button starts right after a
+     two-digit date, and a ring outside it crossed the last digit (CLV-597). */
+  .month-more-count:focus-visible {
+    outline: none;
+  }
+  .month-more-count:focus-visible .more-text {
+    outline: 2px solid var(--focus-ring);
+    border-radius: var(--radius-control);
+  }
 }
 
 /* A phone cell keeps the count and drops the word; so does a two-digit count in

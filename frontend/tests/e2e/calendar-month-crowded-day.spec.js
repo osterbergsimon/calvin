@@ -452,3 +452,119 @@ test.describe("800x480 wall, a folded ribbon's +N more", () => {
     }
   });
 });
+
+/*
+ * The month's rows are the same whatever order fonts, layout and the
+ * ResizeObserver come in (CLV-597 design review M1). WebKit, the kiosk's engine,
+ * painted the month with every timed event folded, and at a high pixel ratio it
+ * stayed that way until a resize.
+ */
+// Notes each month a frame paints, as "rows/counts": a task posted from
+// requestAnimationFrame runs right after that frame's rendering.
+const recordPaintedMonths = () => {
+  window.__months = [];
+  const channel = new MessageChannel();
+  const next = () => requestAnimationFrame(() => channel.port2.postMessage(null));
+  channel.port1.onmessage = () => {
+    const rows = document.querySelectorAll(".calendar-weeks .timed-event").length;
+    const counts = document.querySelectorAll(".calendar-weeks .month-more-count").length;
+    const paint = `${rows}/${counts}`;
+    if (paint !== "0/0" && window.__months.at(-1) !== paint) window.__months.push(paint);
+    next();
+  };
+  next();
+};
+const monthNow = page =>
+  page.evaluate(
+    () =>
+      `${document.querySelectorAll(".calendar-weeks .timed-event").length}/` +
+      `${document.querySelectorAll(".calendar-weeks .month-more-count").length}`
+  );
+
+for (const deviceScaleFactor of [1, 2, 4]) {
+  test(`WebKit at pixel ratio ${deviceScaleFactor}: every load of a month draws the same rows, and keeps them`, async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName !== "webkit", "the kiosk's engine");
+    test.setTimeout(90_000);
+    const LOADS = 3;
+    for (const [name, events, now] of [
+      ["family", FAMILY, "2026-10-14T09:00:00Z"],
+      ["six-week", SIX_WEEK_BINS, "2026-08-12T09:00:00Z"],
+    ]) {
+      const loads = await Promise.all(
+        Array.from({ length: LOADS }, async () => {
+          const context = await browser.newContext({
+            viewport: KIOSK,
+            timezoneId: "UTC",
+            hasTouch: true,
+            deviceScaleFactor,
+          });
+          const page = await context.newPage();
+          const errors = [];
+          page.on("pageerror", error => errors.push(error.message));
+          page.on("console", message => {
+            if (/ResizeObserver loop/.test(message.text())) errors.push(message.text());
+          });
+          await page.addInitScript(recordPaintedMonths);
+          await openMonth(page, events, new Date(now));
+          await expect.poll(() => monthNow(page)).not.toBe("0/0");
+          await page.evaluate(() => document.fonts.ready.then(() => true));
+          await page.waitForTimeout(500);
+          const early = await monthNow(page);
+          await page.waitForTimeout(2500);
+          const late = await monthNow(page);
+          // The 15-minute refresh: the same events, as new objects.
+          await page.evaluate(() => {
+            const app = document.querySelector("#app").__vue_app__;
+            const store = app.config.globalProperties.$pinia._s.get("calendar");
+            for (const key of Object.keys(store.eventsBySourceKey)) {
+              store.eventsBySourceKey[key] = store.eventsBySourceKey[key].map(e => ({ ...e }));
+            }
+            store.events = store.events.map(e => ({ ...e }));
+          });
+          await page.waitForTimeout(500);
+          const refreshed = await monthNow(page);
+          const folded = (await page.evaluate(() => window.__months)).filter(m => /^0/.test(m));
+          await context.close();
+          return { early, late, refreshed, folded, errors };
+        })
+      );
+      const [{ early }] = loads;
+      expect(Number(early.split("/")[0]), `${name}: timed rows drawn`).toBeGreaterThan(0);
+      expect(loads, name).toEqual(
+        Array(LOADS).fill({ early, late: early, refreshed: early, folded: [], errors: [] })
+      );
+    }
+  });
+}
+
+test.describe("800x480 wall, a count's focus ring", () => {
+  test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
+
+  test("the ring stays off a two-digit date (CLV-597)", async ({ page }) => {
+    await openMonth(page, TWO_TODAY, new Date("2026-10-15T09:00:00Z"));
+    await settledMonth(page);
+    const more = page.locator(".calendar-day.today .month-more-count");
+    await page.locator(".calendar-day.today .timed-event").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(more).toBeFocused();
+    const { ring, number, drawn } = await more.evaluate(el => {
+      // The ring is on the button or, in a wall cell, on its text.
+      const on = [el, el.querySelector(".more-text")].find(
+        node => getComputedStyle(node).outlineStyle === "solid"
+      );
+      if (!on) return { drawn: false };
+      const style = getComputedStyle(on);
+      const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return {
+        drawn: true,
+        ring: on.getBoundingClientRect().left - reach,
+        number: el.parentElement.querySelector(".day-number").getBoundingClientRect().right,
+      };
+    });
+    expect(drawn).toBe(true);
+    expect(ring).toBeGreaterThanOrEqual(number);
+  });
+});
