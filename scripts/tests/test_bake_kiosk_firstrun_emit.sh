@@ -46,10 +46,10 @@ out2="$(emit_firstrun)"
 echo "$out2" | grep -qF "WIFI_SSID=''" || { echo "FAIL: empty wifi not baked"; exit 1; }
 
 # --- the server key's fingerprint is baked into the installer, nothing secret ---
-KEY_FP="0123-4567-89ab-cdef-0123-4567-89ab-cdef"
-parse_args --backend-url http://h:8000 --boot-dir /tmp --key-fingerprint "$KEY_FP"
+FP_BAKED="0123-4567-89ab-cdef-0123-4567-89ab-cdef"
+parse_args --backend-url http://h:8000 --boot-dir /tmp --key-fingerprint "$FP_BAKED"
 out3="$(emit_firstrun)"
-echo "$out3" | grep -qxF "KEY_FINGERPRINT='$KEY_FP'" || { echo "FAIL: key fingerprint not baked into the installer"; exit 1; }
+echo "$out3" | grep -qxF "KEY_FINGERPRINT='$FP_BAKED'" || { echo "FAIL: key fingerprint not baked into the installer"; exit 1; }
 # Without one the placeholder stays, so the installer does not insist on a fingerprint.
 parse_args --backend-url http://h:8000 --boot-dir /tmp
 out4="$(emit_firstrun)"
