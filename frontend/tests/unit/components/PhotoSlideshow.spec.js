@@ -1007,4 +1007,13 @@ describe("PhotoSlideshow", () => {
       }
     });
   });
+
+  // jsdom cannot paint, so this pins the rule: the photo's z-index must not
+  // climb over the region header or the fullscreen buttons.
+  it("keeps the photo's stacking inside its own box, under the controls", () => {
+    const rule = styleRules("components/PhotoSlideshow.vue").find(
+      r => r.selector === ".slideshow-content"
+    );
+    expect(rule.declarations).toContainEqual({ prop: "isolation", value: "isolate" });
+  });
 });

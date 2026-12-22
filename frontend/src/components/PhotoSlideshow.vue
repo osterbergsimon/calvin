@@ -644,6 +644,7 @@ watch(sourceKey, async () => {
 }
 
 .slideshow-content {
+  isolation: isolate; /* the raised photo stays under the header and buttons */
   flex: 1;
   display: flex;
   align-items: center;
