@@ -72,3 +72,13 @@ auth-lock-setup-touch /ui-gallery.html?section=auth&state=lock-setup&touch=1
 # Web pages & apps rows: on a page, on two, in the clock bar, on no page, a long page name, five pages; and a just-saved row.
 services-tab /ui-gallery.html?section=services-tab
 services-tab-saved /ui-gallery.html?section=services-tab&state=saved
+# The theme picker open under the settings top bar (Done stays clear), at the page's size and framed as the 800x480 wall (calvin-qecq).
+theme-picker /ui-gallery.html?section=theme-picker
+theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall
+# The same picker with the states that broke on the wall: a long name, a made-here theme (Change), an installed one, one that needs an update, a status-colour warning (calvin-qecq).
+theme-picker-many /ui-gallery.html?section=theme-picker&themes=many
+theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wall
+# Narrow short screens, framed at their own size (calvin-rxr3).
+theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
+theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500
+theme-picker-many-320x256 /ui-gallery.html?section=theme-picker&themes=many&size=320x256
