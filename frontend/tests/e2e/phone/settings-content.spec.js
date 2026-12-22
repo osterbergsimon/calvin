@@ -223,6 +223,36 @@ test.describe("phone: Content", () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  // calvin-zhd0: the edit form must not wait for, or be emptied by, the
+  // calendar list it asks for while it opens.
+  test("shows a calendar's saved values while the calendar list is still loading", async ({
+    page,
+    consoleErrors,
+  }) => {
+    await openContent(page, "content-calendars");
+    const familyRow = page.locator('.content-settings [data-source-id="src-family"]');
+    await expect(familyRow).toBeVisible();
+
+    let release;
+    const released = new Promise(resolve => (release = resolve));
+    await page.route("**/api/calendar/sources", async route => {
+      await released;
+      await route.fallback();
+    });
+    const asked = page.waitForRequest("**/api/calendar/sources");
+    const answered = page.waitForResponse("**/api/calendar/sources");
+    await familyRow.getByRole("button", { name: "Edit" }).click();
+    await asked;
+
+    const name = page.locator(".dialog .text-field__input").first();
+    await expect(name).toHaveValue("Family");
+    await name.fill("Family & friends");
+    release();
+    await answered;
+    await expect(name).toHaveValue("Family & friends");
+    expect(consoleErrors).toEqual([]);
+  });
+
   test("adds a photo source and opens the device upload picker", async ({
     page,
     consoleErrors,

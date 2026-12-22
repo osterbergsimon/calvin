@@ -123,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePlugins } from "@/composables";
 import { useConfigStore } from "@/stores/config";
@@ -195,6 +195,8 @@ const router = useRouter();
 const route = useRoute();
 
 // Local state
+// Installed opens on All: the filters are plain kinds, and All shows the whole
+// add-on list. A kind chosen while the page loads stays chosen.
 const activePluginTab = ref("all");
 const uploading = ref(false);
 const uploadError = ref("");
@@ -202,6 +204,15 @@ const uploadSuccess = ref("");
 
 // The Installed list also shows what the server did not load, with the reason.
 const installedCards = computed(() => [...plugins.value, ...(unloadedPlugins?.value || [])]);
+
+// A kind whose last add-on is gone has no tab, so go back to All. An empty or
+// loading list says nothing about the kinds yet, so it never changes the choice.
+watch([installedCards, loadingPlugins], ([cards, loading]) => {
+  if (loading || cards.length === 0 || activePluginTab.value === "all") return;
+  if (!cards.some(plugin => pluginKindKey(plugin) === activePluginTab.value)) {
+    activePluginTab.value = "all";
+  }
+});
 
 // Computed
 const hasInstalledThemes = computed(() => {
@@ -648,10 +659,6 @@ const handleUpload = async event => {
 onMounted(async () => {
   await loadPlugins();
   await imagesStore.fetchImages();
-
-  // Installed opens on All: the filters are plain kinds, and All shows the
-  // whole add-on list.
-  activePluginTab.value = "all";
 
   // Prefill the GitHub install field with the configured repo when empty.
   if (!githubRepoUrl.value && configStore.pluginRepositoryUrl) {
