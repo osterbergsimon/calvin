@@ -185,13 +185,22 @@ test.describe("side clock bar with four wide tiles", () => {
     const last = page.locator(".status__cell").last();
     await expect(last).not.toBeInViewport({ ratio: 1 });
     const box = await page.locator(".clock-bar-vertical .plugin-statusbar-items").boundingBox();
+    // Real touch events: CDP's synthesizeScrollGesture moves nothing in CI's
+    // headless Chromium, not even a plain scrolling div.
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.synthesizeScrollGesture", {
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
-      yDistance: -600,
-      gestureSourceType: "touch",
-    });
+    const touch = (type, y) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: box.x + box.width / 2, y }],
+      });
+    let y = box.y + box.height - 8;
+    await touch("touchStart", y);
+    while (y > box.y + 8) {
+      y -= 12;
+      await touch("touchMove", y);
+      await page.waitForTimeout(16);
+    }
+    await touch("touchEnd");
     await expect(last).toBeInViewport({ ratio: 1 });
   });
 });
