@@ -52,3 +52,9 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# CLV-621 mock-ups for the owner to choose from; shoot with --widths 800,1280.
+yh02-ink-ring /ui-gallery.html?section=mock-today&option=ring
+yh02-filled-number /ui-gallery.html?section=mock-today&option=number
+b9vq-a-button /ui-gallery.html?section=mock-pause&option=a
+b9vq-b-chip /ui-gallery.html?section=mock-pause&option=b
+ut6x-ink60 /ui-gallery.html?section=mock-borders

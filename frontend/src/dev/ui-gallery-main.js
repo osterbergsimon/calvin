@@ -18,6 +18,9 @@ import SelectPillRowsGallery from "./SelectPillRowsGallery.vue";
 import MonthBusyGallery from "./MonthBusyGallery.vue";
 import DayEventsGallery from "./DayEventsGallery.vue";
 import MonthAllDayGallery from "./MonthAllDayGallery.vue";
+import TodayMarkMock from "./mocks/TodayMarkMock.vue";
+import PhotoPauseMock from "./mocks/PhotoPauseMock.vue";
+import BorderContrastMock from "./mocks/BorderContrastMock.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -41,6 +44,9 @@ const sections = {
   "osk-popover": OskPopoverGallery,
   "select-pill": SelectPillRowsGallery,
   "theme-editor": ThemeEditorGallery,
+  "mock-today": TodayMarkMock,
+  "mock-pause": PhotoPauseMock,
+  "mock-borders": BorderContrastMock,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;
 
