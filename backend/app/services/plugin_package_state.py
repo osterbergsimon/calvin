@@ -23,11 +23,14 @@ _LEADING_NAME = re.compile(r"\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
 
 @dataclass(frozen=True)
 class TargetPackage:
-    """One package in the target. ``files`` is None when its list can't be trusted."""
+    """One package in the target."""
 
     version: str
     requires: tuple[str, ...] = ()
-    files: frozenset[str] | None = frozenset()
+    # What its file lists name, relative to the target.
+    files: frozenset[str] = frozenset()
+    # False when uv would delete more than ``files`` with it.
+    removable: bool = True
 
 
 @dataclass
@@ -60,21 +63,38 @@ def _allows(req: Requirement, version: str) -> bool:
 
 def _read(path: Path) -> str:
     try:
-        return path.read_bytes().decode("utf-8", errors="replace")
+        # Without a byte order mark, as uv reads it.
+        return path.read_bytes().decode("utf-8-sig", errors="replace")
     except OSError:
         return ""
 
 
-def _files(info: Path) -> frozenset[str] | None:
-    """The files uv would delete with this package, relative to the target."""
+def _files(info: Path) -> tuple[frozenset[str], bool]:
+    """The entries of a package's file list, and whether uv would delete only those."""
+    paths: set[str] = set()
+    only_those = True
     try:
-        entries = [row[0] for row in csv.reader(_read(info / "RECORD").splitlines()) if row]
+        for row in csv.reader(_read(info / "RECORD").splitlines()):
+            if row:
+                paths.add(os.path.normcase(os.path.normpath(row[0])))
     except csv.Error:
-        return None
-    paths = frozenset(os.path.normcase(os.path.normpath(entry)) for entry in entries)
-    if any(os.path.isabs(p) or p.split(os.sep)[0] == os.pardir for p in paths):
-        return None
-    return paths
+        only_those = False
+    for path in paths:
+        if os.path.isabs(path) or path.split(os.sep)[0] == os.pardir:
+            only_those = False
+        # uv deletes a directory with everything in it, whoever's it is.
+        elif os.path.isdir(info.parent / path):
+            only_those = False
+    return frozenset(paths), only_those
+
+
+def _old_style_names(target: Path) -> set[str]:
+    """Packages with an ``.egg-info`` or ``.egg-link``: uv deletes what that names too."""
+    return {
+        canonicalize_name(path.stem.partition("-")[0])
+        for pattern in ("*.egg-info", "*.egg-link")
+        for path in target.glob(pattern)
+    }
 
 
 def read_target(target: Path) -> dict[str, TargetPackage]:
@@ -84,6 +104,7 @@ def read_target(target: Path) -> dict[str, TargetPackage]:
     as in uv. A wheel can add a second such directory, with no or odd contents.
     """
     packages: dict[str, TargetPackage] = {}
+    old_style = _old_style_names(target)
     for info in sorted(target.glob("*.dist-info")):
         raw_name, _, version = info.name.removesuffix(".dist-info").partition("-")
         if not raw_name or not version:
@@ -91,14 +112,16 @@ def read_target(target: Path) -> dict[str, TargetPackage]:
         name = canonicalize_name(raw_name)
         headers = message_from_string(_read(info / "METADATA"))
         requires = tuple(str(line) for line in headers.get_all("Requires-Dist") or [])
-        files = _files(info)
+        files, removable = _files(info)
+        removable = removable and name not in old_style
         twin = packages.get(name)
         if twin is not None:
             # Two directories, one name: uv removes both, and either may be the real one.
             version = twin.version
             requires = twin.requires + requires
-            files = None if files is None or twin.files is None else files | twin.files
-        packages[name] = TargetPackage(version, requires, files)
+            files |= twin.files
+            removable = removable and twin.removable
+        packages[name] = TargetPackage(version, requires, files, removable)
     return packages
 
 

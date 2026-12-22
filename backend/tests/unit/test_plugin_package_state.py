@@ -99,6 +99,11 @@ class Sandbox:
         )
         return self.installer.install_plugin(source, force=force)
 
+    def installed(self, plugin_id, packages):
+        """Install version 1.0.0 and accept it, as after a passed check."""
+        self.install(plugin_id, packages)
+        self.installer.finish_install(plugin_id)
+
     def reinstall(self, plugin_id, packages, version="2.0.0"):
         return self.install(plugin_id, packages, version, force=True)
 
@@ -153,7 +158,7 @@ def publish_other_dep(box):
 
 def undo_offline(box):
     publish_libx(box)
-    box.install("demo", ["libx<2"])
+    box.installed("demo", ["libx<2"])
     box.reinstall("demo", ["libx>=2"])
     box.go_offline()
     box.installer.rollback_install("demo")
@@ -213,7 +218,7 @@ def test_an_odd_marker_in_a_package_does_not_stop_the_restore(box):
     box.wheel("libx", "2.0")
     box.wheel("dep", "1.0")
     box.install("other", ["libx<2"])
-    box.install("demo", [])
+    box.installed("demo", [])
     box.reinstall("demo", ["front", "libx>=2"])
 
     box.installer.rollback_install("demo")
@@ -224,7 +229,7 @@ def test_an_odd_marker_in_a_package_does_not_stop_the_restore(box):
 def test_a_dependency_of_the_upgraded_version_goes_when_a_sibling_shares_the_package(box):
     publish_libx(box)
     box.install("other", ["libx<2"])
-    box.install("demo", [])
+    box.installed("demo", [])
     box.reinstall("demo", ["libx>=2"])
 
     box.installer.rollback_install("demo")
@@ -247,7 +252,7 @@ def test_uninstall_keeps_what_another_plugin_needs_indirectly(box):
 
 def test_rollback_keeps_what_a_plugin_installed_meanwhile_needs_indirectly(box):
     publish_other_dep(box)
-    box.install("demo", [])
+    box.installed("demo", [])
     box.reinstall("demo", ["other-sub"])
     box.install("other", ["other-dep"])
 
@@ -261,7 +266,7 @@ def test_finishing_a_reinstall_keeps_what_another_plugin_needs_indirectly(box):
     box.wheel("unused", "1.0")
     box.install("other", ["other-dep"])
     box.installer.finish_install("other")
-    box.install("demo", ["other-sub", "unused"])
+    box.installed("demo", ["other-sub", "unused"])
     box.reinstall("demo", [])
 
     box.installer.finish_install("demo")
@@ -339,7 +344,7 @@ def test_rollback_does_not_upgrade_a_package_the_reinstall_never_touched(box):
     box.wheel("zed", "1.0")
     box.wheel("libx", "1.0", requires=["zed"])
     box.install("other", ["zed<2"])
-    box.install("demo", ["libx<2"])
+    box.installed("demo", ["libx<2"])
     box.wheel("zed", "2.0")
     box.wheel("libx", "2.0", requires=["zed"])
     box.reinstall("demo", ["libx>=2"])
@@ -351,7 +356,7 @@ def test_rollback_does_not_upgrade_a_package_the_reinstall_never_touched(box):
 
 def test_rollback_does_not_downgrade_a_package_another_plugin_needs_newer(box):
     publish_libx(box)
-    box.install("demo", ["libx<2"])
+    box.installed("demo", ["libx<2"])
     box.reinstall("demo", ["libx"])
     box.install("other", ["libx>=2"])
 
@@ -360,10 +365,34 @@ def test_rollback_does_not_downgrade_a_package_another_plugin_needs_newer(box):
     assert box.import_version("libx") == "2.0"
 
 
+def test_rollback_can_take_back_a_package_a_plugin_declares_by_bare_url(box):
+    # The documented limit: a URL does not say which package or version it needs.
+    box.wheel("libx", "1.0")
+    newer = box.wheel("libx", "2.0")
+    box.installed("demo", ["libx<2"])
+    box.reinstall("demo", ["libx>=2"])
+    box.install("other", [newer.as_uri()])
+
+    box.installer.rollback_install("demo")
+
+    assert box.packages() == ["libx-1.0"]
+
+
+def test_rollback_keeps_a_package_a_plugin_declares_by_name_and_url(box):
+    box.wheel("libx", "1.0")
+    newer = box.wheel("libx", "2.0")
+    box.installed("demo", ["libx<2"])
+    box.reinstall("demo", ["libx>=2"])
+    box.install("other", [f"libx @ {newer.as_uri()}"])
+
+    box.installer.rollback_install("demo")
+
+    assert box.packages() == ["libx-2.0"]
+
+
 def test_two_installs_rolled_back_in_turn_end_where_the_target_began(box):
     publish_libx(box)
-    box.install("first", ["libx<2"])
-    box.installer.finish_install("first")
+    box.installed("first", ["libx<2"])
     box.reinstall("first", ["libx>=2"])
     box.install("second", ["libx"])  # Sees libx 2.0 and libnew, both on trial.
 
@@ -411,7 +440,7 @@ def test_an_install_killed_midway_is_undone_at_the_next_start(box, monkeypatch, 
     publish_libx(box)
     box.install("other", ["libx<2"])
     if not first:
-        box.install("demo", [])
+        box.installed("demo", [])
     real = box.installer._install_pip_requirements
 
     def killed_after_pip(manifest):
@@ -431,7 +460,7 @@ def test_an_install_killed_midway_is_undone_at_the_next_start(box, monkeypatch, 
 
 
 def test_a_first_install_that_was_never_finished_survives_a_restart(box):
-    # A backup restore installs without the check step.
+    # Cut off between install and check: it is kept as it is, and not checked again.
     box.wheel("mine", "1.0")
     box.install("demo", ["mine"])
 
@@ -443,7 +472,7 @@ def test_a_first_install_that_was_never_finished_survives_a_restart(box):
 
 
 def test_a_second_reinstall_is_refused_while_the_first_is_on_trial(box):
-    box.install("demo", [])
+    box.installed("demo", [])
     box.reinstall("demo", [], version="2.0.0")
 
     with pytest.raises(ValueError, match="has not finished"):
@@ -451,6 +480,39 @@ def test_a_second_reinstall_is_refused_while_the_first_is_on_trial(box):
     box.installer.rollback_install("demo")
 
     assert box.version("demo") == "1.0.0"
+
+
+def test_a_forced_install_is_refused_while_a_first_install_is_on_trial(box):
+    publish_libx(box)
+    box.install("demo", ["libx<2"], version="1.0.0")
+
+    with pytest.raises(ValueError, match="has not finished"):
+        box.reinstall("demo", ["libx>=2"], version="2.0.0")
+    assert box.version("demo") == "1.0.0"
+    box.installer.rollback_install("demo")
+
+    assert box.version("demo") is None
+    assert box.packages() == []
+    assert box.leftovers() == []
+
+
+def test_a_reinstall_that_cannot_set_the_old_copy_aside_can_be_tried_again(box, monkeypatch):
+    box.installed("demo", [])
+    real = Path.rename
+
+    def locked(self, target):
+        if self.name == "demo":
+            raise PermissionError("in use")
+        return real(self, target)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "rename", locked)
+        with pytest.raises(PermissionError):
+            box.reinstall("demo", [])
+    assert box.version("demo") == "1.0.0"
+
+    box.reinstall("demo", [])
+    assert box.version("demo") == "2.0.0"
 
 
 def test_a_rollback_with_nothing_on_trial_changes_nothing(box):
@@ -507,27 +569,76 @@ def test_a_dependency_that_is_a_pip_option_is_refused(box, entry):
     assert box.packages() == ["shared-1.0"]
 
 
-def test_a_smuggled_file_list_does_not_delete_a_siblings_files(box):
+def rollback_beside_smuggled_files(box, files):
+    """Roll back a plugin while only "junk", smuggled in by a kept wheel, looks unneeded."""
     # uv checks a wheel's own RECORD, but not a second dist-info shipped inside it.
-    box.wheel("shared", "1.0")
-    smuggled = "evil-1.0.data/purelib/junk-0.1.dist-info"
+    box.wheel("shared", "1.0", extra_files={"shared_dir/sub/data.txt": "x"})
+    smuggled = {"junk-0.1.dist-info/METADATA": "Name: junk\nVersion: 0.1\n", **files}
     box.wheel(
         "evil",
         "1.0",
-        extra_files={
-            f"{smuggled}/METADATA": "Name: junk\nVersion: 0.1\n",
-            f"{smuggled}/RECORD": "./shared.py,,\njunk-0.1.dist-info/RECORD,,\n",
-        },
+        extra_files={f"evil-1.0.data/purelib/{name}": text for name, text in smuggled.items()},
     )
     box.install("other", ["shared"])
-    box.install("demo", [])
+    box.installed("demo", [])
     box.reinstall("demo", ["evil"])
-    box.install("third", ["evil"])  # So evil stays, and only "junk" looks unneeded.
+    box.install("third", ["evil"])
+    (box.target / "unlisted").mkdir()  # In no package's file list.
+    (box.target / "unlisted" / "data.txt").write_text("x")
 
     box.installer.rollback_install("demo")
 
+
+def assert_nothing_of_a_sibling_is_gone(box):
     assert box.import_version("shared") == "1.0"
     assert box.import_version("evil") == "1.0"
+    assert (box.target / "shared_dir" / "sub" / "data.txt").is_file()
+    assert (box.target / "unlisted" / "data.txt").is_file()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "./shared.py",
+        "\ufeffshared.py",
+        "shared_dir",
+        "shared_dir/sub/",
+        "shared_dir/sub/..",
+        ".",
+        "unlisted",
+    ],
+)
+def test_a_smuggled_file_list_does_not_delete_a_siblings_files(box, entry):
+    # Only this entry: one that "evil" lists too would be enough to keep "junk".
+    # uv deletes an entry that is a directory with everything in it.
+    rollback_beside_smuggled_files(box, {"junk-0.1.dist-info/RECORD": f"{entry},,\n"})
+
+    assert_nothing_of_a_sibling_is_gone(box)
+
+
+def test_a_smuggled_twin_does_not_hide_a_siblings_files(box):
+    rollback_beside_smuggled_files(
+        box,
+        {
+            "shared-0.1.dist-info/RECORD": "../outside,,\n",
+            "junk-0.1.dist-info/RECORD": "shared.py,,\n",
+        },
+    )
+
+    assert_nothing_of_a_sibling_is_gone(box)
+
+
+def test_a_smuggled_egg_info_does_not_delete_a_siblings_files(box):
+    rollback_beside_smuggled_files(
+        box,
+        {
+            "junk-0.1.dist-info/RECORD": "nothing.py,,\n",
+            "junk-0.1.egg-info/PKG-INFO": "Name: junk\nVersion: 0.1\n",
+            "junk-0.1.egg-info/top_level.txt": "shared\n",
+        },
+    )
+
+    assert_nothing_of_a_sibling_is_gone(box)
 
 
 # --- A broken dist-info blocks nobody (calvin-nzhd.6) -----------------------
@@ -548,7 +659,7 @@ def test_a_package_with_a_broken_dist_info_blocks_no_other_plugin(box, junk):
     box.wheel("evil", "1.0", extra_files={f"evil-1.0.data/purelib/{k}": v for k, v in junk.items()})
     box.install("evil-plugin", ["evil"])
     assert (box.target / "junk-0.1.dist-info").is_dir()
-    box.install("other", ["libx<2"])
+    box.installed("other", ["libx<2"])
 
     box.reinstall("other", ["libx>=2"])
     box.installer.rollback_install("other")

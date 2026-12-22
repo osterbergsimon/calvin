@@ -142,8 +142,9 @@ already imported keeps its old version in memory, because other plugins may shar
 4. The plugin directory (including frontend assets) is removed.
 5. The packages in its `dependencies.packages` are uninstalled from the persistent
    target — **except** any package another plugin on disk needs, directly or through
-   another package (`Requires-Dist`, extras included), and any package that shares
-   files with one that stays. Uninstall is best-effort (logged, never fatal) and never
+   another package (`Requires-Dist`, extras included), any package that shares
+   files with one that stays, and any package whose file list names a directory or a path
+   outside the target. Uninstall is best-effort (logged, never fatal) and never
    touches Calvin's own environment.
 6. A `plugin_uninstalled` event is emitted.
 
@@ -152,19 +153,30 @@ already imported keeps its old version in memory, because other plugins may shar
 Every install, first or forced, is on trial until its checks have passed. Before it
 changes anything, the installer writes `plugins/.replaced/{plugin_id}.json` with the
 packages the target holds, and moves a replaced copy to `plugins/.replaced/{plugin_id}/`.
-A second reinstall of the same plugin is refused while that copy exists.
+While an install waits for its checks, another install of the same plugin is refused,
+whether the one that waits is a first install or a reinstall.
 
 If the install fails, or its checks do, Calvin puts things back in this order:
 
 1. The plugin directory: the replaced copy returns, or a first install is removed.
-2. Package versions the install changed. A package stays at the newer version if a
-   plugin installed in the meantime needs it.
+2. The packages whose version changed since the install began, back to the version they
+   had. A package stays at the newer version if a plugin that names it, or a package that
+   plugin needs, does not accept the old one. A plugin that declares a dependency by bare
+   URL (`https://…`, without `name @`) does not say which package or version it needs, so
+   its package can be taken back to the old version. Declare it as `name @ https://…`.
 3. Only once that has worked, packages the install added and no plugin needs are removed.
 
 If the old versions cannot be restored (the package index is unreachable), nothing is
 removed, so the packages that are there still import. The record stays, and the next
-plugin install or the next start tries again. An install that was interrupted (a crash,
-a power cut) is undone from the same record at the next start.
+plugin install or the next start tries again.
+
+An install that was interrupted (a crash, a power cut) is settled from the same record at
+the next start:
+
+- cut off while files or packages were still changing: undone, first install or reinstall;
+- a reinstall cut off before it was accepted: undone, the old copy returns;
+- a first install cut off after its packages were installed: **kept**, without the checks it
+  was waiting for. If it does not load, the plugin list shows the load error.
 
 What a plugin needs is read from `dependencies.packages` and the installed packages'
 metadata. `_installed_packages` in the stored manifest is only a note from the installer;

@@ -165,6 +165,7 @@ def test_forced_reinstall_whose_pip_fails_keeps_the_old_copy(installer, tmp_path
 @pytest.mark.unit
 def test_an_interrupted_reinstall_is_undone_at_start(installer, tmp_path):
     installer.install_plugin_from_repo(make_repo(tmp_path, "old"), "demo")
+    installer.finish_install("demo")
     installer.install_plugin_from_repo(
         make_repo(tmp_path, "new", version="2.0.0"), "demo", force=True
     )
@@ -278,6 +279,7 @@ def reinstall_with_upgrade(installer, tmp_path, *extra):
         tmp_path, "new", version="2.0.0", dependencies={"packages": ["shared>=2", *extra]}
     )
     installer.install_plugin_from_repo(old, "demo")
+    installer.finish_install("demo")
     installer.install_plugin_from_repo(new, "demo", force=True)
 
 
@@ -326,6 +328,7 @@ def test_finish_drops_the_replaced_copy_and_the_packages_it_no_longer_needs(
     old = make_repo(tmp_path, "old", dependencies={"packages": ["shared<2", "other-sub"]})
     new = make_repo(tmp_path, "new", version="2.0.0", dependencies={"packages": ["shared<2"]})
     installer.install_plugin_from_repo(old, "demo")
+    installer.finish_install("demo")
     installer.install_plugin_from_repo(new, "demo", force=True)
     assert fake_pip() == ["other_sub-1.0.dist-info", "shared-1.5.dist-info"]
 

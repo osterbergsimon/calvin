@@ -451,21 +451,29 @@ class PluginInstaller:
     def _begin_trial(self, plugin_id: str) -> _Trial:
         """Record what the target holds, and set an installed copy aside."""
         replaced = self._replaced_path(plugin_id)
-        if replaced.exists():
+        earlier = self._read_trial(plugin_id)
+        if replaced.exists() or (earlier and earlier.phase in (INSTALLING, INSTALLED)):
             raise ValueError(
-                f"An earlier reinstall of plugin {plugin_id} has not finished. Try again when "
-                "it has, or restart Calvin to undo it."
+                f"An earlier install of plugin {plugin_id} has not finished. Try again when "
+                "it has, or restart Calvin to settle it."
             )
         plugin_path = self.get_plugin_path(plugin_id)
         before = read_target(plugin_packages_dir())
-        earlier = self._read_trial(plugin_id)
         if earlier and earlier.phase == UNDOING and earlier.before is not None:
             # Its packages are not restored yet; do not forget what they were.
             before = earlier.before
         trial = _Trial(INSTALLING, fresh=not plugin_path.exists(), before=before)
         self._write_trial(plugin_id, trial)
         if not trial.fresh:
-            plugin_path.rename(replaced)
+            try:
+                plugin_path.rename(replaced)
+            except OSError:
+                # Nothing has changed, so this install must not block the next one.
+                if earlier:
+                    self._write_trial(plugin_id, earlier)
+                else:
+                    self._drop_trial(plugin_id)
+                raise
         return trial
 
     def _undo(self, plugin_id: str) -> None:
@@ -571,11 +579,10 @@ class PluginInstaller:
         staying: set[str] = set()
         for name, pkg in packages.items():
             if name not in going:
-                staying |= pkg.files or set()
+                staying |= pkg.files
         for name in sorted(going):
-            files = packages[name].files
             # uv deletes whatever the package lists as its files.
-            if files is None or files & staying:
+            if not packages[name].removable or packages[name].files & staying:
                 logger.warning("Keeping package {}: its files are not only its own", name)
                 continue
             error = self._run_uv("uninstall", name)
