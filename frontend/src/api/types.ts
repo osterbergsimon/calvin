@@ -1301,6 +1301,9 @@ export interface paths {
      *     reported at load and on resize) so the layout editor can preview a screen at
      *     its real aspect ratio (CLV-36). ``kfeat`` is what the display agent
      *     understands, comma-separated (``hold``: it obeys ``screenHold``).
+     *     ``kkey`` is the server's public update key the screen has saved ("none"
+     *     without one); ``agentSigningKey`` is the one this server signs with now, so
+     *     the agent can tell that an update also has to move it to a new key.
      *
      *     A screen's power mode (calvin-25g9) is projected as the agent obeys it:
      *     Schedule sends the command as ``screenNow`` (until its boundary), External
@@ -6001,6 +6004,7 @@ export interface operations {
         kstack?: string | null;
         kwifi?: string | null;
         kfeat?: string | null;
+        kkey?: string | null;
         vw?: number | null;
         vh?: number | null;
       };

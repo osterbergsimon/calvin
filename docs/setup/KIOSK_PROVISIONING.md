@@ -132,8 +132,9 @@ from the Calvin admin UI — no SSH, no re-flash.
    `GET /api/kiosks/{id}/config` (roughly once per minute), the display-agent
    checks for `agentUpdateRequested: true` and a new `agentAvailableVersion`. If
    the available version differs from its own running version
-   (`/var/lib/calvin/agent-version.json`) and hasn't already been tried this
-   session, the agent fires the root oneshot updater:
+   (`/var/lib/calvin/agent-version.json`), or the server signs with another key
+   (`agentSigningKey`) than the one saved on the kiosk, and this request hasn't been
+   tried yet, the agent fires the root oneshot updater:
 
    ```
    sudo -n systemctl start --no-block calvin-kiosk-update.service
@@ -188,7 +189,10 @@ from the Calvin admin UI — no SSH, no re-flash.
 6. **Update flag auto-clears.** On the next config poll after a successful
    update the agent reports its new version via the `kagent` query parameter.
    The backend auto-clears `agentUpdateRequested` once it sees
-   `kagent == agentAvailableVersion`.
+   `kagent == agentAvailableVersion` and the kiosk no longer trusts a key that is being
+   rotated out (`kkey`). It also clears it when the agent reports that this update
+   failed, so Settings shows the reason and a kiosk never updates in a loop. A version
+   that failed is skipped until the next one (`agent-update-state.json`).
 
 ### Bundle source: local Calvin server only
 
@@ -240,15 +244,17 @@ half-updated state.
 
 Residuals:
 
-- **The first install trusts its installer.** The `curl … | sudo bash` form runs the
-  script it downloaded; the fingerprint it prints is how the owner checks it. A card
-  baked with `--key-fingerprint`, or the SSH form with that flag, removes this.
+- **The first install trusts its installer.** The `curl … | sudo bash` form trusts the
+  network for that one download. The fingerprint it prints is a reason to stop when it
+  differs from Settings, and no proof when it matches. A card baked with
+  `--key-fingerprint`, or the SSH form with that flag, removes this.
 - **The server process holds the private key**, so code an admin installs (a plugin)
   can read it. Signing at release time, where the server holds no private key, would
   remove that; it is not planned yet.
-- **No anti-rollback.** The bundle version is a content hash (a change marker,
-  not a monotonic counter), so a server rolled back to an older bundle will be
-  adopted.
+- **No anti-rollback.** A screen does not yet refuse an older version that this
+  server's current key signed: the bundle version is a content hash (a change marker, not
+  a counter), so a server rolled back to an older bundle is followed. Tracked as
+  calvin-g1iz.
 
 ### Manifest signing
 
@@ -272,8 +278,9 @@ Screens → Add a screen shows it; so does
 **On the kiosk** the public key is pinned in `/etc/calvin-kiosk/server-key` (root-owned,
 `0644`; it is not a secret). `install-kiosk.sh` writes it on first install, after it has
 verified the manifest with it. From then on `update-kiosk.sh` stops, before it downloads
-anything, unless the manifest is signed by the pinned key. A pin file that exists but is
-unreadable also stops it. Verification is standard-library Python inside the two scripts
+anything, unless the manifest is signed by the pinned key. A pin file that is damaged,
+or missing on a kiosk that has updated with one before
+(`/var/lib/calvin/server-key-saved`), also stops it. Verification is standard-library Python inside the two scripts
 (Ed25519 per RFC 8032), so a kiosk needs no extra package.
 `sudo update-kiosk.sh --show-key` prints the fingerprint a kiosk trusts.
 
@@ -283,22 +290,51 @@ updater, runs its `--self-check` before adopting it. That self-check verifies th
 server's manifest and saves the key it names; a kiosk that still holds the older shared
 key (`/etc/default/calvin-kiosk-signing`) checks that key's HMAC over the manifest first.
 If the self-check cannot verify or cannot save the key, the old updater stays and the
-update is reported as failed, so a kiosk is never left with an updater that cannot
-update. For those kiosks a server that already has a `kiosk-signing.key` keeps adding
+update is reported as failed ("updater self-check failed"), so a kiosk is never left with
+an updater that cannot update. The kiosk then skips that version; see
+[KIOSK_INSTALL.md](KIOSK_INSTALL.md#kiosks-installed-before-keys-were-pinned) for the
+way out. For those kiosks a server that already has a `kiosk-signing.key` keeps adding
 the older `signature`/`sig_alg` fields; a new server never creates that file. Once every
 kiosk has updated, the file can be deleted.
 
 #### Key rotation
 
+1. Make the new key; the old one is kept as the previous key:
+
+   ```bash
+   python -m app.services.kiosk_signing rotate
+   ```
+
+2. In **Settings → Screens**, press **Update all**, or **Update** on each screen. This
+   works even when no new version is out: a screen that still trusts the old key says
+   *update to get this server's new key*. Wait until every screen says *up to date*. A
+   screen that is switched off moves when it is back on, so wait for it too.
+3. Delete the previous key:
+
+   ```bash
+   python -m app.services.kiosk_signing finish-rotation
+   ```
+
+**With Docker**, run the same commands in the container (`calvin` with Docker compose,
+`Calvin` with the Unraid template):
+
 ```bash
-python -m app.services.kiosk_signing rotate           # new key; the old one is kept as previous
-# update every screen once (Settings → Screens → Update)
-python -m app.services.kiosk_signing finish-rotation  # delete the previous key
+docker exec calvin python -m app.services.kiosk_signing rotate
+docker exec calvin python -m app.services.kiosk_signing finish-rotation
 ```
+
+`docker exec` runs as root while the server may run as another user (`PUID`/`PGID`). The
+new key files get the owner of the old key, so the server can read them at once and no
+restart is needed.
 
 While the previous key exists (`kiosk-update-signing.previous.key`) the manifest is
 signed by both keys and names the new one. A kiosk that pins the old key verifies the
-manifest with it and then moves its pin to the new key. A kiosk that missed the window
+manifest with it and then moves its pin to the new key. If `rotate` stops half-way (a
+full disk, a crash), the old key still works and `rotate` can be run again.
+`finish-rotation` refuses while the current key cannot be read, so it never deletes the
+only good key.
+
+Do not finish while a screen still trusts the old key. A kiosk that missed the window
 refuses updates until the install command is run on it with `--replace-key`
 ([KIOSK_INSTALL.md](KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
 The same applies after losing the key (a new data directory, or a restore without it).

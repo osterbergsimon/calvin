@@ -120,6 +120,7 @@ class Screen:
 @pytest.fixture
 def screen(test_client, tmp_path, monkeypatch):
     monkeypatch.setattr(kiosk_bundle.settings, "repo_dir", _REPO_ROOT)
+    monkeypatch.setattr(kiosk_bundle.settings, "backup_dir", tmp_path / "backups")
     made = Screen(test_client, tmp_path / "screen", monkeypatch)
     assert made.run_updater() == 0  # first use: installed and pinned
     made.poll()
@@ -234,3 +235,24 @@ async def test_a_repeated_error_ends_the_request_only_after_a_wait(test_db, monk
     monkeypatch.setattr(kiosk_registry, "utcnow", lambda: later)
     await kiosk_registry.record_kiosk("k", available_version="v2", **report)
     assert await requested() is False
+
+
+@pytest.mark.integration
+def test_a_backup_with_the_key_keeps_the_screen_updating_and_one_without_does_not(screen):
+    client = screen.client
+    with_key = client.get("/api/backup/export", params={"include_signing_key": "true"}).content
+    without = client.get("/api/backup/export").content
+
+    def restore_on_a_new_server(data, **params) -> int:
+        _key_path().unlink()
+        _server_key()  # a new server makes its own key first
+        r = client.post(
+            "/api/backup/restore",
+            data={"mode": "merge", **params},
+            files={"file": ("b.zip", data, "application/zip")},
+        )
+        assert r.status_code == 200, r.text
+        return screen.run_updater()
+
+    assert restore_on_a_new_server(without) == 1
+    assert restore_on_a_new_server(with_key, restore_signing_key="true") == 0

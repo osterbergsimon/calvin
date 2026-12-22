@@ -98,9 +98,10 @@ into a kiosk with one command (the container serves the installer):
 curl -fsSL http://<unraid-host>:8000/api/kiosks/install.sh | sudo bash
 ```
 
-The installer prints the server key's fingerprint; compare it with the one under
-the install command in **Settings → Screens → Add a screen**. From then on the
-kiosk installs only updates signed by that key.
+The installer prints the server key's fingerprint and waits. If it differs from the
+one under the install command in **Settings → Screens → Add a screen**, press Ctrl+C;
+a matching one does not prove where this download came from. From then on the kiosk
+installs only updates signed by that key.
 [KIOSK_INSTALL.md](KIOSK_INSTALL.md) has the details, plus a
 bake-the-SD-card option with no SSH at all.
 

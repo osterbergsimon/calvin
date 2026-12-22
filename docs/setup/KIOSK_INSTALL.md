@@ -35,11 +35,18 @@ The key has a fingerprint, eight groups of four characters such as
 `a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90`. You find it:
 
 - in **Settings → Screens → Add a screen**, under the install command;
-- on the server: `python -m app.services.kiosk_signing show` (in the container:
-  `docker exec calvin python -m app.services.kiosk_signing show`).
+- on the server: `python -m app.services.kiosk_signing show`. In a container:
+  `docker exec <container> python -m app.services.kiosk_signing show`, where the
+  container is `calvin` with Docker compose and `Calvin` (capital C) with the Unraid
+  template.
 
-The installer prints the fingerprint of the key it is about to trust. Compare the two.
-If they differ, the Pi is not talking to your server: stop there.
+The installer prints the fingerprint of the key it is about to trust. With a terminal it
+then waits: press Enter to go on, or Ctrl+C to stop. **A different fingerprint is a
+reason to stop**: check the address in the command. **The same fingerprint is a proof
+only if you got the installer itself in a way you trust.** The quick piped form below
+trusts the network for that one download, so there a match proves nothing. The two forms
+that do check the first install are the SSH form with `--key-fingerprint` (Option A) and
+a card baked with `--key-fingerprint` (Option B).
 
 ## Option A: install over SSH on a running Pi
 
@@ -56,14 +63,18 @@ If they differ, the Pi is not talking to your server: stop there.
    curl -fsSL http://tower:8000/api/kiosks/install.sh | sudo bash
    ```
 
-   The installer starts by printing `server key fingerprint: …`. Compare it with the
-   one in Settings (Step 0). From this first install on, the Pi only accepts what that
-   key signed. The first install itself trusts the script it downloaded, so the
-   comparison is your check that it came from your server.
+   The installer starts by printing `server key fingerprint: …` and waits. If Settings
+   (Step 0) shows another one, press Ctrl+C. From this first install on, the Pi only
+   accepts what that key signed. The first install itself trusts the network for this
+   one download, and a matching fingerprint does not change that. Use the next form if
+   you want it checked.
+
+   Without a terminal (a script, a first-boot card) the installer does not wait. Add
+   `-s -- --unattended` to skip the question on purpose.
 
    **Checked before anything runs.** Copy the installer from the server over SSH and
    give it the fingerprint from Settings. It then refuses any server whose key is not
-   that one, before it downloads or runs anything else:
+   that one, before it downloads or runs anything else, and asks nothing:
 
    ```bash
    SERVER=tower PI=<user>@kitchen.local
@@ -239,6 +250,7 @@ Pi                                         Calvin server
 install-kiosk.sh (over SSH, piped  ◀──── GET /api/kiosks/install.sh  (server URL baked in)
   from the server, or on the card)
   ├─ print the server key's fingerprint (key baked in, or GET /api/kiosks/agent/signing-key)
+  │    and, with a terminal, wait for Enter
   ├─ fetch manifest, verify signature ◀─── GET /api/kiosks/agent/manifest (signed)
   ├─ save key → /etc/calvin-kiosk/server-key
   ├─ fetch setup scripts, check sha  ◀──── GET /api/kiosks/installer/setup-{kiosk,common}.sh
@@ -257,8 +269,8 @@ reboot → cog shows Calvin; the agent polls /api/kiosks/<id>/config → listed 
 signature: the setup scripts, the updater, the kiosk agent, and every later update. A
 kiosk never installs from an unsigned manifest. What the signature cannot cover is the
 installer script itself on the very first install: the quick `curl | bash` form trusts
-the script it downloaded, and you confirm it by comparing the fingerprint it prints
-with Settings. The SSH form with `--key-fingerprint` (Option A) and a card baked with
+the network for that one download. A fingerprint that differs from the one in Settings
+is a reason to stop; a matching one is no proof in that form. The SSH form with `--key-fingerprint` (Option A) and a card baked with
 `--key-fingerprint` (Option B) take the installer from a channel you already trust and
 check the server's key before anything else runs.
 
@@ -270,10 +282,18 @@ during that same update and is strict from then on. If the kiosk had the older s
 key from a `--signing-key` install, that key vouches for the server's key first.
 `sudo update-kiosk.sh --show-key` on the kiosk shows which key it trusts.
 
+If that first update fails, the old updater stays and nothing changes on the screen.
+Settings then says the screen couldn't check the new version. A kiosk does not try a
+version that failed a second time, even when the cause has passed (a full or read-only
+card, for example). Once the cause is gone, run `sudo update-kiosk.sh` or the install
+command on the screen, or wait for the next version and press **Update**.
+
 ### Moving a kiosk to another server, or a server that lost its key
 
-A kiosk refuses updates from a server whose key it does not trust, and Settings →
-Screens shows why. Run the install command on the kiosk again with `--replace-key`:
+A kiosk refuses updates from a server whose key it does not trust. After an update it
+refused, open the screen in **Settings → Screens**: **Software** says why and what to
+do. If you did reinstall or move the server, run the install command on the kiosk again
+with `--replace-key`. If you did not, find out why the key changed before you do that.
 
 ```bash
 curl -fsSL http://tower:8000/api/kiosks/install.sh | sudo bash -s -- --replace-key
@@ -283,6 +303,24 @@ Restoring a backup that includes the signing key avoids this
 ([Backup and restore](../configuration/BACKUP_RESTORE.md#kiosk-signing-key)). For a
 planned key change see
 [key rotation](KIOSK_PROVISIONING.md#key-rotation).
+
+A kiosk whose own saved key is damaged or has gone missing also refuses updates. Run the
+install command on it again; `--replace-key` is not needed for that.
+
+### When the server cannot read its key
+
+If `kiosk-update-signing.key` in the data directory is damaged (empty, cut short, or not
+readable by the server), the server does not make a new one by itself, because every
+kiosk would then refuse it. Until it is repaired, **Add a screen** says it couldn't get
+the server's key, the install command fails, and no kiosk can be updated; the kiosks
+keep working. The server log says `kiosk update signing key … is not 32 bytes` or
+similar at startup. Two ways out:
+
+- **Restore the key** from a backup that includes it
+  ([Backup and restore](../configuration/BACKUP_RESTORE.md#kiosk-signing-key)), or copy
+  the file back from a copy of the data directory. Nothing is needed on the kiosks.
+- **Start over with a new key**: delete the damaged file and restart the server, then run
+  the install command with `--replace-key` on every kiosk.
 
 ## Pi 3 and GPU
 
