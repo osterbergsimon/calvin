@@ -167,6 +167,8 @@ async def _generic_update(instance_flag):
     db_type = await _row()
     with patch("app.plugins.utils.instance_manager.plugin_manager") as manager:
         manager.get_plugin.return_value = plugin
+        for call in ("apply_config", "start_plugin", "settle"):
+            setattr(manager, call, AsyncMock())
         await handle_plugin_config_update_generic(
             "castish",
             {"_instance_id": "castish-1", "_instance_enabled": instance_flag, "k": "v"},
