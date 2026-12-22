@@ -229,10 +229,12 @@ a clock bar gets no weights: it is a statusbar layout.
   measured (a 5.5rem preview beside the name, one column whatever the names; a name wraps to two lines and only then
   ends in an ellipsis, a warning wraps inside its tile and makes the row taller); an installed or custom theme keeps
   its Change / Make a copy and Save as a file (44px targets) on that same row, so a 210px panel usually shows two to
-  three whole themes, one where rows with a warning meet, and the rest scroll. Where the panel is narrower than 32rem
-  (screens about 560px wide and below; a container query) the actions go under their theme, the preview narrows to
-  3.5rem. The selected mark sits on the preview's corner, so the name has the rest of the row. Gallery:
-  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500][&themes=many]` (`many`: long names and a copy,
+  three whole themes, one where rows with a warning meet, and the rest scroll. The panel is 38rem (capped at the
+  screen), so two lines hold a name beside the actions in WebKit at 115% text. Where the panel is narrower than 35rem
+  (screens about 590px wide and below; a container query) the actions go under their theme and the preview narrows to
+  3.5rem; below 20rem (about 360px) the preview goes above the name. The selected mark sits on the preview's corner,
+  so the name has the rest of the row. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256][&themes=many]` (`many`: long names and a copy,
   custom, installed, needs an update, warning).
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
@@ -717,5 +719,7 @@ specs mock every API route.
   element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
   `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.
 - 2026-12-22 — CLV-601 (calvin-rxr3): on short screens a theme's name wraps to two lines instead of being cut to one,
-  and where the picker is narrower than 32rem the theme's actions go under it, so names that differ only at the end
+  and where the picker is narrower than 35rem the theme's actions go under it, so names that differ only at the end
   stay apart. The selected mark moved to the preview's corner.
+- 2026-12-22 — CLV-601 (calvin-rxr3): WebKit draws the names and actions wider than Chromium, which cut the longest
+  names at 115% text. The short-screen picker is 38rem (was 34rem), and below 20rem the preview sits above the name.

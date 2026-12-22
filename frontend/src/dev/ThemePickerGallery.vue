@@ -1,9 +1,9 @@
-<!-- Dev-only: /ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500]. The real
+<!-- Dev-only: /ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256]. The real
      settings top bar over a Look row holding the real ThemePicker, open (calvin-qecq).
      The picker lists the built-in sample themes from a fixed answer, no backend.
      `size=wall` frames the page at the 800x480 wall panel, as its own viewport,
-     so the short-screen layout applies as it does on the device. `480x320` and
-     `390x500` frame narrow short screens the same way. -->
+     so the short-screen layout applies as it does on the device. `480x320`,
+     `390x500` and `320x256` frame narrow short screens the same way. -->
 <template>
   <!-- For --wait-for: the picker is open (in the frame, for the wall). -->
   <span v-if="ready" class="theme-picker-gallery__ready" data-gallery-ready />
@@ -38,6 +38,7 @@ const FRAMES = {
   wall: { width: 800, height: 480 },
   "480x320": { width: 480, height: 320 },
   "390x500": { width: 390, height: 500 },
+  "320x256": { width: 320, height: 256 },
 };
 const size = params.get("size");
 const frame = window.self === window.top ? FRAMES[size] : undefined;

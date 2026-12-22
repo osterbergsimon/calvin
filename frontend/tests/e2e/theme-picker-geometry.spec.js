@@ -246,6 +246,9 @@ test.describe("Theme picker geometry", () => {
     { width: 800, height: 480 },
     { width: 800, height: 480, scale: 1.15 },
     { width: 640, height: 360 },
+    { width: 640, height: 360, scale: 1.15 },
+    // The narrowest screens that could keep the actions on the row: they don't.
+    { width: 590, height: 360, scale: 1.15, below: true },
     { width: 568, height: 320, below: true },
     { width: 480, height: 320, below: true },
     { width: 427, height: 267, below: true },

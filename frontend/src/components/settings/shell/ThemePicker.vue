@@ -187,7 +187,9 @@ onMounted(() => {
    name), while a warning or error wraps inside its own tile. */
 @media (max-height: 520px) {
   .theme-picker__panel {
-    width: 34rem;
+    /* Room for a name on two lines beside the actions, in the widest engine
+       (WebKit) at 115% text; the popover still caps it at the screen. */
+    width: 38rem;
     container: theme-picker / inline-size;
   }
   .theme-picker__panel :deep(.theme-selection-grid) {
@@ -276,9 +278,9 @@ onMounted(() => {
     flex: none;
     white-space: nowrap;
   }
-  /* About 560px of screen and below, the actions would leave the name a few
-     letters: they go under the theme, and the preview narrows. */
-  @container theme-picker (width < 32rem) {
+  /* About 590px of screen and below, the actions would leave the name too
+     narrow: they go under the theme, and the preview narrows. */
+  @container theme-picker (width < 35rem) {
     /* Actions sit nearer their own theme than the next one. */
     .theme-picker__panel :deep(.theme-selection-grid) {
       gap: var(--gap-4);
@@ -297,6 +299,19 @@ onMounted(() => {
       flex-wrap: wrap;
       justify-content: flex-start;
       column-gap: var(--gap-3);
+    }
+  }
+  /* About 360px of screen and below, a name beside its preview needs a third
+     line: the preview goes above it. */
+  @container theme-picker (width < 20rem) {
+    .theme-picker__panel :deep(.theme-selection-item) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--gap-2);
+    }
+    .theme-picker__panel :deep(.theme-selection-info) {
+      flex: none;
+      width: 100%;
     }
   }
 }

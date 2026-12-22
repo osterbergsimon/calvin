@@ -64,3 +64,4 @@ theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wa
 # Narrow short screens, framed at their own size (calvin-rxr3).
 theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
 theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500
+theme-picker-many-320x256 /ui-gallery.html?section=theme-picker&themes=many&size=320x256
