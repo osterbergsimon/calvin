@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { flushPromises, mount } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
-import { mdiChevronLeft, mdiChevronRight, mdiFullscreen } from "@mdi/js";
+import { mdiChevronLeft, mdiChevronRight, mdiFullscreen, mdiPause } from "@mdi/js";
 import PhotoSlideshow from "@/components/PhotoSlideshow.vue";
 import { useImagesStore } from "@/stores/images";
 import { useConfigStore } from "@/stores/config";
@@ -175,9 +175,10 @@ describe("PhotoSlideshow", () => {
       const wrapper = createWrapper({ focused: true });
       const buttons = wrapper.findAll(".region-header-controls .icon-btn");
 
-      expect(buttons).toHaveLength(3);
+      expect(buttons).toHaveLength(4);
       expect(buttons.map(b => b.find("path").attributes("d"))).toEqual([
         mdiChevronLeft,
+        mdiPause,
         mdiChevronRight,
         mdiFullscreen,
       ]);

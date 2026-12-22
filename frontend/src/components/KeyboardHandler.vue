@@ -9,6 +9,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import { useKeyboardStore } from "../stores/keyboard";
+import { useImagesStore } from "../stores/images";
 import { useKeyboardActions } from "../composables/useKeyboardActions";
 import { usePhotoFrameMode } from "../composables/usePhotoFrameMode";
 import { useConfigStore } from "../stores/config";
@@ -23,6 +24,7 @@ import api from "@/services/api";
 
 const keyboardStore = useKeyboardStore();
 const configStore = useConfigStore();
+const imagesStore = useImagesStore();
 const notificationsStore = useNotificationsStore();
 const { handleAction } = useKeyboardActions();
 const { resetInactivityTimer } = usePhotoFrameMode();
@@ -119,12 +121,24 @@ const onKeyDown = async event => {
       event.key === "Enter" ||
       event.key === " ") &&
     !!event.target?.closest?.("[data-native-activation]");
+  // Space presses a focused button, whatever the map says (calvin-b9vq).
+  const pressesControl =
+    keyCode === "KEY_SPACE" &&
+    !!event.target?.closest?.(
+      "button, summary, select, [role='button'], [role='switch'], [role='tab'], [role='option'], [role^='menuitem']"
+    );
 
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
-  const action = mappings[keyCode];
+  // Space pauses photos wherever a saved map leaves it free; nothing is saved.
+  let action = mappings[keyCode] ?? (keyCode === "KEY_SPACE" ? "photos_toggle_pause" : null);
+  if (action === "photos_toggle_pause") {
+    // With no slideshow on screen the page keeps the key (Space scrolls).
+    if (!imagesStore.slideshowShown) action = null;
+    else if (event.repeat) action = "none";
+  }
 
-  if (action && action !== "none" && !nativeActivation) {
+  if (action && action !== "none" && !nativeActivation && !pressesControl) {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();

@@ -452,6 +452,18 @@ anything is written; Enter keeps, any other key goes back. For another screen th
 says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
 to the picker's button. Text is checked on cards, page and Controls.
 
+### Photo slideshow
+
+`PhotoSlideshow` (`frontend/src/components/PhotoSlideshow.vue`), gallery
+`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame`. Pause sits
+between Previous and Next; its name and glyph say what a press does ("Pause slideshow" / "Play slideshow") and
+it takes the `IconButton` active state while paused. A "Paused" chip sits bottom left on the photo, so a wall
+with its controls hidden still says so: `--on-scrim` on 70% `--scrim-solid` (at least 8.5:1 over any photo),
+`--radius-round`, in a polite live region, with no motion. Fullscreen has the button beside Close; the photo
+frame shows the chip only, since any tap or key wakes it. Pause is one in-memory flag for every slideshow on
+the screen: Previous and Next keep it, only Play or a reload ends it, and no timer advances a paused photo.
+The key is Space wherever the saved map leaves it free.
+
 ## Principles
 
 ### Plugin renderers
@@ -756,3 +768,5 @@ specs mock every API route.
 - 2026-12-22 — CLV-602 (calvin-5dg7, calvin-pirb): `Dialog` closes on an outside click only when the press
   began outside; a wrapped page link keeps the `--touch-target` width and breaks a long word; the "Where …
   show" rows wrap.
+- 2026-12-22 — CLV-625 (calvin-b9vq): the slideshow can be paused (button, chip, Space). No new token. Space
+  on a focused button presses that button whatever the keyboard map says.

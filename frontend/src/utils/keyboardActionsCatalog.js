@@ -83,6 +83,11 @@ export const ACTION_GROUPS = [
       { value: "images_prev", label: "Photos: Previous" },
       { value: "photos_enter_fullscreen", label: "Photos: Enter Fullscreen" },
       { value: "photos_exit_fullscreen", label: "Photos: Exit Fullscreen" },
+      {
+        value: "photos_toggle_pause",
+        label: "Photos: Pause / Play",
+        description: "Space does this while no other action uses it",
+      },
     ],
   },
   {

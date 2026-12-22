@@ -107,6 +107,7 @@ const actionLabels = {
   // Image actions
   images_next: "Next Image",
   images_prev: "Previous Image",
+  photos_toggle_pause: "Pause / Play",
 
   // Web service actions
   web_service_1: "Web Service 1",
