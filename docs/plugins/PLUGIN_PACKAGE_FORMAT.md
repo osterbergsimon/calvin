@@ -160,10 +160,10 @@ regenerates this file — don't edit it by hand there.
   **the only dependency mechanism**. The installer pip-installs each one at
   plugin install into the persistent target on the data volume
   (`<data dir>/python/<major>.<minor>/site-packages`, so it survives a
-  container image update), resolving `uv`, a venv `pip`, or `python -m pip`,
-  in that order. A failed or timed-out install (120 s per package) **rolls the
-  whole plugin back**.
-- Shape is validated at install: must be a list of non-empty strings.
+  container image update). This needs `uv` on the `PATH` (the Docker image has it).
+  A failed or timed-out install (120 s per package) **rolls the whole plugin back**.
+- Shape is validated at install: must be a list of non-empty strings, each naming a
+  package. pip options (an entry starting with `-`) and control characters are rejected.
 
 **Retired dependency keys** (no effect on the host; rejected by the
 `calvin-plugins` repo validator): `python_dependencies`,

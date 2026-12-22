@@ -75,15 +75,36 @@ synchronously — when the call returns success, the plugin is usable:
 3. The loader unloads the plugin's module and drops its type registrations
    (`unload_installed_plugin`) — the type disappears from
    `get_plugin_types()` without a restart.
-4. Pip packages the plugin installed (recorded in the manifest's
-   `_installed_packages`) are uninstalled from the persistent target — **except** any
-   package another installed plugin still declares, which is kept so a sibling's
-   dependencies aren't broken. Uninstall is best-effort (logged, never fatal).
-5. The plugin directory (including frontend assets) is removed.
+4. The plugin directory (including frontend assets) is removed.
+5. The packages in its `dependencies.packages` are uninstalled from the persistent
+   target — **except** any package another plugin on disk needs, directly or through
+   another package (`Requires-Dist`, extras included), and any package that shares
+   files with one that stays. Uninstall is best-effort (logged, never fatal) and never
+   touches Calvin's own environment.
 6. A `plugin_uninstalled` event is emitted.
 
-A failed install rolls back the same way: any packages the attempt already
-installed are uninstalled before the partial directory is cleaned up.
+## Undoing an Install
+
+Every install, first or forced, is on trial until its checks have passed. Before it
+changes anything, the installer writes `plugins/.replaced/{plugin_id}.json` with the
+packages the target holds, and moves a replaced copy to `plugins/.replaced/{plugin_id}/`.
+A second reinstall of the same plugin is refused while that copy exists.
+
+If the install fails, or its checks do, Calvin puts things back in this order:
+
+1. The plugin directory: the replaced copy returns, or a first install is removed.
+2. Package versions the install changed. A package stays at the newer version if a
+   plugin installed in the meantime needs it.
+3. Only once that has worked, packages the install added and no plugin needs are removed.
+
+If the old versions cannot be restored (the package index is unreachable), nothing is
+removed, so the packages that are there still import. The record stays, and the next
+plugin install or the next start tries again. An install that was interrupted (a crash,
+a power cut) is undone from the same record at the next start.
+
+What a plugin needs is read from `dependencies.packages` and the installed packages'
+metadata. `_installed_packages` in the stored manifest is only a note from the installer;
+a value a package ships is dropped.
 
 ## Startup
 

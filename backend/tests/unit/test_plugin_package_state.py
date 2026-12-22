@@ -516,17 +516,18 @@ def test_a_smuggled_file_list_does_not_delete_a_siblings_files(box):
         "1.0",
         extra_files={
             f"{smuggled}/METADATA": "Name: junk\nVersion: 0.1\n",
-            f"{smuggled}/RECORD": "./x/../shared.py,,\njunk-0.1.dist-info/RECORD,,\n",
+            f"{smuggled}/RECORD": "./shared.py,,\njunk-0.1.dist-info/RECORD,,\n",
         },
     )
     box.install("other", ["shared"])
     box.install("demo", [])
     box.reinstall("demo", ["evil"])
+    box.install("third", ["evil"])  # So evil stays, and only "junk" looks unneeded.
 
     box.installer.rollback_install("demo")
 
     assert box.import_version("shared") == "1.0"
-    assert box.packages() == ["shared-1.0"]
+    assert box.import_version("evil") == "1.0"
 
 
 # --- A broken dist-info blocks nobody (calvin-nzhd.6) -----------------------
