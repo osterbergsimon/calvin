@@ -97,6 +97,11 @@ installed || fail "pinned-valid: agent not installed"
 [ "$(cat "$PIN")" = "$KEY_A" ] || fail "pinned-valid: pin changed"
 echo "PASS pinned-valid"
 
+# --- pinned + a file that is not the one the signed list names -> refused ---
+fresh; serve_signed --seed "$SEED_A"
+echo '# not what was signed' >> "$tmp/srv/calvin_display_agent.py"
+expect_refused pinned-changed-file "checksum mismatch: calvin_display_agent.py"
+
 # --- pinned + unsigned manifest -> refused ---
 fresh; serve_unsigned
 expect_refused pinned-unsigned "does not sign its updates"
