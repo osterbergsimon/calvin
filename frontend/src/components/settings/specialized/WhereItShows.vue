@@ -5,7 +5,7 @@
         <template v-if="lines.length">
           <Button
             v-for="line in lines"
-            :key="line.regionId"
+            :key="`${line.pageId}/${line.regionId}`"
             variant="ghost"
             class="where-shows__row"
             data-test="where-shows-row"
@@ -91,6 +91,10 @@ const place = () => {
   justify-content: flex-start;
   padding-inline: 0;
   text-align: left;
+  /* A long page name wraps instead of being cut off (a Button is nowrap). */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .where-shows__lines {

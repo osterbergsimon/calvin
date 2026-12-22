@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, computed, nextTick } from "vue";
 import api from "../services/api";
 import { getCachedData, setCachedData } from "../utils/cache";
+import { configCopy } from "../utils/offlineCopy";
 import { logError, logInfo } from "../utils/logger";
 import { friendlyError } from "../utils/friendlyError";
 import {
@@ -424,7 +425,7 @@ export const useConfigStore = defineStore("config", () => {
       if (applied) {
         await migrateDisplaySettingsOnce(response.data);
         syncActiveRegions();
-        setCachedData(cacheKey, response.data);
+        setCachedData(cacheKey, configCopy(response.data));
       }
       loadedFromServer = true;
       stale.value = false;

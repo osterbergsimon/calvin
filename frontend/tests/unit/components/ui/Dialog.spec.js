@@ -32,6 +32,11 @@ const mountOpen = (props = {}, slots = {}) =>
     })
   );
 
+const pressAndClick = async (wrapper, selector) => {
+  await wrapper.find(selector).trigger("pointerdown");
+  await wrapper.find(selector).trigger("click");
+};
+
 const appWithHost = () => {
   const app = document.createElement("div");
   app.id = "app";
@@ -128,9 +133,34 @@ describe("Dialog", () => {
     expect(esc.emitted("close")).toHaveLength(1);
 
     const scrim = mountOpen();
-    scrim.findComponent(DialogScrim).vm.$emit("dismiss");
-    await nextTick();
+    await pressAndClick(scrim, ".dialog-scrim");
     expect(scrim.emitted("update:modelValue")).toEqual([[false]]);
+  });
+
+  it("closes on a click that was pressed on the overlay", async () => {
+    const w = mountOpen();
+    await pressAndClick(w, ".dialog-overlay");
+    expect(w.emitted("update:modelValue")).toEqual([[false]]);
+  });
+
+  // A tap on a field can open the keyboard, which moves the dialog, so the click
+  // that ends the tap lands outside it (calvin-5dg7).
+  it.each([".dialog-overlay", ".dialog-scrim"])(
+    "stays open when a press inside ends as a click on %s",
+    async outside => {
+      const w = mountOpen({}, { default: "<input />" });
+      await w.find("input").trigger("pointerdown");
+      await w.find(outside).trigger("click");
+      expect(w.emitted("update:modelValue")).toBeUndefined();
+    }
+  );
+
+  it("does not carry a press on the overlay over to the next click", async () => {
+    const w = mountOpen({}, { default: "<input />" });
+    await w.find(".dialog-overlay").trigger("pointerdown");
+    await w.find("input").trigger("pointerdown");
+    await w.find(".dialog-overlay").trigger("click");
+    expect(w.emitted("update:modelValue")).toBeUndefined();
   });
 
   it("closes from the header button", async () => {
@@ -411,8 +441,7 @@ describe("Dialog", () => {
     keydown("Escape");
     await nextTick();
     expect(w.emitted("update:modelValue")).toBeUndefined();
-    w.findComponent(DialogScrim).vm.$emit("dismiss");
-    await nextTick();
+    await pressAndClick(w, ".dialog-scrim");
     expect(w.emitted("update:modelValue")).toBeUndefined();
   });
 

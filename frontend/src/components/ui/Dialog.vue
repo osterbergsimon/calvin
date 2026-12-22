@@ -1,6 +1,6 @@
 <template>
   <template v-if="modelValue">
-    <DialogScrim ref="scrimEl" :blur="scrimBlur" @dismiss="onScrim" />
+    <DialogScrim ref="scrimEl" :blur="scrimBlur" @pointerdown="onPress" @dismiss="onScrim" />
     <div
       ref="overlayEl"
       class="dialog-overlay dialog-above-osk"
@@ -8,6 +8,7 @@
         'dialog-overlay--full': size === 'full',
         'dialog-overlay--bleed': size === 'full' && bleed,
       }"
+      @pointerdown.capture="onPress"
       @click.self="onScrim"
     >
       <div
@@ -268,7 +269,18 @@ function requestClose() {
   if (props.dismissible) close();
 }
 
+// An outside click closes only when the press began outside too. A tap on a
+// field can open the keyboard or change the layout, so the dialog moves before
+// the tap's click arrives and the click lands outside it (calvin-5dg7). Read in
+// the capture phase, so a child that stops the event cannot leave an old answer.
+let pressedOutside = false;
+function onPress(event) {
+  pressedOutside = event.target === event.currentTarget;
+}
+
 function onScrim() {
+  if (!pressedOutside) return;
+  pressedOutside = false;
   requestClose();
 }
 
@@ -361,6 +373,7 @@ watch(
   (open, wasOpen) => {
     if (open) {
       scrolled.value = false;
+      pressedOutside = false;
       opener = document.activeElement;
       listen();
       focusInitial();

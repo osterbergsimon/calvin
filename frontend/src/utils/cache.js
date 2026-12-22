@@ -3,7 +3,7 @@
  * Used for graceful degradation when offline.
  */
 
-const CACHE_PREFIX = "calvin_cache_";
+export const CACHE_PREFIX = "calvin_cache_";
 const CACHE_TIMESTAMP_PREFIX = "calvin_cache_ts_";
 
 /**
