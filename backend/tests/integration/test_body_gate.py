@@ -176,10 +176,9 @@ def test_a_declared_length_over_the_cap_takes_no_byte(test_client, method, path,
     assert (status, taken) == (413, 0)
 
 
-@pytest.mark.parametrize("method,path,cap", LIMITED)
+# The theme route needs a Content-Length itself (411), so it has no such case.
+@pytest.mark.parametrize("method,path,cap", [row for row in LIMITED if "themes" not in row[1]])
 def test_a_body_without_a_length_is_counted(test_client, monkeypatch, method, path, cap):
-    if path == "/api/themes/install":
-        pytest.skip("the route itself needs a Content-Length (411)")
     assert limit_for(method, path).size == cap
     small = {key: body_gate.BodyLimit(3000) for key in body_limits()}
     monkeypatch.setattr(body_gate, "body_limits", lambda: small)
