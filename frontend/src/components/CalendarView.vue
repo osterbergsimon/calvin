@@ -2563,5 +2563,22 @@ onActivated(() => {
     display: inline-block;
     margin-inline-end: 2px;
   }
+
+  /* Text starts 3px in, so the band inside a focus or selection ring is 1px. */
+  .calendar-grid.agenda-view :deep(.event-item:focus),
+  .calendar-grid.agenda-view :deep(.event-item.focused) {
+    box-shadow: inset 0 0 0 1px var(--on-event, var(--on-event-ink));
+  }
+
+  .calendar-grid.agenda-view :deep(.event-item.selected) {
+    box-shadow: inset 0 0 0 1px var(--select-ring);
+  }
+
+  .calendar-grid.agenda-view :deep(.event-item:focus.selected),
+  .calendar-grid.agenda-view :deep(.event-item.focused.selected) {
+    box-shadow:
+      inset 0 0 0 1px var(--on-event, var(--on-event-ink)),
+      inset 0 0 0 2px var(--select-ring);
+  }
 }
 </style>

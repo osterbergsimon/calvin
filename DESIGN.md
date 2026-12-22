@@ -174,7 +174,8 @@ a clock bar gets no weights: it is a statusbar layout.
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
 - Phone week view (`CalendarView`, `.agenda-view` under the phone rule): seven columns leave a chip about
   35–45px of text, so day cells drop their side padding (the date keeps 3px), chips keep 1px inside their
-  2px border, and a continuation's arrow is inline so the title wraps after it. Words break only between
+  2px border, a continuation's arrow is inline so the title wraps after it, and the band inside a chip's
+  focus or selection ring is 1px so it stays off the text. Words break only between
   words; one wider than its column breaks across lines instead of ending in an ellipsis, because the column
   has height to spare and the whole title stays readable. No automatic hyphens: it may split words that
   would fit on the next line, and event titles need not be in the document's language. Gallery:
