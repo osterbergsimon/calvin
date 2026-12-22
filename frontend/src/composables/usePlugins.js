@@ -871,25 +871,10 @@ export function usePlugins() {
   // Update service plugin display order
   const updatePluginOrder = async (pluginId, order) => {
     try {
-      const currentConfig = pluginConfigs.value[pluginId] || {};
-      const updatedConfig = { ...currentConfig, display_order: order };
-
-      // Clean config values (ensure strings, not objects)
-      const cleanedConfig = {};
-      for (const [key, value] of Object.entries(updatedConfig)) {
-        if (key === "display_order") {
-          cleanedConfig[key] = String(value);
-        } else if (value === null || value === undefined) {
-          cleanedConfig[key] = "";
-        } else if (typeof value === "object") {
-          cleanedConfig[key] = value.value || value.default || "";
-        } else {
-          cleanedConfig[key] = String(value);
-        }
-      }
-
-      await pluginsApi.updatePlugin(pluginId, cleanedConfig);
-      pluginConfigs.value[pluginId] = cleanedConfig;
+      // Only the order: the server keeps the settings a request leaves out.
+      const change = { display_order: String(order) };
+      await pluginsApi.updatePlugin(pluginId, change);
+      pluginConfigs.value[pluginId] = { ...pluginConfigs.value[pluginId], ...change };
       pluginDisplayOrders.value[pluginId] = order;
     } catch (error) {
       logError("[usePlugins]", `Failed to update order for plugin ${pluginId}:`, error);
@@ -900,25 +885,10 @@ export function usePlugins() {
   // Update image plugin display order
   const updateImagePluginOrder = async (pluginId, order) => {
     try {
-      const currentConfig = pluginConfigs.value[pluginId] || {};
-      const updatedConfig = { ...currentConfig, display_order: order };
-
-      // Clean config values (ensure strings, not objects)
-      const cleanedConfig = {};
-      for (const [key, value] of Object.entries(updatedConfig)) {
-        if (key === "display_order") {
-          cleanedConfig[key] = String(value);
-        } else if (value === null || value === undefined) {
-          cleanedConfig[key] = "";
-        } else if (typeof value === "object") {
-          cleanedConfig[key] = value.value || value.default || "";
-        } else {
-          cleanedConfig[key] = String(value);
-        }
-      }
-
-      await pluginsApi.updatePlugin(pluginId, cleanedConfig);
-      pluginConfigs.value[pluginId] = cleanedConfig;
+      // Only the order: the server keeps the settings a request leaves out.
+      const change = { display_order: String(order) };
+      await pluginsApi.updatePlugin(pluginId, change);
+      pluginConfigs.value[pluginId] = { ...pluginConfigs.value[pluginId], ...change };
       imagePluginDisplayOrders.value[pluginId] = order;
     } catch (error) {
       logError("[usePlugins]", `Failed to update order for image plugin ${pluginId}:`, error);

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, HTTPException
 from loguru import logger
 from pydantic import BaseModel
 
-from app.models.db_models import PluginDB, PluginTypeDB
+from app.models.db_models import PluginDB, PluginTypeDB, utcnow
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager
 from app.plugins.registry.enable_policy import turn_type_on
@@ -30,6 +30,13 @@ from app.utils.errors import internal_error
 async def _save_instance(db_plugin: PluginDB) -> None:
     """Persist an instance row, retrying while SQLite holds a write lock (R11)."""
     await db_plugin.save_with_timestamp()
+
+
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _save_display_order(db_plugin: PluginDB) -> None:
+    """Persist only an instance's place, so an edit of its settings meanwhile stays."""
+    db_plugin.updated_at = utcnow()
+    await db_plugin.update(_columns=["display_order", "updated_at"])
 
 
 @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
@@ -395,8 +402,12 @@ async def create_plugin_instance(
 
     db_plugin_type = await PluginTypeDB.objects.get_or_none(type_id=plugin_id)
 
+    # An instance that exists already (a single-instance plugin, or the same
+    # identity) is updated: what the request leaves out stays as stored.
     try:
         result = await apply_plugin_config_update(plugin_id, instance_config, None, db_plugin_type)
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise internal_error(
             "plugin_instance_create_failed",
@@ -641,7 +652,7 @@ async def update_plugin_instances_order(
     for db_plugin in db_plugins:
         if db_plugin.id in instance_orders:
             db_plugin.display_order = instance_orders[db_plugin.id]
-            await _save_instance(db_plugin)
+            await _save_display_order(db_plugin)
             updated_count += 1
 
     if updated_count > 0:

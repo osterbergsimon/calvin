@@ -17,7 +17,7 @@ from loguru import logger
 
 from app.config import settings
 from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
-from app.services.config_service import config_service
+from app.services.config_service import config_service, is_plugin_type_config_key
 from app.utils.db_retry import retry_on_db_locked
 
 from .exporter import (
@@ -28,7 +28,7 @@ from .exporter import (
     THEME_PACKAGES,
 )
 from .format import BackupDocument, BackupError, PluginInstanceRow, load_document
-from .secrets import refill_secrets
+from .secrets import keep_blank_secrets, refill_secrets
 
 MODES = ("replace", "merge")
 MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -329,12 +329,15 @@ async def _restore_config(doc: BackupDocument, mode: str) -> None:
                 await existing.delete()
             continue
         value = wanted.value
-        if existing.key in stripped and value and existing.value:
+        if is_plugin_type_config_key(existing.key) and value and existing.value:
             # A secret left out of the backup never blanks the one already here.
             try:
+                type_id = existing.key[len("plugin_") : -len("_config")]
+                stored = json.loads(existing.value)
                 refilled, _ = refill_secrets(
-                    json.loads(value), json.loads(existing.value), stripped[existing.key]
+                    json.loads(value), stored, stripped.get(existing.key, set())
                 )
+                refilled, _ = keep_blank_secrets(type_id, refilled, stored)
                 value = json.dumps(refilled)
             except (TypeError, ValueError, AttributeError):
                 pass
@@ -630,7 +633,10 @@ async def _restore_instances(
     doc: BackupDocument, plan: dict[str, Any], mode: str, out: _Outcome
 ) -> None:
     from app.plugins.loader import plugin_loader
-    from app.plugins.utils.instance_manager import apply_plugin_config_update
+    from app.plugins.utils.instance_manager import (
+        apply_plugin_config_update,
+        find_stored_instance,
+    )
 
     for instance_id in plan["instances"]["remove"]:
         await _stop_and_unregister(instance_id)
@@ -651,9 +657,13 @@ async def _restore_instances(
 
         # A secret left out of the backup never blanks the one already here;
         # one we cannot fill keeps the instance off until it is entered.
-        config, missing = refill_secrets(
-            inst.config, existing.config if existing else None, stripped.get(inst.id, set())
+        current = existing or await find_stored_instance(
+            inst.type_id, {**inst.config, "_instance_id": inst.id}
         )
+        stored = (current.config if current else None) or {}
+        config, missing = refill_secrets(inst.config, stored, stripped.get(inst.id, set()))
+        config, unfilled = keep_blank_secrets(inst.type_id, config, stored)
+        missing |= unfilled
         if missing:
             out.needs_credentials.append(inst.id)
 
@@ -678,6 +688,7 @@ async def _restore_instances(
                 },
                 None,
                 db_type,
+                replace_config=True,
             )
         except Exception as exc:
             logger.exception("Restoring instance {} failed", inst.id)

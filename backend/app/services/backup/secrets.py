@@ -84,3 +84,34 @@ def refill_secrets(
         else:
             missing.add(path)
     return config, missing
+
+
+def keep_blank_secrets(
+    type_id: str, config: dict[str, Any], current: dict[str, Any]
+) -> tuple[dict[str, Any], set[str]]:
+    """Fill secrets a backup holds blank from the ``current`` config of the same plugin.
+
+    A stored secret is not carried over to another address than its own.
+
+    Returns the filled config and the secrets left blank for that reason.
+    """
+    from app.plugins.utils.secrets import (
+        SecretEndpointChangedError,
+        check_secret_endpoint,
+        endpoint_keys_for_type,
+        is_unchanged_secret,
+        keep_stored_secrets,
+        secret_keys_for_type,
+    )
+
+    known = {**current, **config}
+    blank = {
+        key
+        for key in secret_keys_for_type(type_id, known)
+        if key in config and is_unchanged_secret(config[key]) and current.get(key)
+    }
+    try:
+        check_secret_endpoint(config, current, blank, endpoint_keys_for_type(type_id, known))
+    except SecretEndpointChangedError:
+        return config, blank
+    return keep_stored_secrets(config, current, blank), set()

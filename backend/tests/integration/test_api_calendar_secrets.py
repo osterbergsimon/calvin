@@ -92,3 +92,28 @@ def test_source_put_refuses_stored_api_key_for_changed_feed_url(test_client, ica
     assert response.status_code == 400
     assert _stored_config()["api_key"] == KEY
     assert _stored_config()["ical_url"] == FEED
+
+
+def test_source_put_changes_only_the_fields_it_carries(test_client, ical_source):
+    async def hide_time():
+        row = await PluginDB.objects.get(id=SOURCE_ID)
+        row.config = {**row.config, "show_time": False}
+        await row.update()
+
+    _run(hide_time())
+
+    response = test_client.put(
+        f"/api/calendar/sources/{SOURCE_ID}",
+        json={"id": SOURCE_ID, "type": "ical", "name": "Renamed"},
+    )
+
+    assert response.status_code == 200
+    row = _run(PluginDB.objects.get(id=SOURCE_ID))
+    assert row.name == "Renamed"
+    assert row.enabled is False
+    assert row.config == {
+        "ical_url": FEED,
+        "api_key": KEY,
+        "color": "#ff0000",
+        "show_time": False,
+    }

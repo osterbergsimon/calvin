@@ -49,6 +49,10 @@ settings alike). A source still missing one is restored **switched off**, with
 its other settings intact, and listed under "needs credentials"; enter the
 password in Settings and switch it on.
 
+A password or key that is simply blank in the backup also keeps the server's
+current one, unless the backup gives that source another address: then it is
+restored switched off and listed under "needs credentials".
+
 A setting counts as secret when its name contains `password`, `api_key`,
 `api_token`, `token`, `secret`, `access_token` or `refresh_token`, or when the
 plugin declares it as a password field.

@@ -398,17 +398,19 @@ async def update_calendar_source(source_id: str, source: CalendarSource):
     except SecretEndpointChangedError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
-    # Update database
+    # Update database, only with what the request carries
+    carried = source.model_fields_set
+    if "enabled" not in carried:
+        source.enabled = bool(db_plugin.enabled)
     db_plugin.name = source.name
     db_plugin.enabled = source.enabled
     config = db_plugin.config or {}
     config.update(
         drop_unchanged_secrets(
             {
-                "ical_url": source.ical_url,
-                "api_key": source.api_key,
-                "color": source.color,
-                "show_time": source.show_time,
+                key: getattr(source, key)
+                for key in ("ical_url", "api_key", "color", "show_time")
+                if key in carried
             },
             set(CALENDAR_SECRET_KEYS),
         )

@@ -205,6 +205,9 @@ Each `instance_config_schema` entry is a field dict in one canonical shape:
   `refresh_token`, `secret`, `client_secret` and `ical_url` (upper or lower
   case). A schema that declares one of them without the password type still
   loads, but Calvin logs a warning that names the plugin and the field.
+- **A request changes only the settings it carries.** Saving over an existing
+  instance leaves the other settings and the name as stored, and a blank secret
+  keeps the stored one. Turning the plugin on or off carries no settings.
 - **`ui.endpoint: true` names the address a secret is sent to.** A stored
   secret (`password` field) is reused when the settings form sends it blank,
   but never when the same request changes the address, which would make Calvin

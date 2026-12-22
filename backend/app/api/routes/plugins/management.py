@@ -29,7 +29,7 @@ from app.plugins.manager import plugin_manager
 from app.plugins.registry.enable_policy import SEALED_REASON
 from app.plugins.registry.loader import load_plugin_types_for_single
 from app.plugins.reinstall import one_plugin_change_at_a_time
-from app.plugins.utils.instance_manager import apply_plugin_config_update
+from app.plugins.utils.instance_manager import apply_plugin_config_update, find_stored_instance
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
     check_secret_endpoint,
@@ -822,6 +822,32 @@ async def get_plugin(plugin_id: str):
     return plugin_info
 
 
+async def _stored_type_config(plugin_id: str) -> dict[str, Any]:
+    """The saved settings of a plugin type, empty if there are none."""
+    stored_json = await config_service.get_value(f"plugin_{plugin_id}_config")
+    try:
+        stored = json.loads(stored_json) if stored_json else {}
+    except json.JSONDecodeError:
+        stored = {}
+    return stored if isinstance(stored, dict) else {}
+
+
+async def _merged_type_config(plugin_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """A plugin type's saved settings with the ones a request carries put in.
+
+    A blank secret keeps the saved one; for another address than its own that is
+    a 400 asking the caller to re-enter it.
+    """
+    stored = await _stored_type_config(plugin_id)
+    known = {**stored, **config}
+    secrets = secret_keys_for_type(plugin_id, known)
+    try:
+        check_secret_endpoint(config, stored, secrets, endpoint_keys_for_type(plugin_id, known))
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {**stored, **keep_stored_secrets(config, stored, secrets)}
+
+
 async def _keep_stored_type_secrets(
     plugin_id: str,
     config: dict[str, Any],
@@ -844,13 +870,7 @@ async def _keep_stored_type_secrets(
     also counts only when the current schema declares it); keys the request
     invents never count.
     """
-    stored: dict[str, Any] = {}
-    stored_json = await config_service.get_value(f"plugin_{plugin_id}_config")
-    if stored_json:
-        try:
-            stored.update(json.loads(stored_json))
-        except json.JSONDecodeError:
-            pass
+    stored = await _stored_type_config(plugin_id)
     instance_id = instance_id or config.get("_instance_id")
     if instance_id:
         db_instance = await PluginDB.objects.get_or_none(id=instance_id, type_id=plugin_id)
@@ -909,8 +929,16 @@ async def _update_plugin_type(
     logger.debug(f"Updating plugin type {plugin_id} with config keys: {list(config.keys())}")
 
     # Clean config values - ensure all values are strings, not objects
-    cleaned_config = await _keep_stored_type_secrets(plugin_id, normalize_plugin_config(config))
-    config = cleaned_config
+    config = normalize_plugin_config(config)
+    # A blank secret means "unchanged": for the instance the one it has, or else
+    # the type's; for the saved type settings the one they have.
+    instance = await find_stored_instance(plugin_id, config)
+    cleaned_config = await _keep_stored_type_secrets(
+        plugin_id, config, instance.id if instance else None
+    )
+    type_config = {k: v for k, v in config.items() if not k.startswith("_instance_")}
+    if type_config:
+        type_config = await _merged_type_config(plugin_id, type_config)
 
     # Look up the registered plugin type first
     plugin_types = plugin_loader.get_plugin_types()
@@ -1062,14 +1090,14 @@ async def _update_plugin_type(
         await _save_plugin_type()
 
     # Save common config to config service for backward compatibility
-    if config:
-        config_key = f"plugin_{plugin_id}_config"
-        config_json = json.dumps(config)
-        await config_service.set_value(config_key, config_json)
+    if type_config:
+        await config_service.set_value(f"plugin_{plugin_id}_config", json.dumps(type_config))
 
     # Apply the config update to the plugin's instances
     try:
         await apply_plugin_config_update(plugin_id, cleaned_config.copy(), enabled, db_type)
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise internal_error(
             "plugin_config_apply_failed",
