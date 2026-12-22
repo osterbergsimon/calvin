@@ -6,6 +6,7 @@ from loguru import logger
 
 from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.loader import plugin_loader
+from app.plugins.manager import call_plugin
 from app.plugins.manager import plugin_manager as instance_manager
 from app.plugins.registry.enable_policy import turn_type_on
 
@@ -151,7 +152,7 @@ async def unregister_plugin(plugin_id: str) -> bool:
     plugin = instance_manager.get_plugin(plugin_id)
     if plugin:
         try:
-            await plugin.cleanup()
+            await call_plugin(plugin.cleanup(), stopping=True)
         except Exception:
             logger.opt(exception=True).warning(
                 "Error cleaning up plugin {} during unregister", plugin_id
