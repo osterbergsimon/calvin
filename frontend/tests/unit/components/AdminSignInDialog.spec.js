@@ -253,4 +253,27 @@ describe("AdminSignInDialog", () => {
 
     expect(auth.dialog.open).toBe(false);
   });
+
+  // The second reveal waits for the keyboard on a timer. A dialog that is gone by
+  // then must do nothing (under coverage it ran after the test environment closed).
+  it("leaves the page alone when it unmounts before the delayed reveal", async () => {
+    vi.useFakeTimers();
+    const auth = useAuthStore();
+    auth.requestSignIn({ action: actionForUrl("/api/system/reboot") });
+    api.post.mockRejectedValueOnce(new Error("Network Error"));
+
+    wrapper = mountDialog();
+    await wrapper.get("#admin-signin-dialog-password").setValue("nope");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    wrapper.unmount();
+    wrapper = null;
+
+    const matchMedia = vi.fn(() => ({ matches: false }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    vi.advanceTimersByTime(1000);
+    vi.unstubAllGlobals();
+
+    expect(matchMedia).not.toHaveBeenCalled();
+  });
 });

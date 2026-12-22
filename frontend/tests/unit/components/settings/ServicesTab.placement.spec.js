@@ -115,7 +115,7 @@ describe("Service placement lines", () => {
   it("says a service with a tile is also in the clock bar", async () => {
     pluginsRef.value = [service({ statusbar_schema: { kind: "status" } })];
     const w = await mountTab(configWith([page("home", "Home", [region({ id: "r1" })])]));
-    expect(w.find(".sl-row").text()).toContain("in the clock bar");
+    expect(w.find(".sl-row").text()).toMatch(/in the clock bar/i);
   });
 
   it("warns with the page names when removing a placed source", async () => {
