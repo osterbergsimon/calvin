@@ -237,6 +237,7 @@
 <script setup>
 import { onMounted, reactive, ref, watch } from "vue";
 import { useBackupStore } from "@/stores/backup";
+import { errorDetailMessage } from "@/utils/apiErrors";
 import { logError } from "@/utils/logger";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
@@ -289,8 +290,6 @@ const files = ref([]);
 const directory = ref("");
 const saving = ref(false);
 
-const detail = (err, fallback) => err?.response?.data?.detail || fallback;
-
 async function download() {
   exporting.value = true;
   exportError.value = "";
@@ -302,7 +301,7 @@ async function download() {
     });
     props.saveBlob(blob, filename);
   } catch (err) {
-    exportError.value = detail(err, "Could not create the backup.");
+    exportError.value = errorDetailMessage(err, "Could not create the backup.");
     logError("[BackupSettings]", "export failed", err);
   } finally {
     exporting.value = false;
@@ -318,7 +317,7 @@ async function preview() {
   try {
     plan.value = await store.previewRestore(file.value, mode.value);
   } catch (err) {
-    restoreError.value = detail(err, "This file could not be read as a Calvin backup.");
+    restoreError.value = errorDetailMessage(err, "This file could not be read as a Calvin backup.");
     logError("[BackupSettings]", "preview failed", err);
   } finally {
     previewing.value = false;
@@ -341,7 +340,7 @@ async function runRestore() {
     result.value = await store.restore(file.value, mode.value, restoreSigningKey.value);
     loadFiles();
   } catch (err) {
-    restoreError.value = detail(err, "The restore failed.");
+    restoreError.value = errorDetailMessage(err, "The restore failed.");
     logError("[BackupSettings]", "restore failed", err);
   } finally {
     restoring.value = false;

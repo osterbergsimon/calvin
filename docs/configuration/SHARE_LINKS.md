@@ -172,7 +172,8 @@ from the internet (a reverse proxy, a tunnel or port forwarding) and set
   `GUEST_ROUTES` in `backend/app/security/route_policy.py`.
   `backend/app/security/guest_gate.py` (pure ASGI middleware) resolves the
   token, caps the body and refuses a cross-site share target before any body
-  is read; the route policy repeats the token check for an app without it.
+  is read; `backend/app/security/body_gate.py` counts the body as it arrives. The
+  route policy repeats the token check for an app without them.
 - The service worker (`frontend/public/sw.js`) leaves `/share/*` and
   `/api/guest/*` alone, so no share-link page or token URL is cached.
 - Photo checks: `backend/app/services/guest_image.py`
