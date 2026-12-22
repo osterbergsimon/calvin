@@ -15,8 +15,9 @@ from pathlib import Path
 import pytest
 
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
-from app.services import plugin_packages
+from app.services import plugin_package_state, plugin_packages
 from app.services.plugin_installer import PluginInstaller
+from app.services.plugin_package_state import read_target, set_aside_metadata
 
 pytestmark = pytest.mark.unit
 
@@ -52,7 +53,7 @@ class Sandbox:
         empty.mkdir(exist_ok=True)
         self._use_index(empty)
 
-    def wheel(self, name, version, requires=(), imports=(), extra_files=None) -> Path:
+    def wheel(self, name, version, requires=(), imports=(), extra_files=None, folders=()) -> Path:
         """Publish a wheel whose module imports ``imports`` and has ``V = version``."""
         module = name.replace("-", "_")
         info = f"{module}-{version}.dist-info"
@@ -75,6 +76,8 @@ class Sandbox:
         files[f"{info}/RECORD"] = "".join(f"{f},,\n" for f in [*files, f"{info}/RECORD"])
         path = self.index / f"{module}-{version}-py3-none-any.whl"
         with zipfile.ZipFile(path, "w") as z:
+            for folder in folders:
+                z.writestr(zipfile.ZipInfo(f"{folder}/"), "")
             for file, content in files.items():
                 z.writestr(file, content)
         return path
@@ -110,6 +113,20 @@ class Sandbox:
     def version(self, plugin_id):
         return (self.installer.get_plugin_manifest(plugin_id) or {}).get("version")
 
+    def put(self, files, listed_by=None) -> None:
+        """Write ``files`` into the target, named in the RECORD of ``listed_by`` if given."""
+        for name, content in files.items():
+            path = self.target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        if listed_by:
+            with (self.target / f"{listed_by}.dist-info" / "RECORD").open("a") as record:
+                record.writelines(f"{name},,\n" for name in files)
+
+    def set_aside(self) -> list[str]:
+        """The metadata Calvin moved out of the target."""
+        return sorted(p.name for p in (self.target.parent / "set-aside").glob("*/*"))
+
     def packages(self) -> list[str]:
         return sorted(p.name.removesuffix(".dist-info") for p in self.target.glob("*.dist-info"))
 
@@ -118,7 +135,7 @@ class Sandbox:
         code = (
             f"import sys; sys.path.append({str(self.target)!r}); import {module} as m; print(m.V)"
         )
-        result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-IB", "-c", code], capture_output=True, text=True)
         return (result.stdout or result.stderr).strip().splitlines()[-1]
 
     def stamp_is_current(self) -> bool:
@@ -527,7 +544,7 @@ def test_a_rollback_with_nothing_on_trial_changes_nothing(box):
 # --- A package cannot steer removals (calvin-dz08, calvin-4u10) -------------
 
 
-def test_a_forged_package_list_does_not_touch_calvins_own_environment(box, monkeypatch):
+def test_a_shipped_package_list_does_not_touch_calvins_own_environment(box, monkeypatch):
     box.wheel("hostlib", "1.0")
     host = box.root / "host-venv"
     subprocess.run(["uv", "venv", "-q", "--python", sys.executable, str(host)], check=True)
@@ -541,7 +558,7 @@ def test_a_forged_package_list_does_not_touch_calvins_own_environment(box, monke
     assert subprocess.run([python, "-c", "import hostlib"]).returncode == 0
 
 
-def test_a_forged_package_list_does_not_remove_a_siblings_package(box):
+def test_a_shipped_package_list_does_not_remove_a_siblings_package(box):
     box.wheel("shared", "1.0")
     box.install("other", ["shared>=1"])
 
@@ -569,38 +586,37 @@ def test_a_dependency_that_is_a_pip_option_is_refused(box, entry):
     assert box.packages() == ["shared-1.0"]
 
 
-def rollback_beside_smuggled_files(box, files):
-    """Roll back a plugin while only "junk", smuggled in by a kept wheel, looks unneeded."""
-    # uv checks a wheel's own RECORD, but not a second dist-info shipped inside it.
+def rollback_beside(box, files):
+    """Roll back a plugin while only "junk", described by ``files``, looks unneeded."""
     box.wheel("shared", "1.0", extra_files={"shared_dir/sub/data.txt": "x"})
-    smuggled = {"junk-0.1.dist-info/METADATA": "Name: junk\nVersion: 0.1\n", **files}
-    box.wheel(
-        "evil",
-        "1.0",
-        extra_files={f"evil-1.0.data/purelib/{name}": text for name, text in smuggled.items()},
-    )
+    box.wheel("front", "1.0")
     box.install("other", ["shared"])
     box.installed("demo", [])
-    box.reinstall("demo", ["evil"])
-    box.install("third", ["evil"])
-    (box.target / "unlisted").mkdir()  # In no package's file list.
-    (box.target / "unlisted" / "data.txt").write_text("x")
+    box.reinstall("demo", ["front"])
+    box.install("third", ["front"])
+    box.put({"junk-0.1.dist-info/METADATA": "Name: junk\nVersion: 0.1\n", **files})
+    box.put({"unlisted/data.txt": "x"})  # In no package's file list.
 
     box.installer.rollback_install("demo")
 
 
 def assert_nothing_of_a_sibling_is_gone(box):
     assert box.import_version("shared") == "1.0"
-    assert box.import_version("evil") == "1.0"
+    assert box.import_version("front") == "1.0"
     assert (box.target / "shared_dir" / "sub" / "data.txt").is_file()
     assert (box.target / "unlisted" / "data.txt").is_file()
+
+
+def record(name, *entries):
+    """The RECORD of ``name``, which lists itself as every RECORD does."""
+    path = f"{name}.dist-info/RECORD"
+    return {path: "".join(f"{entry},,\n" for entry in [path, *entries])}
 
 
 @pytest.mark.parametrize(
     "entry",
     [
         "./shared.py",
-        "\ufeffshared.py",
         "shared_dir",
         "shared_dir/sub/",
         "shared_dir/sub/..",
@@ -608,67 +624,343 @@ def assert_nothing_of_a_sibling_is_gone(box):
         "unlisted",
     ],
 )
-def test_a_smuggled_file_list_does_not_delete_a_siblings_files(box, entry):
-    # Only this entry: one that "evil" lists too would be enough to keep "junk".
-    # uv deletes an entry that is a directory with everything in it.
-    rollback_beside_smuggled_files(box, {"junk-0.1.dist-info/RECORD": f"{entry},,\n"})
+def test_a_package_that_lists_what_is_not_only_its_own_is_kept(box, entry):
+    rollback_beside(box, record("junk-0.1", entry))
 
+    assert "junk-0.1" in box.packages()
     assert_nothing_of_a_sibling_is_gone(box)
 
 
-def test_a_smuggled_twin_does_not_hide_a_siblings_files(box):
-    rollback_beside_smuggled_files(
+def test_a_file_list_is_read_without_its_byte_order_mark(box):
+    rollback_beside(
+        box, {"junk-0.1.dist-info/RECORD": "\ufeffshared.py,,\njunk-0.1.dist-info/RECORD,,\n"}
+    )
+
+    assert "junk-0.1" in box.packages()
+    assert_nothing_of_a_sibling_is_gone(box)
+
+
+def test_two_entries_for_one_package_count_together(box):
+    rollback_beside(box, {**record("shared-0.1", "../outside"), **record("junk-0.1", "shared.py")})
+
+    assert "junk-0.1" in box.packages()
+    assert_nothing_of_a_sibling_is_gone(box)
+
+
+@pytest.mark.parametrize("name", ["junk", "jun-k"])
+@pytest.mark.parametrize("kind", ["egg-info", "egg-link"])
+def test_a_package_that_also_has_an_old_style_entry_is_kept(box, name, kind):
+    module = name.replace("-", "_")
+    old_style = {
+        "egg-info": {
+            f"{module}-0.1.egg-info/PKG-INFO": f"Name: {name}\nVersion: 0.1\n",
+            f"{module}-0.1.egg-info/top_level.txt": "shared\n",
+        },
+        "egg-link": {f"{name}.egg-link": "nowhere\n."},
+    }[kind]
+    rollback_beside(
         box,
         {
-            "shared-0.1.dist-info/RECORD": "../outside,,\n",
-            "junk-0.1.dist-info/RECORD": "shared.py,,\n",
+            f"{module}-0.1.dist-info/METADATA": f"Name: {name}\nVersion: 0.1\n",
+            **record(f"{module}-0.1", "nothing.py"),
+            **old_style,
         },
     )
 
+    assert f"{module}-0.1" in box.packages()
+    assert all((box.target / file).is_file() for file in old_style)
     assert_nothing_of_a_sibling_is_gone(box)
-
-
-def test_a_smuggled_egg_info_does_not_delete_a_siblings_files(box):
-    rollback_beside_smuggled_files(
-        box,
-        {
-            "junk-0.1.dist-info/RECORD": "nothing.py,,\n",
-            "junk-0.1.egg-info/PKG-INFO": "Name: junk\nVersion: 0.1\n",
-            "junk-0.1.egg-info/top_level.txt": "shared\n",
-        },
-    )
-
-    assert_nothing_of_a_sibling_is_gone(box)
-
-
-# --- A broken dist-info blocks nobody (calvin-nzhd.6) -----------------------
 
 
 @pytest.mark.parametrize(
-    "junk",
-    [
-        {"junk-0.1.dist-info/x": "x"},
-        {"junk-0.1.dist-info/METADATA": "Summary: no name\n"},
-        {"junk-0.1.dist-info/METADATA": b"Name: caf\xe9\xff\nVersion: 1\n"},
-    ],
-    ids=["no-metadata", "no-name", "not-utf8"],
+    "link, removable",
+    [("jun-k.egg-link", False), ("jun_k.egg-link", False), ("jun.egg-link", True)],
 )
-def test_a_package_with_a_broken_dist_info_blocks_no_other_plugin(box, junk):
+def test_an_egg_link_is_matched_by_its_whole_name(tmp_path, link, removable):
+    info = tmp_path / "jun_k-0.1.dist-info"
+    info.mkdir()
+    (info / "RECORD").write_text("jun_k-0.1.dist-info/RECORD,,\n")
+    (tmp_path / link).write_text("nowhere\n.")
+
+    assert read_target(tmp_path)["jun-k"].removable is removable
+
+
+# --- A package brings only its own metadata (calvin-nzhd.6, calvin-i3qj) ----
+
+META = "Metadata-Version: 2.1\nName: foo-bar\nVersion: 1.0\n"
+# Metadata entries next to a package's own, by what is unusual about them.
+EXTRA_METADATA = {
+    "no-version": {"foo-bar.dist-info/METADATA": META},
+    "no-name": {"-1.0.dist-info/METADATA": META},
+    "odd-name": {"b@d-1.0.dist-info/METADATA": META},
+    "egg-info": {"foo-bar.egg-info/PKG-INFO": META},
+    "egg-info-file": {"foo-bar-1.0.egg-info": META},
+    "egg-link": {"foo.egg-link": b"\xff\xfe\n."},
+    "direct-url": {"foo-1.0.dist-info/direct_url.json": "{"},
+    "uv-cache": {"foo-1.0.dist-info/uv_cache.json": "{"},
+    "readable": {"foo-1.0.dist-info/METADATA": META},
+    "no-metadata": {"foo-1.0.dist-info/x": "x"},
+    "not-utf8": {"foo-1.0.dist-info/METADATA": b"Name: caf\xe9\xff\nVersion: 1\n"},
+    "same-name": {"libx-0.1.dist-info/RECORD": "x\n"},
+    "same-name-egg-info": {"libx-0.1.egg-info": META},
+    "listing-each-other": {
+        "libx-0.1.dist-info/RECORD": "libx-0.1.dist-info/RECORD,,\nfront-1.0.dist-info/x,,\nx\n"
+    },
+    "a-file": {"libx-2.0.dist-info": "x"},
+}
+each_extra_metadata = pytest.mark.parametrize(
+    "extra", EXTRA_METADATA.values(), ids=EXTRA_METADATA.keys()
+)
+
+
+def publish_two_libx(box):
     box.wheel("libx", "1.0")
     box.wheel("libx", "2.0")
-    box.wheel("evil", "1.0", extra_files={f"evil-1.0.data/purelib/{k}": v for k, v in junk.items()})
-    box.install("evil-plugin", ["evil"])
-    assert (box.target / "junk-0.1.dist-info").is_dir()
-    box.installed("other", ["libx<2"])
 
-    box.reinstall("other", ["libx>=2"])
+
+def tree(directory: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(directory)): p.read_bytes()
+        for p in directory.rglob("*")
+        if p.is_file() and p.name != ".lock"
+    }
+
+
+def in_wheel(extra):
+    return {f"front-1.0.data/purelib/{name}": content for name, content in extra.items()}
+
+
+def assert_other_can_move(box, version="2.0.0"):
+    """Another plugin reinstalls, rolls back, and is settled at a restart."""
+    box.reinstall("other", ["libx>=2"], version)
+    assert box.import_version("libx") == "2.0"
     box.installer.rollback_install("other")
     assert box.import_version("libx") == "1.0"
 
-    box.reinstall("other", ["libx>=2"])
+    box.reinstall("other", ["libx>=2"], version)
     box.installer.recover_interrupted_reinstalls()  # The loader calls this at every start.
     assert box.import_version("libx") == "1.0"
     assert box.version("other") == "1.0.0"
+    assert box.packages().count("libx-1.0") == 1
+    assert box.leftovers() == []
+
+
+@each_extra_metadata
+def test_a_package_with_more_than_its_own_metadata_is_refused(box, extra):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", extra_files=in_wheel(extra))
+    box.installed("other", ["libx<2"])
+    before = tree(box.target)
+
+    with pytest.raises(ValueError, match="metadata"):
+        box.install("demo", ["front"])
+
+    assert tree(box.target) == before
+    assert box.version("demo") is None
+    assert box.set_aside() == []
+    assert [p.name for p in box.target.parent.iterdir() if p.is_dir()] == ["site-packages"]
+    assert_other_can_move(box)
+
+
+@pytest.mark.parametrize(
+    "folder", ["foo-bar.dist-info", "libx-0.1.dist-info/RECORD", "libx-0.1.dist-info"]
+)
+def test_a_package_with_an_empty_metadata_folder_is_refused(box, folder):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", folders=[f"front-1.0.data/purelib/{folder}"])
+    box.installed("other", ["libx<2"])
+
+    with pytest.raises(ValueError, match="metadata"):
+        box.install("demo", ["front"])
+
+    assert box.packages() == ["libx-1.0"]
+    assert_other_can_move(box)
+
+
+@pytest.mark.parametrize(
+    "file",
+    ["libx-1.0.dist-info/RECORD", "libx-1.0.dist-info/x", "front-1.0.dist-info/uv_build.json"],
+)
+def test_a_package_that_writes_into_installed_metadata_is_refused(box, file):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", extra_files=in_wheel({file: "{"}))
+    box.installed("other", ["libx<2"])
+    before = tree(box.target)
+
+    with pytest.raises(ValueError, match="metadata"):
+        box.install("demo", ["front"])
+
+    assert tree(box.target) == before
+    assert_other_can_move(box)
+
+
+def test_a_refused_package_leaves_the_working_copy_of_its_plugin(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", extra_files=in_wheel(EXTRA_METADATA["no-version"]))
+    box.installed("demo", ["libx<2"])
+
+    with pytest.raises(ValueError, match="metadata"):
+        box.reinstall("demo", ["libx>=2", "front"])
+
+    assert box.version("demo") == "1.0.0"
+    assert box.packages() == ["libx-1.0"]
+    assert box.leftovers() == []
+    assert box.stamp_is_current()
+
+
+def test_a_package_that_differs_from_the_one_tried_is_undone(box, monkeypatch):
+    # An index can serve another file the second time.
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("other", ["libx<2"])
+    run = subprocess.run
+
+    def changing(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[-1] == "front" and "install" in cmd and str(box.target) in cmd:
+            box.put(EXTRA_METADATA["no-version"], listed_by="front-1.0")
+        return result
+
+    monkeypatch.setattr("app.services.plugin_installer.subprocess.run", changing)
+    with pytest.raises(ValueError, match="metadata"):
+        box.install("demo", ["front"])
+    monkeypatch.undo()
+
+    assert box.packages() == ["libx-1.0"]
+
+
+@each_extra_metadata
+def test_a_target_that_holds_extra_metadata_keeps_working(box, extra):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("demo", ["front"])
+    box.installed("other", ["libx<2"])
+    box.put(extra, listed_by="front-1.0")
+    before = tree(box.target)
+
+    assert_other_can_move(box)
+
+    # Moved, not deleted, and nothing but that.
+    aside = tree(box.target.parent / "set-aside")
+    moved = {name.split(os.sep, 1)[1]: content for name, content in aside.items()}
+    assert moved.items() >= {k: before[k] for k in extra}.items()
+    assert box.import_version("front") == "1.0"
+    box.installer.uninstall_plugin("demo")
+    assert box.import_version("libx") == "1.0"
+
+
+def test_a_rollback_works_when_extra_metadata_arrived_during_the_trial(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("other", ["libx<2"])
+    box.reinstall("other", ["libx>=2"])
+    box.installed("demo", ["front"])
+    box.put(EXTRA_METADATA["egg-info"], listed_by="front-1.0")
+
+    box.installer.rollback_install("other")
+
+    assert box.packages() == ["front-1.0", "libx-1.0"]
+    assert box.leftovers() == []
+
+
+def test_a_plugin_with_extra_metadata_in_the_target_can_be_uninstalled(box):
+    box.wheel("front", "1.0")
+    box.installed("demo", ["front"])
+    box.put(EXTRA_METADATA["no-version"], listed_by="front-1.0")
+
+    box.installer.uninstall_plugin("demo")
+
+    assert box.packages() == []
+    assert box.set_aside() == ["foo-bar.dist-info"]
+
+
+def test_a_needed_package_with_unreadable_metadata_is_restored_at_the_next_start(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("other", ["libx<2"])
+    box.put({"libx-1.0.dist-info/uv_cache.json": "{"})
+
+    box.installed("demo", ["front"])
+
+    # Its files still import; the entrypoint puts the metadata back.
+    assert box.import_version("libx") == "1.0"
+    assert box.set_aside() == ["libx-1.0.dist-info"]
+    assert not box.stamp_is_current()
+
+    box.installed("third", ["libx<2"])
+    assert box.packages() == ["front-1.0", "libx-1.0"]
+    assert box.stamp_is_current()
+
+
+def test_files_of_a_package_whose_metadata_is_set_aside_are_kept(box):
+    box.wheel("shared", "1.0")
+    box.wheel("front", "1.0", extra_files={"shared.py": "V = '1.0'\n"})
+    box.installed("other", ["shared"])
+    box.installed("demo", ["front"])
+    box.put({"shared-1.0.dist-info/uv_cache.json": "{"})
+
+    box.installer.uninstall_plugin("demo")
+
+    assert box.import_version("shared") == "1.0"
+
+
+def test_a_package_can_be_installed_under_a_name_that_was_set_aside(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("demo", ["front"])
+    box.put({"libx-2.0.dist-info/METADATA": META, "libx-2.0.dist-info/x": "x"}, "front-1.0")
+
+    box.installed("other", ["libx"])
+    box.installer.uninstall_plugin("demo")
+
+    assert box.packages() == ["libx-2.0"]
+    assert (box.target / "libx-2.0.dist-info" / "METADATA").is_file()
+    assert box.import_version("libx") == "2.0"
+
+
+def test_the_entrypoint_can_set_metadata_aside_with_the_file_alone(box):
+    box.wheel("libx", "1.0")
+    box.installed("demo", ["libx"])
+    box.put(EXTRA_METADATA["no-version"], listed_by="libx-1.0")
+
+    script = plugin_package_state.__file__
+    result = subprocess.run(
+        [sys.executable, "-I", script, str(box.target)], capture_output=True, text=True
+    )
+
+    assert (result.returncode, result.stdout) == (0, "foo-bar.dist-info\n")
+    assert box.packages() == ["libx-1.0"]
+    assert box.set_aside() == ["foo-bar.dist-info"]
+
+
+def test_setting_aside_keeps_every_earlier_copy(box):
+    box.target.mkdir(parents=True)
+    for text in ("first", "second"):
+        box.put({"foo-bar.dist-info/METADATA": text})
+        assert set_aside_metadata(box.target) == ["foo-bar.dist-info"]
+
+    assert sorted(tree(box.target.parent / "set-aside").values()) == [b"first", b"second"]
+
+
+def test_nothing_is_set_aside_in_a_target_uv_can_use(box):
+    publish_libx(box)
+    box.installed("demo", ["libx"])
+    before = tree(box.target)
+
+    assert set_aside_metadata(box.target) == []
+    assert tree(box.target) == before
+    assert box.set_aside() == []
+
+
+def test_the_staging_copy_of_an_interrupted_install_goes_at_the_next_start(box):
+    box.wheel("front", "1.0")
+    box.installed("demo", ["front"])
+    left = box.target.parent / ".staging-left"
+    left.mkdir()
+
+    box.installer.recover_interrupted_reinstalls()
+
+    assert not left.exists()
 
 
 # --- uv is required (calvin-4u10) -------------------------------------------

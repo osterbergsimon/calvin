@@ -33,6 +33,17 @@ PGID="${PGID:-0}"
 PLUGIN_DEPS_PYTHON="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 PLUGIN_DEPS_DIR="$DATA_DIR/python/$PLUGIN_DEPS_PYTHON/site-packages"
 PLUGIN_DEPS_STAMP="$DATA_DIR/python/$PLUGIN_DEPS_PYTHON/.plugin-deps"
+PLUGIN_STATE_SCRIPT="${PLUGIN_STATE_SCRIPT:-/app/app/services/plugin_package_state.py}"
+
+# Move package metadata uv cannot use out of the target, as the backend does
+# before it runs uv, so each plugin's restore starts from a target uv can read.
+set_aside_plugin_metadata() {
+    if ! moved="$(python -I "$PLUGIN_STATE_SCRIPT" "$PLUGIN_DEPS_DIR" </dev/null)"; then
+        echo "calvin-entrypoint: WARNING: could not check the package metadata" >&2
+    elif [ -n "$moved" ]; then
+        echo "calvin-entrypoint: moved package metadata aside: $(printf '%s' "$moved" | tr '\n' ' ')"
+    fi
+}
 
 umask "${UMASK:-022}"
 
@@ -77,6 +88,7 @@ else
         PLUGIN_DEPS_LIST="$(mktemp)"
         printf '%s\n' "$PLUGIN_DEPS" >"$PLUGIN_DEPS_LIST"
         deps_failed=0
+        set_aside_plugin_metadata
         while IFS="$(printf '\t')" read -r plugin packages; do
             [ -n "$plugin" ] || continue
             echo "calvin-entrypoint: restoring packages for plugin $plugin"
@@ -88,6 +100,7 @@ else
                     echo "calvin-entrypoint: WARNING: could not restore packages for plugin $plugin; it may fail to load" >&2
                     deps_failed=1
                 }
+            set_aside_plugin_metadata
         done <"$PLUGIN_DEPS_LIST"
         rm -f "$PLUGIN_DEPS_LIST"
         # Only claim the target is current when every plugin installed.

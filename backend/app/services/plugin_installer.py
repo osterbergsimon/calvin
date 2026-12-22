@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import zipfile
 from collections.abc import Callable, Iterable
@@ -19,11 +20,16 @@ from app.config import settings
 from app.plugins.compat import check_requirement, require_compatible, requirement_of
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
 from app.services.plugin_package_state import (
+    STAGING_PREFIX,
     Needs,
     TargetPackage,
+    copy_metadata,
     find_needs,
+    packages_set_aside,
     read_target,
     requirement_name,
+    set_aside_metadata,
+    unusable_metadata,
 )
 from app.services.plugin_packages import (
     dependency_stamp_path,
@@ -513,6 +519,7 @@ class PluginInstaller:
                 "it has, or restart Calvin to settle it."
             )
         plugin_path = self.get_plugin_path(plugin_id)
+        self._set_aside_metadata()
         before = read_target(plugin_packages_dir())
         if earlier and earlier.phase == UNDOING and earlier.before is not None:
             # Its packages are not restored yet; do not forget what they were.
@@ -553,6 +560,7 @@ class PluginInstaller:
             self._drop_trial(plugin_id)
             dependency_stamp_path().unlink(missing_ok=True)
             return
+        self._set_aside_metadata()
         if self._restore_packages(plugin_id, trial.before):
             self._drop_trial(plugin_id)
         self._write_stamp()
@@ -595,6 +603,7 @@ class PluginInstaller:
                 pins.append(f"{name} @ {urls[0]}" if urls else f"{name}=={before[name].version}")
             # --no-deps: exactly these packages, so nothing else moves with them.
             error = self._run_uv("install", "--no-deps", *pins)
+            self._set_aside_metadata()
             restored = read_target(target)
             if error is None and not all(name in restored for name in restore):
                 error = "uv did not install them"
@@ -610,6 +619,13 @@ class PluginInstaller:
         self._remove_packages(set(now) - set(before))
         self._update_other_trials(plugin_id, now)
         return True
+
+    def _set_aside_metadata(self) -> list[str]:
+        """Before uv runs: move metadata out of the target that would stop it."""
+        moved = set_aside_metadata(plugin_packages_dir())
+        if moved:
+            logger.warning("Moved package metadata out of the plugin package target: {}", moved)
+        return moved
 
     def _needs(self, packages: dict[str, TargetPackage]) -> Needs:
         """What every plugin on disk needs, replaced copies included."""
@@ -632,6 +648,9 @@ class PluginInstaller:
         needs = self._needs(packages)
         going = {name for name in names if name in packages and not needs.keeps(name)}
         staying: set[str] = set()
+        for name, files in packages_set_aside(plugin_packages_dir()).items():
+            if name not in packages:
+                staying |= files
         for name, pkg in packages.items():
             if name not in going:
                 staying |= pkg.files
@@ -671,11 +690,14 @@ class PluginInstaller:
     def _write_stamp(self) -> None:
         """Tell the container's entrypoint that it can trust the target (calvin-26c).
 
-        Not while versions still have to be restored: then its restore at the next
-        start helps too.
+        Not while versions still have to be restored, or a needed package has no
+        metadata since that was set aside: then its restore at the next start helps.
         """
         trials = [self._read_trial(plugin_id) for plugin_id in self._trial_ids()]
-        if any(trial and trial.phase == UNDOING for trial in trials):
+        packages = read_target(plugin_packages_dir())
+        missing = packages_set_aside(plugin_packages_dir()).keys() - packages.keys()
+        needed = self._needs(packages).requirements.keys()
+        if missing & needed or any(trial and trial.phase == UNDOING for trial in trials):
             dependency_stamp_path().unlink(missing_ok=True)
         else:
             write_dependency_stamp(self.plugins_dir)
@@ -693,6 +715,7 @@ class PluginInstaller:
         if replaced.exists():
             logger.warning("Could not delete all of {}; trying again later", replaced)
             return
+        self._set_aside_metadata()
         now = read_target(plugin_packages_dir())
         self._remove_packages(_names(old))
         self._update_other_trials(plugin_id, now)
@@ -720,6 +743,8 @@ class PluginInstaller:
 
     def recover_interrupted_reinstalls(self) -> None:
         """At start no install is running, so settle every trial that is left."""
+        for staging in plugin_packages_dir().parent.glob(f"{STAGING_PREFIX}*"):
+            shutil.rmtree(staging, ignore_errors=True)
         for plugin_id in self._trial_ids():
             try:
                 trial = self._read_trial(plugin_id)
@@ -743,19 +768,38 @@ class PluginInstaller:
         an offline restart still has them (calvin-26c). The target is appended
         to ``sys.path`` afterwards (image packages win on conflicts), so the
         freshly installed plugin can be imported in this process right away.
+        They are installed into a staging directory first, and into the target only
+        if every package brought just its own metadata.
         Raises ValueError if any package fails to install so the caller can roll back.
         """
         requirements = _declared_packages(manifest)
         if not requirements:
             return []
 
-        pip_cmd = self._uv_pip("install")
-        ensure_plugin_packages_on_path(ensure_plugin_packages_dir())
-        logger.info(
-            f"Installing pip packages for plugin {manifest.get('id')} "
-            f"using {pip_cmd}: {requirements}"
-        )
-        installed: list[str] = []
+        self._uv_pip("install")  # Raises without uv, before anything changes.
+        target = ensure_plugin_packages_dir()
+        ensure_plugin_packages_on_path(target)
+        logger.info(f"Installing pip packages for plugin {manifest.get('id')}: {requirements}")
+        with tempfile.TemporaryDirectory(prefix=STAGING_PREFIX, dir=target.parent) as staging:
+            copy_metadata(target, Path(staging))
+            self._install_into(Path(staging), requirements)
+            self._require_usable(unusable_metadata(Path(staging)))
+        self._install_into(target, requirements)
+        # The index can have answered differently the second time.
+        self._require_usable(self._set_aside_metadata())
+        return requirements
+
+    @staticmethod
+    def _require_usable(unusable: list[str]) -> None:
+        if unusable:
+            raise ValueError(
+                "A package may only bring its own metadata, in a form uv can read. "
+                f"Not usable: {', '.join(unusable)}"
+            )
+
+    def _install_into(self, target: Path, requirements: list[str]) -> None:
+        """``uv pip install`` each requirement into ``target``, or raise ValueError."""
+        pip_cmd = self._uv_pip("install", target)
         for req in requirements:
             cmd = [*pip_cmd, req]
             logger.info(f"Running: {' '.join(str(c) for c in cmd)}")
@@ -771,7 +815,6 @@ class PluginInstaller:
                 logger.debug(f"pip returncode: {result.returncode}")
                 if result.returncode == 0:
                     logger.info(f"Installed: {req}")
-                    installed.append(req)
                 else:
                     error_output = (result.stderr or result.stdout or "(no output)").strip()
                     raise ValueError(
@@ -781,8 +824,6 @@ class PluginInstaller:
                 raise ValueError(f"Timed out installing package '{req}' (120s limit)")
             except OSError as e:
                 raise ValueError(f"Failed to launch pip for '{req}': {e}")
-
-        return installed
 
     def _run_uv(self, action: str, *args: str) -> str | None:
         """Run ``uv pip <action>`` on the target. Returns the error, or None."""
@@ -797,18 +838,18 @@ class PluginInstaller:
         return (result.stderr or result.stdout or f"exit {result.returncode}").strip()
 
     @staticmethod
-    def _uv_pip(action: str) -> list[str]:
+    def _uv_pip(action: str, target: Path | None = None) -> list[str]:
         """The ``uv pip install`` or ``uninstall`` prefix for the package target.
 
-        Always the persistent target, never Calvin's own environment. There is no
-        fallback to pip: it can neither uninstall from a target nor replace a
-        version in one, so nothing it installed could be undone.
+        The persistent target or a given staging directory, never Calvin's own
+        environment. There is no fallback to pip: it can neither uninstall from a
+        target nor replace a version in one, so nothing it installed could be undone.
         ``--python`` goes *after* the action (CLAUDE.md gotcha, commit 4d73ca2).
         """
         uv = shutil.which("uv")
         if not uv:
             raise ValueError("Plugin packages need uv, and it is not on the PATH")
-        cmd = [uv, "pip", action, "--target", str(plugin_packages_dir())]
+        cmd = [uv, "pip", action, "--target", str(target or plugin_packages_dir())]
         cmd += ["--python", sys.executable]
         # On Windows, uv.exe must be launched via cmd /c (same pattern as npm) to avoid
         # STATUS_FATAL_APP_EXIT when spawning from within a running Python process.
@@ -844,6 +885,7 @@ class PluginInstaller:
         shutil.rmtree(plugin_path)
 
         # Then the packages it declared, except those another plugin needs.
+        self._set_aside_metadata()
         now = read_target(plugin_packages_dir())
         self._remove_packages(_names(old))
         self._update_other_trials(plugin_id, now)

@@ -53,8 +53,16 @@ mkdir -p "\$target" && touch "\$target/six-1.17.0.dist-info"
 SH
 chmod +x "$B/uv"
 
+# Stands in for app/services/plugin_package_state.py (tested in the backend).
+cat >"$tmp/state.py" <<PY
+import sys
+with open("$tmp/uv.log", "a") as log:
+    print("state", *sys.argv[1:], file=log)
+print("foo-bar.dist-info")
+PY
+
 run_entrypoint() {  # [extra env...]
-    PATH="$B:$PATH" CALVIN_DATA_DIR="$D" sh "$ENTRY" true 2>&1
+    PATH="$B:$PATH" CALVIN_DATA_DIR="$D" PLUGIN_STATE_SCRIPT="$tmp/state.py" sh "$ENTRY" true 2>&1
 }
 
 uv_calls() { cat "$tmp/uv.log" 2>/dev/null || true; }
@@ -71,6 +79,13 @@ assert_contains "$tmp/uv.log" "six==1.17.0 packaging" "packages were not passed 
 # CLAUDE.md gotcha: --python goes after `install`.
 assert_contains "$tmp/uv.log" "install --quiet --target $TARGET_312 --python /app/.venv/bin/python" \
     "install/--target/--python flag order regressed"
+assert_eq "state uv state" "$(cut -d' ' -f1 "$tmp/uv.log" | tr '\n' ' ' | sed 's/ $//')" \
+    "the target's metadata was not checked before and after the install"
+assert_contains "$tmp/uv.log" "^state $TARGET_312\$" "the check did not get the target"
+case "$out" in
+    *"moved package metadata aside: foo-bar.dist-info"*) ;;
+    *) fail "expected the entrypoint to report what was moved, got: $out" ;;
+esac
 [ -s "$STAMP_312" ] || fail "expected a dependency stamp at $STAMP_312"
 assert_contains "$STAMP_312" '^[0-9a-f]{64}$' "stamp is not a sha256 digest"
 

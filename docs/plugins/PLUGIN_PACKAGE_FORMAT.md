@@ -162,6 +162,9 @@ regenerates this file — don't edit it by hand there.
   (`<data dir>/python/<major>.<minor>/site-packages`, so it survives a
   container image update). This needs `uv` on the `PATH` (the Docker image has it).
   A failed or timed-out install (120 s per package) **rolls the whole plugin back**.
+  Packages are installed into a staging directory first. A package may bring only its own
+  metadata (one `<name>-<version>.dist-info`), in a form `uv` can read; otherwise the
+  install is refused before the target changes.
 - Shape is validated at install: must be a list of non-empty strings, each naming a
   package. pip options (an entry starting with `-`) and control characters are rejected.
 

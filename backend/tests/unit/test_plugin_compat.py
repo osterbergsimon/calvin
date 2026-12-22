@@ -242,6 +242,7 @@ def fake_pip(installer, tmp_path, monkeypatch):
         info.mkdir()
         lines = [f"Name: {name}", f"Version: {version}", *(f"Requires-Dist: {r}" for r in requires)]
         (info / "METADATA").write_text("\n".join(lines) + "\n")
+        (info / "RECORD").write_text(f"{info.name}/RECORD,,\n")
 
     def run(cmd, **kwargs):
         if "uninstall" in cmd:

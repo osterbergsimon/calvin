@@ -182,6 +182,15 @@ What a plugin needs is read from `dependencies.packages` and the installed packa
 metadata. `_installed_packages` in the stored manifest is only a note from the installer;
 a value a package ships is dropped.
 
+### Package metadata set aside
+
+Before Calvin runs `uv` on the target, and when the container restores packages at start,
+it moves metadata out of the target that `uv` cannot read or that came with another
+package. It goes to `<data dir>/python/<major>.<minor>/set-aside/`, one folder per copy.
+Nothing is deleted and no module moves, so packages still import; the folder can be
+removed by hand. If a plugin needs a package whose own metadata was moved, the container
+restores that package at the next start.
+
 ## Startup
 
 On server startup ([main.py](https://github.com/osterbergsimon/calvin/blob/develop/backend/app/main.py) lifespan):

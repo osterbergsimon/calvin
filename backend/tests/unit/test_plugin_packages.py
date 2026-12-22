@@ -159,8 +159,12 @@ class TestInstallerTarget:
         install._install_pip_requirements({"id": "demo", "dependencies": {"packages": ["six"]}})
 
         target = plugin_packages_dir(tmp_path)
-        assert len(calls) == 1
-        cmd = calls[0]
+        installs = [cmd for cmd in calls if cmd[2] == "install"]
+        # Into a staging directory next to the target first.
+        assert len(installs) == 2
+        assert Path(installs[0][4]).parent == target.parent
+        assert list(target.parent.iterdir()) == [target]
+        cmd = installs[1]
         assert cmd[:4] == ["/usr/bin/uv", "pip", "install", "--target"]
         assert str(target) in cmd
         # CLAUDE.md gotcha: --python comes after `install`, never before it.
