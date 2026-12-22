@@ -136,6 +136,20 @@ describe("BackupSettings", () => {
     expect(wrapper.find("[data-test='restore-start']").exists()).toBe(false);
   });
 
+  it("shows the sentence, not the JSON, when a backup is over the limit", async () => {
+    const { wrapper, store } = mountWith();
+    store.previewRestore = vi.fn(async () => {
+      const err = new Error("413");
+      const message = "File too large. Maximum size is 512MB";
+      err.response = { data: { detail: { code: "too_large", message } } };
+      throw err;
+    });
+    await flushPromises();
+    await pickFile(wrapper);
+    const shown = wrapper.find("[data-test='restore-error']").text();
+    expect(shown).toBe("File too large. Maximum size is 512MB");
+  });
+
   it("saves the automatic backup schedule", async () => {
     const { wrapper, store } = mountWith();
     await flushPromises();
