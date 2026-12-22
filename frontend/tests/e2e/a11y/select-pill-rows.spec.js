@@ -189,6 +189,56 @@ for (const { name, size } of SIZES) {
         expect(paint.edge, "no theme-coloured bar on the system fill").toEqual(paint.fill);
       });
 
+      test("a hovered row has a dashed outline, below the keyboard row's", async ({ page }) => {
+        await page.emulateMedia({ forcedColors: "active", colorScheme: mode });
+        await open(page, { state: "apart", theme: "calvin", mode });
+        const outline = locator =>
+          locator.evaluate(el => {
+            const s = getComputedStyle(el);
+            return {
+              line: `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}`,
+              color: s.outlineColor,
+              background: s.backgroundColor,
+            };
+          });
+        const hovered = page.locator(".pill__opt", { hasText: "Germany" });
+        await hovered.hover();
+        const plain = await outline(hovered);
+        expect(plain.line).toBe("dashed 1px -2px");
+        expect(contrast(channels(plain.color), channels(plain.background))).toBeGreaterThanOrEqual(
+          3
+        );
+
+        const keyboard = page.locator(".pill__opt--active");
+        await keyboard.hover();
+        expect((await outline(keyboard)).line).toBe("solid 2px -2px");
+
+        // On the chosen row's fill the line takes the fill's text colour.
+        const chosen = page.locator('.pill__opt[aria-selected="true"]');
+        await chosen.hover();
+        const onFill = await outline(chosen);
+        expect(onFill.line).toBe("dashed 1px -2px");
+        expect(
+          contrast(channels(onFill.color), channels(onFill.background))
+        ).toBeGreaterThanOrEqual(3);
+      });
+
+      test("the gallery's held hover matches a real pointer", async ({ page }) => {
+        await page.emulateMedia({ forcedColors: "active", colorScheme: mode });
+        await open(page, { state: "hover", theme: "calvin", mode });
+        const row = page.locator(".pill__opt", { hasText: "Germany" });
+        const outline = () =>
+          row.evaluate(el => {
+            const s = getComputedStyle(el);
+            return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset} ${s.outlineColor}`;
+          });
+        const held = await outline();
+        expect(held).toContain("dashed 1px -2px");
+        await row.evaluate(el => el.removeAttribute("data-hover"));
+        await row.hover();
+        expect(await outline()).toBe(held);
+      });
+
       test("a row that is both keeps its outline readable on the fill", async ({ page }) => {
         await page.emulateMedia({ forcedColors: "active", colorScheme: mode });
         await open(page, { state: "same", theme: "calvin", mode });
@@ -200,4 +250,59 @@ for (const { name, size } of SIZES) {
       });
     });
   }
+}
+
+// calvin-fy80: the accent tint belongs to the keyboard row and the chosen row. Hover
+// is a faint ink wash, fainter against the panel than the tint in every built-in
+// theme, so a pointer resting on a third row never reads as either.
+for (const mode of ["light", "dark"]) {
+  test.describe(`1280x800 · ${mode}: SelectPill hover and font`, () => {
+    test.use({ viewport: { width: 1280, height: 800 }, colorScheme: mode });
+
+    test("a hovered row does not take the keyboard row's tint", async ({ page }) => {
+      await open(page, { state: "apart", theme: "calvin", mode });
+      const hovered = page.locator(".pill__opt", { hasText: "Germany" });
+      await hovered.hover();
+      const background = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+      const r = await rows(page);
+      const wash = await background(hovered);
+      expect(wash).not.toBe(r.active.background);
+      // Still a hover cue: the row differs from the panel and from a resting row.
+      expect(wash).not.toBe(r.panel.background);
+      expect(wash).not.toBe(r.plain.background);
+      // Pointing at the keyboard row keeps its tint.
+      await page.locator(".pill__opt--active").hover();
+      expect(await background(page.locator(".pill__opt--active"))).toBe(r.active.background);
+    });
+
+    for (const theme of BUILTIN) {
+      test(`${theme}: the hover wash is fainter than the tint, and the gallery holds it`, async ({
+        page,
+      }) => {
+        await open(page, { state: "hover", theme, mode });
+        const row = page.locator(".pill__opt", { hasText: "Germany" });
+        const background = () => row.evaluate(el => getComputedStyle(el).backgroundColor);
+        const forced = await background();
+        await row.evaluate(el => el.removeAttribute("data-hover"));
+        await row.hover();
+        const hovered = await background();
+        expect(forced).toBe(hovered);
+
+        const r = await rows(page);
+        const panel = channels(r.panel.background);
+        const wash = contrast(channels(hovered), panel);
+        expect(wash).toBeGreaterThanOrEqual(1.1);
+        expect(wash).toBeLessThan(contrast(channels(r.active.background), panel));
+      });
+    }
+
+    test("the list rows use the app font, like the trigger", async ({ page }) => {
+      await open(page, { state: "apart", theme: "calvin", mode });
+      const family = selector =>
+        page.evaluate(s => getComputedStyle(document.querySelector(s)).fontFamily, selector);
+      const trigger = await family(".pill");
+      expect(trigger).toContain("IBM Plex Sans");
+      expect(await family(".pill__opt")).toBe(trigger);
+    });
+  });
 }

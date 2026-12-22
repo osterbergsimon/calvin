@@ -110,11 +110,21 @@ const onKeyDown = async event => {
     if (!wasAllDown && comboKeysAllDown()) armRebootCombo();
   }
 
+  // Enter and Space on a button that opts in are the browser's own click (a month
+  // day's "+N more"): a key mapped to an action must not swallow them. Capture
+  // and the reboot combo above still see them.
+  const nativeActivation =
+    (event.code === "Enter" ||
+      event.code === "Space" ||
+      event.key === "Enter" ||
+      event.key === " ") &&
+    !!event.target?.closest?.("[data-native-activation]");
+
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
   const action = mappings[keyCode];
 
-  if (action && action !== "none") {
+  if (action && action !== "none" && !nativeActivation) {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();

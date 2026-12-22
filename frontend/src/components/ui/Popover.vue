@@ -21,6 +21,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { createHideClickGuard, isKeyboardTap } from "@/composables/useKeyboardTaps";
 import { oskHeight, usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 // The one small floating surface (docs/design/frontend-doctrine.md §3): it is
@@ -113,6 +114,17 @@ function focusInitial() {
   if (target !== root) target?.scrollIntoView?.({ block: "nearest" });
 }
 
+// The panel shrinks when the on-screen keyboard appears after a field took
+// focus; bring that field back inside it.
+function revealFocused() {
+  const active = document.activeElement;
+  if (active !== panelEl.value && panelEl.value?.contains(active)) {
+    active.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
+watch(() => popoverStyle.value.maxHeight, revealFocused, { flush: "post" });
+
 function restoreFocus() {
   const target = opener;
   opener = null;
@@ -124,6 +136,8 @@ function onDocumentPointerDown(event) {
   // A control inside the panel (a select) teleports its own menu to <body>; a
   // poke on that menu belongs to this interaction, not to "outside".
   if (event.target?.closest?.("[data-floating-layer]")) return;
+  // Typing on the on-screen keyboard is typing in the panel's field.
+  if (isKeyboardTap(event)) return;
   close("outside");
 }
 
@@ -136,11 +150,13 @@ function onDocumentKeydown(event) {
 // Re-place while the trigger moves and when the on-screen keyboard appears or
 // hides (it changes --osk-height without necessarily resizing the window).
 let stopWatchingOsk = null;
+const hideClickGuard = createHideClickGuard();
 
 function listen() {
   if (listening) return;
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
   document.addEventListener("keydown", onDocumentKeydown);
+  hideClickGuard.start();
   window.addEventListener("scroll", reposition, true);
   window.addEventListener("resize", reposition);
   stopWatchingOsk = watchOskHeight(reposition);
@@ -151,6 +167,7 @@ function unlisten() {
   if (!listening) return;
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   document.removeEventListener("keydown", onDocumentKeydown);
+  hideClickGuard.stop();
   window.removeEventListener("scroll", reposition, true);
   window.removeEventListener("resize", reposition);
   stopWatchingOsk?.();
@@ -203,6 +220,8 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 2 * var(--gap-4));
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A field scrolled into view keeps the content's padding around it. */
+  scroll-padding-block: var(--gap-3);
   color: var(--ink);
   background: var(--bg-1);
   border: 1px solid var(--line);

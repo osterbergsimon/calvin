@@ -3,6 +3,7 @@
   <Teleport to="body">
     <button
       v-if="osk.showKeyboardButton.value"
+      ref="openButton"
       type="button"
       class="osk-open"
       aria-label="Show on-screen keyboard"
@@ -262,6 +263,126 @@ const measureHeight = () => {
   if (measured > 0) osk.setMeasuredHeight(measured);
 };
 
+// The Keyboard button is the only way back, so it moves rather than hides: up,
+// when at the bottom it would sit on the row of an open list's or popover's
+// trigger (the control or its label). It never lifts higher than that row needs,
+// as the lift takes the list's room. Where another control is in that spot it
+// takes the bottom left corner if only text is there, else it stays.
+// The offset is on the root, so an open list re-places above the button.
+const openButton = ref(null);
+const LIFT = "--osk-button-lift";
+const ROW_GAP = 8;
+const LIST_ROOM = 176; // a list's least height and its margin, above the button
+const CONTROLS =
+  'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="radio"], [role="tab"]';
+// The keyboard, the button and the floating lists are placed around each other.
+const FLOATING = ".pill__panel, .popover__panel";
+const NOT_OBSTACLES = `.osk, .osk-open, ${FLOATING}, [inert]`;
+const LEFT = "osk-open--left";
+
+// What shows of a control: a row scrolled out of its list is not in the way.
+const visibleRect = el => {
+  let { top, bottom, left, right } = el.getBoundingClientRect();
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(box);
+    const clip = box.getBoundingClientRect();
+    if (overflowY && overflowY !== "visible") {
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    if (overflowX && overflowX !== "visible") {
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+  }
+  return { top, bottom, left, right };
+};
+
+const placeButton = () => {
+  const el = openButton.value;
+  const button = el?.getBoundingClientRect();
+  if (!button?.height) return;
+  const root = document.documentElement.style;
+  const lifted = Number.parseFloat(root.getPropertyValue(LIFT)) || 0;
+  const home = button.bottom + lifted;
+  const rows = [...document.querySelectorAll('[aria-haspopup][aria-expanded="true"]')].map(
+    trigger => (trigger.closest(".setting-row") ?? trigger).getBoundingClientRect()
+  );
+
+  // The lift that clears the rows, or 0 where it would leave the list no room.
+  let bottom = home;
+  [...rows]
+    .sort((a, b) => b.bottom - a.bottom)
+    .forEach(row => {
+      if (row.top < bottom && row.bottom > bottom - button.height) bottom = row.top - ROW_GAP;
+    });
+  const lift = bottom - button.height >= LIST_ROOM ? Math.round(home - bottom) : 0;
+
+  const toLeft = rows.length > 0 && coveredAtRight(el, button, home, lift);
+  el.classList.toggle(LEFT, toLeft);
+  if (lift > 0 && !toLeft) root.setProperty(LIFT, `${lift}px`);
+  else root.removeProperty(LIFT);
+};
+
+// Whether the button should leave the right side: a control is where it would
+// be, and none is in the bottom left corner.
+const coveredAtRight = (el, button, home, lift) => {
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const here = { left: button.left, right: button.right };
+  const there = { left: width - button.right, right: width - button.left };
+  const [right, left] = el.classList.contains(LEFT) ? [there, here] : [here, there];
+  const spot = (side, up) => ({ ...side, top: home - up - button.height, bottom: home - up });
+  const spots = [spot(right, lift), spot(left, 0)];
+  // A pixel of overlap is rounding, not a button cut in two.
+  const meets = (a, b) =>
+    a.bottom > a.top &&
+    a.left < b.right - 1 &&
+    a.right > b.left + 1 &&
+    a.top < b.bottom &&
+    a.bottom > b.top;
+  const covered = spots.map(() => false);
+  for (const control of document.querySelectorAll(CONTROLS)) {
+    // The cheap test first: visibleRect walks every ancestor.
+    const raw = control.getBoundingClientRect();
+    if (!spots.some(s => meets(raw, s)) || control.closest(NOT_OBSTACLES)) continue;
+    const seen = visibleRect(control);
+    spots.forEach((s, i) => (covered[i] ||= meets(seen, s)));
+  }
+  return covered[0] && !covered[1];
+};
+
+// Scrolls come at flick rate: one placement a frame, and none for a floating
+// panel's own scroll, which moves nothing the button is placed around.
+let placeFrame = 0;
+const schedulePlace = event => {
+  if (placeFrame || event.target?.closest?.(FLOATING)) return;
+  placeFrame = requestAnimationFrame(() => {
+    placeFrame = 0;
+    placeButton();
+  });
+};
+
+const stopPlacing = () => {
+  window.removeEventListener("scroll", schedulePlace, true);
+  window.removeEventListener("resize", schedulePlace);
+  cancelAnimationFrame(placeFrame);
+  placeFrame = 0;
+  document.documentElement.style.removeProperty(LIFT);
+};
+
+watch(
+  () => osk.showKeyboardButton.value,
+  shown => {
+    if (shown) {
+      window.addEventListener("scroll", schedulePlace, true);
+      window.addEventListener("resize", schedulePlace);
+      nextTick(placeButton);
+    } else {
+      stopPlacing();
+    }
+  }
+);
+
 const applyLayout = () => {
   keyboard?.setOptions({
     layout: osk.layouts.value,
@@ -309,6 +430,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  stopPlacing();
   clearRepeat();
   resizeObserver?.disconnect();
   resizeObserver = null;
@@ -354,7 +476,8 @@ defineExpose({
 .osk-open {
   position: fixed;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  /* --osk-button-lift: clear of an open list's row (placeButton). */
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--osk-button-lift, 0px));
   z-index: var(--z-osk);
   height: 48px;
   display: inline-flex;
@@ -373,6 +496,12 @@ defineExpose({
   -webkit-tap-highlight-color: transparent;
   animation: osk-open-in var(--dur-fast) ease-out;
 }
+/* The bottom left corner, when a control is where the button would be. */
+.osk-open--left {
+  right: auto;
+  left: 16px;
+}
+
 .osk-open__ic {
   width: 20px;
   height: 20px;

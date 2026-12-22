@@ -96,7 +96,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
 
   describe("Event navigation within day", () => {
     it("should navigate to next event within the same day", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -126,7 +126,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to previous event within the same day", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -156,10 +156,10 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to first event of next day when on last event", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
-      const tomorrow = new Date("2024-01-16");
+      const tomorrow = new Date(2024, 0, 16);
       tomorrow.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -189,10 +189,10 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should navigate to last event of previous day when on first event", () => {
-      const today = new Date("2024-01-16");
+      const today = new Date(2024, 0, 16);
       today.setHours(0, 0, 0, 0);
 
-      const yesterday = new Date("2024-01-15");
+      const yesterday = new Date(2024, 0, 15);
       yesterday.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -232,7 +232,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
 
   describe("Generic next/prev action resolution", () => {
     it("should resolve generic_next to calendar_next_event when event detail panel is open", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -262,7 +262,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should resolve generic_prev to calendar_prev_event when event detail panel is open", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -318,6 +318,15 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
         const d = calendarStore.currentDate;
         return [d.getFullYear(), d.getMonth(), d.getDate()];
       };
+
+      // calvin-5f30: the month must not move behind a day's open list.
+      it.each(["calendar_next", "calendar_prev", "generic_next", "generic_prev"])(
+        "%s does nothing while a day's list is open",
+        action => {
+          useCalendarStore().dayListOpen = true;
+          expect(shiftFrom(new Date(2026, 9, 15), action)).toEqual([2026, 9, 15]);
+        }
+      );
 
       it("Jan 31 -> next month is February, not March", () => {
         expect(shiftFrom(new Date(2026, 0, 31), "calendar_next")).toEqual([2026, 1, 28]);
@@ -556,7 +565,7 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
     });
 
     it("should use sorted order when navigating events", () => {
-      const today = new Date("2024-01-15");
+      const today = new Date(2024, 0, 15);
       today.setHours(0, 0, 0, 0);
 
       const event1 = {
@@ -597,8 +606,13 @@ describe("useKeyboardActions - Calendar Event Navigation", () => {
       const placeholderEvent = {
         id: `placeholder-${today.getTime()}`,
         title: "No events",
-        start: today.toISOString(),
-        end: new Date(today.getTime() + 24 * 60 * 60 * 1000 - 1).toISOString(),
+        // The shape the placeholder is made in: today's date in UTC (calvin-w3v5).
+        start: new Date(
+          Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+        ).toISOString(),
+        end: new Date(
+          Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + 1) - 1
+        ).toISOString(),
         all_day: true,
       };
 

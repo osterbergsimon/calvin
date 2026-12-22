@@ -33,7 +33,9 @@ All renderers share the same binding vocabulary:
 - **Formatters** — `<key>_format` names a built-in formatter applied to the
   resolved value ([formatters.js](https://github.com/osterbergsimon/calvin/blob/develop/frontend/src/utils/formatters.js)):
   `weekday-short`, `weekday-long`, `date`, `time-12h`, `time-24h`, `percent`,
-  `percent-raw`, `bytes`, `round-1`, `capitalize`.
+  `percent-raw`, `bytes`, `round-1`, `capitalize`. The date formatters read a
+  bare `YYYY-MM-DD` as that calendar date in the viewer's zone; a full ISO
+  timestamp is an instant and shows in local time.
 - **`data_path`** — scopes the payload before per-item binding; an array
   yields one item per element.
 - **`poll_interval_ms`** — number on the schema; the frontend re-fetches the

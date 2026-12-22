@@ -168,6 +168,26 @@ describe("PluginsCategory after install (F5)", () => {
     expect(activeExpanded.value.mealie).toBe(true);
   });
 
+  it("stays on the installed plugin's kind when the page is still loading", async () => {
+    let finishLoading;
+    mockLoadPlugins.mockReturnValueOnce(new Promise(resolve => (finishLoading = resolve)));
+    const wrapper = await installMealie();
+    const activeTab = () => wrapper.findComponent({ name: "PluginManager" }).props("activeTab");
+    expect(activeTab()).toBe("service");
+
+    finishLoading();
+    await flushPromises();
+    expect(activeTab()).toBe("service");
+  });
+
+  it("opens on All", async () => {
+    const wrapper = mount(PluginsCategory, { global: { stubs } });
+    const activeTab = () => wrapper.findComponent({ name: "PluginManager" }).props("activeTab");
+    expect(activeTab()).toBe("all");
+    await flushPromises();
+    expect(activeTab()).toBe("all");
+  });
+
   it("shows a success toast naming the plugin", async () => {
     await installMealie();
     const toast = useNotificationsStore().items.at(-1);

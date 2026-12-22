@@ -55,7 +55,10 @@ the calendar's today cell (month view included) and card-grid's highlighted card
 theme may set either, and a transparent tint leaves the edge alone.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
-declared with `--today-tint`). `--bg-2` is the panel's own white in light Calvin, so it never marks a row.
+declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
+hovered row takes a 6% wash of `--ink` over `--bg-1` instead: no accent in it, and fainter against the panel than
+`--row-tint` in every built-in theme (1.11–1.17:1 against 1.16–1.41:1). `--bg-2` is the panel's own white in light Calvin, so it never
+marks a row.
 
 ## Type
 
@@ -198,6 +201,12 @@ a clock bar gets no weights: it is a statusbar layout.
   `gallery-event-detail-panel`: single day (nothing else scheduled), all day, multi-day range and
   long title/link/description in a 390px stage (358px panel), plus single day and long in a
   full-row stage on screens wider than 600px.
+- All-day dates (`frontend/src/utils/eventDays.js`) — an all-day event is a run of calendar dates, not an
+  instant. The API sends its days as UTC midnights; every surface (month ribbons, week and day cells, the day
+  list, the detail panel, keyboard navigation, the store's day list) reads them through `eventDayRange`, so the
+  event lands on its own date in every zone. A plugin's bare `YYYY-MM-DD` formats as that date too
+  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall`, `&state=detail`): the real month
+  view on events in the API's shape; shoot it with `TZ=Pacific/Honolulu` to see a zone west of UTC.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
@@ -206,15 +215,29 @@ a clock bar gets no weights: it is a statusbar layout.
   flips or shrinks, moves when the keyboard appears after it opened, and covers its trigger when neither side
   has 160px of room. While the keyboard is hidden, the floating Keyboard button's space is the bottom
   inset, so the list never runs under it. A tap on a key, Hide included, or on the Keyboard button never
-  closes a `SelectPill`;
+  closes a `SelectPill`, `Popover` or `Menu`, and Hide leaves focus in the field (`composables/useKeyboardTaps.js`);
   a searchable list that opens upward keeps its height while you filter. Gallery:
-  `/ui-gallery.html?section=osk-select&at=top|middle|bottom`.
+  `/ui-gallery.html?section=osk-select&at=top|middle|bottom[&hidden=1][&others=1]` (`hidden=1`: after Hide), and a `Popover` with a text field at
+  `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
+  its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
+  field leaves the page.
+  A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
+  of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
+  The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
+  `.setting-row`, else the trigger) it lifts above the row (`--osk-button-lift`) and the list re-places above it.
+  It never lifts higher than that row needs, so the list never loses room to another control. Where a control
+  is in that spot and only text is in the bottom left corner (the row's own label included), it moves there
+  (`.osk-open--left`, not lifted). Where neither spot is free it stays where the row puts it, and may then sit
+  on a control while a list is open. With nothing open it stays bottom right. It is placed once a frame on
+  scroll and resize. `osk-select&others=1|stack` adds those controls to the gallery.
 - `SelectPill` rows: the wash alone stays under 3:1 against a light panel, so each state has a second mark. The
   keyboard row is `--row-tint` plus a 2px inset ring, the chosen row `--row-tint` plus a 4px leading bar, a row
-  that is both has ring and bar. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
-  `CanvasText` outline (`HighlightText` when it is also chosen). The chosen row is `forced-color-adjust: none` (the
+  that is both has ring and bar. Hover is a 6% `--ink` wash over `--bg-1` with no mark, and does not move the keyboard
+  row. The list sets `--font-ui` itself, since it teleports to `<body>`. Forced colours: the chosen row is a `Highlight` fill, the keyboard row a 2px
+  `CanvasText` outline, a hovered row a 1px dashed one (the keyboard's wins on a row that is both); either outline
+  is `HighlightText` on the chosen row. The chosen row is `forced-color-adjust: none` (the
   rule for a forced-colours fill that carries text), so it sets `box-shadow: none` itself. Gallery:
-  `/ui-gallery.html?section=select-pill&state=same|apart[&theme=ocean&mode=dark]`; checked by
+  `/ui-gallery.html?section=select-pill&state=same|apart|hover[&theme=ocean&mode=dark]`; checked by
   `SelectPillRows.spec.js` (unit, every built-in theme and mode) and `a11y/select-pill-rows.spec.js`.
 - `SettingRow`, `SettingRowStack` (`frontend/src/components/settings/shell/`) — settings rows and their
   stack; the stack has a gallery section.
@@ -238,10 +261,26 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 - `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
   (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
-  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". A holiday's name
+  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". It is a real
+  `<button>` (calvin-5f30) named "N more events on 26 December", opening that day's list (`DayEventsSheet`). Its
+  hit area is 24×24px at least, from an `::after`, so the line, and the month's density, stay as they were: beside the number it is centred on the 12px line (6px past it above and
+  below, `z-index: var(--z-raised)` over the first row's top edge); where the count has its own line under the number (header
+  under 3.5rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The shared 2px
+  `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
+  (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
   long holiday name; narrow wall (list 16px) and its today (14px); wide busy and holiday.
+- `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
+  the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
+  "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
+  panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
+  focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
+  list scrolls (`Dialog` `scrollBody`), and the header has a `--line` edge only while rows are under it; coming back from a panel focuses the row that was opened. The sheet sits
+  above the clock bar (the boxes around the open list are marked `data-day-sheet-open` and raised; never an app-wide
+  `:has()`), and the mapped month keys do nothing while it is open. Gallery `?section=day-sheet` (and
+  `&state=long`, `&state=many`, `&state=scrolled`): open, with an all-day event, a long title and a scrolling 12-event day; the
+  month-busy gallery adds the count focused.
 - `HolidayName` — the name, with a screen-reader copy. Month: one line beside the number, ellipsis; in a
   cell narrower than about 110px (container `holiday-cell`, under 100px of content) it takes the line under
   the number, two lines on an empty day and one on a day with timed events, so the first event stays whole.
@@ -270,6 +309,7 @@ later lane.
 | Renderer | Gallery | States |
 | --- | --- | --- |
 | `SpotlightRenderer` (`spotlight`) | `renderer-gallery.html`, section `gallery-spotlight`; stages of a fixed region size (wide 1200×600, the 800×480 wall's region 768×400, narrow 358×640, and the reviewers' regions: 1920×720 single 1888×625, 800×480 single 768×361, a 292×321 split 324×353) | week (photo), no photo (type-only hero), nothing planned (hero slot statement + list), empty payload, failure, a 110-character name, a short narrow split, a photo that fails to load; light and dark; forced colours in `renderer-gallery-spotlight.spec.js` |
+| `WeatherForecast` (`weather-forecast`) | `renderer-gallery.html?section=weather-forecast` | current and forecast, forecast only, long descriptions, failed fetch; fixed past dates, so "Today" and "Tomorrow" are pinned in `WeatherForecastDates.spec.js`; light and dark |
 
 `spotlight` (Mealie direction C, `docs/design/2026-12-06-mealie-card-directions.md` §5) is a hero plus a
 list. The renderer's own box is a size container, so the region decides the layout: at least 44rem
@@ -598,11 +638,55 @@ specs mock every API route.
 - 2026-12-09 — CLV-566 review fixes: the squeezed row (list under 24px) fills the list (`height: 100cqh`) and
   uses line-height 1.2, not 1, because `.timed-title` clips its overflow and cut g/j/p/q/y; its focus ring is 1px
   at offset -1px (forced colours: 1px plus a Highlight inline-start border) since a 2–4px ring covered the title.
-  Gallery "Wall cell" entries are now a real 800x480 cell (76x58, list 28px); only the narrow entries (plus a
-  focused and a today-focused one) show the squeezed row. The density e2e asserts on those fixed cells, so it
-  fails before the fix on any font.
+  Gallery "Wall cell" entries stand in for an 800x480 cell (76x58, list 26.4px); only the narrow entries (plus a
+  focused and a today-focused one, list 14.5px) show the squeezed row. The density e2e asserts on those fixed
+  cells, so it fails before the fix on any font.
+- 2026-12-09 — CLV-570 (calvin-5f30): a month day's "+N more" is a button that opens that day's list
+  (`DayEventsSheet`, in the shared `Dialog`). The existing day view was not reused: picking it would rewrite the
+  region's saved view mode (and every screen showing it) for a peek. The 24×24 hit area is a pseudo-element, never a
+  taller line, so PR #458/#460 density is unchanged. A control that needs Enter or Space for itself opts out of
+  `KeyboardHandler` and the calendar's key handler with `data-native-activation`.
+- 2026-12-09 — CLV-570 review: a dialog rendered inside a dashboard region is trapped in the region's stacking
+  context, under the clock bar, whatever its `z-index`. The day list raises the boxes around it while open
+  (`#app :has(.day-sheet__list)`) and does not teleport, so it still turns with a flipped panel and hides with its
+  screen. A dialog with a long list sets `scrollBody`, so its title and close control never scroll away.
+  A pseudo-element hit area is placed without a `transform`: WebKit did not hit a translated one below its header.
 - 2026-12-09 — calvin-eo7n: a SelectPill's keyboard and chosen rows were `--bg-2`, invisible in light Calvin and in
-  forced colours. New role token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
+  forced colours. New derived token `--row-tint`; ring for the keyboard row, bar for the chosen row, system colours
   in forced colours.
 - 2026-12-09 — calvin-eo7n review 1: the chosen row's label sat on Chromium's Canvas plate in forced colours, a
   blank box on the `Highlight` fill. The row now opts out of the adjustment; the a11y spec reads its pixels.
+- 2026-12-10 — CLV-574 (calvin-p862): typing on the on-screen keyboard is never a tap outside a floating
+  surface. `SelectPill` and `Popover` share one test for it.
+- 2026-12-10 — calvin-w3v5: all-day events drew a day early west of UTC (and a one-day event read as a two-day
+  range east of it), because the API's UTC-midnight dates were read with local getters. Rule: an all-day date is a
+  calendar date; read it with `utils/eventDays.js`, never `new Date(start).getDate()`. Same for a bare
+  `YYYY-MM-DD` in a plugin's `date_format`.
+- 2026-12-10 — calvin-efyr.1: the weather forecast labelled each day a day early west of UTC. A plugin's bare
+  `YYYY-MM-DD` in any renderer goes through `parseDateValue` (`utils/eventDays.js`).
+- 2026-12-10 — CLV-579 (calvin-qzki): a floating panel keeps its focused field whole when the keyboard shrinks
+  it, and no Keyboard button outlives its field.
+- 2026-12-10 — calvin-ohmr: the gallery's `wall-holiday` and `wall-holiday-long` entries are the real 800x480
+  holiday cell (no bottom padding, list 27.8px, 24px row); they had been squeezing a row the wall does not.
+  The gallery's wall cells keep the name at phone width, where `HolidayName` would drop it, and holiday numbers
+  are in `--holiday-ink` at the title weight, as on the wall.
+  Rule: a descender guard measures the title's line height against its font size (at least 1.15), since a
+  clipped line's box and scroll heights are equal.
+- 2026-12-10: the day list's header gets a hairline only while scrolled; the sheet raises its region with a data attribute,
+  not an app-wide `:has()`; the phone's "+N more" hit area reaches up so it never overlaps the first row (calvin-ao9m).
+- 2026-12-10 — calvin-fy80: only the keyboard row and the chosen row carry `--row-tint`. Hover is a 6% `--ink`
+  wash over `--bg-1` (the page colour `--bg-0` was peach and stronger than the tint in Sunset light) and does
+  not move the keyboard row, so Enter still picks the ringed row. The list sets `--font-ui` itself, and
+  the theme editor's scoped preview re-derives `--row-tint`.
+- 2026-12-11 — CLV-584 (calvin-3geo): the floating Keyboard button moves to the bottom left when at the right
+  it would cover an open list's or popover's trigger. Chosen over scrolling the trigger clear, which cannot work
+  for a row at the end of its scroll or fixed to the bottom, and would move content under a finger. An open
+  list keeps its upward side while it fits, and ignores `<body>` changes that are not the keyboard's.
+- 2026-12-11 — CLV-584 (calvin-3geo): the Keyboard button no longer moves to the bottom left, where it covered
+  the row's label. It lifts above the open list's whole row instead.
+- 2026-12-11 — CLV-586 (calvin-qnfn): forced colours turned the hover wash into the panel's own `Canvas`, so a
+  hovered `SelectPill` row showed nothing. It now has a 1px dashed outline, weaker than the keyboard row's 2px solid.
+- 2026-12-11 — CLV-587 (calvin-osbe): the lifted Keyboard button cut the row above's chips in two. Climbing
+  clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
+  bottom left corner when a control is where it would be (this may cover label text, the row's own included),
+  and otherwise stays and may sit on a control. With nothing open it does not move.

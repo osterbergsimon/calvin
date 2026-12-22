@@ -200,19 +200,16 @@ const startOfLocalDay = date => {
 /**
  * The local days an event is drawn on, first to last, or null when the month
  * grid does not draw it as a ribbon. This is CalendarView's own rule on the
- * events the API serves: an all-day event starts at UTC midnight and its end
- * day is the start plus its whole days, both read in local time; a timed event
- * is a ribbon only when its local start and end days differ.
+ * events the API serves: an all-day event covers its calendar dates in every
+ * zone (utils/eventDays.js, calvin-w3v5); a timed event is a ribbon only when
+ * its local start and end days differ.
  */
 function ribbonDays(today, event) {
-  const utcDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + event.offset);
   if (event.allDayDays) {
-    const first = startOfLocalDay(new Date(utcDay));
-    const lastInstant = new Date(utcDay + event.allDayDays * DAY_MS - 1);
-    const last = new Date(first);
-    last.setDate(first.getDate() + Math.floor((lastInstant - utcDay) / DAY_MS));
-    return { first, last };
+    const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() + event.offset);
+    return { first, last: addLocalDays(first, event.allDayDays - 1) };
   }
+  const utcDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + event.offset);
   const start = new Date(utcDay + event.utcStartHour * HOUR_MS);
   const first = startOfLocalDay(start);
   const last = startOfLocalDay(new Date(start.getTime() + event.hours * HOUR_MS));

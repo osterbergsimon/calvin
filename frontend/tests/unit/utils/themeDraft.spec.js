@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLE_GROUPS, draftBody, draftFrom, draftTheme } from "@/utils/themeDraft";
+import { ROLE_GROUPS, draftBody, draftFrom, draftTheme, scopedThemeVars } from "@/utils/themeDraft";
 
 const ROLES = ROLE_GROUPS.flatMap(group => group.roles.map(([key]) => key));
 
@@ -32,5 +32,11 @@ describe("themeDraft", () => {
     const draft = { ...draftFrom(null), name: " Plum ", textPercent: 90 };
     expect(draftBody(draft)).toMatchObject({ name: "Plum", text_scale: 0.9, corners: "soft" });
     expect(draftTheme(draft).variables["focus-ink"]).toBeTruthy();
+  });
+
+  it("re-derives the row tint from the previewed palette, as theme.css does on :root", () => {
+    const { light, corners } = draftFrom(null);
+    const vars = scopedThemeVars({ ...light, focus: "#8a4fa3", "bg-1": "#ffffff" }, corners);
+    expect(vars["--row-tint"]).toBe("color-mix(in srgb, #8a4fa3 16%, #ffffff)");
   });
 });

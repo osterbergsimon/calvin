@@ -372,3 +372,100 @@ describe("KeyboardHandler reboot combo (CLV-9 §7)", () => {
     wrapper.unmount();
   });
 });
+
+describe("KeyboardHandler leaves native activation to opted-in buttons (calvin-5f30)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not swallow Enter or Space on a data-native-activation control, even when mapped", async () => {
+    const { useKeyboardStore } = await import("@/stores/keyboard");
+    stubComboConfig();
+    const wrapper = mount(KeyboardHandler, {
+      global: {
+        stubs: {
+          NotificationSystem: { template: "<div />", methods: { showKeyboardFeedback() {} } },
+        },
+      },
+    });
+    await flushPromises();
+    const store = useKeyboardStore();
+    store.mappings = { KEY_ENTER: "calendar_next", KEY_SPACE: "calendar_next" };
+    const button = document.createElement("button");
+    button.setAttribute("data-native-activation", "");
+    document.body.appendChild(button);
+    const plain = document.createElement("div");
+    document.body.appendChild(plain);
+    for (const [code, target, prevented] of [
+      ["Enter", button, false],
+      ["Space", button, false],
+      ["Enter", plain, true],
+    ]) {
+      const ev = new KeyboardEvent("keydown", { code, key: code, bubbles: true, cancelable: true });
+      target.dispatchEvent(ev);
+      await flushPromises();
+      expect(ev.defaultPrevented).toBe(prevented);
+      window.dispatchEvent(new KeyboardEvent("keyup", { code, key: code }));
+    }
+    button.remove();
+    plain.remove();
+    wrapper.unmount();
+  });
+});
+
+// calvin-5f30: the opt-out sits after capture mode and the combo tracking.
+describe("KeyboardHandler opt-out does not hide keys from capture or the combo", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const enterOn = (target, type = "keydown") =>
+    target.dispatchEvent(
+      new KeyboardEvent(type, { code: "Enter", key: "Enter", bubbles: true, cancelable: true })
+    );
+
+  it("lets a settings remap capture Enter from an opted-in control", async () => {
+    const { useKeyboardStore } = await import("@/stores/keyboard");
+    const wrapper = await mountCombo();
+    const store = useKeyboardStore();
+    store.captureActive = true;
+    const handled = vi.spyOn(store, "handleCaptureKey").mockImplementation(() => {});
+    const button = document.body.appendChild(document.createElement("button"));
+    button.setAttribute("data-native-activation", "");
+    enterOn(button);
+    expect(handled).toHaveBeenCalledWith("KEY_ENTER");
+    store.captureActive = false;
+    button.remove();
+    wrapper.unmount();
+  });
+
+  it("counts Enter on an opted-in control towards the reboot combo", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({});
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          rebootComboKey1: "KEY_ENTER",
+          rebootComboKey2: "KEY_7",
+          rebootComboDuration: 1000,
+        }),
+      })
+    );
+    const wrapper = mount(KeyboardHandler, { global: { stubs: { NotificationSystem: true } } });
+    await flushPromises();
+    const button = document.body.appendChild(document.createElement("button"));
+    button.setAttribute("data-native-activation", "");
+    enterOn(button);
+    press("Digit7");
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(post).toHaveBeenCalledWith("/system/reboot");
+    enterOn(button, "keyup");
+    release("Digit7");
+    button.remove();
+    wrapper.unmount();
+    post.mockRestore();
+  });
+});

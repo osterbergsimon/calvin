@@ -17,10 +17,24 @@ const at = (offset, hour = 0) => {
   return date.toISOString();
 };
 
+// An all-day day as the API sends it: the local date at 00:00 UTC (calvin-w3v5).
+const day = offset => {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString();
+};
+
 const EVENTS = [
-  { id: "m1", title: "School holiday", start: at(-2), end: at(5), all_day: true, color: "#26844e" },
-  { id: "m2", title: "Visit", start: at(-1), end: at(2), all_day: true, color: "#275f86" },
-  { id: "m4", title: "Bins", start: at(0), end: at(2), all_day: true, color: "#8a5a12" },
+  {
+    id: "m1",
+    title: "School holiday",
+    start: day(-2),
+    end: day(5),
+    all_day: true,
+    color: "#26844e",
+  },
+  { id: "m2", title: "Visit", start: day(-1), end: day(2), all_day: true, color: "#275f86" },
+  { id: "m4", title: "Bins", start: day(0), end: day(2), all_day: true, color: "#8a5a12" },
   {
     id: "m3",
     title: "Dentist",

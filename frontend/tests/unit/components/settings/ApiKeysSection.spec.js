@@ -14,12 +14,13 @@ vi.mock("@/utils/logger", () => ({ logDebug: vi.fn(), logError: vi.fn(), logWarn
 const SECRET = "clv_7Hq2abcDEFghiJKLmnoPQRstuVWXyz0123456789AB";
 
 const NOW = new Date("2026-10-30T12:00:00Z");
+// Dates read off the screen are built as local time, so the day is the same in every zone.
 const key = (over = {}) => ({
   id: "k1",
   name: "Home Assistant",
   scope: "read",
   prefix: "clv_7Hq2",
-  createdAt: "2026-10-28T09:00:00Z",
+  createdAt: new Date(2026, 9, 28, 9).toISOString(),
   lastUsedAt: null,
   ...over,
 });
@@ -413,12 +414,12 @@ describe("ApiKeysSection", () => {
         key({
           id: "b",
           name: "Recent",
-          createdAt: "2025-03-04T00:00:00Z",
+          createdAt: new Date(2025, 2, 4, 0).toISOString(),
           lastUsedAt: "2026-10-30T11:48:00Z",
         }),
         key({ id: "c", name: "Hours", lastUsedAt: "2026-10-30T09:00:00Z" }),
         key({ id: "d", name: "Days", lastUsedAt: "2026-10-28T12:00:00Z" }),
-        key({ id: "e", name: "Old", lastUsedAt: "2026-09-02T12:00:00Z" }),
+        key({ id: "e", name: "Old", lastUsedAt: new Date(2026, 8, 2, 12).toISOString() }),
         key({ id: "f", name: "Now", lastUsedAt: "2026-10-30T11:59:40Z" }),
       ]);
       const text = id =>

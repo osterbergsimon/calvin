@@ -62,11 +62,14 @@ const measureCells = page =>
             shown: rows.length,
             hidden: more ? Number(more.textContent.match(/\d+/)[0]) : 0,
             rowH: rows[0]?.height ?? 0,
-            // The title clips its overflow for the ellipsis: a line shorter
-            // than its glyphs cuts the descenders (g, j, p, q, y).
-            titleCut: Math.max(
-              0,
-              ...[...c.querySelectorAll(".timed-title")].map(t => t.scrollHeight - t.clientHeight)
+            // The title clips its overflow for the ellipsis, so a short line
+            // cuts the descenders (g, j, p, q, y). Its box and scroll heights
+            // are both the line's, so the line itself is what to measure.
+            titleLine: Math.min(
+              ...[...c.querySelectorAll(".timed-title")].map(t => {
+                const s = getComputedStyle(t);
+                return parseFloat(s.lineHeight) / parseFloat(s.fontSize);
+              })
             ),
             spare: last ? box.bottom - last.bottom : box.height,
             overflow: last ? last.bottom - box.bottom : 0,
@@ -90,6 +93,9 @@ async function settledCells(page) {
   return JSON.parse(last);
 }
 
+// Line height over font size under which the title's clip reaches the glyphs.
+const MIN_TITLE_LINE = 1.15;
+
 function checkDensity(cells) {
   const all = cells.flat();
   for (const c of all) {
@@ -103,7 +109,12 @@ function checkDensity(cells) {
       c.clip,
       `day ${c.day}: its last row ends ${c.clip}px below its list`
     ).toBeLessThanOrEqual(0.5);
-    expect(c.titleCut, `day ${c.day}: its title keeps its descenders`).toBeLessThanOrEqual(0);
+    // A cell with no rows has no title: Infinity, which JSON turns into null.
+    if (c.shown > 0) {
+      expect(c.titleLine, `day ${c.day}: its title keeps its descenders`).toBeGreaterThanOrEqual(
+        MIN_TITLE_LINE
+      );
+    }
     if (c.hidden > 0) {
       // No room left for one more row (plus its 2px gap and the cell's padding).
       expect(c.spare, `day ${c.day}: ${c.hidden} hidden above ${c.spare}px free`).toBeLessThan(
@@ -209,8 +220,8 @@ test.describe("a month that is all holidays", () => {
   });
 });
 
-// calvin-fi4p m2: the gallery's fixed 66x58 cells give a list of 16px (14px for
-// today) whatever the font, so these fail before the fix on any machine, which
+// calvin-fi4p m2: the gallery's fixed 66x58 cells give a list of about 14.5px,
+// today included, whatever the font, so these fail before the fix on any machine, which
 // the 760/800 viewports above only do where the header happens to wrap.
 test.describe("the gallery's narrow wall cells", () => {
   for (const scheme of ["light", "dark"]) {
@@ -237,7 +248,8 @@ test.describe("the gallery's narrow wall cells", () => {
             listH: list.height,
             rowH: r.height,
             over: r.bottom - list.bottom,
-            titleCut: t.scrollHeight - t.clientHeight,
+            titleLine:
+              parseFloat(getComputedStyle(t).lineHeight) / parseFloat(getComputedStyle(t).fontSize),
             ring: parseFloat(getComputedStyle(row).outlineWidth) || 0,
             focused: row.matches(":focus, .focused"),
           };
@@ -247,8 +259,41 @@ test.describe("the gallery's narrow wall cells", () => {
         expect(m.rowH, `${id}: the row takes the list's height`).toBeGreaterThanOrEqual(
           m.listH - 0.5
         );
-        expect(m.titleCut, `${id}: the title keeps its descenders`).toBeLessThanOrEqual(0);
+        expect(m.titleLine, `${id}: the title keeps its descenders`).toBeGreaterThanOrEqual(
+          MIN_TITLE_LINE
+        );
         if (m.focused) expect(m.ring, `${id}: a 1px ring`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+
+  // calvin-ohmr: a real 800x480 holiday cell (days 25 and 26) has a list of
+  // 27.8px under its two-line header, so its row is the full 24px one. Its red
+  // number and name are there whatever the width the gallery is viewed at.
+  for (const width of [1280, 390]) {
+    test(`the wall's holiday cells are the real ones, viewed at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/ui-gallery.html?section=month-busy");
+      for (const id of ["wall-holiday", "wall-holiday-long"]) {
+        const item = page.locator(`[data-test="gallery-month-busy-${id}"]`);
+        await expect(item).toBeVisible();
+        await expect(item.locator(".holiday-name"), id).toBeVisible();
+        const m = await item.evaluate(el => {
+          const number = getComputedStyle(el.querySelector(".month-busy-gallery__number"));
+          const name = getComputedStyle(el.querySelector(".holiday-name"));
+          return {
+            listH: el.querySelector(".month-busy-gallery__timed").getBoundingClientRect().height,
+            rowH: el.querySelector(".timed-event").getBoundingClientRect().height,
+            numberInk: number.color,
+            numberWeight: Number(number.fontWeight),
+            holidayInk: name.color,
+          };
+        });
+        expect(m.listH, id).toBeGreaterThan(27);
+        expect(m.listH, id).toBeLessThan(28.5);
+        expect(m.rowH, id).toBeCloseTo(24, 0);
+        expect(m.numberInk, `${id}: the number is in the holiday ink`).toBe(m.holidayInk);
+        expect(m.numberWeight, `${id}: at the title weight`).toBeGreaterThanOrEqual(600);
       }
     });
   }

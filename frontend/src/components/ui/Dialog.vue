@@ -16,6 +16,8 @@
         :class="{
           'dialog--sm': size === 'sm',
           'dialog--wide': wide,
+          'dialog--scroll-body': scrollBody,
+          'dialog--scrolled': scrollBody && scrolled,
           'dialog--full': size === 'full',
           'dialog--bleed': size === 'full' && bleed,
         }"
@@ -42,7 +44,7 @@
           />
         </header>
 
-        <div ref="bodyEl" class="dialog__body"><slot /></div>
+        <div ref="bodyEl" class="dialog__body" @scroll.passive="onBodyScroll"><slot /></div>
 
         <footer v-if="$slots.actions" ref="actionsEl" class="dialog__actions">
           <slot name="actions" />
@@ -227,6 +229,8 @@ const props = defineProps({
   closeLabel: { type: String, default: "Close" },
   // Blur the scrim behind a large editor sheet (Full effects only).
   scrimBlur: { type: Boolean, default: false },
+  // A long list: the header stays put and only the body scrolls.
+  scrollBody: { type: Boolean, default: false },
   // Optional selector for the control that should take focus first.
   initialFocus: { type: String, default: "" },
 });
@@ -240,6 +244,11 @@ const overlayEl = ref(null);
 const panelEl = ref(null);
 const bodyEl = ref(null);
 const actionsEl = ref(null);
+// A scroll-body dialog's header gets an edge while content is under it.
+const scrolled = ref(false);
+const onBodyScroll = event => {
+  scrolled.value = event.target.scrollTop > 0;
+};
 let opener = null;
 let listening = false;
 
@@ -351,6 +360,7 @@ watch(
   () => props.modelValue,
   (open, wasOpen) => {
     if (open) {
+      scrolled.value = false;
       opener = document.activeElement;
       listen();
       focusInitial();
@@ -404,6 +414,33 @@ onBeforeUnmount(() => {
 /* A short confirm. */
 .dialog--sm {
   width: min(24rem, 100%);
+}
+
+.dialog--scroll-body {
+  overflow: hidden;
+}
+
+/* The edge the rows disappear under. A border on a pseudo-element: nothing
+   moves, and forced colours keep it. The header holds most of the space above
+   the list, so the edge clears the subtitle; the body keeps enough for the
+   first row's focus ring. */
+.dialog--scroll-body .dialog__header {
+  position: relative;
+  padding-bottom: var(--gap-2);
+}
+
+.dialog--scrolled .dialog__header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog--scroll-body .dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: var(--gap-1);
+  padding-bottom: var(--gap-3);
 }
 
 /* The full-size editor sheet: as large as the space above the OSK allows,

@@ -3,6 +3,8 @@
 ui-gallery /ui-gallery.html
 # Plugin renderer gallery, statusbar strips included.
 renderers /renderer-gallery.html
+# The weather forecast's states, with bare dates as the yr_weather plugin sends them.
+weather-forecast /renderer-gallery.html?section=weather-forecast
 # The Screens category's editors, every state.
 screen-editors /ui-gallery.html?section=screens
 # The theme editor: open, with faint text, and the pieces around it.
@@ -23,8 +25,30 @@ sources /ui-gallery.html?section=sources
 osk-select-top /ui-gallery.html?section=osk-select&at=top
 osk-select-middle /ui-gallery.html?section=osk-select&at=middle
 osk-select-bottom /ui-gallery.html?section=osk-select&at=bottom
+# The same after Hide: the list stays open beside the floating Keyboard button.
+osk-select-middle-hidden /ui-gallery.html?section=osk-select&at=middle&hidden=1
+osk-select-bottom-hidden /ui-gallery.html?section=osk-select&at=bottom&hidden=1
+# After Hide with other rows' controls where the button would land: it clears them too.
+osk-select-middle-others /ui-gallery.html?section=osk-select&at=middle&hidden=1&others=1
+osk-select-bottom-others /ui-gallery.html?section=osk-select&at=bottom&hidden=1&others=1
+osk-select-middle-stack /ui-gallery.html?section=osk-select&at=middle&hidden=1&others=stack
+# A Popover holding a text field, open with the on-screen keyboard up.
+osk-popover /ui-gallery.html?section=osk-popover
+# The same, low enough that the panel opens upward.
+osk-popover-low /ui-gallery.html?section=osk-popover&at=low
 # A busy day's month cell at the wall panel's size and a wide one: +N more, one title, a holiday name.
 month-busy /ui-gallery.html?section=month-busy
-# A searchable SelectPill's rows: the chosen row and the keyboard's row, on one entry and apart.
+# What a month day's +N more opens: the day's full list, open, and with a title too long for it.
+day-sheet /ui-gallery.html?section=day-sheet
+day-sheet-long /ui-gallery.html?section=day-sheet&state=long
+day-sheet-many /ui-gallery.html?section=day-sheet&state=many
+day-sheet-scrolled /ui-gallery.html?section=day-sheet&state=scrolled
+# A searchable SelectPill's rows: the chosen row and the keyboard's row, on one entry and apart, and a hovered third row.
 select-pill-same /ui-gallery.html?section=select-pill&state=same
 select-pill-apart /ui-gallery.html?section=select-pill&state=apart
+select-pill-hover /ui-gallery.html?section=select-pill&state=hover
+select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=sunset
+# The real month view with all-day events as the API sends them (calvin-w3v5): 1280x800, the 800x480 wall, a day's detail.
+month-all-day /ui-gallery.html?section=month-all-day
+month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
+month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail

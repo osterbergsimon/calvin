@@ -75,6 +75,7 @@
 
 <script setup>
 import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { createHideClickGuard, isKeyboardTap } from "@/composables/useKeyboardTaps";
 import { oskHeight, usePopoverPlacement, watchOskHeight } from "@/composables/usePopoverPlacement";
 
 let _counter = 0;
@@ -111,6 +112,7 @@ const optRefs = ref([]);
 const { openUp, popoverStyle, place, reposition } = usePopoverPlacement({
   matchTriggerWidth: true,
   bottomInset: oskHeight,
+  keepUp: true,
 });
 let stopWatchingOsk = null;
 
@@ -167,31 +169,11 @@ const scrollActiveIntoView = () => {
   listEl.value?.children?.[activeIndex.value]?.scrollIntoView?.({ block: "nearest" });
 };
 
-// The path is fixed at dispatch, so it holds even if the key is redrawn by its
-// own tap.
-// The floating Keyboard button counts as the keyboard: it brings the keyboard
-// back for the search field, so the list stays open.
-const onKeyboard = e =>
-  e
-    .composedPath()
-    .some(el => el.classList?.contains("calvin-osk") || el.classList?.contains("osk-open"));
-let pressedKeyboard = false;
-const onPointerDown = e => {
-  pressedKeyboard = onKeyboard(e);
-};
-// The Hide key removes the keyboard before its tap's click, which then lands on
-// the page, an option or the trigger. Swallow it before any of them sees it.
-const onClickCapture = e => {
-  if (pressedKeyboard && !onKeyboard(e)) {
-    e.stopPropagation();
-    e.preventDefault();
-  }
-  pressedKeyboard = false;
-};
+const hideClickGuard = createHideClickGuard();
 
 const handleClickOutside = e => {
   // Typing on the on-screen keyboard is typing in the search field.
-  if (onKeyboard(e)) return;
+  if (isKeyboardTap(e)) return;
   // The menu lives in <body> (teleported), so "inside" means either the pill root
   // or the teleported menu itself.
   const inside = rootEl.value?.contains(e.target) || menuEl.value?.contains(e.target);
@@ -209,9 +191,7 @@ const onKeyboardChange = () => {
 
 const removeListeners = () => {
   stopWatchingOsk?.();
-  pressedKeyboard = false;
-  document.removeEventListener("pointerdown", onPointerDown, true);
-  document.removeEventListener("click", onClickCapture, true);
+  hideClickGuard.stop();
   document.removeEventListener("click", handleClickOutside);
   window.removeEventListener("scroll", onReposition, true);
   window.removeEventListener("resize", onReposition);
@@ -241,8 +221,7 @@ const openList = () => {
       optRefs.value[activeIndex.value]?.focus();
     }
     fullHeight.value = measureFullHeight();
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("click", onClickCapture, true);
+    hideClickGuard.start();
     document.addEventListener("click", handleClickOutside);
     window.addEventListener("scroll", onReposition, true);
     window.addEventListener("resize", onReposition);
@@ -392,6 +371,8 @@ onUnmounted(removeListeners);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: 0 12px 32px var(--focus-glow);
+  /* Teleported to <body>, which is not set in the UI font. */
+  font-family: var(--font-ui);
   overflow: hidden;
 }
 .pill__search {
@@ -443,8 +424,12 @@ onUnmounted(removeListeners);
 /* --bg-2 is the panel's own white in the light Calvin theme, so the rows take the
    accent wash instead. A wash alone stays under 3:1 against a light panel, so
    each state also has a mark: a ring on the keyboard's row, a bar on the chosen
-   row (both on one row: ring and bar). */
-.pill__opt:hover,
+   row (both on one row: ring and bar). Hover is a faint ink wash, fainter against
+   the panel than the tint, so the tint always means keyboard or chosen. */
+/* :where keeps this below the tint rules that follow. */
+.pill__opt:where(:hover) {
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg-1));
+}
 .pill__opt[aria-selected="true"],
 .pill__opt--active {
   background: var(--row-tint);
@@ -466,8 +451,8 @@ onUnmounted(removeListeners);
 }
 
 /* Forced colours drops backgrounds and shadows: the chosen row is a Highlight
-   fill, the keyboard's row an inset outline (in the fill's own text colour when
-   it is also the chosen row). The chosen row opts out of the browser's
+   fill, the keyboard's row an inset outline, a hovered row a thinner dashed one
+   (both in the fill's own text colour on the chosen row). The chosen row opts out of the browser's
    adjustment, which would lay a Canvas plate behind its label, so it also drops
    the theme-coloured bar and ring itself. */
 @media (forced-colors: active) {
@@ -476,6 +461,14 @@ onUnmounted(removeListeners);
     background: Highlight;
     color: HighlightText;
     box-shadow: none;
+  }
+  /* Ahead of the keyboard row's rule, which wins on a row that is both. */
+  .pill__opt:where(:hover) {
+    outline: 1px dashed CanvasText;
+    outline-offset: -2px;
+  }
+  .pill__opt[aria-selected="true"]:where(:hover) {
+    outline-color: HighlightText;
   }
   .pill__opt--active {
     outline: 2px solid CanvasText;

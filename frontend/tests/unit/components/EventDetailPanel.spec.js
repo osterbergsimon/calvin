@@ -76,8 +76,8 @@ describe("EventDetailPanel", () => {
     it("shows an all-day marker instead of a time", () => {
       const wrapper = createWrapper({
         event: createEvent({
-          start: "2024-01-15T00:00:00",
-          end: "2024-01-15T23:59:59",
+          start: "2024-01-15T00:00:00Z",
+          end: "2024-01-15T23:59:59.999999Z",
           all_day: true,
         }),
       });

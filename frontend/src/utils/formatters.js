@@ -5,6 +5,8 @@
  * to format data without shipping JS. Centralized so the surface area is auditable.
  */
 
+import { parseDateValue } from "./eventDays";
+
 const formatters = {
   "weekday-short": value => formatDate(value, { weekday: "short", month: "short", day: "numeric" }),
   "weekday-long": value => formatDate(value, { weekday: "long", month: "long", day: "numeric" }),
@@ -21,9 +23,10 @@ const formatters = {
       : "",
 };
 
+// A bare YYYY-MM-DD is a calendar date, not UTC midnight (calvin-w3v5).
 function formatDate(value, options) {
   if (!value) return "";
-  const date = value instanceof Date ? value : new Date(value);
+  const date = parseDateValue(value);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString(undefined, options);
 }

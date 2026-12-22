@@ -1277,8 +1277,9 @@ const galleryPanelEvents = {
   "all-day": {
     id: "gallery-panel-all-day",
     title: "School holiday",
-    start: "2026-11-22T00:00:00",
-    end: "2026-11-22T23:59:59",
+    // The API's all-day shape: the date at 00:00 UTC to its last moment in UTC.
+    start: "2026-11-22T00:00:00Z",
+    end: "2026-11-22T23:59:59.999999Z",
     all_day: true,
     source: "src-family",
     color: "#26844e",

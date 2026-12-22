@@ -28,6 +28,10 @@ import { ref } from "vue";
  * underneath it. While that space is reserved, a trigger behind the keyboard is
  * treated as sitting at its top edge, and when neither side has `minHeight` of
  * room the popover covers its trigger instead of running under the keyboard.
+ *
+ * With `keepUp`, a list that opened upward stays up on `reposition()` while it
+ * still has `minHeight` of room, so it does not jump to the other side of its
+ * trigger when the keyboard hides and comes back.
  */
 
 /**
@@ -46,13 +50,21 @@ export const oskHeight = () => {
 };
 
 /**
- * Calls `callback` when the on-screen keyboard may have appeared or hidden: it
- * changes --osk-height without resizing the window, and the Keyboard button
- * comes and goes in <body>. Returns the stop function.
+ * Calls `callback` when the space the on-screen keyboard or its Keyboard button
+ * takes changes: the keyboard changes --osk-height without resizing the window,
+ * and the button comes and goes in <body>. Other changes to the root or <body>
+ * are ignored, so an open list keeps where its user scrolled it. Returns the
+ * stop function.
  */
 export function watchOskHeight(callback) {
   if (typeof MutationObserver !== "function") return () => {};
-  const observer = new MutationObserver(() => callback());
+  let reserved = oskHeight();
+  const observer = new MutationObserver(() => {
+    const next = oskHeight();
+    if (next === reserved) return;
+    reserved = next;
+    callback();
+  });
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["style", "class"],
@@ -67,6 +79,7 @@ export function usePopoverPlacement({
   gap = 6,
   matchTriggerWidth = false,
   bottomInset = 0,
+  keepUp = false,
 } = {}) {
   const openUp = ref(false);
   const popoverStyle = ref({});
@@ -79,6 +92,8 @@ export function usePopoverPlacement({
   };
 
   const place = (trigger, panel) => {
+    // Without a trigger this is a re-place of an open list, not a new opening.
+    const wasUp = trigger === undefined && openUp.value;
     if (trigger !== undefined) lastTrigger = trigger;
     if (panel !== undefined) lastPanel = panel;
     const t = lastTrigger;
@@ -93,6 +108,7 @@ export function usePopoverPlacement({
     const spaceBelow = viewportBottom - bottom - margin;
     const spaceAbove = top - margin;
     let up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
+    if (keepUp && wasUp && spaceAbove >= minHeight) up = true;
     const room = Math.round(up ? spaceAbove : spaceBelow);
     // No side has room above the keyboard: sit on it and cover the trigger.
     const cover = reserved > 0 && room < minHeight;
