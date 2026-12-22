@@ -49,6 +49,12 @@ class BasePlugin(ABC):
     # Declarative contract; set by every concrete plugin class.
     metadata: ClassVar["PluginMetadata | None"] = None
 
+    # Set when someone stops the instance on purpose (stop route); cleared on
+    # start. Lets data routes tell "stopped by the user" apart from "never
+    # came up" (e.g. initialize() failed at boot), which may be retried.
+    # Here, so that a plugin that skips super().__init__() has it too.
+    stopped_by_request: bool = False
+
     def __init__(self, plugin_id: str, name: str, enabled: bool = True):
         """
         Initialize plugin.
@@ -63,10 +69,6 @@ class BasePlugin(ABC):
         self.enabled = enabled
         self.config: dict[str, Any] = {}
         self._running = False  # Runtime state: whether plugin is currently running
-        # Set when someone stops the instance on purpose (stop route); cleared on
-        # start. Lets data routes tell "stopped by the user" apart from "never
-        # came up" (e.g. initialize() failed at boot), which may be retried.
-        self.stopped_by_request = False
 
     @property
     @abstractmethod
