@@ -369,6 +369,13 @@ given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
 
 Hover and focus are the shared blocks' own, shown in the main UI gallery.
 
+### Pages editor
+
+[ScreenRegionEditor](frontend/src/components/settings/shared/ScreenRegionEditor.vue) edits the page in its
+selected tab, and "Put it on a page" fills a region of that page only. Region ids repeat from page to page, so
+anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
+`/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -698,5 +705,7 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
+  page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
 - 2026-12-22 — CLV-594 (calvin-b898): the phone week view gives its side padding to the chip text so common
   words stay whole; an over-long word breaks rather than being cut.
