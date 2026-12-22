@@ -29,7 +29,7 @@
 
     <section v-for="item in SETTINGS" :key="item.label" :data-test="`gallery-holiday-${item.id}`">
       <h2 class="holidays-gallery__label">{{ item.label }}</h2>
-      <SettingsSection title="Calendar basics">
+      <SettingsSection :id="`gallery-holidays-${item.id}`" title="Calendar basics">
         <HolidaySettings v-bind="item.props" />
       </SettingsSection>
     </section>

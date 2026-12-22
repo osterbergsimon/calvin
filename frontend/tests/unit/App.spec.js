@@ -224,6 +224,21 @@ describe("App shell", () => {
     window.localStorage.clear();
   });
 
+  it("cleans the offline copies when the app starts", async () => {
+    window.localStorage.setItem(
+      "calvin_cache_kiosks_list",
+      JSON.stringify([{ id: "k1", powerHold: { power: "off" } }])
+    );
+
+    const wrapper = await mountApp();
+
+    expect(JSON.parse(window.localStorage.getItem("calvin_cache_kiosks_list"))).toEqual([
+      { id: "k1", presenceHidden: true },
+    ]);
+    wrapper.unmount();
+    window.localStorage.clear();
+  });
+
   it("renders only the guest page on a share link, without the dashboard shell", async () => {
     window.history.replaceState({}, "", "/share/abc.TOKEN/");
     try {

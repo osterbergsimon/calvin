@@ -354,6 +354,34 @@ describe("kiosks store — screen power", () => {
     expect(JSON.stringify(cached)).not.toContain("Homey");
   });
 
+  it("keeps only listed fields for offline use", async () => {
+    api.get.mockResolvedValueOnce({
+      data: {
+        kiosks: [
+          {
+            id: "k1",
+            overrides: { displayName: "Kitchen", screenNow: { power: "off" } },
+            screenPower: "external",
+            powerHold: { power: "off" },
+            displayCheckActive: true,
+            somethingNew: 1,
+          },
+        ],
+      },
+    });
+    const store = useKiosksStore();
+    await store.loadKiosks();
+
+    // The page itself keeps everything the server answered.
+    expect(store.kiosks[0].powerHold).toEqual({ power: "off" });
+    api.get.mockRejectedValueOnce(new Error("offline"));
+    await store.loadKiosks();
+
+    expect(store.kiosks).toEqual([
+      { id: "k1", overrides: { displayName: "Kitchen" }, presenceHidden: true },
+    ]);
+  });
+
   it("clearScreenPower drops the view and its cached copy", async () => {
     api.get.mockResolvedValue({ data: view() });
     const store = useKiosksStore();
