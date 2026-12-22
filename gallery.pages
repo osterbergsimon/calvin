@@ -55,3 +55,20 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
 place-source /ui-gallery.html?section=place-source
 place-source-replace /ui-gallery.html?section=place-source&state=replace
+# The admin sign-in: the in-place dialog (signing in, no password yet, after a refused password, no answer, a 429) and the Settings lock screen (signing in, choosing a password, signed out on its own, password set but unconfirmed). No state sends a request.
+auth-dialog /ui-gallery.html?section=auth&state=dialog
+auth-dialog-setup /ui-gallery.html?section=auth&state=dialog-setup
+auth-dialog-wrong /ui-gallery.html?section=auth&state=dialog-wrong
+auth-dialog-network /ui-gallery.html?section=auth&state=dialog-network
+auth-dialog-limit /ui-gallery.html?section=auth&state=dialog-limit
+auth-lock /ui-gallery.html?section=auth&state=lock
+auth-lock-setup /ui-gallery.html?section=auth&state=lock-setup
+auth-lock-signed-out /ui-gallery.html?section=auth&state=lock-signed-out
+auth-lock-ok /ui-gallery.html?section=auth&state=lock-ok
+# The same dialog and setup screen on a touch screen: the dialog's two columns and the phone card.
+auth-dialog-touch /ui-gallery.html?section=auth&state=dialog&touch=1
+auth-dialog-wrong-touch /ui-gallery.html?section=auth&state=dialog-wrong&touch=1
+auth-lock-setup-touch /ui-gallery.html?section=auth&state=lock-setup&touch=1
+# Web pages & apps rows: on a page, on two, in the clock bar, on no page, a long page name, five pages; and a just-saved row.
+services-tab /ui-gallery.html?section=services-tab
+services-tab-saved /ui-gallery.html?section=services-tab&state=saved
