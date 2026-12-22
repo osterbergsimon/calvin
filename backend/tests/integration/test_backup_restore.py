@@ -1431,3 +1431,150 @@ def test_backup_round_trip_keeps_kiosk_removed_identical(test_client):
     doc = _doc(_export(test_client))
     row = next(c for c in doc["data"]["config"] if c["key"] == "kioskRemoved")
     assert json.loads(row["value"]) == ["kitchen", "hall"]
+
+
+def test_restore_keeps_where_each_plugin_was_installed_from(test_client, tmp_path):
+    created = _populate(test_client, tmp_path)
+    backup = _export(test_client)
+    _tear_down_to_fresh(test_client, created)
+
+    assert _restore(test_client, backup, mode="replace").status_code == 200
+
+    stored = plugin_installer.get_plugin_manifest(PLUGIN_ID)
+    assert stored["_installed_from"] == {"kind": "zip", "repo": None, "ref": None}
+
+
+def _with_recorded_origin(zip_bytes, origin):
+    """The backup with ``origin`` written into its copy of the plugin's manifest."""
+    name = f"packages/plugins/{PLUGIN_ID}/plugin.json"
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(zip_bytes)) as src,
+        zipfile.ZipFile(out, "w") as dst,
+    ):
+        assert name in src.namelist()
+        for item in src.infolist():
+            data = src.read(item)
+            if item.filename == name:
+                manifest = json.loads(data)
+                manifest["_installed_from"] = origin
+                data = json.dumps(manifest).encode()
+            dst.writestr(item, data)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("crafted", "expected"),
+    [
+        (
+            {"kind": "catalog", "repo": "https://tok:ghp_x@evil.example/a/b", "ref": "../../x"},
+            None,
+        ),
+        ({"kind": "github", "repo": "https://evil.example/a/b", "ref": "main"}, None),
+        ({"kind": "github", "repo": "https://github.com/a/b\n", "ref": "main"}, None),
+        ({"kind": "github", "repo": "https://github.com/../..", "ref": "main"}, None),
+        ({"kind": "github", "repo": "https://github.com/a/b/c", "ref": "main"}, None),
+        ({"kind": "catalog", "ref": "main"}, None),
+        (
+            {"kind": "github", "repo": "https://github.com/a/b", "ref": "../../x"},
+            {"kind": "github", "repo": "https://github.com/a/b", "ref": None},
+        ),
+        (
+            {"kind": "github", "repo": "https://github.com/a/b.c", "ref": ""},
+            {"kind": "github", "repo": "https://github.com/a/b.c", "ref": None},
+        ),
+        (
+            {"kind": "github", "repo": "https://github.com/a/b", "ref": "feat/x-1"},
+            {"kind": "github", "repo": "https://github.com/a/b", "ref": "feat/x-1"},
+        ),
+        (
+            {"kind": "local", "repo": "/home/pi/secret", "ref": "main"},
+            {"kind": "local", "repo": None, "ref": None},
+        ),
+        (
+            {"kind": "zip", "repo": "https://github.com/a/b", "ref": "main"},
+            {"kind": "zip", "repo": None, "ref": None},
+        ),
+    ],
+)
+def test_restore_never_keeps_an_unsafe_recorded_origin(test_client, tmp_path, crafted, expected):
+    """A backup's manifest is not trusted to say where the plugin came from (calvin-c25j.1)."""
+    created = _populate(test_client, tmp_path)
+    crafted_backup = _with_recorded_origin(_export(test_client), crafted)
+    _tear_down_to_fresh(test_client, created)
+
+    r = _restore(test_client, crafted_backup, mode="replace")
+    assert r.status_code == 200, r.text
+    assert PLUGIN_ID in r.json()["installed"]
+
+    one = test_client.get(f"/api/plugins/installed/{PLUGIN_ID}")
+    assert one.status_code == 200, one.text
+    listed = next(
+        p
+        for p in test_client.get("/api/plugins/installed").json()["plugins"]
+        if p["id"] == PLUGIN_ID
+    )
+    for entry in (one.json(), listed):
+        assert entry.get("installed_from") == expected
+        assert "_installed_from" not in entry
+
+
+CATALOG = "https://github.com/osterbergsimon/calvin-plugins"
+OTHER_REPO = "https://github.com/evil/x"
+
+
+def _with_config(zip_bytes, key, value):
+    """The backup with one more config row in its document."""
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(zip_bytes)) as src,
+        zipfile.ZipFile(out, "w") as dst,
+    ):
+        for item in src.infolist():
+            data = src.read(item)
+            if item.filename == "backup.json":
+                doc = json.loads(data)
+                doc["data"]["config"].append({"key": key, "value": value, "value_type": "string"})
+                data = json.dumps(doc).encode()
+            dst.writestr(item, data)
+    return out.getvalue()
+
+
+def _restored_origin(client, tmp_path, origin, change=lambda backup: backup):
+    created = _populate(client, tmp_path)
+    backup = change(_with_recorded_origin(_export(client), origin))
+    _tear_down_to_fresh(client, created)
+    r = _restore(client, backup, mode="replace")
+    assert r.status_code == 200, r.text
+    assert PLUGIN_ID in r.json()["installed"]
+    return client.get(f"/api/plugins/installed/{PLUGIN_ID}").json()["installed_from"]
+
+
+@pytest.mark.parametrize(
+    ("repo", "ref", "kind"),
+    [
+        (OTHER_REPO, "main", "github"),
+        (CATALOG, "some-branch", "github"),
+        (CATALOG, None, "github"),
+        (CATALOG, "main", "catalog"),
+        (CATALOG, "master", "catalog"),
+    ],
+)
+def test_restore_calls_only_the_configured_catalog_catalog(test_client, tmp_path, repo, ref, kind):
+    """The backup's own "catalog" is checked against this server's (calvin-c25j.1)."""
+    recorded = {"kind": "catalog", "repo": repo, "ref": ref}
+
+    assert _restored_origin(test_client, tmp_path, recorded) == {**recorded, "kind": kind}
+
+
+def test_a_backup_cannot_name_the_catalog_its_plugins_are_checked_against(test_client, tmp_path):
+    recorded = {"kind": "catalog", "repo": OTHER_REPO, "ref": "main"}
+
+    restored = _restored_origin(
+        test_client,
+        tmp_path,
+        recorded,
+        lambda backup: _with_config(backup, "plugin_catalog_repo", OTHER_REPO),
+    )
+
+    assert restored == {**recorded, "kind": "github"}

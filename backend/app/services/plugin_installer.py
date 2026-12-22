@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,7 @@ from app.services.validation import (
     validate_plugin_type,
     validate_zip_structure,
 )
+from app.utils.git_refs import validate_git_branch
 
 
 def _is_within(base: Path, target: Path) -> bool:
@@ -103,6 +105,50 @@ class _Trial:
                 for name, pkg in data["before"].items()
             }
         return cls(data["phase"], data["fresh"], before)
+
+
+ORIGIN_KINDS = ("catalog", "github", "local", "zip")
+
+
+# The only repo address an origin may name: a GitHub repo, rebuilt as
+# ``plugin_catalog.github_origin`` writes it (no credentials, path or query).
+_GITHUB_REPO_RE = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
+
+
+def _github_repo(repo: Any) -> str | None:
+    match = _GITHUB_REPO_RE.fullmatch(repo) if isinstance(repo, str) else None
+    if match is None or any(set(part) == {"."} for part in match.groups()):
+        return None
+    return repo
+
+
+def _branch(ref: Any) -> str | None:
+    if not isinstance(ref, str) or not ref:
+        return None
+    try:
+        return validate_git_branch(ref)
+    except ValueError:
+        return None
+
+
+def read_origin(value: Any) -> dict[str, str | None] | None:
+    """A stored ``_installed_from`` record, or None for anything else.
+
+    The record may come from a backup, so only a known shape is accepted:
+    ``repo`` is kept only as a plain GitHub repo address for ``catalog`` and
+    ``github`` (else the record is dropped), ``ref`` only as a valid branch name,
+    and ``local`` and ``zip`` keep neither. Whether the repo is the catalog is
+    for ``plugin_catalog.github_origin`` to say.
+    """
+    if not isinstance(value, dict) or value.get("kind") not in ORIGIN_KINDS:
+        return None
+    kind = value["kind"]
+    if kind in ("local", "zip"):
+        return {"kind": kind, "repo": None, "ref": None}
+    repo = _github_repo(value.get("repo"))
+    if repo is None:
+        return None
+    return {"kind": kind, "repo": repo, "ref": _branch(value.get("ref"))}
 
 
 def _declared_packages(manifest: dict[str, Any]) -> list[str]:
@@ -229,6 +275,7 @@ class PluginInstaller:
         plugin_id: str | None = None,
         check_version: bool = True,
         force: bool = False,
+        installed_from: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Install a plugin from a directory or zip file.
@@ -240,6 +287,8 @@ class PluginInstaller:
             force: If True, replaces an existing plugin. The old copy is moved
                 aside, restored if this install fails, and kept until the caller
                 calls ``finish_install`` or ``rollback_install``.
+            installed_from: Where it came from (``kind``, ``repo``, ``ref``),
+                stored in the manifest. A package's own claim is dropped.
 
         Returns:
             Plugin manifest dictionary
@@ -258,6 +307,10 @@ class PluginInstaller:
         manifest.pop("_installed_packages", None)
 
         self._settle_unfinished()
+
+        # Only the host says where a plugin came from, never the package.
+        manifest.pop("_installed_from", None)
+        origin = read_origin(installed_from)
 
         # Check if plugin already installed
         plugin_path = self.get_plugin_path(install_id)
@@ -372,6 +425,8 @@ class PluginInstaller:
             installed_packages = self._install_pip_requirements(manifest)
             if installed_packages:
                 manifest["_installed_packages"] = installed_packages
+            if origin:
+                manifest["_installed_from"] = origin
 
             # Save manifest
             manifest_path = plugin_path / "plugin.json"
@@ -981,7 +1036,12 @@ class PluginInstaller:
         return result
 
     def install_plugin_from_repo(
-        self, repo_path: Path, plugin_path: str, plugin_id: str | None = None, force: bool = False
+        self,
+        repo_path: Path,
+        plugin_path: str,
+        plugin_id: str | None = None,
+        force: bool = False,
+        installed_from: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
         Install a specific plugin from a repository.
@@ -991,6 +1051,7 @@ class PluginInstaller:
             plugin_path: Relative path to plugin directory within repo
             plugin_id: Optional plugin ID override
             force: If True, uninstalls existing plugin before installing
+            installed_from: Where it came from, see ``install_plugin``
 
         Returns:
             Plugin manifest dictionary
@@ -1030,7 +1091,13 @@ class PluginInstaller:
             raise ValueError(f"Plugin {install_id} is already installed")
 
         # Install from directory
-        return self.install_plugin(plugin_dir, install_id, check_version=True, force=force)
+        return self.install_plugin(
+            plugin_dir,
+            install_id,
+            check_version=True,
+            force=force,
+            installed_from=installed_from,
+        )
 
 
 # Global plugin installer instance

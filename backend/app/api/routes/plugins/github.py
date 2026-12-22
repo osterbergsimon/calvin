@@ -25,6 +25,7 @@ from app.config import settings
 from app.plugins.compat import PluginNeedsNewerCalvinError, needs_newer_calvin_detail
 from app.plugins.registry.loader import load_plugin_types_for_single
 from app.plugins.reinstall import PluginReinstall, one_plugin_change_at_a_time
+from app.services import plugin_catalog
 from app.services.plugin_installer import plugin_installer, run_installer_op
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
@@ -68,6 +69,7 @@ async def _install_and_activate(
     plugin_path: str,
     plugin_id: str | None,
     force: bool,
+    installed_from: dict[str, Any],
     temp_dir: str | None = None,
 ) -> tuple[dict[str, Any], Awaitable[list[str]]]:
     """Install and activate. Removes ``temp_dir``, which a cancelled request would do too early."""
@@ -78,6 +80,7 @@ async def _install_and_activate(
             plugin_path,
             plugin_id,
             force=force,
+            installed_from=installed_from,
         )
     finally:
         if temp_dir:
@@ -379,10 +382,13 @@ async def install_plugin_from_github(request: dict[str, Any] = Body(...)):
                     "requires_restart": False,  # Themes don't require restart
                 }
             elif plugin_path_check.exists():
+                origin = await plugin_catalog.github_origin(
+                    owner, repo, "master" if branch_switched else branch
+                )
                 # Install plugin. The change removes the folder itself.
                 handed_over, temp_dir = temp_dir, None
                 manifest, restarted = await _install_and_activate(
-                    repo_root, plugin_path, plugin_id, force, handed_over
+                    repo_root, plugin_path, plugin_id, force, origin, handed_over
                 )
                 not_started = await restarted
 
@@ -572,7 +578,12 @@ async def install_plugin_from_local(request: dict[str, Any] = Body(...)):
             }
         elif plugin_json_path.exists():
             manifest, restarted = await _install_and_activate(
-                repo_path, plugin_path, plugin_id, force
+                repo_path,
+                plugin_path,
+                plugin_id,
+                force,
+                # No path: this record is readable without logging in.
+                installed_from={"kind": "local"},
             )
             not_started = await restarted
             return {
