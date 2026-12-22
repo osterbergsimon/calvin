@@ -131,8 +131,10 @@ window.addEventListener("message", event => {
   right: var(--gap-4);
   bottom: 22vh;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: var(--gap-2);
   padding: var(--gap-3) var(--gap-4);
   background: var(--bg-1);
   border: 1px solid var(--line);
