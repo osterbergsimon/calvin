@@ -384,6 +384,10 @@ const partFor = partId => {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Letters stand a little taller than their line box: room for them at both
+     ends of the list, and for a tile scrolled to its edge. */
+  padding-block: var(--gap-1);
+  scroll-padding-block: var(--gap-1);
 }
 
 .clock-bar-time-stack {

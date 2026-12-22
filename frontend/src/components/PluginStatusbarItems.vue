@@ -204,6 +204,8 @@ onMounted(() => {
   overflow: visible;
   white-space: normal;
   overflow-wrap: anywhere;
+  /* Room for the letters inside the scrolling list, and between wrapped lines. */
+  line-height: 1.3;
 }
 
 /* Every tile in this group was left out of a crowded bar (CLV-514). */

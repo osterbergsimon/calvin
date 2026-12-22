@@ -148,7 +148,8 @@ A side bar is as wide as its widest part, up to `min(40%, 18rem)` of the screen:
 larger share on a phone (156px of 390), and 18rem stops long tile text taking a wide screen (288px of 800 or
 1280). Under the cap a tile's cells stack with a hairline between them, and names, values, the time and the
 date wrap. Nothing is cut or left out. When the bar is too short, the tiles scroll (by finger too) and the
-time, date and menu stay put.
+time, date and menu stay put. The list keeps `--gap-1` above and below (scroll padding too), because letters
+stand taller than their line box and would be shaved at its ends.
 
 A top or bottom bar never runs past its own box: a Centre zone without tiles wraps, so the date drops under
 the time, and the date wraps itself if it must. A Centre zone holding tiles stays on one line and follows the
