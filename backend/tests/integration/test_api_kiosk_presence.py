@@ -253,6 +253,23 @@ def test_the_offline_config_copy_drops_every_presence_key():
 
 
 @pytest.mark.integration
+def test_the_offline_config_copy_has_only_signed_out_keys(test_client: TestClient):
+    _set_mode("optional")
+    _register_unpaired()
+    _pair()
+    _hold()
+    _display_check()
+
+    admin = test_client.get(CONFIG_URL).json()
+    test_client.cookies.clear()
+    signed_out = test_client.get(CONFIG_URL).json()
+
+    # The command and the check are there for the admin to be withheld.
+    assert {"screenHold", "screenNow", "displayCheck"} <= set(admin)
+    assert set(admin) - _js_list("CONFIG_PRESENCE_KEYS") - set(signed_out) == set()
+
+
+@pytest.mark.integration
 def test_a_kiosk_cookie_unlocks_only_its_own_row(test_client: TestClient):
     _run(config_service.set_value("screen_power", "external"))
     _run(config_service.set_value("display_schedule_enabled", False))

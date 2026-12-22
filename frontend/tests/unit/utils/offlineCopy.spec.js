@@ -11,7 +11,12 @@ const row = () => ({
   id: "kitchen",
   hostname: "pi",
   lastSeen: "2026-12-01T10:00:00Z",
-  overrides: { displayName: "Kitchen", screenNow: { power: "off" }, screen_now: {} },
+  overrides: {
+    displayName: "Kitchen",
+    screenPower: "external",
+    screenNow: { power: "off" },
+    screen_now: {},
+  },
   paired: true,
   screenPower: "external",
   powerHold: { power: "off", keyName: "Homey" },
@@ -23,7 +28,7 @@ const keptRow = {
   id: "kitchen",
   hostname: "pi",
   lastSeen: "2026-12-01T10:00:00Z",
-  overrides: { displayName: "Kitchen" },
+  overrides: { displayName: "Kitchen", screenPower: "external" },
   paired: true,
   presenceHidden: true,
 };
