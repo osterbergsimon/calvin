@@ -114,22 +114,45 @@ describe("CalendarView Auto events per day", () => {
     delete globalThis.ResizeObserver;
   });
 
+  // Report a height for each observed day list. (Other components in the tree
+  // also observe sizes; only the month's lists are fed.)
+  const reportLists = heightOf =>
+    observers.forEach(observer => {
+      const lists = observer.observe.mock.calls
+        .map(([el]) => el)
+        .filter(el => el.classList?.contains("mv-timed"));
+      if (!lists.length) return;
+      observer.callback(
+        lists.map(target => ({
+          target,
+          contentRect: {
+            height: heightOf(
+              Number(target.parentElement.querySelector(".day-number").textContent),
+              target.parentElement
+            ),
+            width: 200,
+          },
+        }))
+      );
+    });
+  const dayOf = (w, date) =>
+    w.vm.monthWeeks
+      .flatMap(week => week.days)
+      .find(d => d.date.getDate() === date && !d.otherMonth);
+
   it("fits the rows to the measured day cell and shows +N more", async () => {
     const w = mountCalendar({ mode: "month", rolling: false, weeks: 4, days: 7 });
     await flushPromises();
     await w.vm.$nextTick();
 
     expect(observers.length).toBeGreaterThan(0);
-    // A 60px event area with the default 20px chip row fits three rows.
-    // (Other components in the tree also observe size, so feed them all.)
-    observers.forEach(observer => observer.callback([{ contentRect: { height: 60, width: 200 } }]));
+    // A 75px list fits three of the default 24px rows.
+    reportLists(() => 75);
     await w.vm.$nextTick();
     await flushPromises();
 
     expect(w.vm.eventDensity).toBe("auto");
-    expect(w.vm.measuredCellHeight).toBe(60);
-    expect(w.vm.maxVisibleEvents).toBe(3);
-    const day = w.vm.monthWeeks.flatMap(week => week.days).find(d => d.date.getDate() === 15);
+    const day = dayOf(w, 15);
     expect(day.timed.length).toBe(3);
     expect(day.hiddenCount).toBe(2);
     expect(w.text()).toContain("+2 more");
@@ -140,10 +163,25 @@ describe("CalendarView Auto events per day", () => {
     await flushPromises();
     await w.vm.$nextTick();
 
-    observers.forEach(observer => observer.callback([{ contentRect: { height: 6, width: 200 } }]));
+    // Nothing says how tall a readable line is here (no layout in jsdom).
+    reportLists(() => 6);
     await w.vm.$nextTick();
     await flushPromises();
 
-    expect(w.vm.maxVisibleEvents).toBe(1);
+    expect(dayOf(w, 15).timed).toHaveLength(1);
+  });
+
+  it("one short day folds its own rows, not the month's (calvin-dvj6)", async () => {
+    const w = mountCalendar({ mode: "month", rolling: false, weeks: 4, days: 7 });
+    await flushPromises();
+    await w.vm.$nextTick();
+
+    // The 14th's list is short, as today's was when its "+N more" wrapped.
+    reportLists(date => (date === 14 ? 11 : 75));
+    await w.vm.$nextTick();
+    await flushPromises();
+
+    expect(dayOf(w, 15).timed).toHaveLength(3);
+    expect(dayOf(w, 15).hiddenCount).toBe(2);
   });
 });

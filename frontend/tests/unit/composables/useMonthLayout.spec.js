@@ -145,6 +145,25 @@ describe("buildMonthWeeks — timed events", () => {
     expect(wk.days[2].hiddenCount).toBe(2);
   });
 
+  it("asks for each day's own cap, with what the day holds (calvin-dvj6)", () => {
+    const events = n =>
+      Array.from({ length: n }, (_, i) => copy(`e${i}`, { start: `2026-07-15T0${i}:00:00Z` }));
+    const days = [...week({ 2: events(3) }), ...week({ 2: events(3), 4: events(1) })];
+    const asked = [];
+    const weeks = buildMonthWeeks(days, {
+      maxTimed: day => {
+        asked.push(day);
+        return day.index === 2 ? 0 : 2;
+      },
+    });
+    // One short day folds its own rows and nobody else's.
+    expect(weeks[0].days[2]).toMatchObject({ timed: [], hiddenCount: 3 });
+    expect(weeks[1].days[2].timed).toHaveLength(2);
+    expect(weeks[1].days[2].hiddenCount).toBe(1);
+    expect(weeks[1].days[4].timed).toHaveLength(1);
+    expect(asked[9]).toEqual({ index: 9, timed: 3, hiddenRibbons: 0 });
+  });
+
   it("does not hide anything when timed count is within the cap", () => {
     const days = week({ 2: [copy("only", { start: "2026-07-15T14:00:00Z" })] });
     const [wk] = buildMonthWeeks(days, { maxTimed: 4 });

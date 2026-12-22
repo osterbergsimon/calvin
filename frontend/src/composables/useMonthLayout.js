@@ -92,8 +92,10 @@ function assignLanes(segments) {
  *
  * @param {Array} days - flat day cells: { date, otherMonth, isToday, events }
  * @param {Object} [options]
- * @param {number} [options.maxTimed=Infinity] - max timed events shown per day
- *   before collapsing the rest into a hiddenCount ("+N more").
+ * @param {number|Function} [options.maxTimed=Infinity] - max timed events shown
+ *   per day before collapsing the rest into a hiddenCount ("+N more"). A
+ *   function is asked for each day: ({ index, timed, hiddenRibbons }) => number,
+ *   `index` being the day's place in `days` and the others its counts.
  * @param {number} [options.maxLanes=Infinity] - max ribbon lanes per week, 0
  *   or more. A ribbon placed in a lane past the cap is not drawn; it counts in
  *   hiddenCount on every day it covers (and in hiddenAllDay when it is an
@@ -107,10 +109,10 @@ function assignLanes(segments) {
  *   }
  */
 export function buildMonthWeeks(days, options = {}) {
-  const maxTimed = options.maxTimed ?? Infinity;
+  const timedCap = options.maxTimed ?? Infinity;
   const maxLanes = Math.max(0, options.maxLanes ?? Infinity);
 
-  return chunkWeeks(days || []).map(weekDays => {
+  return chunkWeeks(days || []).map((weekDays, weekIndex) => {
     const placed = assignLanes(segmentsForWeek(weekDays));
     const ribbons = placed.filter(r => r.lane < maxLanes);
     const laneCount = ribbons.reduce((max, r) => Math.max(max, r.lane + 1), 0);
@@ -127,6 +129,14 @@ export function buildMonthWeeks(days, options = {}) {
 
     const dayCells = weekDays.map((day, col) => {
       const timedAll = (day.events || []).filter(e => !isSpanningEvent(e));
+      const maxTimed =
+        typeof timedCap === "function"
+          ? timedCap({
+              index: weekIndex * DAYS_PER_WEEK + col,
+              timed: timedAll.length,
+              hiddenRibbons: hiddenRibbons[col],
+            })
+          : timedCap;
       return {
         date: day.date,
         otherMonth: day.otherMonth,

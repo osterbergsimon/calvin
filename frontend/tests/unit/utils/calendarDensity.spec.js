@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   autoVisibleEventCount,
   DEFAULT_EVENT_ROW_HEIGHT,
-  ribbonLaneCap,
+  MIN_ROW_EMS,
+  planMonthRows,
+  visibleTimedRows,
 } from "@/utils/calendarDensity";
 
 describe("autoVisibleEventCount", () => {
@@ -34,51 +36,126 @@ describe("autoVisibleEventCount", () => {
   });
 });
 
-describe("ribbonLaneCap (calvin-efyr)", () => {
-  // A band of n lanes is pad + n * lane + (n - 1) * gap: 3 + 17n. A day row
-  // is its chrome, one row and the week's 1px rule: 48 with a whole row, 37
-  // with one readable line.
-  const geometry = { lane: 15, gap: 2, pad: 5, chrome: 22, row: 26, minRow: 15 };
+describe("the least row", () => {
+  it("is the squeezed row's line box, so descenders are whole", () => {
+    // CalendarTimedEvent draws a squeezed row at line-height 1.2.
+    expect(MIN_ROW_EMS).toBe(1.2);
+  });
+});
 
-  it("is unlimited before the month is measured", () => {
-    expect(ribbonLaneCap({ ...geometry, height: 0, laneCounts: [6, 1] })).toBe(Infinity);
+describe("visibleTimedRows: one day's rows (calvin-dvj6)", () => {
+  // Heights as the calendar passes them: each with the list's 2px gap added.
+  const day = { row: 26, minRow: 16 };
+
+  it("counts from the day's own list", () => {
+    expect(visibleTimedRows({ ...day, height: 27, timed: 3 })).toBe(1);
+    expect(visibleTimedRows({ ...day, height: 11, timed: 3 })).toBe(0);
+    expect(visibleTimedRows({ ...day, height: 80, timed: 5 })).toBe(3);
   });
 
-  it("keeps every lane when the bands fit beside one row per week", () => {
-    // 5 weeks * 48 = 240; bands 1 + 2 lanes = 20 + 37 = 57; 297 <= 400.
-    expect(ribbonLaneCap({ ...geometry, height: 400, laneCounts: [1, 2, 0, 0, 0] })).toBe(Infinity);
+  it("shows every event when they fit once the count's own line is gone", () => {
+    // A phone cell: 78px without a "+N more" line (three rows), 63px with it (two).
+    expect(visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 3 })).toBe(3);
+    expect(visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 4 })).toBe(2);
   });
 
-  it("caps the lanes so every week keeps its header and one row", () => {
-    // The 800x480 wall: about 387px for five weeks, 147px left for bands.
-    // Six lanes (105) plus three one-lane weeks (60) is 165; five lanes 148;
-    // four lanes 131 fits.
-    expect(ribbonLaneCap({ ...geometry, height: 387, laneCounts: [1, 1, 0, 6, 1] })).toBe(4);
+  it("keeps the count's line while a hidden ribbon needs it", () => {
+    expect(
+      visibleTimedRows({ ...day, height: 63, countLine: 15, timed: 3, hiddenRibbons: 1 })
+    ).toBe(2);
   });
 
-  it("folds every band when even one lane per week leaves no whole row", () => {
-    // The weekly all-day case: five weeks of one lane. 5 * 48 = 240 fits
-    // without bands; with them 5 * 20 more does not.
-    expect(ribbonLaneCap({ ...geometry, height: 300, laneCounts: [1, 1, 1, 1, 1] })).toBe(0);
+  it("obeys a fixed number, but draws no row as a sliver", () => {
+    expect(visibleTimedRows({ ...day, height: 27, timed: 5, fixed: 3 })).toBe(3);
+    expect(visibleTimedRows({ ...day, height: 5, timed: 5, fixed: 3 })).toBe(0);
   });
 
-  it("keeps a readable line, not a whole row, when the month has no room for rows", () => {
-    // A six-week month on the wall: 6 * 48 = 288 > 270, so the target is one
-    // line (6 * 37 = 222). One lane in two weeks (40) fits; in every week not.
-    expect(ribbonLaneCap({ ...geometry, height: 270, laneCounts: [1, 0, 1, 0, 0, 0] })).toBe(
-      Infinity
-    );
-    expect(ribbonLaneCap({ ...geometry, height: 270, laneCounts: [6, 6, 6, 6, 6, 6] })).toBe(0);
+  it("shows one row before the list is measured", () => {
+    expect(visibleTimedRows({ ...day, height: 0, timed: 3 })).toBe(1);
+  });
+});
+
+describe("planMonthRows: a month's height, week by week (calvin-0wme)", () => {
+  // The pi-panel's region: a band of n lanes is 3 + 17n (one lane 20). A week is
+  // its head (19) with no row, 35 with one readable line, and 26 + 24 with a
+  // whole row in an untightened cell.
+  const geometry = { lane: 15, gap: 2, pad: 5, listGap: 2, row: 24, line: 14 };
+  const week = (lanes, timed = false, current = false) => ({
+    lanes,
+    timed,
+    current,
+    head: 19,
+    chrome: 26,
+  });
+  const plan = (height, weeks) => planMonthRows({ ...geometry, height, weeks });
+
+  it("cuts nothing before the month is measured", () => {
+    expect(plan(0, [week(6, true)])).toEqual({ maxLanes: Infinity, basis: null });
+    expect(plan(300, [])).toEqual({ maxLanes: Infinity, basis: null });
   });
 
-  it("keeps only the headers when the month has no timed event", () => {
-    // Five weeks of chrome (110) and four one-lane bands (80) fit in 300.
-    const allDayOnly = { ...geometry, row: 0, minRow: 0, height: 300 };
-    expect(ribbonLaneCap({ ...allDayOnly, laneCounts: [1, 1, 0, 1, 1] })).toBe(Infinity);
+  it("keeps uniform rows and every lane when they fit", () => {
+    // 5 * 50 = 250, bands 20 + 37.
+    expect(plan(310, [week(1), week(2, true), week(0), week(0), week(0)])).toEqual({
+      maxLanes: Infinity,
+      basis: null,
+    });
   });
 
-  it("keeps whole rows while a row's line is not yet measured", () => {
-    const unmeasured = { ...geometry, minRow: 0, height: 270 };
-    expect(ribbonLaneCap({ ...unmeasured, laneCounts: [1, 0, 1, 0, 0, 0] })).toBe(0);
+  it("caps a crowded week's lanes before it squeezes the month's rows", () => {
+    // 250 for the rows; four lanes in one week (71) and one in three (60).
+    expect(plan(387, [week(1), week(1), week(0), week(6, true), week(1)])).toEqual({
+      maxLanes: 4,
+      basis: null,
+    });
+  });
+
+  it("squeezes the rows of a six-week month alike while one line fits each", () => {
+    // 6 * 50 is too tall; 6 * 40 + 2 * 20 fits.
+    const weeks = [week(1, true), week(0), week(1), week(0), week(0), week(0)];
+    expect(plan(280, weeks)).toEqual({ maxLanes: Infinity, basis: null });
+  });
+
+  it("gives a week with no timed event no row, so the weeks that have some keep theirs", () => {
+    // Bins out every week, timed events in three of them: 5 * 39 + 3 * 16 = 243.
+    const weeks = [week(1), week(1, true), week(1, true, true), week(1, true), week(1)];
+    expect(plan(257, weeks)).toEqual({ maxLanes: Infinity, basis: [19, 35, 35, 35, 19] });
+  });
+
+  it("keeps a ribbon line in every week and gives the last rows to the current week and on", () => {
+    // Timed events in all five: 195 + 5 * 16 = 275 does not fit 257; three do.
+    const family = [0, 1, 2, 3, 4].map(i => week(1, true, i === 2));
+    expect(plan(257, family)).toEqual({ maxLanes: Infinity, basis: [19, 19, 35, 35, 35] });
+    // From the last week the rest go backwards.
+    const late = [0, 1, 2, 3, 4].map(i => week(1, true, i === 4));
+    expect(plan(257, late)).toEqual({ maxLanes: Infinity, basis: [19, 19, 35, 35, 35] });
+    // A month that does not hold today starts at its top.
+    const other = [0, 1, 2, 3, 4].map(() => week(1, true));
+    expect(plan(257, other)).toEqual({ maxLanes: Infinity, basis: [35, 35, 35, 19, 19] });
+  });
+
+  it("caps a crowded week at one lane when the rows need the rest", () => {
+    const weeks = [week(1, true), week(1, true), week(1, true, true), week(6, true), week(1, true)];
+    const { maxLanes, basis } = plan(257, weeks);
+    expect(maxLanes).toBe(1);
+    expect(basis).toEqual([19, 19, 35, 35, 35]);
+  });
+
+  it("keeps a ribbon line in all six weeks of a long month on the wall", () => {
+    const weeks = [0, 1, 2, 3, 4, 5].map(i => week(1, i === 2, i === 2));
+    // 6 * 39 = 234, and one row (16) fits.
+    expect(plan(257, weeks)).toEqual({ maxLanes: Infinity, basis: [19, 19, 35, 19, 19, 19] });
+  });
+
+  it("folds the bands only when the day numbers would not fit beside them", () => {
+    const weeks = [0, 1, 2, 3, 4].map(() => week(1));
+    expect(plan(150, weeks).maxLanes).toBe(0);
+    expect(plan(195, weeks).maxLanes).toBe(Infinity);
+  });
+
+  it("keeps no room for rows in a month with no timed event", () => {
+    // 5 * 26 + 4 * 20 = 210.
+    const weeks = [week(1), week(1), week(0), week(1), week(1)];
+    expect(plan(215, weeks)).toEqual({ maxLanes: Infinity, basis: null });
   });
 });

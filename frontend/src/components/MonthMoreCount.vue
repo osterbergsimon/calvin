@@ -8,7 +8,7 @@
     data-native-activation
     @click="emit('open')"
   >
-    +{{ count }}<span class="more-word"> more</span>
+    <span class="more-text">+{{ count }}<span class="more-word"> more</span></span>
   </button>
 </template>
 
@@ -95,9 +95,27 @@ const label = computed(() => {
   text-decoration: underline;
 }
 
-/* A phone cell (about 22px) keeps the count and drops the word; so does a
-   two-digit count in a wall cell. The title still says "N more events". */
-@container holiday-cell (width < 3.5rem) {
+/* A wall cell: the count never takes a line of its own, which would halve the
+   day's list (calvin-dvj6). It asks for no width (so the header does not wrap
+   it), grows to its text, and when "+1 more" is wider than what the number
+   leaves, "more" wraps to a second line that is clipped: "+1". */
+@container holiday-cell (width < 100px) {
+  .month-more-count {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
+  }
+  .more-text {
+    display: block;
+    height: 1.25em;
+    overflow: hidden;
+    white-space: normal;
+  }
+}
+
+/* A phone cell keeps the count and drops the word; so does a two-digit count in
+   a wall cell. The title still says "N more events". */
+@container holiday-cell (width < 3rem) {
   .month-more-count .more-word {
     display: none;
   }
@@ -107,6 +125,7 @@ const label = computed(() => {
      the number instead, so a week's rows start level. */
   .month-more-count {
     flex: 0 0 100%;
+    max-width: none;
     padding: 0;
     text-align: left;
   }

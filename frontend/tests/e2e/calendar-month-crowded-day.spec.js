@@ -72,34 +72,7 @@ async function openMonth(page, events = EVENTS, now = NOW) {
 test.describe("800x480 wall, a day with six all-day events", () => {
   test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
 
-  // The smallest day list in the month, once the lane cap has settled.
-  async function smallestList(page, events) {
-    await openMonth(page, events);
-    await expect(page.locator(".calendar-weeks .timed-event").first()).toBeVisible();
-    const measure = () =>
-      page.evaluate(() =>
-        Math.min(
-          ...[...document.querySelectorAll(".calendar-weeks .calendar-day .mv-timed")].map(
-            list => list.getBoundingClientRect().height
-          )
-        )
-      );
-    let last = -1;
-    await expect
-      .poll(async () => {
-        const now = await measure();
-        const settled = now === last;
-        last = now;
-        return settled;
-      })
-      .toBe(true);
-    return last;
-  }
-
-  test("the crowded day leaves the day rows as tall as one all-day event would", async ({
-    page,
-    browser,
-  }) => {
+  test("the crowded day costs no other day its rows, and clips none", async ({ page, browser }) => {
     // The same month with only the Class trip on the 21st, in a context of its
     // own: the calendar store keeps the events it last saw.
     const calmContext = await browser.newContext({
@@ -108,11 +81,15 @@ test.describe("800x480 wall, a day with six all-day events", () => {
       hasTouch: true,
     });
     const calm = EVENTS.filter(e => !CROWD.includes(e.id));
-    const room = await smallestList(await calmContext.newPage(), calm);
+    const calmPage = await calmContext.newPage();
+    await openMonth(calmPage, calm);
+    const rowsBy = weeks => weeks.flat().map(day => day.rows.length);
+    const before = rowsBy(await settledMonth(calmPage));
     await calmContext.close();
-    const crowded = await smallestList(page, EVENTS);
-    expect(room).toBeGreaterThan(0);
-    expect(crowded).toBeGreaterThanOrEqual(room - 0.5);
+    await openMonth(page, EVENTS);
+    const after = rowsBy(await settledMonth(page));
+    expect(before.reduce((a, b) => a + b)).toBeGreaterThan(0);
+    expect(after).toEqual(before);
     // Every timed row drawn lies wholly inside its day's list.
     const clipped = await page.evaluate(() =>
       [...document.querySelectorAll(".calendar-weeks .timed-event")]
@@ -134,12 +111,12 @@ test.describe("800x480 wall, a day with six all-day events", () => {
     });
     const more = day21.locator(".month-more-count");
     await expect(more).toBeVisible();
-    // The band is capped (on this wall it folds whole: four of the five weeks
-    // carry an all-day event, and even one lane each leaves no whole row).
+    // The band is capped, but never to nothing.
     const drawn = await page
       .locator(".mv-strip .ribbon")
       .filter({ hasText: /Class trip|School photo|Bins out|name day|Working from|Library/ })
       .count();
+    expect(drawn).toBeGreaterThan(0);
     expect(drawn).toBeLessThan(6);
     const timedShown = await day21.locator(".timed-event").count();
     // Six all-day events and two timed ones on the 21st.
@@ -191,11 +168,10 @@ test.describe("a one-day ribbon's title wins", () => {
 });
 
 /*
- * Design review M1 / code review m1: when even one ribbon lane per week does
- * not fit, the band folds into "+N more" (a cap of 0 lanes), so no timed row is
- * drawn as a sliver. A readable row is at least its title's font size (one em;
- * a short wall list's squeezed row is about 1.2em); every event not drawn
- * whole counts in its day's "+N more" and is in its day's sheet.
+ * The wall's month is budgeted per week and per day (calvin-dvj6, calvin-0wme):
+ * every week keeps a ribbon line, a day whose list is short folds only its own
+ * rows, and no row is drawn under its title's 1.2 line. Every event not drawn
+ * whole counts in its day's "+N more".
  */
 const isoDay = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
 const timedAt = (id, title, iso) => ({
@@ -259,15 +235,17 @@ async function settledMonth(page) {
             return {
               date: cell.querySelector(".day-number").textContent.trim(),
               otherMonth: cell.classList.contains("other-month"),
+              today: cell.classList.contains("today"),
+              header: cell.querySelector(".day-header").getBoundingClientRect().height,
               list: list.height,
               rows: [...cell.querySelectorAll(".timed-event")].map(row => {
                 const r = row.getBoundingClientRect();
-                const title = row.querySelector(".timed-title");
+                const title = getComputedStyle(row.querySelector(".timed-title"));
                 return {
                   height: r.height,
                   inside: r.top >= list.top - 0.5 && r.bottom <= list.bottom + 0.5,
-                  // The title's em: the least a row is drawn at.
-                  line: parseFloat(getComputedStyle(title).fontSize),
+                  // The least a row is drawn at: a line that holds descenders.
+                  line: 1.2 * parseFloat(title.fontSize),
                 };
               }),
               ribbons: ribbons.filter(rb => {
@@ -309,17 +287,57 @@ const perDay = events => {
   return counts;
 };
 
-for (const viewport of [KIOSK, { width: 760, height: 480 }]) {
-  for (const [name, now, events, firstDay] of [
-    ["the weekly all-day case", "2026-10-15T09:00:00Z", WEEKLY, "2026-09-28"],
-    ["a six-week month", "2026-08-15T09:00:00Z", SIX_WEEK, "2026-07-27"],
-  ]) {
-    test.describe(`${viewport.width}x${viewport.height} wall, ${name}`, () => {
-      test.use({ timezoneId: "UTC", viewport, hasTouch: true });
+const WALLS = [KIOSK, { width: 760, height: 480 }];
 
-      test("no timed row is drawn below a readable height, and the rest are counted", async ({
-        page,
-      }) => {
+// Two timed events today and one next week: today's bordered cell was a pixel
+// narrower than the others, so only its "+N more" wrapped (calvin-dvj6).
+const TWO_TODAY = [
+  timedAt("school", "School run", "2026-10-15T08:00:00Z"),
+  timedAt("dentist", "Dentist", "2026-10-15T10:00:00Z"),
+  timedAt("piano", "Piano", "2026-10-20T14:00:00Z"),
+];
+// An ordinary family month: one all-day event or more in every week, football
+// twice a week, and two appointments (calvin-0wme).
+const FAMILY = [
+  allDay("bday", "Grandma's birthday", "2026-10-01", "2026-10-01"),
+  allDay("fair", "Fair", "2026-10-06", "2026-10-06", "#8a5a12"),
+  allDay("inset", "Teacher training day", "2026-10-09", "2026-10-09"),
+  allDay("conf", "Conference", "2026-10-13", "2026-10-15", "#5b4a8a"),
+  allDay("break", "Autumn break", "2026-10-23", "2026-10-26"),
+  ...[1, 5, 8, 12, 19, 22, 26, 29].map(d =>
+    timedAt(`football-${d}`, "Football", `${isoDay(2026, 10, d)}T16:00:00Z`)
+  ),
+  timedAt("dentist", "Dentist", "2026-10-14T10:00:00Z"),
+  timedAt("piano", "Piano", "2026-10-20T14:00:00Z"),
+];
+// The same bins in the six rows of August 2026, with a lesson each week.
+const SIX_WEEK_BINS = [
+  ...[
+    [7, 29],
+    [8, 5],
+    [8, 12],
+    [8, 19],
+    [8, 26],
+    [9, 2],
+  ].map(([m, d]) => allDay(`bins-${m}-${d}`, "Bins out", isoDay(2026, m, d), isoDay(2026, m, d))),
+  ...[6, 13, 20, 27].map(d => timedAt(`swim-${d}`, "Swimming", `${isoDay(2026, 8, d)}T15:00:00Z`)),
+];
+
+const total = (weeks, pick) => weeks.flat().reduce((sum, day) => sum + pick(day), 0);
+
+for (const viewport of WALLS) {
+  test.describe(`${viewport.width}x${viewport.height} wall, the month's budget`, () => {
+    test.use({ timezoneId: "UTC", viewport, hasTouch: true });
+
+    for (const [name, now, events, firstDay] of [
+      ["two events today", "2026-10-15T09:00:00Z", TWO_TODAY, "2026-09-28"],
+      ["bins today", "2026-10-13T09:00:00Z", WEEKLY, "2026-09-28"],
+      ["bins on another day", "2026-10-15T09:00:00Z", WEEKLY, "2026-09-28"],
+      ["a family month", "2026-10-16T09:00:00Z", FAMILY, "2026-09-28"],
+      ["a six-week month with six on a day", "2026-08-15T09:00:00Z", SIX_WEEK, "2026-07-27"],
+      ["a six-week month, bins today", "2026-08-12T09:00:00Z", SIX_WEEK_BINS, "2026-07-27"],
+    ]) {
+      test(`${name}: rows are readable, the rest are counted`, async ({ page }) => {
         await openMonth(page, events, new Date(now));
         const weeks = await settledMonth(page);
         const expected = perDay(events);
@@ -328,7 +346,7 @@ for (const viewport of [KIOSK, { width: 760, height: 480 }]) {
         weeks.flat().forEach((day, i) => {
           const date = new Date(start.getTime() + i * 864e5).toISOString().slice(0, 10);
           for (const row of day.rows) {
-            if (row.height < row.line - 0.5 || !row.inside)
+            if (row.height < row.line - 0.1 || !row.inside)
               problems.push(`${date}: a ${row.height.toFixed(1)}px row (line ${row.line}px)`);
           }
           const shown = day.rows.length + day.ribbons + day.hidden;
@@ -336,18 +354,79 @@ for (const viewport of [KIOSK, { width: 760, height: 480 }]) {
             problems.push(`${date}: ${shown} drawn or counted of ${expected.get(date) ?? 0}`);
         });
         expect(problems).toEqual([]);
+        // Every week with an all-day event draws one, and the month its rows.
+        weeks.forEach((week, w) => {
+          const allDays = events.filter(e => e.all_day);
+          const has = week.some((_, d) => {
+            const date = new Date(start.getTime() + (w * 7 + d) * 864e5).toISOString().slice(0, 10);
+            return allDays.some(e => e.start.slice(0, 10) <= date && date <= e.end.slice(0, 10));
+          });
+          if (has) {
+            expect(
+              week.some(day => day.ribbons > 0),
+              `week ${w + 1} draws a ribbon`
+            ).toBe(true);
+          }
+        });
+        expect(
+          total(weeks, day => day.rows.length),
+          "timed rows drawn"
+        ).toBeGreaterThan(0);
       });
+    }
+
+    test("today's +N more folds today's rows only (calvin-dvj6)", async ({ page }) => {
+      await openMonth(page, TWO_TODAY, new Date("2026-10-15T09:00:00Z"));
+      const days = (await settledMonth(page)).flat();
+      const today = days.find(day => day.today);
+      const plain = days.find(day => day.date === "16" && !day.otherMonth);
+      expect(today).toMatchObject({ date: "15", hidden: 1 });
+      expect(today.rows).toHaveLength(1);
+      expect(days.find(day => day.date === "20")).toMatchObject({ hidden: 0 });
+      expect(days.find(day => day.date === "20").rows).toHaveLength(1);
+      // The count stays on the number's line, and the edge costs no height.
+      expect(Math.abs(today.header - plain.header)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(today.list - plain.list)).toBeLessThanOrEqual(0.5);
     });
-  }
+
+    test("a family month shows every all-day event and the current week's rows (calvin-0wme)", async ({
+      page,
+    }) => {
+      await openMonth(page, FAMILY, new Date("2026-10-14T09:00:00Z"));
+      const weeks = await settledMonth(page);
+      for (const title of [
+        "Grandma's birthday",
+        "Fair",
+        "Teacher training day",
+        "Conference",
+        "Autumn break",
+      ]) {
+        await expect(page.locator(".mv-strip .ribbon", { hasText: title }).first()).toBeVisible();
+      }
+      expect(total(weeks, day => day.ribbons)).toBe(10);
+      const current = weeks.find(week => week.some(day => day.today));
+      // Football on the 12th and the Dentist on the 14th.
+      expect(current.map(day => day.rows.length)).toEqual([1, 0, 1, 0, 0, 0, 0]);
+      expect(total([current], day => day.hidden)).toBe(0);
+    });
+  });
 }
 
-test.describe("800x480 wall, the weekly case's +N more", () => {
+test.describe("800x480 wall, a folded ribbon's +N more", () => {
   test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
 
   test("a folded all-day event is named in the count and listed in the day's sheet", async ({
     page,
   }) => {
-    await openMonth(page, WEEKLY, new Date("2026-10-15T09:00:00Z"));
+    // Two all-day events on every Tuesday: the wall keeps one line a week.
+    const twice = [6, 13, 20, 27].flatMap(d => [
+      allDay(`bins-${d}`, "Bins out", isoDay(2026, 10, d), isoDay(2026, 10, d)),
+      allDay(`wfh-${d}`, "Working from home", isoDay(2026, 10, d), isoDay(2026, 10, d)),
+    ]);
+    const lessons = [1, 8, 14, 21, 29].map(d =>
+      timedAt(`lesson-${d}`, "Lesson", `${isoDay(2026, 10, d)}T10:00:00Z`)
+    );
+    await openMonth(page, [...twice, ...lessons], new Date("2026-10-15T09:00:00Z"));
     const day13 = page.locator(".calendar-day:not(.other-month)", {
       has: page.locator(".day-number", { hasText: /^13$/ }),
     });
