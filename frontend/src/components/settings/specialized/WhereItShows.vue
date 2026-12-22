@@ -91,6 +91,10 @@ const place = () => {
   justify-content: flex-start;
   padding-inline: 0;
   text-align: left;
+  /* A long page name wraps instead of being cut off (a Button is nowrap). */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .where-shows__lines {
