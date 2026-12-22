@@ -35,6 +35,23 @@ async def _read_config_row(key: str) -> ConfigDB | None:
 
 
 @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _read_config_rows() -> dict[str, ConfigDB]:
+    """Read every config row by key, retrying while SQLite holds a write lock."""
+    return {row.key: row for row in await ConfigDB.objects.all()}
+
+
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _insert_missing_config_row(key: str, value: str | None, value_type: str) -> None:
+    """Insert one config row; a row that is already there stays as it is."""
+    await ConfigDB.ormar_config.database.execute(
+        "INSERT INTO config (key, value, value_type) "
+        "VALUES (:key, :value, :value_type) "
+        "ON CONFLICT(key) DO NOTHING",
+        {"key": key, "value": value, "value_type": value_type},
+    )
+
+
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
 async def _delete_config_row(key: str) -> None:
     """Delete one config row, retrying while SQLite holds a write lock."""
     await ConfigDB.objects.delete(key=key)
@@ -54,13 +71,8 @@ class ConfigService:
         Returns:
             Dictionary of configuration key-value pairs
         """
-        config_items = await ConfigDB.objects.all()
-
-        config = {}
-        for item in config_items:
-            config[item.key] = self._parse_value(item.value, item.value_type)
-
-        return config
+        rows = await _read_config_rows()
+        return {key: self._parse_value(row.value, row.value_type) for key, row in rows.items()}
 
     async def get_value(self, key: str, default: Any = None) -> Any:
         """
@@ -111,6 +123,30 @@ class ConfigService:
 
         # Update cache
         self._cache[key] = value
+
+    async def add_missing(self, defaults: dict[str, Any]) -> None:
+        """Store each default whose key holds no value yet.
+
+        A read that fails raises before anything is written, and a row that
+        appears after the read is left alone. A row whose text cannot be parsed
+        holds no usable value, so it gets the default.
+        """
+        rows = await _read_config_rows()
+        for key, value in defaults.items():
+            row = rows.get(key)
+            if row is None:
+                value_type = self._detect_type(value)
+                serialized_value = self._serialize_value(value, value_type)
+                await _insert_missing_config_row(key, serialized_value, value_type)
+            elif not self._is_usable(row):
+                await self.set_value(key, value)
+
+    def _is_usable(self, row: ConfigDB) -> bool:
+        """Whether a stored row parses to a value."""
+        try:
+            return self._parse_value(row.value, row.value_type) is not None
+        except ValueError:
+            return False
 
     async def delete_value(self, key: str) -> None:
         """Remove a configuration value so its built-in default applies again."""
