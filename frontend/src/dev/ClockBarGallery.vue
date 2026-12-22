@@ -1,5 +1,10 @@
 <template>
-  <div v-if="ready" class="clock-gallery" :class="`is-${position}`">
+  <div
+    v-if="ready"
+    class="clock-gallery"
+    :class="`is-${position}`"
+    :style="wall ? { height: '480px' } : null"
+  >
     <ClockBarHorizontal v-if="!side" :position="position" :design="design" :always-show="true" />
     <ClockBarVertical v-else :position="position" :design="design" :always-show="true" />
     <p class="clock-gallery__body">
@@ -12,6 +17,8 @@
 // The real clock bars over fixed data, one bar per page (calvin-p2g5, n12y):
 // ?section=clock-bar&bar=left|right|between|top|bottom&tiles=4&time=32&date=18
 // &scale=1.15&font=marquee&theme=light|dark
+// &wall=1 is the 800x480 wall panel's height, where the four tiles do not fit a side
+// bar; &state=scrolled|focus shows its list scrolled to the end, or focused.
 import { onMounted, ref } from "vue";
 import ClockBarHorizontal from "../components/ClockBarHorizontal.vue";
 import ClockBarVertical from "../components/ClockBarVertical.vue";
@@ -23,6 +30,8 @@ import api from "../services/api";
 const params = new URLSearchParams(window.location.search);
 const position = params.get("bar") || "left";
 const side = !["top", "bottom"].includes(position);
+const wall = params.get("wall") === "1";
+const state = params.get("state");
 const count = Number(params.get("tiles") ?? 4);
 const scale = Number(params.get("scale") ?? 1);
 const theme =
@@ -106,6 +115,9 @@ const markWhenDrawn = () => {
     setTimeout(markWhenDrawn, 50);
     return;
   }
+  const list = document.querySelector("[data-tile-scroll]");
+  if (state === "scrolled") list?.scrollTo(0, list.scrollHeight);
+  if (state === "focus") list?.focus({ focusVisible: true });
   setTimeout(() => document.body.setAttribute("data-gallery-ready", ""), 300);
 };
 onMounted(async () => {

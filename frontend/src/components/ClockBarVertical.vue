@@ -50,11 +50,38 @@
             @move="$emit('move-part', $event)"
           />
         </div>
+        <ClockBarTileList v-else-if="item.kind === 'tiles'" :editable="editable">
+          <template v-if="editable">
+            <ClockBarPart
+              v-for="partId in item.partIds"
+              :key="partId"
+              :part-id="partId"
+              :part="partFor(partId)"
+              :orientation="'vertical'"
+              :sample="sample"
+              editable
+              :selected="selectedPart === partId"
+              :zone="zoneKey"
+              :index="zoneMeta(zoneKey, partId).index"
+              :count="zoneMeta(zoneKey, partId).count"
+              :label="partAria(partId, zoneKey)"
+              @select="$emit('select-part', $event)"
+              @move="$emit('move-part', $event)"
+            />
+          </template>
+          <ClockBarPart
+            v-else
+            part-id="tiles"
+            :part="partFor('tiles')"
+            :tile-ids="item.ids"
+            :orientation="'vertical'"
+            :sample="sample"
+          />
+        </ClockBarTileList>
         <ClockBarPart
           v-else
           :part-id="item.id"
           :part="partFor(item.id)"
-          :tile-ids="item.ids || []"
           :orientation="'vertical'"
           :sample="sample"
           :editable="editable"
@@ -95,6 +122,7 @@ import {
   tileInstanceId,
 } from "../utils/clockBarDesign";
 import ClockBarPart from "./ClockBarPart.vue";
+import ClockBarTileList from "./ClockBarTileList.vue";
 
 defineOptions({
   name: "ClockBarVertical",
@@ -211,19 +239,21 @@ const zoneItems = computed(() => {
   for (const zoneKey of zoneKeys) {
     const items = [];
     let tileRun = [];
+    let runs = 0;
     const flushTiles = () => {
       if (!tileRun.length) return;
-      items.push({ kind: props.editable ? "part" : "tiles", id: "tiles", ids: [...tileRun] });
+      items.push({
+        kind: "tiles",
+        id: `tiles:${runs}`,
+        partIds: tileRun,
+        ids: tileRun.map(tileInstanceId),
+      });
+      runs += 1;
       tileRun = [];
     };
     for (const partId of visiblePartIds(zoneKey)) {
       if (isTilePart(partId)) {
-        if (props.editable) {
-          flushTiles();
-          items.push({ kind: "part", id: partId });
-        } else {
-          tileRun.push(tileInstanceId(partId));
-        }
+        tileRun.push(partId);
         continue;
       }
       flushTiles();
@@ -243,8 +273,9 @@ const zoneItems = computed(() => {
 });
 
 // Keyed by the part so a reorder moves the element instead of remounting it
-// (a remount drops keyboard focus). A run of tiles is keyed by its first tile.
-const itemKey = item => (item.kind === "tiles" ? `tiles:${item.ids[0]}` : item.id);
+// (a remount drops keyboard focus). A run of tiles is keyed by its place among
+// the zone's runs, so reordering inside it keeps the list and its scroll.
+const itemKey = item => item.id;
 
 const zoneMeta = (zoneKey, partId) => {
   const ids = visiblePartIds(zoneKey);
@@ -357,37 +388,34 @@ const partFor = partId => {
   text-align: center;
 }
 
-/* Tiles that do not fit the bar's height scroll; the time, date and menu stay
-   where they are (calvin-p2g5). */
-.clock-bar-zone:has(.plugin-statusbar-items) {
+/* A zone with tiles gives way to the bar's height, and in it only the tiles do:
+   they scroll (ClockBarTileList), the time, date and menu stay where they are
+   (calvin-p2g5). The zone itself never clips, so no focus ring is cut. */
+.clock-bar-zone:has(.clock-bar-tiles) {
   flex-shrink: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  justify-content: flex-start;
 }
 
-.clock-bar-middle:has(.plugin-statusbar-items) {
-  justify-content: safe center;
-}
-
-.clock-bar-middle:not(:has(.plugin-statusbar-items)) {
+.clock-bar-middle:not(:has(.clock-bar-tiles)) {
   flex-shrink: 0;
 }
 
-.clock-bar-zone:has(.plugin-statusbar-items) > :deep(*) {
+.clock-bar-zone > :deep(*:not(.clock-bar-tiles)) {
   flex-shrink: 0;
 }
 
-.clock-bar-zone > :deep(.plugin-statusbar-items) {
-  flex-shrink: 1;
+/* An editor chip is as tall as what it holds, so the preview fits the tiles the
+   live bar fits; the rest of its touch height hangs over the gaps. */
+.clock-bar-vertical :deep(.clock-bar-chip) {
+  position: relative;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  /* Letters stand a little taller than their line box: room for them at both
-     ends of the list, and for a tile scrolled to its edge. */
-  padding-block: var(--gap-1);
-  scroll-padding-block: var(--gap-1);
+  padding: 0;
+}
+
+.clock-bar-vertical :deep(.clock-bar-chip)::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--gap-1)) 0;
 }
 
 .clock-bar-time-stack {

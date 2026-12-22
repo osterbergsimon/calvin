@@ -120,11 +120,17 @@ const onKeyDown = async event => {
       event.key === " ") &&
     !!event.target?.closest?.("[data-native-activation]");
 
+  // Up and Down in a focused list that scrolls (the side bar's tiles) are the
+  // list's own (calvin-p2g5); every other key keeps its action there.
+  const scrollsList =
+    (keyCode === "KEY_UP" || keyCode === "KEY_DOWN") &&
+    !!event.target?.closest?.("[data-scroll-keys]");
+
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
   const action = mappings[keyCode];
 
-  if (action && action !== "none" && !nativeActivation) {
+  if (action && action !== "none" && !nativeActivation && !scrollsList) {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();

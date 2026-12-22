@@ -422,7 +422,7 @@ onMounted(() => {
   row-gap: 0;
 }
 
-.clock-bar-horizontal :deep(.clock-date) {
+.clock-bar-content:not(:has(.plugin-statusbar-items)) :deep(.clock-date) {
   white-space: normal;
   text-align: center;
   text-wrap: balance;

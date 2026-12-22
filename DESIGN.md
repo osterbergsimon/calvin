@@ -117,8 +117,8 @@ The clock bar is one row at the top or bottom (or a column on the side):
 ```
 [logo] [room] [dots]        [time] [date]        [tiles…] [status & menu]
 ```
-The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row directly above
-the scaled preview (only when something is left out), then the preview, then the "Not shown" shelf. The
+The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row ("Out of view until
+you scroll" on a side bar) directly above the scaled preview (only when there is something to name), then the preview, then the "Not shown" shelf. The
 preview is laid out at the screen's own size and scaled with a transform, never CSS `zoom`, which would lay
 it out differently. On a phone the left-out row is one sideways-scrolling line with the tiles that do not
 fit first, and the inspector sheet stacks over the stage, which scrolls the selection above it. A part
@@ -146,14 +146,26 @@ clock tick that keeps its width. It reads each natural size once and costs one l
 
 A side bar is as wide as its widest part, up to `min(40%, 18rem)` of the screen: 40% leaves the dashboard the
 larger share on a phone (156px of 390), and 18rem stops long tile text taking a wide screen (288px of 800 or
-1280). Under the cap a tile's cells stack with a hairline between them, and names, values, the time and the
-date wrap. Nothing is cut or left out. When the bar is too short, the tiles scroll (by finger too) and the
-time, date and menu stay put. The list keeps `--gap-1` above and below (scroll padding too), because letters
-stand taller than their line box and would be shaved at its ends.
+1280). Under the cap a tile's cells stack, `--gap-1` apart, and tiles stand `--gap-3` apart with no line, so space
+alone groups the rows. Names, values, the time and the date wrap. Nothing is cut or left out.
+
+When the bar is too short its tiles scroll and the time, date and menu stay put (`ClockBarTileList`, fitted by
+the bar's one pass, `fitSideBar`). Nobody may take a scrolled list for a whole one, so while it overflows:
+
+- it rests on whole rows, and "+N more" stands under it: the month count's words and look (`--font-data`,
+  `--text-dense`, `--ink-2`). N counts rows (cells) not wholly in view below. Overflow is measured without that
+  line, so it never costs a row that would have fitted; its place is kept at the end of the list;
+- the lower edge takes `.calvin-plugin-scroll-shade--block` at `--gap-2`, no taller than the gap the list ends in,
+  so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge;
+- it is a named tab stop ("Clock bar tiles, 3 more below") with the focus ring around it. Up and Down move it a
+  row while it has focus (`data-scroll-keys`, read by `KeyboardHandler`); mapped keys keep their action anywhere else.
+
+Nothing moves by itself. The editor holds the side bar to the wall's height (480px, 800px in portrait), so it
+overflows as the live bar does, and names the tiles out of view; picking a name scrolls its tile into view.
 
 A top or bottom bar never runs past its own box: a Centre zone without tiles wraps, so the date drops under
-the time, and the date wraps itself if it must. A Centre zone holding tiles stays on one line and follows the
-fit rule.
+the time, and the date wraps itself if it must. In a zone holding tiles, Centre or side, the date stays on one
+line and the tiles follow the fit rule.
 
 ## Components
 
@@ -398,6 +410,7 @@ fill the region.
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
 | `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
 | `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps), Marquee at 1.15, scale 0.9, light and dark |
+| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&scale=1.15&wall=1` (`&state=scrolled\|focus`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused; everything fits (no sign) without `wall=1` |
 | `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
@@ -713,5 +726,7 @@ specs mock every API route.
 - 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
   page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
 - 2026-12-22 — CLV-596 (calvin-p2g5): the side clock bar is capped at `min(40%, 18rem)`; its tiles stack, wrap
-  and scroll instead of being cut or dropped. This replaces CLV-514's give-way rule for the side bar.
+  and scroll instead of being cut or dropped. This replaces CLV-514's give-way rule for the side bar. While they
+  do not all fit the list says "+N more", rests on whole rows and takes Up and Down when focused; tiles are
+  grouped by space, not by a line.
 - 2026-12-22 — CLV-596 (calvin-n12y): on a narrow top or bottom bar the date drops under the time.

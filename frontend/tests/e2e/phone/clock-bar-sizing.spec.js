@@ -2,189 +2,31 @@
  * How big a clock bar may get.
  *
  * calvin-p2g5: the side bar is capped, so wide tiles wrap (and scroll) inside
- * it instead of covering the dashboard. calvin-n12y: a top or bottom bar with
+ * it instead of covering the dashboard; those cases are in
+ * ../clock-bar-side-bar.spec.js, which also runs in WebKit. Here: the swipe,
+ * which only Chromium can be sent. calvin-n12y: a top or bottom bar with
  * a large clock stays inside its own box on a phone. Every route is mocked.
  */
 import { expect } from "@playwright/test";
 import { test } from "./fixtures/phone-audit.js";
 import { installApiMock } from "./fixtures/api-mock.js";
+import {
+  TILES,
+  cellCount,
+  openDashboard,
+  overrides,
+  shapeTheme,
+  unreadable,
+} from "../fixtures/clock-bar.js";
 import { gotoSettings, expectSettingsReady, selectCategory } from "./fixtures/navigation.js";
 
-const row = (label, value, unit) => ({ label, value, ...(unit ? { unit } : {}) });
-
-const TILES = [
-  { id: "sl", items: [row("Tappström", "176·5' · 176·9'")] },
-  { id: "yr", items: [row("Yr", "2", "°")] },
-  {
-    id: "trafik",
-    items: [row("Stockholms central", "Pendeltåg 41 · 3 min"), row("Slussen", "Buss 53 · 7 min")],
-  },
-  {
-    id: "energy",
-    items: [row("Elpris just nu", "148,2 öre/kWh"), row("Solceller idag", "12,4 kWh")],
-  },
-];
-const CELLS = TILES.reduce((sum, tile) => sum + tile.items.length, 0);
-
-const plugin = tile => ({
-  id: tile.id,
-  name: tile.id,
-  type: "service",
-  version: "1.0.0",
-  enabled: true,
-  description: tile.id,
-  instance_config_schema: {},
-  display_schema: null,
-  statusbar_schema: {
-    kind: "status",
-    layout: "row",
-    data_path: "items",
-    item: { label_path: "label", value_path: "value", unit_path: "unit" },
-  },
-});
-
-const json = (route, body) =>
-  route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
-
-const overrides = (tiles, theme) => [
-  [
-    /^\/api\/plugins$/,
-    async (route, { url }) => {
-      if (url.searchParams.get("plugin_type") !== "service") return false;
-      await json(route, { plugins: tiles.map(plugin) });
-    },
-  ],
-  [/^\/api\/plugins\/test-shape$/, route => json(route, theme)],
-  ...tiles.flatMap(tile => [
-    [new RegExp(`^/api/plugins/${tile.id}$`), route => json(route, plugin(tile))],
-    [
-      new RegExp(`^/api/plugins/${tile.id}/instances$`),
-      route =>
-        json(route, {
-          instances: [
-            {
-              id: tile.id,
-              plugin_id: tile.id,
-              name: tile.id,
-              enabled: true,
-              running: true,
-              display_order: 0,
-              config: {},
-            },
-          ],
-        }),
-    ],
-    [new RegExp(`^/api/plugins/${tile.id}/data$`), route => json(route, { items: tile.items })],
-  ]),
-];
-
-const shapeTheme = ({ scale = 1, font = null }) => ({
-  id: "test-shape",
-  type: "theme",
-  theme_api: 3,
-  selectable: true,
-  variables: {},
-  text_scale: scale,
-  ...(font ? { font } : {}),
-});
-
-const openDashboard = async (page, { mode, position, design, tiles = TILES, shape = {} }) => {
-  await installApiMock(page, {
-    overrides: overrides(tiles, shapeTheme(shape)),
-    config: {
-      clockBarMode: mode,
-      clockBarPosition: position,
-      clockBarShowInKiosk: true,
-      selectedTheme: "test-shape",
-      ...(design ? { clockBarDesign: design } : {}),
-    },
-  });
-  await page.goto("/");
-  await expect(page.locator(`.clock-bar-${mode}`).first()).toBeVisible();
-  if (tiles.length) await expect(page.locator(".status__cell")).toHaveCount(CELLS);
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.style.cssText))
-    .toContain("--theme-text-scale");
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(400);
-};
-
-// Each piece of text must be drawn whole, inside the bar and the screen, once
-// whatever scrolls has been scrolled to it; anything scrolled away must sit in a
-// box a finger can scroll.
-const unreadable = (page, barSelector) =>
-  page.evaluate(selector => {
-    const bar = document.querySelector(selector);
-    const bad = [];
-    const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node.data.trim();
-      const element = node.parentElement;
-      if (!text || !element.getClientRects().length) continue;
-      if (element.closest(".sr-only, [role='tooltip']")) continue;
-      element.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const boxes = [...range.getClientRects()];
-      const clips = [];
-      for (let a = element; a && a !== document.body; a = a.parentElement) {
-        const style = getComputedStyle(a);
-        if (a === bar || style.overflowX !== "visible" || style.overflowY !== "visible") {
-          clips.push(a);
-        }
-        if (a.scrollTop > 0 && !["auto", "scroll"].includes(style.overflowY)) {
-          bad.push(`${text}: only a script can scroll to it`);
-        }
-      }
-      for (const box of boxes) {
-        const inside = [
-          { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
-          ...clips.map(clip => clip.getBoundingClientRect()),
-        ].every(
-          frame =>
-            box.left >= frame.left - 0.6 &&
-            box.right <= frame.right + 0.6 &&
-            // Line boxes may stand a hair taller than the glyphs' own frame.
-            box.top >= frame.top - 2 &&
-            box.bottom <= frame.bottom + 2
-        );
-        if (!inside) {
-          bad.push(`${text}: ${Math.round(box.left)}..${Math.round(box.right)} is cut`);
-        }
-      }
-    }
-    return bad;
-  }, barSelector);
-
-const SIZES = [
-  { width: 390, height: 844 },
-  { width: 800, height: 480 },
-  { width: 1280, height: 800 },
-];
-const cap = width => Math.min(width * 0.4, 288);
-
 test.describe("side clock bar with four wide tiles", () => {
-  for (const size of SIZES) {
-    for (const position of ["left", "right", "between"]) {
-      for (const scale of [0.9, 1, 1.15]) {
-        test(`${position}, ${size.width}x${size.height}, text ${scale}`, async ({ page }) => {
-          await page.setViewportSize(size);
-          await openDashboard(page, { mode: "vertical", position, shape: { scale } });
-          const bar = page.locator(".clock-bar-vertical");
-          expect((await bar.boundingBox()).width).toBeLessThanOrEqual(cap(size.width) + 0.5);
-          await expect(page.locator(".status__cell[data-fit-dropped]")).toHaveCount(0);
-          expect(await unreadable(page, ".clock-bar-vertical")).toEqual([]);
-        });
-      }
-    }
-  }
-
   test("a finger can scroll to the last tile on the wall panel", async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 480 });
     await openDashboard(page, { mode: "vertical", position: "left", shape: { scale: 1.15 } });
     const last = page.locator(".status__cell").last();
     await expect(last).not.toBeInViewport({ ratio: 1 });
-    const box = await page.locator(".clock-bar-vertical .plugin-statusbar-items").boundingBox();
+    const box = await page.locator(".clock-bar-vertical [data-tile-scroll]").boundingBox();
     // Real touch events: CDP's synthesizeScrollGesture moves nothing in CI's
     // headless Chromium, not even a plain scrolling div.
     const cdp = await page.context().newCDPSession(page);
@@ -258,7 +100,7 @@ test.describe("clock bar editor preview", () => {
     const editor = page.locator(".cbe-root");
     await expect(editor).toBeVisible();
     if (side) await editor.getByRole("radio", { name: "Side bar" }).click();
-    await expect(editor.locator(".status__cell")).toHaveCount(CELLS);
+    await expect(editor.locator(".status__cell")).toHaveCount(cellCount(TILES));
     await page.waitForTimeout(400);
     return editor;
   };
@@ -270,6 +112,58 @@ test.describe("clock bar editor preview", () => {
       .evaluate(bar => bar.offsetWidth / bar.parentElement.clientWidth);
     expect(share).toBeLessThanOrEqual(0.405);
     await expect(editor.locator(".status__cell[data-fit-dropped]")).toHaveCount(0);
+  });
+
+  test("names the side bar's tiles that are out of view, and brings one in", async ({ page }) => {
+    const editor = await openEditor(page, true);
+    const hidden = await editor.locator(".clock-bar-vertical [data-tile-scroll]").evaluate(view => {
+      const bottom = view.getBoundingClientRect().bottom + 1;
+      return [...view.querySelectorAll("[data-part-id]")]
+        .filter(chip =>
+          [...chip.querySelectorAll(".status__cell")].some(
+            cell => cell.getBoundingClientRect().bottom > bottom
+          )
+        )
+        .map(chip => chip.dataset.partId);
+    });
+    expect(hidden.length).toBeGreaterThan(0);
+    const note = editor.locator('[data-test="clock-bar-unfit"]');
+    await expect(note).toContainText("Out of view until you scroll");
+    const named = await note
+      .locator("[data-part-id]")
+      .evaluateAll(chips => chips.map(chip => chip.dataset.partId));
+    expect(named).toEqual(hidden);
+    await expect(editor.locator(".clock-bar-vertical .clock-bar-tiles__more")).toHaveText(
+      /^\+\d+ more$/
+    );
+
+    const last = hidden[hidden.length - 1];
+    await note.locator(`[data-part-id="${last}"]`).click();
+    const inView = () =>
+      editor.locator(`.clock-bar-chip[data-part-id="${last}"]`).evaluate(chip => {
+        const box = chip.getBoundingClientRect();
+        const view = chip.closest("[data-tile-scroll]").getBoundingClientRect();
+        return box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
+      });
+    await expect.poll(inView).toBe(true);
+  });
+
+  test("the side bar's scrolling list leaves room for a chip's outline", async ({ page }) => {
+    const editor = await openEditor(page, true);
+    const room = await editor.locator(".clock-bar-vertical [data-tile-scroll]").evaluate(view => {
+      const scale = view.getBoundingClientRect().width / view.offsetWidth;
+      const frame = view.getBoundingClientRect();
+      const boxes = [...view.querySelectorAll("[data-part-id]")].map(c =>
+        c.getBoundingClientRect()
+      );
+      return {
+        left: Math.min(...boxes.map(box => box.left - frame.left)) / scale,
+        right: Math.min(...boxes.map(box => frame.right - box.right)) / scale,
+        top: (boxes[0].top - frame.top) / scale,
+      };
+    });
+    // A selected or focused chip draws 2px of outline, 2px outside its box.
+    for (const side of ["left", "right", "top"]) expect(room[side]).toBeGreaterThanOrEqual(3.9);
   });
 
   test("the top bar with a large clock stays inside its box", async ({ page }) => {

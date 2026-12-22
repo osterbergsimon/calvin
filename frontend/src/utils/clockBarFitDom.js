@@ -7,6 +7,7 @@ import {
   isClockBarValueUnreadable,
   planClockBarDrops,
 } from "./clockBarFit";
+import { computeFitBoundary } from "../composables/useFitClamp";
 
 const CLIPPING = ["hidden", "clip", "auto", "scroll"];
 
@@ -215,15 +216,89 @@ function hideNameSlivers(cells) {
   });
 }
 
+/** Sent to each side-bar tile list once it is fitted. */
+export const SIDE_BAR_FIT_EVENT = "clock-bar-side-fit";
+
+/** The rows of a side bar's tiles: each cell, or a tile that has none. */
+export function sideBarRows(view) {
+  return [...view.querySelectorAll("[data-fit-tile]")].flatMap(tile => {
+    const cells = [...tile.querySelectorAll(".status__cell")];
+    return cells.length ? cells : [tile];
+  });
+}
+
+/*
+ * A side bar keeps every tile and scrolls the list when it is too short
+ * (calvin-p2g5). Whether it overflows is measured without the line that counts
+ * the rest, so that line never costs a row that would have fitted. An
+ * overflowing list ends after its last whole row.
+ */
+function fitSideBar(root) {
+  const lists = [...root.querySelectorAll("[data-tile-scroll]")].map(view => ({
+    view,
+    top: view.scrollTop,
+  }));
+  if (!lists.length) return [];
+  const scale = root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth : 1;
+  for (const { view } of lists) {
+    view.removeAttribute("data-fit-overflow");
+    view.style.maxHeight = "";
+  }
+
+  // Where each row lies in the list, whatever it is scrolled to.
+  const boundsOf = ({ view }) => {
+    const origin = view.getBoundingClientRect().top - view.scrollTop * scale;
+    return sideBarRows(view).map(row => {
+      const box = row.getBoundingClientRect();
+      return { start: (box.top - origin) / scale, end: (box.bottom - origin) / scale };
+    });
+  };
+  const runsOver = list => {
+    const bounds = boundsOf(list);
+    return bounds.length > 0 && bounds[bounds.length - 1].end > list.view.clientHeight + 1;
+  };
+
+  // One list's count takes room from the others, so look again after each.
+  for (let round = 0; round < lists.length; round += 1) {
+    const over = lists.filter(list => !list.over && runsOver(list));
+    if (!over.length) break;
+    for (const list of over) {
+      list.over = true;
+      list.view.setAttribute("data-fit-overflow", "");
+    }
+  }
+
+  for (const list of lists.filter(({ over }) => over)) {
+    const edge = px(getComputedStyle(list.view).paddingBottom);
+    list.fit = computeFitBoundary(boundsOf(list), list.view.clientHeight - edge);
+    list.end = Math.min(list.fit.fits + edge, list.view.clientHeight);
+  }
+
+  const tiles = new Map();
+  for (const { view, top, fit, end } of lists) {
+    if (fit) view.style.maxHeight = `${end}px`;
+    if (view.scrollTop !== top) view.scrollTop = top;
+    sideBarRows(view).forEach((row, index) => {
+      const { fitTile: id } = row.closest("[data-fit-tile]").dataset;
+      const tile = tiles.get(id) || { id, shown: 0, total: 0 };
+      tile.total += 1;
+      if (!fit || index < fit.fitCount) tile.shown += 1;
+      tiles.set(id, tile);
+    });
+    view.dispatchEvent(new CustomEvent(SIDE_BAR_FIT_EVENT));
+  }
+  return [...tiles.values()].filter(tile => tile.shown < tile.total);
+}
+
 /**
  * Fit every status tile inside `root`. Returns what was left out, per tile
  * (`data-fit-tile`): `[{ id, shown, total }]` for each tile that is not drawn
- * whole. Returns null when the bar is not laid out, so nothing can be measured.
+ * whole. For a side bar, which leaves nothing out, those are the tiles out of
+ * view until its list is scrolled. Returns null when the bar is not laid out, so nothing can be measured.
  */
 export function fitClockBar(root) {
   if (!root?.getClientRects().length) return null;
-  // A side bar wraps and scrolls its tiles, so none is ever left out.
-  if (root.classList.contains("clock-bar-vertical")) return [];
+  if (root.classList.contains("clock-bar-vertical")) return fitSideBar(root);
   const rows = [...root.querySelectorAll(".status--row")].map(element => ({
     element,
     cells: [...element.querySelectorAll(".status__cell")].map(cell => ({ element: cell })),
