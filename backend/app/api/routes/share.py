@@ -182,7 +182,14 @@ async def _photo_folder_missing(plugin: Any, folder: str) -> bool:
     return await asyncio.to_thread(missing)
 
 
-_FOLDER_MISSING = "Calvin can't find its photo folder right now. Ask the owner to check it."
+def _folder_missing() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={
+            "code": "photo_folder_missing",
+            "message": "Calvin can't find its photo folder right now. Ask the owner to check it.",
+        },
+    )
 
 
 def _with_path(link: dict[str, Any]) -> dict[str, Any]:
@@ -300,9 +307,7 @@ async def _save_files(
             link["folder"],
             plugin.image_dir,
         )
-        raise HTTPException(
-            status_code=503, detail={"code": "photo_folder_missing", "message": _FOLDER_MISSING}
-        )
+        raise _folder_missing()
     plugin.image_dir.mkdir(parents=True, exist_ok=True)
     if _free_bytes(plugin.image_dir) < MIN_FREE_BYTES:
         raise _disk_full()
@@ -362,7 +367,7 @@ async def _save_one(
 
     usage = await _with_usage(link)
     if await _photo_folder_missing(plugin, link["folder"]):
-        return _FOLDER_MISSING
+        return "Calvin can't find its photo folder right now. Ask the owner to check it."
     # Read last, with no await before the write: a revoke or a new limit applies.
     current = store.get(link["id"])
     if current is None:
