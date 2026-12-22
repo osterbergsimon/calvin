@@ -28,7 +28,7 @@ class SecretDemoPlugin(ServicePlugin):
             "url": {"type": "string", "default": ""},
             "api_key": {"type": "password", "default": ""},
             "pin": {"type": "string", "default": "", "ui": {"component": "password"}},
-            # Key name looks sensitive, schema says it isn't: schema wins.
+            # Not a well-known secret name and not a password field: a plain value.
             "token_count": {"type": "integer", "default": 5},
         },
     )
@@ -306,3 +306,90 @@ def test_ical_instance_list_hides_feed_url(test_client):
     (instance,) = [i for i in response.json()["instances"] if i["id"] == "ical-hidden-1"]
     assert instance["config"]["ical_url"] == ""
     assert instance["has_value"]["ical_url"] is True
+
+
+# The well-known-name rule and the schema add up: a schema can mark more keys
+# secret, never fewer.
+
+PLAIN_TYPE_ID = "plainkeydemo"
+
+
+@pytest.fixture
+def plain_key_type(test_client, monkeypatch):
+    """A plugin type whose schema types a well-known secret name as a string."""
+
+    class PlainKeyPlugin(ServicePlugin):
+        metadata = PluginMetadata(
+            type_id=PLAIN_TYPE_ID,
+            name="Plain Key Demo",
+            instance_config_schema={
+                "api_key": {"type": "string", "default": "", "ui": {"component": "input"}},
+                "count": {"type": "integer", "default": 5},
+            },
+        )
+
+        async def fetch(self, start_date=None, end_date=None):
+            return {}
+
+    monkeypatch.setitem(plugin_loader._types, PLAIN_TYPE_ID, PlainKeyPlugin)
+
+
+@pytest.fixture
+def plain_key_instance(plain_key_type):
+    async def create():
+        await PluginDB.objects.create(
+            id="plainkeydemo-1",
+            type_id=PLAIN_TYPE_ID,
+            plugin_type=PluginType.SERVICE.value,
+            name="Plain",
+            enabled=False,
+            config={"api_key": SECRET, "count": 7},
+        )
+
+    _run(create())
+
+
+def test_well_known_name_is_blank_in_instances_whatever_its_type(test_client, plain_key_instance):
+    response = test_client.get(f"/api/plugins/{PLAIN_TYPE_ID}/instances")
+
+    assert response.status_code == 200
+    assert SECRET not in response.text
+    (instance,) = response.json()["instances"]
+    assert instance["config"] == {"api_key": "", "count": 7}
+    assert instance["has_value"] == {"api_key": True}
+
+
+def test_well_known_name_is_blank_in_type_config_whatever_its_type(test_client, plain_key_type):
+    import json
+
+    from app.services.config_service import config_service
+
+    _run(
+        config_service.set_value(
+            f"plugin_{PLAIN_TYPE_ID}_config", json.dumps({"api_key": SECRET, "count": 7})
+        )
+    )
+
+    response = test_client.get(f"/api/plugins/{PLAIN_TYPE_ID}/config")
+
+    assert response.status_code == 200
+    assert SECRET not in response.text
+    assert response.json()["api_key"] == ""
+    assert response.json()["count"] == 7
+
+
+def test_well_known_name_survives_an_edit_round_trip(test_client, plain_key_instance):
+    (instance,) = test_client.get(f"/api/plugins/{PLAIN_TYPE_ID}/instances").json()["instances"]
+
+    response = test_client.put(
+        "/api/plugins/instances/plainkeydemo-1",
+        json={"config": {**instance["config"], "count": 9}},
+    )
+
+    assert response.status_code == 200
+    assert SECRET not in response.text
+
+    async def stored():
+        return (await PluginDB.objects.get(id="plainkeydemo-1")).config
+
+    assert _run(stored()) == {"api_key": SECRET, "count": 9}
