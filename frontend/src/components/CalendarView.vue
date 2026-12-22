@@ -2537,4 +2537,25 @@ onActivated(() => {
     gap: 0.1rem;
   }
 }
+
+/* Phone week view: seven narrow columns. The chips give up their side padding
+   so common words stay whole (calvin-b898); a wider word still breaks. */
+@media (--bp-phone) {
+  .calendar-grid.agenda-view .calendar-day {
+    padding-inline: 0;
+  }
+
+  .calendar-grid.agenda-view .day-header {
+    padding-inline: 3px;
+  }
+
+  .calendar-grid.agenda-view :deep(.event-item) {
+    --chip-pad-inline: 1px;
+  }
+
+  /* The arrow shares only the first line with a continued title. */
+  .calendar-grid.agenda-view :deep(.event-continuation) {
+    display: block;
+  }
+}
 </style>
