@@ -48,6 +48,15 @@ def event_loop():
     loop.close()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_screen_limits() -> None:
+    """The hourly count of new screens is in memory and must not add up over tests."""
+    from app.services import kiosk_registry
+
+    kiosk_registry._new_screens.clear()
+    kiosk_registry._limit_logged.clear()
+
+
 @pytest.fixture
 def temp_db_path() -> Generator[Path, None, None]:
     """Create a temporary SQLite file with Windows-tolerant cleanup."""

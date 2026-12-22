@@ -1,11 +1,13 @@
 """Registry of known kiosks (per-device settings model — calvin-dd9.2)."""
 
+import asyncio
 import hashlib
+import ipaddress
 import json
 import re
 import sqlite3
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -176,14 +178,40 @@ def _valid_command(raw: object) -> dict | None:
 # How many addresses are remembered per kiosk, and for how long. A few cover a
 # DHCP change or a Wi-Fi/Ethernet switch; the cap stops one caller filling the
 # column, and the lifetime keeps a stale lease from naming the wrong kiosk. A
-# live kiosk polls every few seconds, so its address is refreshed far inside it.
+# live kiosk polls about once a minute, so its address is refreshed far inside it.
 _MAX_PEER_IPS = 4
 PEER_IP_TTL_S = 2 * 3600
-_PEER_IP_REFRESH_S = 15 * 60
+_PEER_IP_REFRESH_S = 60
+# An unpaired screen's address is live while its last poll is at most this old:
+# about five missed polls. After that a caller with a new name and a new address
+# can take over, so a renamed screen on a new lease is back within minutes.
+PEER_HOLD_S = 5 * 60
+
+# How many screens register by polling (calvin-zg5v). A big home has 20 to 30,
+# all of which can sit behind one address (Docker, a proxy, a second router) and
+# be set up in one evening. Pairing a screen is not limited by these.
+NEVER_PAIRED_MAX = 60
+NEW_SCREENS_PER_ADDRESS = 30
+NEW_SCREENS_WINDOW_S = 3600
+
+# A never-paired screen nobody set up is dropped after this long unseen. It
+# registers again by itself when it is switched on. The first check runs an hour
+# after the start, when every screen that is on has polled again: a server that
+# was itself off for a month drops none of them.
+UNSEEN_DROP_DAYS = 30
+UNSEEN_CHECK_INTERVAL_S = 3600
 
 
 def _now() -> float:
     return time.time()
+
+
+def _uptime() -> float:
+    """A clock that a correction of the system time does not move."""
+    return time.monotonic()
+
+
+_next_drop_check = _uptime() + UNSEEN_CHECK_INTERVAL_S
 
 
 def _live_peers(raw: object, now: float) -> dict[str, float]:
@@ -206,6 +234,125 @@ def _with_peer(raw: object, peer_ip: str, now: float) -> dict[str, float] | None
     live[peer_ip] = now
     newest = sorted(live.items(), key=lambda item: item[1])[-_MAX_PEER_IPS:]
     return dict(newest)
+
+
+def _reports_for_itself(row: KioskDB, hostname: str | None, peer_ip: str | None) -> bool:
+    """Whether an unproven poll is plausibly this unpaired screen (calvin-zg5v).
+
+    Yes from an address the screen polled from lately, or with the computer name
+    the screen reports: a new DHCP lease, an IPv6 privacy address or a proxy put
+    in between changes the address, not the name. Anyone else counts only once
+    the screen has been quiet for :data:`PEER_HOLD_S`. ``peer_ip`` is ``None``
+    for every poll that came through a proxy, so those share one "address".
+    """
+    now = _now()
+    peers = _live_peers(row.peer_ips, now)
+    if peers:
+        if peer_ip in peers or all(now - seen > PEER_HOLD_S for seen in peers.values()):
+            return True
+    elif (
+        peer_ip is None
+        or not row.hostname  # set up in Settings, but no screen has reported yet
+        or row.last_seen is None
+        or (utcnow() - as_utc(row.last_seen)).total_seconds() > PEER_HOLD_S
+    ):
+        return True
+    return bool(hostname and row.hostname and hostname.casefold() == row.hostname.casefold())
+
+
+# When each address (see :func:`_address_group`) registered new screens. In
+# memory: only successful registrations are kept, so the total bounds it too.
+_new_screens: dict[str, list[float]] = {}
+_register_lock = asyncio.Lock()
+_limit_logged: dict[str, float] = {}
+
+
+def _address_group(peer_ip: str | None) -> str:
+    """What the hourly limit counts by: an IPv4 address or an IPv6 /64 network."""
+    if peer_ip is None:
+        return "proxy"
+    try:
+        address = ipaddress.ip_address(peer_ip)
+    except ValueError:
+        return peer_ip
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network((int(address), 64), strict=False))
+    return peer_ip
+
+
+async def _may_register(kiosk_id: str, group: str) -> bool:
+    """Whether a poll may add this unknown screen now; logs why not, once an hour."""
+    now = _now()
+    for key, stamps in list(_new_screens.items()):
+        recent = [stamp for stamp in stamps if now - stamp < NEW_SCREENS_WINDOW_S]
+        if recent:
+            _new_screens[key] = recent
+        else:
+            del _new_screens[key]
+    never_paired = await KioskDB.objects.filter(
+        credential_hash__isnull=True, paired_at__isnull=True
+    ).count()
+    if never_paired >= NEVER_PAIRED_MAX:
+        reason = f"there are already {never_paired} screens that were never paired"
+        advice = "Pair this screen with its code, or remove screens you do not use"
+    elif len(_new_screens.get(group, [])) >= NEW_SCREENS_PER_ADDRESS:
+        reason = f"{NEW_SCREENS_PER_ADDRESS} new screens came from its address in the last hour"
+        advice = "Pair this screen with its code, or wait: it is added by itself within the hour"
+    else:
+        return True
+    if now - _limit_logged.get(advice, float("-inf")) >= NEW_SCREENS_WINDOW_S:
+        _limit_logged[advice] = now
+        logger.warning(
+            f"Screen {kiosk_id!r} is not listed in Settings: {reason}. {advice}"
+            " (Settings > Screens)."
+        )
+    return False
+
+
+def _set_up_by_someone(row: KioskDB) -> bool:
+    """Whether the row holds anything besides what the screen itself reported."""
+    return bool(
+        row.credential_hash
+        or row.paired_at  # paired once, even if unpaired since
+        or row.overrides  # a name or any setting
+        or row.display_check
+        or row.display_check_findings
+        or row.power_hold
+    )
+
+
+async def _drop_unseen_screens(polling: str) -> None:
+    """Drop never-paired screens nobody set up or saw for :data:`UNSEEN_DROP_DAYS`.
+
+    At most once an hour, from a screen's poll; never the screen that is polling.
+    Best effort: a failure is logged and the poll goes on.
+    """
+    global _next_drop_check
+    if _uptime() < _next_drop_check:
+        return
+    _next_drop_check = _uptime() + UNSEEN_CHECK_INTERVAL_S
+    try:
+        cutoff = utcnow() - timedelta(days=UNSEEN_DROP_DAYS)
+        removed = await removed_kiosk_ids()
+        for row in await KioskDB.objects.all():
+            if row.id == polling or row.id in removed or _set_up_by_someone(row):
+                continue
+            if row.last_seen is None or as_utc(row.last_seen) >= cutoff:
+                continue
+            # Conditional, so a pairing or a poll since the read above wins.
+            dropped = await KioskDB.objects.filter(
+                id=row.id,
+                credential_hash__isnull=True,
+                paired_at__isnull=True,
+                last_seen__lt=cutoff,
+            ).delete()
+            if dropped:
+                _forget_view_state(row.id)
+                logger.info(f"Dropped screen {row.id!r}: not seen for {UNSEEN_DROP_DAYS} days")
+    except Exception as exc:  # noqa: BLE001 - a poll must not fail on this
+        logger.warning(f"Could not drop screens that are gone: {exc}")
 
 
 async def _pairing_mode() -> "PairingMode":
@@ -395,7 +542,9 @@ async def record_kiosk(
     ``agent_features`` is stored only on an agent poll (one with
     ``agent_version``): the kiosk browser's own poll must not erase it.
     ``authenticated`` says the caller proved it was this screen; only such a
-    poll makes its address count on a gated screen (calvin-0xns).
+    poll makes its address count on a gated screen (calvin-0xns). Without it, a
+    poll that is not plausibly from this screen changes nothing, and an unknown
+    screen is added only within the limits above (calvin-zg5v).
     """
     if not kiosk_id:
         return
@@ -412,23 +561,31 @@ async def record_kiosk(
     wifi_power_save = _normalized_wifi_power_save(wifi_power_save)
     features = _normalized_agent_features(agent_features) if agent_version is not None else None
 
+    await _drop_unseen_screens(kiosk_id)
+
     now = utcnow()
     existing = await KioskDB.objects.get_or_none(id=kiosk_id)
     if existing is None:
         try:
-            await KioskDB.objects.create(
-                id=kiosk_id,
-                hostname=hostname,
-                last_seen=now,
-                agent_version=agent_version,
-                agent_update_status=agent_status,
-                agent_update_message=agent_message,
-                viewport=viewport,
-                display_stack=display_stack,
-                wifi_power_save=wifi_power_save,
-                peer_ips={peer_ip: _now()} if peer_ip else None,
-                agent_features=features,
-            )
+            # One at a time, so screens that arrive together are all counted.
+            async with _register_lock:
+                group = _address_group(peer_ip)
+                if not await _may_register(kiosk_id, group):
+                    return
+                await KioskDB.objects.create(
+                    id=kiosk_id,
+                    hostname=hostname,
+                    last_seen=now,
+                    agent_version=agent_version,
+                    agent_update_status=agent_status,
+                    agent_update_message=agent_message,
+                    viewport=viewport,
+                    display_stack=display_stack,
+                    wifi_power_save=wifi_power_save,
+                    peer_ips={peer_ip: _now()} if peer_ip else None,
+                    agent_features=features,
+                )
+                _new_screens.setdefault(group, []).append(_now())
             logger.info(f"Registered new kiosk: {kiosk_id!r} (hostname={hostname!r})")
             if authenticated:
                 _note_auth_peer(kiosk_id, peer_ip)
@@ -444,6 +601,10 @@ async def record_kiosk(
             if existing is None:
                 # Extremely unlikely (row vanished again); nothing safe to do.
                 return
+
+    if not authenticated and not _reports_for_itself(existing, hostname, peer_ip):
+        logger.debug(f"Ignoring a report for kiosk {kiosk_id!r} from another computer")
+        return
 
     changed = False
     clear_flag = False
@@ -548,7 +709,9 @@ async def list_kiosks() -> list[dict]:
             "powerHold": screen_power.public_command(_valid_command(row.power_hold)),
             "agentHolds": agent_holds(row.agent_features),
             "paired": row.credential_hash is not None,
-            "pairedAt": _set_at_text(row.paired_at) if row.paired_at is not None else None,
+            "pairedAt": (
+                _set_at_text(row.paired_at) if row.credential_hash and row.paired_at else None
+            ),
             "agentPairs": agent_pairs(row.agent_features),
         }
         for row in rows
@@ -655,7 +818,10 @@ async def set_credential(
 
 @retry_on_db_locked()
 async def clear_credential(kiosk_id: str) -> bool | None:
-    """Unpair a screen: clear its hash and approval time.
+    """Unpair a screen: clear its hash.
+
+    ``paired_at`` stays: it marks a screen that was paired once, which is never
+    dropped and does not count as never paired (calvin-zg5v).
 
     ``None`` for an unknown (or malformed) screen; otherwise whether anything
     changed, so unpairing an unpaired screen is a successful no-op.
@@ -665,12 +831,11 @@ async def clear_credential(kiosk_id: str) -> bool | None:
     row = await KioskDB.objects.get_or_none(id=kiosk_id)
     if row is None:
         return None
-    if row.credential_hash is None and row.paired_at is None:
+    if row.credential_hash is None:
         return False
     row.credential_hash = None
-    row.paired_at = None
     _forget_view_state(kiosk_id)
-    await row.update(_columns=["credential_hash", "paired_at"])
+    await row.update(_columns=["credential_hash"])
     return True
 
 
