@@ -789,3 +789,5 @@ specs mock every API route.
 - 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
   neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
   longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
+- 2026-12-22 — CLV-626 (calvin-hx4a): a share link whose folder can't be found says so in a `warn` `InlineNote` under its
+  row, with the ways out and Check again. The server words it once, for the row and for a refused new link's Folder field.

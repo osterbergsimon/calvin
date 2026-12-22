@@ -126,6 +126,20 @@
           </template>
         </ListRow>
 
+        <InlineNote v-if="item.folderProblem" tone="warn" data-test="share-link-folder-problem">
+          {{ item.folderProblem }}
+          <template #action>
+            <Button
+              size="sm"
+              data-test="share-link-check-folder"
+              :aria-label="`Check again, ${item.name}`"
+              @click="load"
+            >
+              Check again
+            </Button>
+          </template>
+        </InlineNote>
+
         <form
           v-if="renamingId === item.id"
           data-test="share-link-rename-form"
@@ -170,7 +184,7 @@
       @cancel="revoking = null"
     >
       <SettingRow
-        v-if="revoking?.uploadCount"
+        v-if="revoking?.uploadCount && !revoking.folderProblem"
         :label="`Also remove the ${photoCount(revoking.uploadCount)} sent with this link`"
         flush
       >
@@ -353,7 +367,10 @@ async function submit() {
     if (status === 409) nameError.value = `You already have a link called ${trimmed}.`;
     else if (status === 422 && invalidField(err) === "name")
       nameError.value = "Use a shorter name.";
-    else if (status === 422) folderError.value = "Use letters, numbers, spaces, - or _.";
+    else if (err?.response?.data?.detail?.code === "photo_folder_missing") {
+      folderError.value = err.response.data.detail.message;
+      load(); // the rows of the folder's other links say it too
+    } else if (status === 422) folderError.value = "Use letters, numbers, spaces, - or _.";
     else if (status !== 401) {
       createError.value = "Couldn't create the link. Try again.";
       logError("[ShareLinksSection]", "create failed", status);
@@ -429,6 +446,8 @@ async function revoke() {
     await store.revokeLink(item.id, { removePhotos: removePhotos.value });
     if (shownId.value === item.id) shownId.value = null;
     liveMessage.value = `${item.name} revoked.`;
+    // Revoking can be the way out for the folder's other links.
+    if (item.folderProblem) await load();
   } catch (err) {
     if (err?.response?.status !== 401) {
       rowErrors.value = { ...rowErrors.value, [item.id]: "Couldn't revoke this link. Try again." };

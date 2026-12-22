@@ -32,7 +32,9 @@ const link = (over = {}) => ({
 let wrapper;
 async function mountSection(links = [], folders = []) {
   api.get.mockImplementation(url =>
-    Promise.resolve({ data: url === "/share/folders" ? { folders } : { links } })
+    Promise.resolve({
+      data: url === "/share/folders" ? { folders } : { links: links.map(item => ({ ...item })) },
+    })
   );
   wrapper = mount(ShareLinksSection, { attachTo: document.body });
   await flushPromises();
@@ -220,6 +222,70 @@ describe("ShareLinksSection", () => {
     await flushPromises();
     expect(api.delete).toHaveBeenCalledWith("/share/links/l1", {
       params: { remove_photos: true },
+    });
+  });
+
+  describe("when a link's folder is missing", () => {
+    const PROBLEM = "Calvin can't find the folder Guests in Local photos. Connect its drive.";
+    const problems = () => wrapper.findAll("[data-test='share-link-folder-problem']");
+
+    it("says so under each link it stops, and only there", async () => {
+      await mountSection([
+        link({ folderProblem: PROBLEM }),
+        link({ id: "l2", name: "Party", folder: "Party", folderProblem: null }),
+      ]);
+      expect(problems()).toHaveLength(1);
+      expect(problems()[0].text()).toContain(PROBLEM);
+      expect(problems()[0].classes()).toContain("inline-note--warn");
+    });
+
+    it("goes away with Check again once the folder is back", async () => {
+      const item = link({ folderProblem: PROBLEM });
+      await mountSection([item]);
+      item.folderProblem = null;
+      await get("share-link-check-folder").trigger("click");
+      await flushPromises();
+      expect(problems()).toHaveLength(0);
+    });
+
+    it("shows the server's words on the folder field when a new link is refused", async () => {
+      const item = link();
+      await mountSection([item]);
+      item.folderProblem = PROBLEM;
+      await get("share-links-create").trigger("click");
+      await wrapper.get("#share-link-name").setValue("Later");
+      api.post.mockRejectedValueOnce({
+        response: {
+          status: 503,
+          data: { detail: { code: "photo_folder_missing", message: PROBLEM } },
+        },
+      });
+      await get("share-link-form").trigger("submit");
+      await flushPromises();
+      expect(get("share-link-form").text()).toContain(PROBLEM);
+      expect(get("share-link-form").text()).not.toContain("Couldn't create the link");
+      // The existing links' rows catch up too.
+      expect(problems()).toHaveLength(1);
+    });
+
+    it("checks the other links again after a revoke", async () => {
+      const links = [
+        link({ folderProblem: PROBLEM, uploadCount: 2 }),
+        link({ id: "l2", name: "Party", folderProblem: PROBLEM }),
+      ];
+      await mountSection(links);
+      await get("share-link-revoke").trigger("click");
+      await flushPromises();
+      // Photos in a folder Calvin can't find can't be removed.
+      expect(document.querySelector("[data-test='share-link-remove-photos']")).toBeNull();
+      api.delete.mockImplementationOnce(() => {
+        links.splice(0, 2, link({ id: "l2", name: "Party", folderProblem: null }));
+        return Promise.resolve({});
+      });
+      document.querySelector("[data-test='confirm-accept']").click();
+      await flushPromises();
+      expect(rows()).toHaveLength(1);
+      expect(problems()).toHaveLength(0);
     });
   });
 

@@ -12,10 +12,11 @@ on an unmounted drive, nothing is known about the files and every record counts.
 
 import errno
 import os
+import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from app.plugins.image.local import SHARE_FOLDER_MARKER
 
@@ -49,6 +50,27 @@ def share_folder_present(image_dir: Path, folder: str) -> bool:
     return True
 
 
+def missing_share_part(image_dir: Path, folder: str) -> Literal["folder", "marker"] | None:
+    """What of the share folder can't be found: the folder, only its marker, or nothing."""
+    if share_folder_present(image_dir, folder):
+        return None
+    try:
+        is_folder = stat.S_ISDIR(os.stat(image_dir / folder).st_mode)
+    except OSError:
+        is_folder = False
+    return "marker" if is_folder else "folder"
+
+
+def upload_file_gone(image_dir: Path, upload: dict[str, Any]) -> bool:
+    """Whether the share folder is there and has no file at the upload's path."""
+    path = image_dir / upload["path"]
+    try:
+        os.stat(path)
+    except OSError as exc:
+        return exc.errno in _GONE and share_folder_present(image_dir, path.parent.name)
+    return False
+
+
 class LinkUsageCounter:
     """Counts links' photos. Reads the disk: call it from a worker thread."""
 
@@ -73,10 +95,10 @@ class LinkUsageCounter:
         target = image_dir / folder
         now, now_ns = time.monotonic(), time.time_ns()
         try:
-            stat = os.stat(target)
+            info = os.stat(target)
         except OSError:
             return uploads
-        stamp = (stat.st_dev, stat.st_ino, stat.st_mtime_ns)
+        stamp = (info.st_dev, info.st_ino, info.st_mtime_ns)
         look = self._looks.get(target)
         fresh = look is not None and look.folder == stamp and now - look.at < MAX_AGE
         files = dict(look.files) if look is not None and fresh else {}
@@ -101,6 +123,6 @@ class LinkUsageCounter:
         # Asked last: a drive that went away during the look proves nothing.
         if not share_folder_present(image_dir, folder):
             return uploads
-        if now_ns - stat.st_mtime_ns > SETTLE_NS:
+        if now_ns - info.st_mtime_ns > SETTLE_NS:
             self._looks[target] = _Look(stamp, started, files)
         return existing

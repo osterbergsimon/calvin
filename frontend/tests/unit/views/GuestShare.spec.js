@@ -225,6 +225,14 @@ describe("GuestShare", () => {
     expect(get("guest-errors").text()).toContain("Too many photos at once");
   });
 
+  it("sends the guest to the owner when the photo folder is missing", async () => {
+    respond();
+    await mountPage("?error=photo_folder_missing");
+    expect(get("guest-errors").text()).toBe(
+      "Calvin can't find its photo folder right now. Ask the owner to check it."
+    );
+  });
+
   it("uses the shared EmptyState for a dead link and Card for the photos", async () => {
     respond({ info: Object.assign(new Error("404"), { response: { status: 404 } }) });
     await mountPage();

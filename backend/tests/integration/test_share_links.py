@@ -1161,8 +1161,8 @@ def test_another_link_to_the_folder_does_not_open_a_full_one_while_unmounted(
     _upload(guest, token, ("a.jpg", _photo()))
     drive.unmount()
 
-    _, later = _make_link(admin, "Later")
-    for other in (earlier, later, token):
+    assert _create(admin, "Later").status_code == 503
+    for other in (earlier, token):
         assert _upload(guest, other, ("b.jpg", _photo())).status_code == 503
     assert not (image_dir / "Guests").exists()
     assert _usage(admin, link["id"])[0] == 1
@@ -1185,6 +1185,213 @@ def test_drive_unmounted_during_an_upload_refuses_the_photo(
     assert _upload(guest, token, ("b.jpg", _photo())).status_code == 400
     assert not (image_dir / "Guests").exists()
     assert len(_recorded(link["id"])) == 1
+
+
+def _create(admin, name, folder="Guests"):
+    return admin.post("/api/share/links", json={"name": name, "folder": folder})
+
+
+def _lose(image_dir, what):
+    """Take away the share folder, or only its hidden marker file."""
+    import shutil
+
+    if what == "folder":
+        shutil.rmtree(image_dir / "Guests")
+    else:
+        (image_dir / "Guests" / ".calvin-share").unlink()
+
+
+@pytest.mark.parametrize(
+    "lost, words",
+    [
+        ("folder", ["can't find the folder Guests", "Connect its drive", "put the folder back"]),
+        ("marker", ["hidden .calvin-share file is missing", "Connect its drive", "empty file"]),
+    ],
+)
+def test_links_to_a_missing_folder_say_what_is_missing_and_the_way_out(
+    admin, guest, image_dir, lost, words
+):
+    link, token = _make_link(admin)
+    unused, _ = _make_link(admin, "Unused")
+    elsewhere, _ = _make_link(admin, "Elsewhere", "Party")
+    _upload(guest, token, ("a.jpg", _photo()))
+    assert _listed(admin, link["id"])["folderProblem"] is None
+
+    _lose(image_dir, lost)
+
+    problem = _listed(admin, link["id"])["folderProblem"]
+    for part in [*words, "revoke every link to Guests"]:
+        assert part in problem
+    assert _listed(admin, unused["id"])["folderProblem"] == problem
+    assert _listed(admin, elsewhere["id"])["folderProblem"] is None
+    renamed = admin.patch(f"/api/share/links/{link['id']}", json={"name": "Nana"}).json()["link"]
+    assert renamed["folderProblem"] == problem
+
+
+@pytest.mark.parametrize("lost", ["folder", "marker"])
+def test_a_link_to_a_missing_folder_is_not_created_and_says_why(admin, guest, image_dir, lost):
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    _lose(image_dir, lost)
+
+    refused = _create(admin, "Later")
+
+    assert refused.status_code == 503
+    detail = refused.json()["detail"]
+    assert detail["code"] == "photo_folder_missing"
+    assert detail["message"] == _listed(admin, link["id"])["folderProblem"]
+    assert len(admin.get("/api/share/links").json()["links"]) == 1
+    assert _create(admin, "Party", "Party").status_code == 201
+
+
+def test_putting_the_marker_back_makes_the_links_work_again(admin, guest, image_dir):
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    _lose(image_dir, "marker")
+    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 503
+
+    (image_dir / "Guests" / ".calvin-share").write_bytes(b"")
+
+    assert _listed(admin, link["id"])["folderProblem"] is None
+    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 200
+    assert _usage(admin, link["id"])[0] == 2
+
+
+@pytest.mark.parametrize(
+    "lost, text",
+    [
+        ("folder", "folder Guests is missing from"),
+        ("marker", "folder Guests has no .calvin-share file in"),
+    ],
+)
+def test_the_log_names_what_is_missing(admin, guest, image_dir, lost, text):
+    from loguru import logger
+
+    _, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()))
+    _lose(image_dir, lost)
+    lines = []
+    sink = logger.add(lines.append, level="WARNING", format="{message}")
+    try:
+        assert _upload(guest, token, ("b.jpg", _photo())).status_code == 503
+    finally:
+        logger.remove(sink)
+    assert any(text in line for line in lines)
+
+
+def test_a_folder_with_no_recorded_photos_is_created_again(admin, guest, image_dir):
+    link, token = _make_link(admin)
+    (photo,) = _upload(guest, token, ("a.jpg", _photo())).json()["uploaded"]
+    assert guest.delete(f"/api/guest/{token}/uploads/{photo['imageId']}").status_code == 204
+    _lose(image_dir, "folder")
+    assert _listed(admin, link["id"])["folderProblem"] is None
+    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 200
+
+
+def test_remove_and_upload_on_one_link_take_turns(admin, app, image_dir, monkeypatch):
+    import httpx
+
+    link, token = _make_link(admin)
+    (photo,) = _upload(TestClient(app), token, ("a.jpg", _photo())).json()["uploaded"]
+    delete = plugin_image_service.delete_image
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            sending = []
+
+            async def delete_then_receive(image_id):
+                deleted = await delete(image_id)
+                files = [("photos", ("a.jpg", _photo(), "image/jpeg"))]
+                sending.append(
+                    asyncio.create_task(client.post(f"/api/guest/{token}/uploads", files=files))
+                )
+                await asyncio.wait(sending, timeout=0.5)
+                return deleted
+
+            monkeypatch.setattr(plugin_image_service, "delete_image", delete_then_receive)
+            removed = await client.delete(f"/api/guest/{token}/uploads/{photo['imageId']}")
+            return removed, await sending[0]
+
+    removed, sent = asyncio.run(run())
+    assert (removed.status_code, sent.status_code) == (204, 200)
+    assert (image_dir / "Guests" / "a.jpg").exists()
+    assert _usage(admin, link["id"])[0] == 1
+
+
+@pytest.fixture
+def moved_photo_folder(image_dir, tmp_path, monkeypatch):
+    """Move the photo folder to another path and point Calvin at it."""
+
+    def move():
+        target = tmp_path / "moved"
+        image_dir.rename(target)
+        monkeypatch.setenv("IMAGE_DIR", str(target))
+        asyncio.run(plugin_manager.get_plugin("local-images").configure({}))
+        return target
+
+    return move
+
+
+def test_remove_finds_the_photo_by_its_recorded_path(admin, guest, moved_photo_folder):
+    link, token = _make_link(admin)
+    (photo,) = _upload(guest, token, ("a.jpg", _photo())).json()["uploaded"]
+    folder = moved_photo_folder()
+    assert guest.delete(f"/api/guest/{token}/uploads/{photo['imageId']}").status_code == 204
+    assert not (folder / "Guests" / "a.jpg").exists()
+    assert _usage(admin, link["id"]) == (0, 0)
+
+
+def test_revoke_finds_the_photos_by_their_recorded_path(admin, guest, moved_photo_folder):
+    link, token = _make_link(admin)
+    _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo()))
+    folder = moved_photo_folder()
+    assert admin.delete(f"/api/share/links/{link['id']}?remove_photos=true").status_code == 204
+    assert [p.name for p in (folder / "Guests").iterdir()] == [".calvin-share"]
+
+
+def test_a_photo_that_stays_on_disk_keeps_its_record(admin, guest, image_dir, monkeypatch):
+    link, token = _make_link(admin)
+    (photo,) = _upload(guest, token, ("a.jpg", _photo())).json()["uploaded"]
+
+    async def cannot_delete(image_id):
+        return False
+
+    monkeypatch.setattr(plugin_image_service, "delete_image", cannot_delete)
+    refused = guest.delete(f"/api/guest/{token}/uploads/{photo['imageId']}")
+    assert refused.status_code == 503
+    assert refused.json()["detail"]["code"] == "remove_failed"
+    assert _usage(admin, link["id"])[0] == 1
+    assert len(guest.get(f"/api/guest/{token}/uploads").json()["uploads"]) == 1
+
+
+def test_a_slow_drive_shows_the_recorded_counts_after_a_short_wait(admin, guest, monkeypatch):
+    import threading
+    import time
+
+    from app.api.routes import share
+    from app.services import share_link_usage
+
+    link, token = _make_link(admin)
+    uploaded = _upload(guest, token, ("a.jpg", _photo()), ("b.jpg", _photo())).json()["uploaded"]
+    _owner_deletes(admin, uploaded[0]["imageId"])
+    assert _usage(admin, link["id"])[0] == 1
+    answer = threading.Event()
+    real = share_link_usage.LinkUsageCounter.count
+
+    def count(self, *args):
+        answer.wait(10)
+        return real(self, *args)
+
+    monkeypatch.setattr(share_link_usage.LinkUsageCounter, "count", count)
+    monkeypatch.setattr(share, "COUNT_TIMEOUT", 0.1, raising=False)
+    started = time.monotonic()
+    try:
+        assert _usage(admin, link["id"])[0] == 2
+        assert time.monotonic() - started < 5
+    finally:
+        answer.set()
+    assert _usage(admin, link["id"])[0] == 1
 
 
 def test_deleted_folder_works_again_after_revoking_its_links(admin, guest, image_dir):

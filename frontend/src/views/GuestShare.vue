@@ -226,6 +226,8 @@ function readShareResult() {
   if (typeof claim === "string" && claim) pendingClaim = claim;
   if (error === "share_link_invalid" || error === "invalid") return "invalid";
   if (error === "too_large") errors.value = ["Too many photos at once. Share fewer at a time."];
+  else if (error === "photo_folder_missing")
+    errors.value = ["Calvin can't find its photo folder right now. Ask the owner to check it."];
   else if (error) errors.value = ["Those photos couldn't be added. Try Add photos instead."];
   const addedCount = Number(added) || 0;
   const failedCount = Number(failed) || 0;

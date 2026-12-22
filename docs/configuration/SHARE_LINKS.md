@@ -32,22 +32,44 @@ there. The switch on each link changes **Guests see all photos** at any time.
 
 A photo counts against the link's limits while its file is still in the link's
 folder as Calvin wrote it. **Delete photos in Manage photos and the link has
-room again.** Three cases differ:
+room again.** Four cases differ:
 
 - **Local photos is off:** Calvin shows every photo the link took in,
   including deleted ones.
-- **The link's folder is missing**, for example because its drive isn't
-  mounted: every photo keeps counting, and links to that folder take no new
-  photos until the folder is back. If you deleted the folder yourself, revoke
-  the links that used it and create a new one.
+- **The link's folder, or the hidden `.calvin-share` file in it, is missing**,
+  for example because its drive isn't mounted: every photo keeps counting, and
+  links to that folder take no new photos. See
+  [When a link's folder is missing](#when-a-links-folder-is-missing).
 - **You changed a file outside Calvin** (edited, renamed or moved it, or copied
   it back without its original time): it no longer counts, even if it is still
   in the folder. An edit that keeps the file in place can take a minute to show.
+- **The photo drive is slow to answer**: after 3 seconds Calvin uses the number
+  of photos the link took in, including deleted ones, until it can count again.
 
 Only folders made for share links are part of Local photos: Calvin marks them
 with a hidden `.calvin-share` file. Other subfolders you keep in the photos
 folder (an archive, backups) stay out of the slideshow, as before. Pick a
 folder of your own as a link's folder only if you want its photos on show.
+
+## When a link's folder is missing
+
+The link's row in Settings says whether the folder or only its hidden
+`.calvin-share` file is missing. Until that is solved, links to the folder take
+no photos and you can't create a new link to it. Ways out:
+
+- **Its drive isn't connected:** connect it.
+- **You moved the folder:** put it back, with its hidden `.calvin-share` file.
+- **Only `.calvin-share` is missing** (some copy tools skip hidden files): if
+  the photos are in the folder, add an empty file with that name to it.
+- **The folder is gone for good**, for example because you deleted it: revoke
+  every link to it, then create a new one.
+
+Then tap **Check again** on the row. Two exceptions:
+
+- A folder with no recorded photos left (none were ever sent, guests removed
+  them all, or the links that sent them were revoked) is created again.
+- If the disk under the drive holds an older copy of the same share folder,
+  Calvin uses that copy and can't tell the drive is missing.
 
 ## What the guest sees
 
