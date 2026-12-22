@@ -11,9 +11,21 @@ import { gotoSettings, KIOSK, KIOSK_ID } from "./phone/fixtures/navigation.js";
 
 // calvin-rxr3: a theme, its copy and its siblings differ only at the name's end.
 const UNBROKEN = "Supercalifragilisticexpialidocioustheme".padEnd(42, "x");
+const palette = focus => ({
+  "bg-0": "#e0edd9",
+  "bg-1": "#eef6ea",
+  "bg-2": "#f7fbf5",
+  line: "#c7dbc0",
+  ink: "#1f3322",
+  "ink-3": "#5a6e5a",
+  focus,
+  "focus-ink": "#ffffff",
+  ok: "#1f8a6e",
+  "ok-text": "#1f755c",
+});
 const NAMED = [
   { name: "Grandmother's summer house", made_here: true },
-  { name: "Grandmother's summer house copy", made_here: true },
+  { name: "Grandmother's summer house copy", made_here: true, variables: palette("#a3216b") },
   {
     name: "Family evening colours by Anna",
     made_here: true,
@@ -24,7 +36,14 @@ const NAMED = [
   { name: "Nordic Dusk high contrast", validation_warnings: ["Status colours close"] },
   { name: "Retro terminal that needs an update", selectable: false },
   { name: UNBROKEN },
-].map((t, i) => ({ id: `named-${i}`, type: "theme", theme_api: 3, selectable: true, ...t }));
+].map((t, i) => ({
+  id: `named-${i}`,
+  type: "theme",
+  theme_api: 3,
+  selectable: true,
+  variables: palette("#50832c"),
+  ...t,
+}));
 
 const json = (route, body) =>
   route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -58,9 +77,9 @@ const ELSEWHERE = [
   ...t,
 }));
 
-async function openPicker(page, kiosk = null, themes = THEMES) {
+async function openPicker(page, kiosk = null, themes = THEMES, selectedTheme = null) {
   await installApiMock(page, {
-    config: { themeMode: "light", selectedTheme: null },
+    config: { themeMode: "light", selectedTheme },
     overrides: [
       [
         /^\/api\/plugins$/,
@@ -68,6 +87,10 @@ async function openPicker(page, kiosk = null, themes = THEMES) {
           url.searchParams.get("plugin_type") === "theme"
             ? json(route, { plugins: themes })
             : false,
+      ],
+      [
+        /^\/api\/plugins\/named-\d+$/,
+        (route, { path }) => json(route, themes.find(t => path.endsWith(`/${t.id}`)) ?? {}),
       ],
     ],
   });
@@ -84,6 +107,17 @@ async function openPicker(page, kiosk = null, themes = THEMES) {
   await expect(page.locator(".theme-selection-item").first()).toBeVisible();
   // The panel's entrance animation must be over before it is measured.
   await page.waitForTimeout(400);
+}
+
+// The whole panel is on the screen, whatever side of the trigger it took.
+async function expectPanelOnScreen(page) {
+  const { width, height } = page.viewportSize();
+  const p = await box(page, ".popover__panel");
+  const at = `panel ${JSON.stringify(p)} on ${width}x${height}`;
+  expect(p.x, at).toBeGreaterThanOrEqual(0);
+  expect(p.y, at).toBeGreaterThanOrEqual(0);
+  expect(p.x + p.width, at).toBeLessThanOrEqual(width);
+  expect(p.y + p.height, at).toBeLessThanOrEqual(height);
 }
 
 const box = (page, selector) => page.locator(selector).first().boundingBox();
@@ -179,6 +213,7 @@ test.describe("Theme picker geometry", () => {
             actionsOutsideTile: actions.every(a => r(a).x >= tile.r - 0.5),
             actionHeights: actions.map(a => r(a).h),
             actionTops: actions.map(a => r(a).y),
+            actionGap: actions.length > 1 ? r(actions[1]).x - r(actions[0]).r : null,
           };
         }),
         scrollWidth: scroller.scrollWidth,
@@ -195,6 +230,11 @@ test.describe("Theme picker geometry", () => {
       expect(c.actionsOutsideTile, `theme ${i}: actions beside the tile`).toBe(true);
       for (const h of c.actionHeights)
         expect(h, `theme ${i}: action is a 44px target`).toBeGreaterThanOrEqual(44);
+      if (c.actionGap !== null)
+        expect(
+          c.actionGap,
+          `theme ${i}: a focus ring clears the next action`
+        ).toBeGreaterThanOrEqual(8);
       if (c.actionTops.length)
         expect(new Set(c.actionTops.map(Math.round)).size, `theme ${i}: actions on one line`).toBe(
           1
@@ -247,6 +287,8 @@ test.describe("Theme picker geometry", () => {
     { width: 800, height: 480, scale: 1.15 },
     { width: 640, height: 360 },
     { width: 640, height: 360, scale: 1.15 },
+    { width: 620, height: 360 },
+    { width: 614, height: 360, below: true },
     // The narrowest screens that could keep the actions on the row: they don't.
     { width: 590, height: 360, scale: 1.15, below: true },
     { width: 568, height: 320, below: true },
@@ -285,6 +327,7 @@ test.describe("Theme picker geometry", () => {
           };
         }),
       }));
+      await expectPanelOnScreen(page);
       expect(geo.overflow, "no sideways scroll").toBe(0);
       expect(geo.rows).toHaveLength(NAMED.length + 1);
       for (const row of geo.rows) {
@@ -317,4 +360,107 @@ test.describe("Theme picker geometry", () => {
     const p = await box(page, ".popover__panel");
     expect(p.x + p.width).toBeLessThanOrEqual(667);
   });
+
+  test("320x256: opens on the theme in use, and the panel scrolls to its last button", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await openPicker(page, null, NAMED, "named-1");
+    await expectPanelOnScreen(page);
+    const inPanel = async locator => {
+      const [p, b] = await Promise.all([box(page, ".popover__panel"), locator.boundingBox()]);
+      return b.y >= p.y && b.y + b.height <= p.y + p.height;
+    };
+    const inUse = page.locator('[data-theme-id="named-1"]');
+    await expect(inUse).toBeFocused();
+    expect(await inPanel(inUse.locator("strong")), "the name of the theme in use").toBe(true);
+    const last = page.getByRole("button", { name: "Add from a file" });
+    await last.focus();
+    expect(await inPanel(last), "the last button").toBe(true);
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const { width, height } of [KIOSK, { width: 480, height: 320 }]) {
+    test(`${width}x${height}: a copy that differs only in its accent has another preview`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openPicker(page, null, NAMED);
+      const accents = id =>
+        page.locator(`[data-theme-id="${id}"]`).evaluate(tile =>
+          [...tile.querySelectorAll(".theme-preview-mode")].map(mode => {
+            const b = mode.querySelector(".mini-primary").getBoundingClientRect();
+            const card = mode.querySelector(".mini-panel").getBoundingClientRect();
+            return {
+              colour: getComputedStyle(mode.querySelector(".mini-primary")).backgroundColor,
+              big: b.width >= 6 && b.height >= 5,
+              onCard: b.left >= card.left && b.right <= card.right && b.bottom <= card.bottom,
+            };
+          })
+        );
+      const drawn = colour => ({ colour, big: true, onCard: true });
+      expect(await accents("named-0")).toEqual(Array(2).fill(drawn("rgb(80, 131, 44)")));
+      expect(await accents("named-1")).toEqual(Array(2).fill(drawn("rgb(163, 33, 107)")));
+    });
+  }
+
+  test("a hovered theme does not look like the theme in use", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openPicker(page, KIOSK_ID, NAMED, "named-0");
+    const border = id =>
+      page.locator(`[data-theme-id="${id}"]`).evaluate(el => getComputedStyle(el).borderTopColor);
+    const rest = await border("named-1");
+    await page.locator('[data-theme-id="named-1"]').hover();
+    await page.waitForTimeout(400);
+    expect(await border("named-1"), "hover shows").not.toBe(rest);
+    expect(await border("named-1"), "hover is not selection").not.toBe(await border("named-0"));
+  });
+
+  test("forced colours: the theme in use has its own border", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "only Chromium draws emulated forced colours");
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.setViewportSize(KIOSK);
+    await openPicker(page, KIOSK_ID, NAMED, "named-0");
+    const border = id =>
+      page.locator(`[data-theme-id="${id}"]`).evaluate(el => getComputedStyle(el).borderTopColor);
+    expect(await border("named-0")).not.toBe(await border("named-1"));
+  });
+
+  test("a theme that needs an update says so at full strength", async ({ page }) => {
+    await page.setViewportSize(KIOSK);
+    await openPicker(page, KIOSK_ID, NAMED);
+    const opacities = await page.locator(".theme-selection-error").evaluate(el => {
+      const out = [];
+      for (let n = el; n && !n.matches(".popover__panel"); n = n.parentElement)
+        out.push(getComputedStyle(n).opacity);
+      return out;
+    });
+    expect(new Set(opacities)).toEqual(new Set(["1"]));
+  });
+
+  for (const scale of [1, 1.15]) {
+    test(`320x256 text ${scale}: the picker's button holds a long theme name`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 256 });
+      await openPicker(page, null, NAMED, "named-1");
+      await page.evaluate(
+        v => document.documentElement.style.setProperty("--theme-text-scale", v),
+        String(scale)
+      );
+      const inside = await page.locator(".theme-picker__trigger").evaluate(button => {
+        const b = button.getBoundingClientRect();
+        return Object.fromEntries(
+          ["swatch", "label", "chevron"].map(part => {
+            const r = button.querySelector(`.theme-picker__${part}`).getBoundingClientRect();
+            return [
+              part,
+              r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom,
+            ];
+          })
+        );
+      });
+      expect(inside).toEqual({ swatch: true, label: true, chevron: true });
+      const label = page.locator(".theme-picker__label");
+      expect(await label.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    });
+  }
 });

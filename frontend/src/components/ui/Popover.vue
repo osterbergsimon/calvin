@@ -122,6 +122,18 @@ function focusInitial() {
   if (target !== root) target?.scrollIntoView?.({ block: "nearest" });
 }
 
+// For a panel whose content arrives after it opened: places it again at its new
+// height and gives focus to the initial control, unless focus left the panel.
+async function contentChanged() {
+  if (!props.modelValue) return;
+  reposition();
+  await nextTick();
+  const active = document.activeElement;
+  if (active === document.body || panelEl.value?.contains(active)) focusInitial();
+}
+
+defineExpose({ contentChanged });
+
 // The panel shrinks when the on-screen keyboard appears after a field took
 // focus; bring that field back inside it.
 function revealFocused() {

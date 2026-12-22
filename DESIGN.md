@@ -223,18 +223,23 @@ a clock bar gets no weights: it is a statusbar layout.
   field leaves the page.
   A `Popover` can name a bar it must stay clear of (`clear-of="<selector>"`, `topInset` in
   `usePopoverPlacement`): opening upward, it stops below that bar's bottom edge, so the settings top bar's Done is
-  never covered (exception: the panel keeps its 160px `minHeight`, so with under 160px free below the bar it may
-  cover it, and a downward panel can pass under the bar once its trigger has scrolled up behind it). The theme picker uses
+  never covered (exceptions: the panel keeps its 160px `minHeight`, so where neither side of the trigger has 160px clear of
+  the bar it may cover part of it, and a downward panel can pass under the bar once its trigger has scrolled up behind it).
+  No floating list or panel passes the screen's edge, wherever its trigger is: its height is the room on its side, and
+  when neither side has 160px and its content does not fit beside the trigger, it sits at the bottom of the screen at
+  160px and covers the trigger, as it does over the keyboard. The theme picker uses
   it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are compact rows, at least 44px and about 55px
   measured (a 5.5rem preview beside the name, one column whatever the names; a name wraps to two lines and only then
   ends in an ellipsis, a warning wraps inside its tile and makes the row taller); an installed or custom theme keeps
   its Change / Make a copy and Save as a file (44px targets) on that same row, so a 210px panel usually shows two to
   three whole themes, one where rows with a warning meet, and the rest scroll. The panel is 38rem (capped at the
   screen), so two lines hold a name beside the actions in WebKit at 115% text. Where the panel is narrower than 35rem
-  (screens about 590px wide and below; a container query) the actions go under their theme and the preview narrows to
-  3.5rem; below 20rem (about 360px) the preview goes above the name. The selected mark sits on the preview's corner,
-  so the name has the rest of the row. Gallery:
-  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256][&themes=many]` (`many`: long names and a copy,
+  (screens about 615px wide and below; a container query) the actions go under their theme and the preview narrows to
+  3.5rem; below 20rem (about 375px) the preview goes above the name. The selected mark sits on the preview's corner,
+  so the name has the rest of the row. The small preview keeps the accent as a plain block and the status colour as a dot
+  (no words), so a copy that differs only in its accent looks different. The accent border marks the theme in use; a
+  hovered one gets `--ink-3`, and only from a real pointer. The picker's own button wraps a long name to two lines. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256][&themes=many]` (`many`: long names and a copy with another accent,
   custom, installed, needs an update, warning).
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
@@ -464,7 +469,8 @@ fill the region.
 Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
 ratios. Any theme applied to the screen this device shows (made, changed or picked) is tried for 15 s before
 anything is written; Enter keeps, any other key goes back. For another screen there is no trial, and the button
-says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
+says "Use on {screen}". The picker lists themes first; their actions sit under their cards
+(on a short screen beside them, see the theme picker under Calendar and shared blocks). Closing returns focus
 to the picker's button. Text is checked on cards, page and Controls.
 
 ## Principles
@@ -780,3 +786,6 @@ specs mock every API route.
   stay apart. The selected mark moved to the preview's corner.
 - 2026-12-22 — CLV-601 (calvin-rxr3): WebKit draws the names and actions wider than Chromium, which cut the longest
   names at 115% text. The short-screen picker is 38rem (was 34rem), and below 20rem the preview sits above the name.
+- 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
+  neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
+  longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.

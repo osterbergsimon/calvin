@@ -25,17 +25,23 @@ import { ref } from "vue";
  * min-width to the trigger (for menus that should be at least as wide as their pill).
  * `bottomInset` reserves space at the bottom of the viewport — the on-screen
  * keyboard publishes its height as `--osk-height`, so a popover never opens
- * underneath it. While that space is reserved, a trigger behind the keyboard is
- * treated as sitting at its top edge, and when neither side has `minHeight` of
- * room the popover covers its trigger instead of running under the keyboard.
+ * underneath it.
+ *
+ * The popover never passes the screen's edge or runs under the keyboard: its
+ * height is capped at the room on its side, a trigger scrolled out of view or
+ * behind the keyboard counts as sitting at that edge, and when neither side has
+ * `minHeight` of room the popover sits at the bottom and covers its trigger.
+ * With no keyboard up, a popover whose content fits beside its trigger stays
+ * there instead.
  *
  * `topInset` reserves space at the top of the viewport the same way (a number
  * or a function, in px): a popover that opens upward stops below it, so a bar
  * of controls above the trigger (the settings top bar's Done) stays uncovered
  * and clickable. It only limits an upward panel: a downward one is placed from
  * its trigger, so it can pass under the bar once the trigger has scrolled up
- * behind it. The 160px `minHeight` wins over the inset: when less than that is
- * free below the bar, the panel keeps its 160px and may cover the bar.
+ * behind it. The 160px `minHeight` wins over the inset: when neither side has
+ * that much free but the space up to the screen's edge does, the panel opens
+ * upward at 160px and covers part of the bar.
  *
  * With `keepUp`, a list that opened upward stays up on `reposition()` while it
  * still has `minHeight` of room, so it does not jump to the other side of its
@@ -80,6 +86,11 @@ export function watchOskHeight(callback) {
   observer.observe(document.body, { childList: true });
   return () => observer.disconnect();
 }
+
+/** Whether a rendered panel's whole content, borders included, takes at most `room` px. */
+const fits = (panel, room) =>
+  !!panel?.offsetHeight && panel.scrollHeight + panel.offsetHeight - panel.clientHeight <= room;
+
 export function usePopoverPlacement({
   minHeight = 160,
   flipThreshold = 240,
@@ -116,30 +127,33 @@ export function usePopoverPlacement({
     const r = el.getBoundingClientRect();
     const reserved = inset();
     const viewportBottom = window.innerHeight - reserved;
-    // A trigger behind the keyboard anchors at the keyboard's top edge.
-    const top = reserved ? Math.min(r.top, viewportBottom) : r.top;
-    const bottom = reserved ? Math.min(r.bottom, viewportBottom) : r.bottom;
+    // A trigger off the screen or behind the keyboard anchors at that edge.
+    const onScreen = y => Math.min(Math.max(y, 0), viewportBottom);
+    const top = onScreen(r.top);
+    const bottom = onScreen(r.bottom);
     const spaceBelow = viewportBottom - bottom - margin;
     const spaceAbove = top - topReserved() - margin;
     let up = spaceBelow < flipThreshold && spaceAbove > spaceBelow;
     if (keepUp && wasUp && spaceAbove >= minHeight) up = true;
-    const room = Math.round(up ? spaceAbove : spaceBelow);
-    // No side has room above the keyboard: sit on it and cover the trigger.
-    const cover = reserved > 0 && room < minHeight;
-    if (cover) up = true;
+    let room = Math.round(up ? spaceAbove : spaceBelow);
+    const panelEl = lastPanel && "value" in lastPanel ? lastPanel.value : lastPanel;
+    let cover = false;
+    // With the margin given up, minHeight or a small panel may still fit beside the trigger.
+    const toEdge = Math.min(minHeight, room + margin - gap);
+    if (room < minHeight && !reserved && (toEdge === minHeight || fits(panelEl, toEdge))) {
+      room = toEdge;
+    } else if (room < minHeight) {
+      up = true;
+      // Behind the bar there may be room; else no side has any, and the panel
+      // sits at the bottom (on the keyboard) and covers the trigger.
+      cover = top - margin < minHeight;
+      room = cover ? Math.round(Math.min(minHeight, viewportBottom - gap - margin)) : minHeight;
+    }
     openUp.value = up;
-    const style = {
-      position: "fixed",
-      maxHeight: `${
-        cover
-          ? Math.round(Math.min(minHeight, viewportBottom - gap - margin))
-          : Math.max(minHeight, room)
-      }px`,
-    };
+    const style = { position: "fixed", maxHeight: `${room}px` };
     // Right-aligned to the trigger (the original in-flow `right: 0` anchor). A
     // trigger near the left edge would push a wider panel off-screen, so then
     // the panel's left edge is clamped to the margin instead.
-    const panelEl = lastPanel && "value" in lastPanel ? lastPanel.value : lastPanel;
     const panelWidth = panelEl?.offsetWidth || 0;
     if (panelWidth && r.right - panelWidth < margin) {
       style.left = `${margin}px`;

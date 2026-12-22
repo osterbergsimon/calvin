@@ -57,19 +57,63 @@ const SHIPPED = Object.values(builtin).map(theme => ({
 // ?themes=many: the states that broke on the wall. A long name, a theme made
 // here (Change), an installed theme (Make a copy), one that needs an update and
 // one with a status-colour warning.
+// Each has its own palette; the copy differs from its original only in the accent.
+const [OCEAN, FOREST, SUNSET] = ["ocean", "forest", "sunset"].map(id => {
+  const { variables, dark_mode } = builtin[id];
+  return { variables, dark_mode };
+});
+const recolour = (palette, light, dark) => ({
+  variables: { ...palette.variables, ...light },
+  dark_mode: { ...palette.dark_mode, ...dark },
+});
+const accent = (focus, ink) => ({ focus, "focus-ink": ink, "focus-text": focus });
+const surfaces = (page, card, line) => ({ "bg-0": page, "bg-1": card, "bg-2": card, line });
 const MANY = [
-  { id: "summer", name: "Grandmother's summer house", made_here: true },
+  { id: "summer", name: "Grandmother's summer house", made_here: true, ...FOREST },
   {
     id: "evening",
     name: "Family evening colours by Anna",
     made_here: true,
     validation_warnings: ["Status colours close"],
+    ...SUNSET,
   },
-  { id: "summer-copy", name: "Grandmother's summer house copy", made_here: true },
-  { id: "installed", name: "Nordic Dusk", installed: true },
-  { id: "installed-light", name: "Nordic Dusk light", installed: true },
-  { id: "installed-contrast", name: "Nordic Dusk high contrast", installed: true },
-  { id: "old", name: "Retro terminal with a very long name that runs on", selectable: false },
+  {
+    id: "summer-copy",
+    name: "Grandmother's summer house copy",
+    made_here: true,
+    ...recolour(FOREST, accent("#a3216b", "#ffffff"), accent("#f48fc0", "#111d13")),
+  },
+  { id: "installed", name: "Nordic Dusk", installed: true, ...OCEAN },
+  {
+    id: "installed-light",
+    name: "Nordic Dusk light",
+    installed: true,
+    ...recolour(
+      OCEAN,
+      { ...surfaces("#f1f0f8", "#ffffff", "#d3d0e6"), ...accent("#5b4bb0", "#ffffff") },
+      { ...surfaces("#1c1930", "#28243f", "#48426b"), ...accent("#b7a9ff", "#15122a") }
+    ),
+  },
+  {
+    id: "installed-contrast",
+    name: "Nordic Dusk high contrast",
+    installed: true,
+    ...recolour(
+      OCEAN,
+      { ...surfaces("#ffffff", "#ffffff", "#000000"), ...accent("#0037c2", "#ffffff") },
+      { ...surfaces("#000000", "#000000", "#ffffff"), ...accent("#ffe100", "#000000") }
+    ),
+  },
+  {
+    id: "old",
+    name: "Retro terminal with a very long name that runs on",
+    selectable: false,
+    ...recolour(
+      FOREST,
+      { ...surfaces("#d8d3c0", "#e9e5d6", "#b3ad95"), ...accent("#7a5200", "#ffffff") },
+      { ...surfaces("#000000", "#0a140a", "#1f4d1f"), ...accent("#33ff66", "#000000") }
+    ),
+  },
 ].map(theme => ({ ...SHIPPED[1], type: "theme", selectable: true, is_builtin: false, ...theme }));
 const many = params.get("themes") === "many";
 const THEMES = many ? [...MANY, ...SHIPPED] : SHIPPED;
