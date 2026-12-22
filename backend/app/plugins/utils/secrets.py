@@ -9,7 +9,7 @@ null or in the legacy ``x***y`` masked form keeps the stored value
 import re
 from typing import Any
 
-# Used only when a key has no schema entry (unknown plugin, legacy rows).
+# Always secret, whatever a schema says: a schema can add secrets, not remove these.
 SECRET_KEY_NAMES = frozenset(
     {
         "email_password",
@@ -33,6 +33,11 @@ _ENDPOINT_KEY_RE = re.compile(r"(url|uri|host|server|endpoint|domain|port)", re.
 _MASKED_RE = re.compile(r"^.?\*{3}.?$", re.DOTALL)
 
 
+def is_secret_name(key: str) -> bool:
+    """True if a config key has a well-known secret name (case-insensitive)."""
+    return key.lower() in SECRET_KEY_NAMES
+
+
 def is_secret_field(schema_entry: Any) -> bool:
     """True if a config schema entry declares a password/secret field."""
     if not isinstance(schema_entry, dict):
@@ -45,15 +50,22 @@ def is_secret_field(schema_entry: Any) -> bool:
 
 def secret_keys(schema: dict[str, Any] | None, config: dict[str, Any] | None = None) -> set[str]:
     """
-    Secret keys for a config: schema ``password`` fields, plus config keys the
-    schema doesn't describe whose name is a well-known secret name.
+    Secret keys for a config: schema ``password`` fields, plus every schema or
+    config key whose name is a well-known secret name, whatever its type.
     """
     schema = schema or {}
     keys = {key for key, entry in schema.items() if is_secret_field(entry)}
-    keys.update(
-        key for key in (config or {}) if key not in schema and key.lower() in SECRET_KEY_NAMES
-    )
+    keys.update(key for key in (*schema, *(config or {})) if is_secret_name(key))
     return keys
+
+
+def undeclared_secret_keys(schema: dict[str, Any] | None) -> list[str]:
+    """Schema keys with a well-known secret name but no password type."""
+    return sorted(
+        key
+        for key, entry in (schema or {}).items()
+        if is_secret_name(key) and not is_secret_field(entry)
+    )
 
 
 def _type_schema(type_id: str) -> dict[str, Any]:
