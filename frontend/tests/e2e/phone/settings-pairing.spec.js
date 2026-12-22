@@ -129,6 +129,10 @@ test.describe("phone: kiosk pairing in Settings", () => {
     await expect(panel.locator("[data-test='add-kiosk-code-note']")).toContainText(
       "This command works once, for 30 minutes"
     );
+    // The server key's fingerprint, to compare with what the installer prints.
+    await expect(panel.locator("[data-test='add-kiosk-key-fingerprint']")).toHaveText(
+      "0123-4567-89ab-cdef-0123-4567-89ab-cdef"
+    );
     expect(api.installCodeRequests).toHaveLength(1);
     await expectPhoneLayout(page, "Add a screen with a one-time code");
 

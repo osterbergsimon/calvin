@@ -42,6 +42,13 @@
             </Button>
           </template>
         </InlineNote>
+        <p v-if="keyFingerprint" class="add-kiosk__key" data-test="add-kiosk-key">
+          When it starts, the installer shows this server's key. It should read
+          <code class="add-kiosk__key-value" data-test="add-kiosk-key-fingerprint">{{
+            keyFingerprint
+          }}</code
+          >. If it shows another key, stop: the Pi is not talking to this server.
+        </p>
       </div>
     </Card>
 
@@ -98,6 +105,9 @@ const copied = ref(false);
 const installState = ref("loading"); // loading | ready | expired | failed | unauthorized
 const installCode = ref(null);
 const installError = ref(null);
+// Fingerprint of the key this server signs kiosk updates with; the installer
+// prints the same one on the Pi, so the two can be compared.
+const keyFingerprint = ref("");
 const codeAction = ref(null);
 const copyButton = ref(null);
 let expiryTimer = null;
@@ -227,9 +237,19 @@ const copyCommand = async () => {
   }
 };
 
+async function loadKeyFingerprint() {
+  try {
+    const key = await store.fetchSigningKey();
+    keyFingerprint.value = typeof key?.fingerprint === "string" ? key.fingerprint : "";
+  } catch {
+    // The install command still works without it; the line just stays away.
+    keyFingerprint.value = "";
+  }
+}
+
 onMounted(async () => {
   serverUrl.value = await resolveServerUrl();
-  await mintInstallCode();
+  await Promise.all([mintInstallCode(), loadKeyFingerprint()]);
 });
 
 onUnmounted(clearExpiryTimer);
@@ -269,6 +289,19 @@ onUnmounted(clearExpiryTimer);
   background: var(--bg-0);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
+}
+
+.add-kiosk__key {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+.add-kiosk__key-value {
+  font-family: var(--font-data);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .add-kiosk__cmd--waiting {

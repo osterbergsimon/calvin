@@ -16,10 +16,17 @@ const READY = {
     "curl -fsSL 'http://calvin.local:8000/api/kiosks/install.sh?pair=clv_pair_abc' | sudo bash",
 };
 
+const KEY = {
+  alg: "ed25519",
+  publicKey: "ab".repeat(32),
+  fingerprint: "0123-4567-89ab-cdef-0123-4567-89ab-cdef",
+};
+
 function mountPanel(props = {}) {
   setActivePinia(createPinia());
   const store = useKiosksStore();
   store.newInstallCode = vi.fn(async () => READY);
+  store.fetchSigningKey = vi.fn(async () => KEY);
   const wrapper = mount(AddKioskPanel, {
     props: { timeFormat: "24h", timezone: null, ...props },
     attachTo: document.body,
@@ -127,5 +134,44 @@ describe("Add a screen: the one-time install code", () => {
     expect(wrapper.text()).toContain(
       "A few minutes later it shows a code at the bottom: type it in Pair a screen."
     );
+  });
+
+  it("shows the server key's fingerprint beside the install command", async () => {
+    const { wrapper, store } = mountPanel();
+    await flushPromises();
+    expect(store.fetchSigningKey).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
+    expect(wrapper.find('[data-test="add-kiosk-key"]').text()).toContain(
+      "the installer shows this server's key"
+    );
+    // The full public key is not what a person compares; only the fingerprint shows.
+    expect(wrapper.text()).not.toContain(KEY.publicKey);
+    wrapper.unmount();
+  });
+
+  it("leaves the key line out when the server cannot give the key", async () => {
+    setActivePinia(createPinia());
+    const store = useKiosksStore();
+    store.newInstallCode = vi.fn(async () => READY);
+    store.fetchSigningKey = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const wrapper = mount(AddKioskPanel, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-test="add-kiosk-key"]').exists()).toBe(false);
+    // The command itself is unaffected.
+    expect(wrapper.find('[data-test="add-kiosk-command"]').text()).toBe(READY.command);
+    wrapper.unmount();
+  });
+
+  it("ignores an answer without a fingerprint", async () => {
+    setActivePinia(createPinia());
+    const store = useKiosksStore();
+    store.newInstallCode = vi.fn(async () => READY);
+    store.fetchSigningKey = vi.fn(async () => ({ alg: "ed25519" }));
+    const wrapper = mount(AddKioskPanel, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-test="add-kiosk-key"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 });

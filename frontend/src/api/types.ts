@@ -1119,9 +1119,31 @@ export interface paths {
     };
     /**
      * Get Agent Manifest
-     * @description Serve the signed kiosk bundle manifest (version + per-file hashes + HMAC signature).
+     * @description Serve the signed kiosk bundle manifest (version, per-file hashes, signatures).
      */
     get: operations["get_agent_manifest_api_kiosks_agent_manifest_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/kiosks/agent/signing-key": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Agent Signing Key
+     * @description The public key this server signs kiosk updates with, and its fingerprint.
+     *
+     *     Screens pin the key; Settings shows the fingerprint beside the install command.
+     */
+    get: operations["get_agent_signing_key_api_kiosks_agent_signing_key_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -3917,6 +3939,15 @@ export interface components {
       /** Password */
       password: string;
     };
+    /** SigningKeyInfo */
+    SigningKeyInfo: {
+      /** Alg */
+      alg: string;
+      /** Fingerprint */
+      fingerprint: string;
+      /** Publickey */
+      publicKey: string;
+    };
     /**
      * SingleMapping
      * @description Action for a single key.
@@ -5688,6 +5719,26 @@ export interface operations {
         };
         content: {
           "application/json": unknown;
+        };
+      };
+    };
+  };
+  get_agent_signing_key_api_kiosks_agent_signing_key_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SigningKeyInfo"];
         };
       };
     };
