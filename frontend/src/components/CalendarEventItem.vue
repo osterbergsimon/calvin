@@ -132,9 +132,10 @@ const handleFocus = () => {
    each other at rest and on focus but not in between, so a title rewraps, the
    day list shrinks and loses its scroll offset (calvin-b898, CLV-519). */
 [data-effects="full"] .event-item {
-  transition-property:
-    opacity, transform, color, background-color, border-color, box-shadow, outline, outline-offset;
-  transition-duration: var(--dur);
+  transition:
+    all var(--dur),
+    border-width 0s,
+    padding 0s;
 }
 
 /* Multi-day events get special styling via event-start, event-end, event-middle classes */

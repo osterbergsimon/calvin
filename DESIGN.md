@@ -180,9 +180,9 @@ a clock bar gets no weights: it is a statusbar layout.
   has height to spare and the whole title stays readable. No automatic hyphens: it may split words that
   would fit on the next line, and event titles need not be in the document's language. Gallery:
   `/ui-gallery.html?section=week-chips` (`?size=wall` for 800×480).
-- Event chip motion: with effects `full` a chip eases colour, border colour, shadow, outline, opacity and
-  transform, never border width or padding. Those offset each other only at rest and on focus, so easing them
-  rewrapped titles mid-transition and the day list lost its scroll offset.
+- Event chip motion: with effects `full` a chip eases every property except border width and padding. Those
+  offset each other at rest and on focus but not in between, so easing them rewrapped titles mid-transition
+  and the day list lost its scroll offset.
 - `SegmentedControl` (`frontend/src/components/ui/SegmentedControl.vue`) — the view, theme and mode
   selector; the calendar header uses it when its own width fits three segments, a pill otherwise.
   Gallery: the Theme and Mode controls at the top of the page. In forced colours the selected segment
