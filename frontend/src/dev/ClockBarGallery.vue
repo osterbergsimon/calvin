@@ -1,5 +1,5 @@
 <template>
-  <div v-if="ready" class="clock-gallery" :class="`is-${position}`" data-gallery-ready>
+  <div v-if="ready" class="clock-gallery" :class="`is-${position}`">
     <ClockBarHorizontal v-if="!side" :position="position" :design="design" :always-show="true" />
     <ClockBarVertical v-else :position="position" :design="design" :always-show="true" />
     <p class="clock-gallery__body">
@@ -98,9 +98,20 @@ services.services = TILES.map(tile => ({
 }));
 
 const ready = ref(false);
+const CELLS = TILES.reduce((sum, tile) => sum + tile.items.length, 0);
+// The tiles fetch after the bar mounts: a shot taken before they are drawn
+// would show an empty bar (design-shots --wait-for "[data-gallery-ready]").
+const markWhenDrawn = () => {
+  if (document.querySelectorAll(".status__cell").length < CELLS) {
+    setTimeout(markWhenDrawn, 50);
+    return;
+  }
+  setTimeout(() => document.body.setAttribute("data-gallery-ready", ""), 300);
+};
 onMounted(async () => {
   await document.fonts?.ready;
   ready.value = true;
+  markWhenDrawn();
 });
 </script>
 
