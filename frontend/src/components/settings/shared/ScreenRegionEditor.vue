@@ -943,13 +943,18 @@ const describeRegion = region => {
   return "Calendar";
 };
 
-const commitPlacement = regionId => {
+const commitPlacement = (pageId, regionId) => {
   if (!props.placeSource) return;
   const kind = props.placeSource.kind;
   const next =
     kind && kind !== "service"
-      ? placeKindInRegion(configValue.value.dashboardScreens, kind, regionId)
-      : placeServiceInRegion(configValue.value.dashboardScreens, props.placeSource.id, regionId);
+      ? placeKindInRegion(configValue.value.dashboardScreens, kind, pageId, regionId)
+      : placeServiceInRegion(
+          configValue.value.dashboardScreens,
+          props.placeSource.id,
+          pageId,
+          regionId
+        );
   emit("update:config", { dashboardScreens: next });
   replaceTarget.value = null;
   emit("placed", props.placeSource.id);
@@ -957,20 +962,24 @@ const commitPlacement = regionId => {
 
 // Declared as a function so selectRegion (defined above) can call it.
 function handlePlaceTap(regionId) {
-  const found = findPlaceableRegion(configValue.value, regionId);
+  // The page in view at the tap: the confirm answers for this page even if a
+  // save elsewhere switches the page under it.
+  const pageId = activeScreenId.value;
+  const found = findPlaceableRegion(configValue.value, pageId, regionId);
   if (!found) return;
   const region = found.region;
   const hasContent =
     region.kind === "service" ? !!region.serviceId : (region.instanceIds || []).length > 0;
   if (hasContent) {
-    replaceTarget.value = { regionId, current: describeRegion(region) };
+    replaceTarget.value = { pageId, regionId, current: describeRegion(region) };
     return;
   }
-  commitPlacement(regionId);
+  commitPlacement(pageId, regionId);
 }
 
 const confirmReplace = () => {
-  if (replaceTarget.value) commitPlacement(replaceTarget.value.regionId);
+  const target = replaceTarget.value;
+  if (target) commitPlacement(target.pageId, target.regionId);
 };
 
 // A deep link ("Where it shows") may switch pages; remember the region until

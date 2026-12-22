@@ -5,7 +5,7 @@
         <template v-if="lines.length">
           <Button
             v-for="line in lines"
-            :key="line.regionId"
+            :key="`${line.pageId}/${line.regionId}`"
             variant="ghost"
             class="where-shows__row"
             data-test="where-shows-row"
