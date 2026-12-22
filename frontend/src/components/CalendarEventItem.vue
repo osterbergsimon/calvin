@@ -127,10 +127,14 @@ const handleFocus = () => {
   /* The parent container will naturally limit the height */
 }
 
-/* FULL: the original all-property transition (calvin-e70v), so the focus
-   border and shadow fade in again. Standard keeps the compositor-only lift. */
+/* FULL: the focus border and shadow fade in (calvin-e70v). Standard keeps the
+   compositor-only lift. Never transition border width or padding: they offset
+   each other at rest and on focus but not in between, so a title rewraps, the
+   day list shrinks and loses its scroll offset (calvin-b898, CLV-519). */
 [data-effects="full"] .event-item {
-  transition: all var(--dur);
+  transition-property:
+    opacity, transform, color, background-color, border-color, box-shadow, outline, outline-offset;
+  transition-duration: var(--dur);
 }
 
 /* Multi-day events get special styling via event-start, event-end, event-middle classes */
