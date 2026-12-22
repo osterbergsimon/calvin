@@ -393,3 +393,70 @@ def test_well_known_name_survives_an_edit_round_trip(test_client, plain_key_inst
         return (await PluginDB.objects.get(id="plainkeydemo-1")).config
 
     assert _run(stored()) == {"api_key": SECRET, "count": 9}
+
+
+# A plugin type's saved settings are config rows. The config answers leave those
+# rows out; GET /api/plugins/{id}/config serves them, with secrets blank.
+
+COMMON_TYPE_ID = "commonkeydemo"
+COMMON_ROW = f"plugin_{COMMON_TYPE_ID}_config"
+CATALOG_REPO = "https://github.com/example/addons"
+
+
+@pytest.fixture(params=["password", "string"])
+def common_secret(request, test_client, monkeypatch):
+    """Saved type settings with a secret, typed as a password and as plain text."""
+    import json
+
+    from app.services.config_service import config_service
+
+    class CommonKeyPlugin(ServicePlugin):
+        metadata = PluginMetadata(
+            type_id=COMMON_TYPE_ID,
+            name="Common Key Demo",
+            common_config_schema={"api_key": {"type": request.param, "default": ""}},
+        )
+
+        async def fetch(self, start_date=None, end_date=None):
+            return {}
+
+    monkeypatch.setitem(plugin_loader._types, COMMON_TYPE_ID, CommonKeyPlugin)
+    _run(config_service.set_value(COMMON_ROW, json.dumps({"api_key": SECRET})))
+    _run(config_service.set_value("plugin_catalog_repo", CATALOG_REPO))
+
+
+@pytest.mark.no_admin_login
+def test_config_answers_leave_out_plugin_type_settings(test_client, common_secret):
+    assert test_client.get("/api/backup/files").status_code == 401  # signed out
+
+    for response in (
+        test_client.get("/api/config"),
+        test_client.post("/api/config", json={"showUI": True}),
+        test_client.get("/api/kiosks/kitchen/config", params={"khost": "kitchen"}),
+    ):
+        assert response.status_code == 200, response.url
+        assert SECRET not in response.text, response.url
+        assert COMMON_ROW not in response.json(), response.url
+        # Only the settings rows go; a household key that starts alike stays.
+        assert response.json()["plugin_catalog_repo"] == CATALOG_REPO, response.url
+
+
+@pytest.mark.no_admin_login
+def test_other_public_answers_hold_no_plugin_type_secret(test_client, common_secret):
+    # A screen is registered by its first poll, so its own answers exist.
+    test_client.get("/api/kiosks/kitchen/config", params={"khost": "kitchen"})
+
+    for path in (
+        "/api/kiosks",
+        "/api/kiosks/kitchen/overrides",
+        "/api/plugins",
+        f"/api/plugins/{COMMON_TYPE_ID}",
+        f"/api/plugins/{COMMON_TYPE_ID}/config",
+        f"/api/plugins/{COMMON_TYPE_ID}/instances",
+    ):
+        response = test_client.get(path)
+        assert response.status_code == 200, path
+        assert SECRET not in response.text, path
+
+    # The page is 404 where the frontend is not built.
+    assert SECRET not in test_client.get("/").text
