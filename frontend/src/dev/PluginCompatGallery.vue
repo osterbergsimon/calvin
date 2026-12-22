@@ -18,7 +18,7 @@
 
     <section data-test="gallery-compat-catalog">
       <h2 class="compat-gallery__label">Catalog rows: can't add, can't update, fine</h2>
-      <SettingsSection title="Install">
+      <SettingsSection id="gallery-plugin-compat-install" title="Install">
         <PluginInstaller :catalog-plugins="CATALOG" />
       </SettingsSection>
     </section>

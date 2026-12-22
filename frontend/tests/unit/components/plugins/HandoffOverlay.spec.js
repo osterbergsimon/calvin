@@ -34,9 +34,10 @@ describe("HandoffOverlay", () => {
 
   it("emits close on backdrop click and on close button", async () => {
     const w = mountIt();
+    await w.find(".dialog-overlay").trigger("pointerdown");
     await w.find(".dialog-overlay").trigger("click"); // backdrop (self)
     await w.find('button[aria-label="Close"]').trigger("click");
-    expect(w.emitted("close")?.length).toBeGreaterThanOrEqual(1);
+    expect(w.emitted("close")).toHaveLength(2);
     w.unmount();
   });
 });
