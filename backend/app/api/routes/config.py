@@ -20,6 +20,11 @@ from app.security.admin_auth import get_admin_store
 from app.security.route_policy import CONFIG_DISPLAY_KEYS, admin_error, is_admin
 from app.services import holidays_service, screen_power
 from app.services.config_service import config_service
+from app.services.dashboard_screens import (
+    StructureChangeError,
+    default_dashboard_screens,
+    save_dashboard_screens,
+)
 from app.services.display_orientation_service import display_orientation_service
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
@@ -151,25 +156,7 @@ async def build_global_config() -> dict:
     elif "dashboard_layout" in config and "dashboardLayout" not in config:
         config["dashboardLayout"] = config["dashboard_layout"]
     if "dashboardScreens" not in config and "dashboard_screens" not in config:
-        config["dashboardScreens"] = {
-            "version": 2,
-            "activeScreenId": "screen-home",
-            "screens": [
-                {
-                    "id": "screen-home",
-                    "name": "Home",
-                    "layout": {
-                        "version": 1,
-                        "preset": "split_two",
-                        "regions": [
-                            {"id": "region-1", "kind": "calendar", "serviceId": None, "size": 70},
-                            {"id": "region-2", "kind": "photos", "serviceId": None, "size": 30},
-                        ],
-                    },
-                    "activeRegionId": "region-1",
-                }
-            ],
-        }
+        config["dashboardScreens"] = default_dashboard_screens()
     elif "dashboard_screens" in config and "dashboardScreens" not in config:
         config["dashboardScreens"] = config["dashboard_screens"]
     if "photoFrameEnabled" not in config and "photo_frame_enabled" not in config:
@@ -572,6 +559,15 @@ async def update_config(config_update: ConfigUpdate, request: Request):
             detail=f"{', '.join(household_refused)}: set per screen (Screens), not household-wide",
         )
 
+    # First of the writes: a refusal here leaves every other key unsaved too.
+    if "dashboardScreens" in update_dict:
+        try:
+            await save_dashboard_screens(
+                update_dict.pop("dashboardScreens"), admin=is_admin(request)
+            )
+        except StructureChangeError:
+            raise admin_error(get_admin_store().is_configured()) from None
+
     # Convert camelCase to snake_case for storage
     if "orientationFlipped" in update_dict:
         update_dict["orientation_flipped"] = update_dict.pop("orientationFlipped")
@@ -583,8 +579,6 @@ async def update_config(config_update: ConfigUpdate, request: Request):
         update_dict["calendar_split"] = update_dict.pop("calendarSplit")
     if "dashboardLayout" in update_dict:
         update_dict["dashboard_layout"] = update_dict.pop("dashboardLayout")
-    if "dashboardScreens" in update_dict:
-        update_dict["dashboard_screens"] = update_dict.pop("dashboardScreens")
     if "photoFrameEnabled" in update_dict:
         update_dict["photo_frame_enabled"] = update_dict.pop("photoFrameEnabled")
     if "photoFrameTimeout" in update_dict:

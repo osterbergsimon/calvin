@@ -4,13 +4,10 @@ Why this is safe enough to ship, and what it does not protect against
 ---------------------------------------------------------------------
 A kiosk has no credential: its identity is the id in ``?kiosk=<id>``, which the
 server already trusts for that kiosk's own routes. ``GET /api/kiosks/{id}/config``
-registers and updates the same row from the same bare id, and any caller may
-already write the *household* ``showUI`` through ``POST /api/config``
-(``CONFIG_DISPLAY_KEYS``), which every screen inherits. A partial write of one
-purely presentational key into one screen's layer is therefore not a new
-capability: anyone who knows a screen's id can hide that screen's controls,
-exactly as they can hide every screen's controls today. The allowlist keeps the
-blast radius to that: device-physical keys (rotation, display schedule,
+registers and updates the same row from the same bare id. A partial write of one
+purely presentational key into one screen's layer is accepted on the same terms.
+The *household* ``showUI``, which every screen inherits, needs admin. The
+allowlist keeps a screen's own write to that one key: device-physical keys (rotation, display schedule,
 timeout, power, update) stay admin-only, and the layer can never be replaced or
 have keys removed without admin.
 
@@ -255,9 +252,7 @@ def test_a_missing_overrides_body_is_refused(test_client: TestClient):
 def test_a_caller_that_knows_another_screen_id_can_hide_its_controls(test_client: TestClient):
     """Accepted threat (see this module's docstring): the kiosk id is not a secret.
 
-    Anyone on the LAN can read ``GET /api/kiosks`` and write the household
-    ``showUI`` through ``POST /api/config`` already, so this is not an
-    escalation. Pinned here so a future change to kiosk identity stays visible.
+    Pinned here so a future change to kiosk identity stays visible.
     """
     _seed_layer(test_client, {"showUI": True}, kiosk_id="hallway")
 

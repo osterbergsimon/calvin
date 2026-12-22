@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.dashboard_screens import check_dashboard_screens
 from app.services import holidays_service
 from app.utils.git_refs import validate_git_branch, validate_git_repo_url
 
@@ -157,6 +158,12 @@ HOLIDAY_KEY_ALIASES = {
     "holidays_country": "holidaysCountry",
     "holidays_region": "holidaysRegion",
 }
+# Stored spellings of keys with a checked camelCase field: folded into that field,
+# so both spellings follow the same rules.
+SNAKE_CASE_ALIASES = {
+    "dashboard_screens": "dashboardScreens",
+    "selected_theme": "selectedTheme",
+}
 HOLIDAY_KEYS = frozenset(HOLIDAY_KEY_ALIASES.values())
 # The retired "Highlight holidays" switch: dropped from writes and from storage.
 RETIRED_KEYS = ("showRedDays", "show_red_days")
@@ -172,7 +179,11 @@ class ConfigUpdate(BaseModel):
     )
     calendarSplit: float | None = None
     dashboardLayout: dict[str, Any] | None = None
+    # Checked by app.schemas.dashboard_screens and stored as sent.
     dashboardScreens: dict[str, Any] | None = None
+    # Dashboard flags a screen writes itself (CONFIG_DISPLAY_KEYS).
+    displaySettingsMigrated: bool | None = None  # The one-time CLV-49 migration ran
+    regionsLocked: bool | None = None  # Region borders on the dashboard can't be dragged
     lastSideViewMode: str | None = None  # Last side view mode ('photos' | 'web_services')
     photoFrameEnabled: bool | None = None
     photoFrameTimeout: int | None = None
@@ -193,7 +204,9 @@ class ConfigUpdate(BaseModel):
     holidaysRegion: str | None = None
     uiSize: Literal["extra-compact", "compact", "default", "large", "extra-large"] | None = None
     themeMode: Literal["light", "dark", "auto", "time"] | None = None
-    selectedTheme: str | None = None  # Selected custom theme ID (null = use themeMode)
+    # Selected custom theme ID (null = use themeMode). An installed theme's id is a
+    # directory name, so no real id is longer than 255.
+    selectedTheme: str | None = Field(None, max_length=255)
     darkModeStart: int | None = Field(None, ge=0, le=23)  # Dark mode start hour
     darkModeEnd: int | None = Field(None, ge=0, le=23)  # Dark mode end hour
     # Font/type theme id from frontend/src/styles/typeThemes.js. The backend
@@ -265,10 +278,10 @@ class ConfigUpdate(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _fold_snake_case_holiday_keys(cls, data: Any) -> Any:
+    def _fold_snake_case_keys(cls, data: Any) -> Any:
         # The snake_case spellings are accepted but validated like the others.
         if isinstance(data, dict):
-            for snake, camel in HOLIDAY_KEY_ALIASES.items():
+            for snake, camel in (HOLIDAY_KEY_ALIASES | SNAKE_CASE_ALIASES).items():
                 if snake in data:
                     data = dict(data)
                     data.setdefault(camel, data.pop(snake))
@@ -295,6 +308,11 @@ class ConfigUpdate(BaseModel):
         if floor is not None and limit is not None and floor > limit:
             raise ValueError("brightnessFloor must not exceed brightnessLimit")
         return self
+
+    @field_validator("dashboardScreens")
+    @classmethod
+    def _check_dashboard_screens(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return None if value is None else check_dashboard_screens(value)
 
     @field_validator("gitRepoUrl")
     @classmethod

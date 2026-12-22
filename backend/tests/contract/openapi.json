@@ -1342,6 +1342,17 @@
             ],
             "title": "Displayscheduleenabled"
           },
+          "displaySettingsMigrated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displaysettingsmigrated"
+          },
           "displayTimeout": {
             "anyOf": [
               {
@@ -1779,6 +1790,17 @@
             ],
             "title": "Rebootcombokey2"
           },
+          "regionsLocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regionslocked"
+          },
           "screenPower": {
             "anyOf": [
               {
@@ -1798,6 +1820,7 @@
           "selectedTheme": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {

@@ -169,10 +169,20 @@ admin unless its route is on the short viewer-write list above, so new routes ar
 protected without anyone remembering to add them. Plugins cannot add routes.
 
 `POST /api/config` accepts these keys without admin, because the dashboard itself
-writes them: `dashboardScreens`, `regionsLocked`, `showUI`, `themeMode`,
-`selectedTheme`, `darkModeStart`, `darkModeEnd`, `lastSideViewMode`. A request
-that mixes one of them with anything else (for example `gitBranch`) is rejected
-as a whole.
+writes them: `dashboardScreens` (screen state only, see below), `regionsLocked`,
+`themeMode`, `selectedTheme`, `darkModeStart`, `darkModeEnd`, `typeTheme`,
+`displaySettingsMigrated`. A request that mixes one of them with anything else
+(for example `gitBranch`) is rejected as a whole.
+
+From `dashboardScreens` a request without admin saves only what a screen changes
+while it is used: the page it shows, the active region of a page, and a region's
+view settings (such as month or week, or the card size). The pages themselves -
+names, regions, sizes, sources, clock bar - need admin. A request that changes
+only those is answered `401`; next to a page switch they are left out and the
+switch is saved.
+
+Pages an admin saves are checked: at most 50 pages, 8 regions in a row or split,
+splits 3 levels deep, and 256 KiB in total. Anything else is a `422`.
 
 An unauthenticated admin request answers
 `401 {"detail":{"code":"admin_required"}}`. Before a password exists it answers

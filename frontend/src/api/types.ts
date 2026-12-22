@@ -3332,6 +3332,8 @@ export interface components {
         | null;
       /** Displayscheduleenabled */
       displayScheduleEnabled?: boolean | null;
+      /** Displaysettingsmigrated */
+      displaySettingsMigrated?: boolean | null;
       /** Displaytimeout */
       displayTimeout?: number | null;
       /** Displaytimeoutenabled */
@@ -3402,6 +3404,8 @@ export interface components {
       rebootComboKey1?: string | null;
       /** Rebootcombokey2 */
       rebootComboKey2?: string | null;
+      /** Regionslocked */
+      regionsLocked?: boolean | null;
       /** Screenpower */
       screenPower?: ("schedule" | "always_on" | "external") | null;
       /** Selectedtheme */
