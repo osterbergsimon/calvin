@@ -434,8 +434,8 @@ const measuredListGap = ref(0);
 // Each day's list, in day order: its height and what a "+N more" on its own
 // line takes from it. A day's rows follow its own list (calvin-dvj6).
 const measuredLists = shallowRef([]);
-// The height all weeks share, and each week's tallest day header with its top
-// padding and rule (`head`), and with the rest a roomy cell spends (`chrome`).
+// The height all weeks share, and what each week's tallest day header needs in
+// a tight week (`head`) and in a roomy one, paddings and gap included (`chrome`).
 const measuredWeeksHeight = ref(0);
 const measuredWeekChrome = shallowRef([]);
 let densityObserver = null;
@@ -1087,6 +1087,8 @@ const getWeekNumberForDay = dayIndex => {
 const RIBBON_LANE_REM = 0.95;
 const RIBBON_STRIP_PAD_REM = 0.2;
 const RIBBON_LANE_GAP_PX = 2;
+// A tight week's top padding, today's edge included (`.week-days.is-tight`).
+const DAY_TIGHT_TOP_PX = 1;
 const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 // Turn the flat day window into week rows: spanning events become lane-assigned
 // ribbons, timed events stay a per-day list. Decorate each week/segment with the
@@ -1228,19 +1230,15 @@ const measureDayCell = (list, listGap, rem) => {
   const more = header.querySelector(".month-more-count");
   const number = header.querySelector(".day-number");
   const wrapped = more && number && more.offsetTop >= number.offsetTop + number.offsetHeight / 2;
+  // The cell's own paddings, not the ones in use: a tight week gives them up,
+  // and the plan must read the same before and after.
+  const pad = side => (parseFloat(style.getPropertyValue(`--day-pad-${side}`)) || 0) * rem;
   const edge = parseFloat(style.borderBottomWidth) || 0;
   // The last 1px is the week's rule, under the cell.
-  const head =
-    (parseFloat(style.borderTopWidth) || 0) +
-    (parseFloat(style.paddingTop) || 0) +
-    header.getBoundingClientRect().height +
-    edge +
-    1;
-  // Not the padding in use: a tight week has given it up.
-  const bottom = (parseFloat(style.getPropertyValue("--day-pad-bottom")) || 0) * rem;
+  const line = header.getBoundingClientRect().height + 1;
   return {
-    head,
-    chrome: head + listGap + Math.max(0, bottom - edge),
+    head: DAY_TIGHT_TOP_PX + line + edge,
+    chrome: pad("top") + line + listGap + Math.max(edge, pad("bottom")),
     countLine: wrapped ? more.offsetHeight : 0,
   };
 };
@@ -2401,10 +2399,10 @@ onActivated(() => {
   border: 0 !important;
   border-right: 1px solid var(--line-soft) !important;
   border-radius: 0;
-  /* Its own property: the row plan reads it, and narrow holiday cells and tight
-     weeks give the padding up. */
+  /* Properties of their own: the row plan reads them (planMonthRows). */
+  --day-pad-top: 0.2rem;
   --day-pad-bottom: 0.3rem;
-  padding: 0.2rem 0.3rem var(--day-pad-bottom);
+  padding: var(--day-pad-top) 0.3rem var(--day-pad-bottom);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2418,7 +2416,8 @@ onActivated(() => {
    less made its "+N more" alone wrap and halved its list (calvin-dvj6). */
 .calendar-weeks .calendar-day.today {
   border: 1px solid var(--today-edge) !important;
-  padding: calc(0.2rem - 1px) 0.3rem calc(var(--day-pad-bottom) - 1px) calc(0.3rem - 1px);
+  padding: calc(var(--day-pad-top) - 1px) 0.3rem calc(var(--day-pad-bottom) - 1px)
+    calc(0.3rem - 1px);
   border-radius: var(--radius-control);
   background: var(--today-tint) !important;
 }
@@ -2454,8 +2453,14 @@ onActivated(() => {
     --day-pad-bottom: 0rem;
   }
 }
+/* A tight week keeps 1px above the number, whose line has leading of its own,
+   and nothing under the list. Today's edge is that 1px. */
 .calendar-weeks .week-days.is-tight > .calendar-day {
+  padding-top: 1px;
   padding-bottom: 0;
+}
+.calendar-weeks .week-days.is-tight > .calendar-day.today {
+  padding-top: 0;
 }
 .calendar-weeks .calendar-day:has(.timed-event, .event-overflow-indicator) {
   --holiday-lines: 1;

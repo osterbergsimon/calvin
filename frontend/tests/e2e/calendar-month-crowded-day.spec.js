@@ -370,7 +370,7 @@ for (const viewport of WALLS) {
         });
         expect(
           total(weeks, day => day.rows.length),
-          "timed rows drawn"
+          `timed rows drawn (lists ${weeks.map(w => Math.max(...w.map(day => day.list)).toFixed(1))}, headers ${weeks.map(w => Math.max(...w.map(day => day.header)).toFixed(1))})`
         ).toBeGreaterThan(0);
       });
     }

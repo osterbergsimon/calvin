@@ -203,7 +203,7 @@ a clock bar gets no weights: it is a statusbar layout.
   row, then more lanes. While every week can hold a row at the same height the day rows are uniform (whole 24px
   rows first, else squeezed ones). When they cannot (all-day events in every week of the wall's 504x399
   region), a week is as tall as what it holds: one with no timed event leaves its row's room to one that has
-  some, cells give up their bottom padding (`.week-days.is-tight`), and if rows are still short the current
+  some, cells give up their bottom padding and all but 1px above the number (`.week-days.is-tight`), and if rows are still short the current
   week gets one first, then the weeks after it, then back from it. The bands fold whole only in a region too
   low for the day numbers beside one lane each. Each day draws the rows its own list holds
   (`visibleTimedRows`), never the smallest list's, so a short cell folds only its own events. What is not
@@ -292,7 +292,7 @@ tint and number colour; the name stays red. Days outside the month show nothing.
   (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
-  long holiday name; narrow wall (list 16px) and its today (14px); wide busy and holiday.
+  long holiday name; a short wall cell (a tight week, list 14.5px) and its today; wide busy and holiday.
 - `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
   the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
