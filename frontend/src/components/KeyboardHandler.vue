@@ -85,13 +85,25 @@ const triggerReboot = async () => {
   }
 };
 
+// Space belongs to a dialog, the event panel or an open modal, and with a
+// modifier to the browser. A hidden screen's panel (inert) does not count.
+const OVERLAYS = "[role='dialog'], [aria-modal='true'], dialog[open], .event-detail-panel";
+const leavesSpaceToPage = (event, path) =>
+  event.shiftKey ||
+  event.ctrlKey ||
+  event.altKey ||
+  event.metaKey ||
+  path.some(el => el.matches?.(OVERLAYS)) ||
+  [...document.querySelectorAll("[aria-modal='true'], dialog[open], .event-detail-panel")].some(
+    el => !el.closest("[inert]")
+  );
+
 const onKeyDown = async event => {
   // Don't handle if user is typing in an input/textarea
-  if (
-    event.target.tagName === "INPUT" ||
-    event.target.tagName === "TEXTAREA" ||
-    event.target.isContentEditable
-  ) {
+  // The real target: at window level `target` is only a shadow root's host.
+  const path = event.composedPath();
+  const origin = path[0] ?? event.target;
+  if (origin.tagName === "INPUT" || origin.tagName === "TEXTAREA" || origin.isContentEditable) {
     return;
   }
 
@@ -124,8 +136,10 @@ const onKeyDown = async event => {
   // Space presses a focused button, whatever the map says (calvin-b9vq).
   const pressesControl =
     keyCode === "KEY_SPACE" &&
-    !!event.target?.closest?.(
-      "button, summary, select, [role='button'], [role='switch'], [role='tab'], [role='option'], [role^='menuitem']"
+    path.some(el =>
+      el.matches?.(
+        "button, summary, select, [role='button'], [role='switch'], [role='tab'], [role='option'], [role^='menuitem']"
+      )
     );
 
   // Find action for this key (single unified map)
@@ -135,7 +149,12 @@ const onKeyDown = async event => {
   if (action === "photos_toggle_pause") {
     // With no slideshow on screen the page keeps the key (Space scrolls).
     if (!imagesStore.slideshowShown) action = null;
-    else if (event.repeat) action = "none";
+    else if (keyCode === "KEY_SPACE" && leavesSpaceToPage(event, path)) action = null;
+    else if (event.repeat) {
+      // A held key toggles once, and must not scroll the page either.
+      if (!pressesControl) event.preventDefault();
+      action = "none";
+    }
   }
 
   if (action && action !== "none" && !nativeActivation && !pressesControl) {

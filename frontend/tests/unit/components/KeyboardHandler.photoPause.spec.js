@@ -98,4 +98,36 @@ describe("KeyboardHandler photo pause", () => {
     expect(space(button).defaultPrevented).toBe(false);
     expect(images.paused).toBe(false);
   });
+
+  it("leaves Space in a dialog or with the event panel open", () => {
+    document.body.innerHTML += '<div role="dialog" tabindex="-1" id="d"></div>';
+    expect(space(document.getElementById("d")).defaultPrevented).toBe(false);
+    document.getElementById("d").remove();
+    document.body.innerHTML += '<div class="event-detail-panel"></div>';
+    expect(space().defaultPrevented).toBe(false);
+    expect(images.paused).toBe(false);
+  });
+
+  it("sees the real control inside a shadow root", () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = host.attachShadow({ mode: "open" });
+    for (const tag of ["input", "button"]) {
+      const el = root.appendChild(document.createElement(tag));
+      expect(space(el, { composed: true }).defaultPrevented).toBe(false);
+    }
+    expect(images.paused).toBe(false);
+  });
+
+  it("ignores Space with a modifier", () => {
+    for (const key of ["shiftKey", "ctrlKey", "altKey", "metaKey"]) {
+      expect(space(window, { [key]: true }).defaultPrevented).toBe(false);
+    }
+    expect(images.paused).toBe(false);
+  });
+
+  it("swallows a held Space", () => {
+    space();
+    expect(space(window, { repeat: true }).defaultPrevented).toBe(true);
+    expect(images.paused).toBe(true);
+  });
 });
