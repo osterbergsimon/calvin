@@ -10,6 +10,7 @@ import types
 from typing import Any
 
 import pytest
+from loguru import logger
 from pydantic import ValidationError
 
 from app.plugins.base import BasePlugin, PluginType
@@ -19,6 +20,7 @@ from app.plugins.definitions import (
 )
 from app.plugins.loader import PluginLoader
 from app.plugins.protocols import ServicePlugin
+from app.plugins.utils.secrets import SECRET_KEY_NAMES, secret_keys
 from app.services.validation import validate_manifest_api_version
 
 
@@ -253,6 +255,60 @@ class TestPluginMetadataModel:
         with pytest.raises(TypeError):
             metadata["type_id"]  # noqa: B018
         assert not hasattr(metadata, "from_raw")
+
+
+class TestSecretNames:
+    """Well-known secret names are always secret; a schema should say so too."""
+
+    @staticmethod
+    def _load(**schemas: Any) -> tuple[PluginLoader, list[str]]:
+        """Declare and register a plugin; return the loader and its warnings."""
+        messages: list[str] = []
+        sink_id = logger.add(
+            lambda message: messages.append(message.record["message"]), level="WARNING"
+        )
+        try:
+
+            class NamedPlugin(ServicePlugin):
+                metadata = PluginMetadata(type_id="named", name="Named", **schemas)
+
+            loader = PluginLoader()
+            loader.register_module(_module_with(NamedPlugin))
+        finally:
+            logger.remove(sink_id)
+        return loader, messages
+
+    @pytest.mark.parametrize("name", sorted(SECRET_KEY_NAMES))
+    @pytest.mark.parametrize("entry", [{"type": "string"}, {"ui": {"component": "input"}}, "plain"])
+    def test_well_known_name_is_secret_whatever_the_schema_says(self, name, entry):
+        assert secret_keys({name: entry}) == {name}
+        assert secret_keys({name: entry}, {name: "x"}) == {name}
+
+    def test_name_match_ignores_case(self):
+        assert secret_keys({"API_Key": {"type": "string"}}) == {"API_Key"}
+
+    def test_other_names_follow_the_schema(self):
+        schema = {"pin": {"type": "password"}, "token_count": {"type": "integer"}}
+        assert secret_keys(schema, {"pin": "1", "token_count": 2, "url": "x"}) == {"pin"}
+
+    @pytest.mark.parametrize("schema_name", ["instance_config_schema", "common_config_schema"])
+    def test_untyped_secret_name_warns_and_still_loads(self, schema_name):
+        loader, messages = self._load(**{schema_name: {"api_key": {"type": "string"}}})
+
+        assert loader.get_plugin_class("named") is not None
+        (message,) = messages
+        assert "'named'" in message
+        assert f"{schema_name}['api_key']" in message
+        assert "password" in message
+
+    @pytest.mark.parametrize(
+        "entry", [{"type": "password"}, {"type": "string", "ui": {"component": "password"}}]
+    )
+    def test_password_field_loads_without_a_warning(self, entry):
+        loader, messages = self._load(instance_config_schema={"api_key": entry})
+
+        assert loader.get_plugin_class("named") is not None
+        assert messages == []
 
 
 class TestApiVersionGate:
