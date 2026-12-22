@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app.config import settings
 from app.services import kiosk_registry
 from app.services.kiosk_pairing import new_secret, pairing_store
 
@@ -44,7 +45,10 @@ def test_a_screen_over_the_limit_shows_the_dashboard_and_can_be_paired(
 
 
 @pytest.mark.integration
-def test_saving_settings_or_restoring_a_backup_is_not_limited(test_client: TestClient, monkeypatch):
+def test_saving_settings_or_restoring_a_backup_is_not_limited(
+    test_client: TestClient, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(settings, "backup_dir", tmp_path)
     monkeypatch.setattr(kiosk_registry, "NEVER_PAIRED_MAX", 1)
     for kiosk_id in ("first", "second"):
         saved = test_client.put(f"/api/kiosks/{kiosk_id}/overrides", json={"overrides": {}})
