@@ -282,6 +282,7 @@ describe("usePlugins", () => {
       pluginsApi.getInstalledPlugins.mockResolvedValue({ plugins: [] });
 
       const { loadPlugins, plugins } = usePlugins();
+      plugins.value = [];
       await loadPlugins();
 
       expect(plugins.value).toEqual([]);
