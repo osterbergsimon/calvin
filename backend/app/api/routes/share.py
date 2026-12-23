@@ -152,12 +152,6 @@ COUNT_TIMEOUT = 3.0
 _drive_threads = ThreadPoolExecutor(max_workers=8, thread_name_prefix="share-drive")
 
 
-_GUEST_FOLDER_MISSING = (
-    "Calvin can't find its photo folder right now. "
-    "Tell the person who sent you the link, then try again later."
-)
-
-
 def _folder_problem_text(missing: str, folder: str) -> str:
     """What the owner reads on the link's row; a refused new link says it too."""
     if missing == "marker":
@@ -239,7 +233,8 @@ def _folder_missing() -> HTTPException:
         status_code=503,
         detail={
             "code": "photo_folder_missing",
-            "message": _GUEST_FOLDER_MISSING,
+            "message": "Calvin can't find its photo folder right now. "
+            "Tell the person who sent you the link, then try again later.",
         },
     )
 
@@ -431,7 +426,10 @@ async def _save_one(
 
     usage = await _with_usage(link)
     if await _missing_photo_folder(plugin, link["folder"]):
-        return _GUEST_FOLDER_MISSING
+        return (
+            "Calvin can't find its photo folder right now. "
+            "Tell the person who sent you the link, then try again later."
+        )
     # Read last, with no await before the write: a revoke or a new limit applies.
     current = store.get(link["id"])
     if current is None:
