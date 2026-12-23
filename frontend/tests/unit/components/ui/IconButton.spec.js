@@ -40,6 +40,14 @@ describe("IconButton", () => {
     );
   });
 
+  // calvin-sg4y: the lit colour was the only sign that a setting was changed.
+  it("says an active button is changed in its accessible name", async () => {
+    const w = mount(IconButton, { props: { label: "View options", active: true } });
+    expect(w.attributes("aria-label")).toBe("View options (changed)");
+    await w.setProps({ active: false });
+    expect(w.attributes("aria-label")).toBe("View options");
+  });
+
   it("forwards native click", async () => {
     const onClick = vi.fn();
     const w = mount(IconButton, { props: { label: "x" }, attrs: { onClick } });

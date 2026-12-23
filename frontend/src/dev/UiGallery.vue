@@ -102,6 +102,19 @@
             This screen has no content yet.
             <template #action><Button variant="link" size="sm">Choose content</Button></template>
           </InlineNote>
+          <p class="ui-gallery__note">
+            Status lines: empty (takes no room), with a message, and the Default row's note.
+          </p>
+          <InlineNote status :show="false">Not drawn.</InlineNote>
+          <InlineNote status tone="ok">Saved.</InlineNote>
+          <DefaultEditNote
+            :note="{ key: 'orientation', names: ['Hallway'] }"
+            setting="orientation"
+          />
+        </div>
+        <div class="ui-gallery__row">
+          <IconButton label="View options" :icon="mdiDotsHorizontal" />
+          <IconButton label="View options" :icon="mdiDotsHorizontal" active />
         </div>
       </section>
 
@@ -976,6 +989,7 @@ import { useConfigStore } from "../stores/config";
 import FieldTable from "../components/ui/FieldTable.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import InlineNote from "../components/ui/InlineNote.vue";
+import DefaultEditNote from "../components/settings/shared/DefaultEditNote.vue";
 import ListRow from "../components/ui/ListRow.vue";
 import ListRowLink from "../components/ui/ListRowLink.vue";
 import Menu from "../components/ui/Menu.vue";

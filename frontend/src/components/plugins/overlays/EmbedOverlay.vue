@@ -15,7 +15,7 @@
            X-Frame-Options fires load, not error, and cannot be detected: on a
            kiosk the QR handoff is always one tap away. -->
       <template v-if="onKiosk" #actions>
-        <InlineNote v-if="secondsLeft !== null" role="status" data-test="embed-closing">
+        <InlineNote status :show="secondsLeft !== null" data-test="embed-closing">
           Closing in {{ secondsLeft }} s
         </InlineNote>
         <Button

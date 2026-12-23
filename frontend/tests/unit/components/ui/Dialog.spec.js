@@ -580,3 +580,31 @@ describe("Dialog", () => {
     expect(STYLE).not.toMatch(/var\(--radius-(xs|sm|md|lg|xl|2xl)\)/);
   });
 });
+
+// calvin-4skh: a ConfirmModal opened from a full-size dialog is a dialog inside
+// that dialog's body, so a descendant rule for the full sheet reached it too and
+// took its body padding away.
+describe("Dialog full-size rules", () => {
+  const css = STYLE.replace(/<style[^>]*>/, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const fullSelectors = [...css.matchAll(/([^{}]+)\{/g)]
+    .flatMap(match => match[1].split(","))
+    .map(selector => selector.trim())
+    .filter(selector => selector.startsWith(".dialog--full"));
+
+  it.each([".dialog__header", ".dialog__body"])("reaches its own %s, not a nested one", part => {
+    const root = document.createElement("div");
+    root.innerHTML = `
+      <div class="dialog dialog--full">
+        <header class="dialog__header"></header>
+        <div class="dialog__body">
+          <div class="dialog">
+            <header class="dialog__header"></header>
+            <div class="dialog__body"></div>
+          </div>
+        </div>
+      </div>`;
+    const [own, nested] = root.querySelectorAll(part);
+    expect(fullSelectors.some(selector => own.matches(selector))).toBe(true);
+    expect(fullSelectors.filter(selector => nested.matches(selector))).toEqual([]);
+  });
+});

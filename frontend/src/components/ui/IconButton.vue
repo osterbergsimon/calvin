@@ -9,7 +9,7 @@
       { 'icon-btn--active': active },
     ]"
     :disabled="disabled"
-    :aria-label="label"
+    :aria-label="active ? `${label} (changed)` : label"
   >
     <svg v-if="icon" class="icon-btn__glyph" viewBox="0 0 24 24" aria-hidden="true">
       <path :d="icon" fill="currentColor" />
