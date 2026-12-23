@@ -31,6 +31,7 @@ import KeepLookBar from "./components/KeepLookBar.vue";
 import { useClockBarVisible } from "./composables/useClockBarVisible";
 // Drop retired per-browser values once, before anything reads the screen config
 import { removeRetiredBrowserSettings } from "./utils/screenSetting";
+import { cleanOfflineCopies } from "./utils/offlineCopy";
 // Initialize photo frame mode globally
 import { usePhotoFrameMode } from "./composables/usePhotoFrameMode";
 // Initialize theme globally
@@ -55,6 +56,8 @@ const guest = isGuestPath(window.location.pathname);
 // One-time migration, before any composable reads a screen setting: the old
 // browser values for Behaviour must never beat the household value.
 removeRetiredBrowserSettings();
+// Stored offline copies take their current shape before anything reads them.
+cleanOfflineCopies();
 
 const clockBarVisible = guest ? null : useClockBarVisible();
 if (!guest) {

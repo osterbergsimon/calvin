@@ -1146,6 +1146,29 @@ def test_round_trip_onto_an_empty_db_keeps_the_screen_paired(test_client):
     assert _run(kiosk_principal(_principal_request("kitchen", secret))) == "kitchen"
 
 
+@pytest.mark.parametrize("removed", [False, True])
+def test_a_once_paired_screen_is_still_known_as_such_after_a_restore(test_client, removed):
+    from app.models.db_models import KioskDB
+    from app.services import kiosk_registry
+
+    _pair_screen("kitchen")
+    assert test_client.delete("/api/kiosks/kitchen/pairing").status_code == 200
+    paired_at = _run(KioskDB.objects.get(id="kitchen")).paired_at
+    zip_bytes = _export(test_client)
+    pairing = next(k for k in _doc(zip_bytes)["data"]["kiosks"] if k["id"] == "kitchen")["pairing"]
+    assert set(pairing) == {"pairedAt"}
+
+    _run(kiosk_registry.remove_kiosk("kitchen"))
+    if removed:
+        _run(kiosk_registry.note_kiosk_removed("kitchen"))
+    restored = _restore(test_client, zip_bytes)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["counts"]["pairedScreens"] == 0
+    row = _run(KioskDB.objects.get(id="kitchen"))
+    assert row.credential_hash is None
+    assert row.paired_at == paired_at.replace(microsecond=0)
+
+
 def test_restore_keeps_current_pairing(test_client):
     """Review Focus line 5: a restore never re-pairs or unpairs an existing row."""
     from app.services import kiosk_registry

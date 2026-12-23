@@ -2212,7 +2212,6 @@ onActivated(() => {
   font-family: inherit;
   min-height: 24px;
   margin-top: 0.1rem;
-  opacity: 0.8;
   font-weight: var(--weight-strong);
   flex-shrink: 0;
 }

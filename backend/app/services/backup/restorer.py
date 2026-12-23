@@ -426,6 +426,8 @@ async def _restore_kiosks(doc: BackupDocument, removed: frozenset[str], out: _Ou
             "hostname": row.hostname,
             "overrides": row.overrides,
             "last_seen": None,
+            # Says only that it was paired once; the hash below is what pairs it.
+            "paired_at": _paired_at((row.pairing or {}).get("pairedAt")),
         }
         if row.id in removed:
             out.removed_screens.append(row.id)
@@ -435,7 +437,6 @@ async def _restore_kiosks(doc: BackupDocument, removed: frozenset[str], out: _Ou
             if credential_hash is not None:
                 if _valid_credential_hash(credential_hash):
                     values["credential_hash"] = credential_hash
-                    values["paired_at"] = _paired_at(pairing.get("pairedAt"))
                     out.paired_screens.append(row.id)
                 else:
                     logger.warning(

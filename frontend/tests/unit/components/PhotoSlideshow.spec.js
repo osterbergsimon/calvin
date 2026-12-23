@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { flushPromises, mount } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
-import { mdiChevronLeft, mdiChevronRight, mdiFullscreen } from "@mdi/js";
+import { mdiChevronLeft, mdiChevronRight, mdiFullscreen, mdiPause } from "@mdi/js";
 import PhotoSlideshow from "@/components/PhotoSlideshow.vue";
 import { useImagesStore } from "@/stores/images";
 import { useConfigStore } from "@/stores/config";
@@ -175,9 +175,10 @@ describe("PhotoSlideshow", () => {
       const wrapper = createWrapper({ focused: true });
       const buttons = wrapper.findAll(".region-header-controls .icon-btn");
 
-      expect(buttons).toHaveLength(3);
+      expect(buttons).toHaveLength(4);
       expect(buttons.map(b => b.find("path").attributes("d"))).toEqual([
         mdiChevronLeft,
+        mdiPause,
         mdiChevronRight,
         mdiFullscreen,
       ]);
@@ -1005,5 +1006,14 @@ describe("PhotoSlideshow", () => {
         delete globalThis.Image;
       }
     });
+  });
+
+  // jsdom cannot paint, so this pins the rule: the photo's z-index must not
+  // climb over the region header or the fullscreen buttons.
+  it("keeps the photo's stacking inside its own box, under the controls", () => {
+    const rule = styleRules("components/PhotoSlideshow.vue").find(
+      r => r.selector === ".slideshow-content"
+    );
+    expect(rule.declarations).toContainEqual({ prop: "isolation", value: "isolate" });
   });
 });

@@ -39,8 +39,42 @@ The clock bar is
 | Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
 | Focus `--focus` | `#e08a1e` | `#f3b052` |
 
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
-theme contrast spec pins AA in every theme and mode.
+Field boundaries have their own tokens, apart from `--line`, which draws dividers. In light themes
+`--field-border` (text, password, select, number, colour, search, plugin and chip fields) and the off
+switch track (`--switch-track-off`) are 60% `--ink` over `--bg-1`, 3:1 or better on every surface in every
+shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on white gives 2.43:1;
+calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
+set them. Native checkboxes, radios and the file input are the browser's own.
+
+Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
+select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
+fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
+select, colour and chip controls and the stepper's buttons draw a `--focus-ring` outline. In light themes
+all three tokens are `--focus-ring`. A text or password field in error keeps `--err` at rest, hovered and
+focused. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`, which holds only
+these states; checked by `fieldBorder.spec.js`.
+
+A row that is off (`ListRow` `disabled`) fades its lead (50%) and draws its name at `--off-dim` (70% `--ink`
+over the row), and is not `aria-disabled`: the second line, notes, links and the switch that turns it back on
+keep full strength, because they carry information or act. A drag grip in the lead fades with it.
+
+A dimmed tab (`Tabs`, not on the previewed screen) does not rely on fading: an eye-off glyph stands before its
+name at every width, with the hidden words "(not on the previewed screen)". Unselected, it draws the name and
+glyph in `--ink-3`, weaker than an ordinary tab's `--ink-2` in every built-in palette, at the body weight; its
+meta is as on any tab. Hover takes the name to `--ink`, and a selected dimmed tab looks selected (`--ink`,
+title weight) with the glyph.
+
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. In every
+built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and
+`--bg-2`. The theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins, in each of those palettes:
+the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
+surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
+tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
+rolling day, composited as the browser draws
+them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
+page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
+1280.
 
 Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
 `#5d6b75` / `#9aa7b0`.
@@ -53,6 +87,9 @@ the pair clears 4.5:1 on any fill, custom and saved colours included.
 "Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
 the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
 theme may set either, and a transparent tint leaves the edge alone.
+
+A selected `ListRow` takes 10% of `--focus` over `--bg-2` and a `--focus` border; 10% keeps its second line and
+status tones at 4.5:1.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
 declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
@@ -183,7 +220,7 @@ a clock bar gets no weights: it is a statusbar layout.
   whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
   plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day (narrow); timed rows: default, focused,
+  long title, light event colour, one day (narrow), the day count in full `--ink` because `--ink-2` is under 4.5:1 on an event tint; timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
   dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
@@ -221,6 +258,26 @@ a clock bar gets no weights: it is a statusbar layout.
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
   its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
   field leaves the page.
+  A `Popover` can name a bar it must stay clear of (`clear-of="<selector>"`, `topInset` in
+  `usePopoverPlacement`): opening upward, it stops below that bar's bottom edge, so the settings top bar's Done is
+  never covered (exceptions: the panel keeps its 160px `minHeight`, so where neither side of the trigger has 160px clear of
+  the bar it may cover part of it, and a downward panel can pass under the bar once its trigger has scrolled up behind it).
+  No floating list or panel passes the screen's edge, wherever its trigger is: its height is the room on its side, and
+  when neither side has 160px and its content does not fit beside the trigger, it sits at the bottom of the screen at
+  160px and covers the trigger, as it does over the keyboard. The theme picker uses
+  it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are compact rows, at least 44px and about 55px
+  measured (a 5.5rem preview beside the name, one column whatever the names; a name wraps to two lines and only then
+  ends in an ellipsis, a warning wraps inside its tile and makes the row taller); an installed or custom theme keeps
+  its Change / Make a copy and Save as a file (44px targets) on that same row, so a 210px panel usually shows two to
+  three whole themes, one where rows with a warning meet, and the rest scroll. The panel is 38rem (capped at the
+  screen), so two lines hold a name beside the actions in WebKit at 115% text. Where the panel is narrower than 35rem
+  (screens about 615px wide and below; a container query) the actions go under their theme and the preview narrows to
+  3.5rem; below 20rem (about 375px) the preview goes above the name. The selected mark sits on the preview's corner,
+  so the name has the rest of the row. The small preview keeps the accent as a plain block and the status colour as a dot
+  (no words), so a copy that differs only in its accent looks different. The accent border marks the theme in use; a
+  hovered one gets `--ink-3`, and only from a real pointer. The picker's own button wraps a long name to two lines. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256][&themes=many]` (`many`: long names and a copy with another accent,
+  custom, installed, needs an update, warning).
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
   The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
@@ -300,8 +357,10 @@ country list).
 Gallery entry `gallery-theme-shape` on `/ui-gallery.html`: under each corner preset (Sharp, Soft, Round)
 a `Card` with a `ListRow` and a `Button`, and a `SettingsSection` with a `NumberStepper`, a
 `SegmentedControl`, a `Tag` and a square `IconButton`, inset like a section's rows (`--panel-pad-y/x`); the dashboard region label and the clock bar's time
-and date at text scale 0.9, 1 and 1.15; and the Font row with no theme font, on the Default screen and on a
-screen that follows Default, when the theme sets the font. Light and dark. It shows the tokens a theme sets; the editor that sets them is a
+and date at text scale 0.9, 1 and 1.15; and the Font row (a `SelectPill`, as in Settings) with no theme font, on
+the Default screen and on a screen that follows Default, when the theme sets the font. The screen's row also
+carries the `ScopeLine` line "Same as Default", as `ScreenSettingRow` draws it. Every gallery `SettingsSection`
+takes a unique `id` (it is required: with none, the section counts as alone and hides its title). Light and dark. It shows the tokens a theme sets; the editor that sets them is a
 later lane.
 
 ### Plugin renderers
@@ -340,6 +399,52 @@ source whose plugin can't start has no switch and is not dimmed; an `err` note s
 off. The source is kept." and "What went wrong" holds the reason. Sealed mode's reason is itself the note
 (`warn`). The saved on/off setting is never written by these states.
 
+### Web pages & apps rows
+
+[ServicesTab](frontend/src/components/settings/tabs/content/ServicesTab.vue) on a `SourceList`, gallery
+`/ui-gallery.html?section=services-tab` (`&state=saved` shows a row just saved: tinted, its "Put it on a
+page" a small primary button): on a page, on two, on a
+page and in the clock bar, on no page, on no page and in the clock bar, on a page with a long name, on five
+pages. A row's placement line (`.svc-place`) is a wrapping flex row: its words ("On", the page link, "Not on
+any page yet", "Put it on a page", "and in the clock bar") are separate items and the space between them is
+`--gap-tight`, never a space in the template. The clock-bar item says "and in the clock bar" after a page
+and "In the clock bar" alone, in words and not behind a dot, because a line that wraps there would start with
+the dot. The rule is `SourceList`'s `.sl-meta__line` (a tab owns no style block); any meta phrase of separate
+items can take it. A link in that line takes `.sl-meta__link`, which lets it shrink and wrap inside the row
+(`min-width: var(--touch-target)`, so a short name keeps its touch width; `overflow-wrap: anywhere`, so one
+long word breaks; `white-space: normal`, `text-align: start`, a line height above 1): a Button is one nowrap
+line otherwise, and a long page name or several pages joined by commas would run out of the row at 390 and
+320. Other link buttons keep their nowrap; at 800 and 1280 the text fits on one line as before. The rows of
+"Where … show" (`WhereItShows`) wrap the same way, since they carry the page names too.
+
+### Dialog
+
+[Dialog](frontend/src/components/ui/Dialog.vue) closes on Escape, its close button, and a click outside
+whose press also began outside (on the overlay or the scrim). A press that begins inside never closes it,
+wherever the click lands: on a touch screen the keyboard can open, or the layout change, between the two, and
+the dialog moves from under the finger.
+
+### Admin sign-in
+
+Gallery `/ui-gallery.html?section=auth&state=dialog|dialog-setup|dialog-wrong|dialog-network|dialog-limit|lock|lock-setup|lock-signed-out|lock-ok`,
+one state per page (`&touch=1` makes it a touch screen: the dialog's two columns and the phone card; without it the touch
+override is removed): the
+in-place [AdminSignInDialog](frontend/src/components/auth/AdminSignInDialog.vue) (signing in; no password yet;
+after a refused password, no answer, a 429) and the Settings
+[AuthLockScreen](frontend/src/components/settings/auth/AuthLockScreen.vue) (signing in; choosing the first
+password; signed out on its own; password set but the check got no answer). The gallery sends no `/api`
+request in any state, on load or by hand: it replaces the store's sign-in, setup, status and setup-code calls
+and the server-address lookup with made-up
+values (`FAKE-1234`, an `example.test` address) and types into the real form for the states that show an
+answer, so a shot never shows the running backend's setup code. The dialog puts its buttons in `Dialog`'s
+default slot, which has no bottom padding, so `.admin-signin` pads its own bottom with `--gap-5` (a dialog's
+padding). Its field and the notes around it (the 429 note above, the network error below) are one flex
+column on `--gap-stack`, and the buttons sit `--gap-stack` under them. After a refused password, a 429 or no
+answer the field and its notes are scrolled into view (`block: "nearest"`, so nothing moves when they
+already show; instant under reduced motion): on a short touch screen with the keyboard up the dialog is a
+strip about 230px tall that scrolls inside itself. The lock screen's notice is `warn` when it asks for care
+and `ok` for "Your admin password is set".
+
 ### Screens settings
 
 [ScreensSettings](frontend/src/components/settings/categories/ScreensSettings.vue) composes the editors
@@ -367,6 +472,22 @@ Hover and focus are the shared blocks' own, shown in the main UI gallery.
 selected tab, and "Put it on a page" fills a region of that page only. Region ids repeat from page to page, so
 anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
 `/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
+
+**Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
+the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
+filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
+else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
+`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
+`--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
+(`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
+closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
+of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
+`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
+in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
+(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
 
 ### card-grid
 
@@ -401,8 +522,25 @@ fill the region.
 Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
 ratios. Any theme applied to the screen this device shows (made, changed or picked) is tried for 15 s before
 anything is written; Enter keeps, any other key goes back. For another screen there is no trial, and the button
-says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
+says "Use on {screen}". The picker lists themes first; their actions sit under their cards
+(on a short screen beside them, see the theme picker under Calendar and shared blocks). Closing returns focus
 to the picker's button. Text is checked on cards, page and Controls.
+
+### Photo slideshow
+
+`PhotoSlideshow` (`frontend/src/components/PhotoSlideshow.vue`), gallery
+`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame|dimmed|corner`. Pause sits
+between Previous and Next; its name and glyph say what a press does ("Pause slideshow" / "Play slideshow") and
+it takes the `IconButton` active state while paused. A "Paused" chip sits bottom left on the photo, so a wall
+with its controls hidden still says so: `--on-scrim` on 80% `--scrim-solid` (at least 12:1 over any photo),
+`--radius-round`, outside the region's panel so that a dimmed region fades the photo but not the chip, in a
+polite live region, with no motion. It stands above the show-controls corner when that is shown bottom left.
+Fullscreen fills the dashboard's view cell, so no clock bar covers its buttons, and with the bar at the bottom
+it also covers the gap above the bar; Pause sits beside Close; the
+photo frame shows the chip only, since any tap or key wakes it. Pause is one in-memory flag for every
+slideshow on the screen: Previous and Next keep it, only Play or a reload ends it, and no timer advances a
+paused photo. The key is Space wherever the saved map leaves it free. The photo's stacking is isolated, so a
+photo that fills the region never paints over the header or the fullscreen buttons.
 
 ## Principles
 
@@ -699,3 +837,47 @@ specs mock every API route.
   and otherwise stays and may sit on a control. With nothing open it does not move.
 - 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
   page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
+- 2026-12-19 — CLV-591 (calvin-bi4f, calvin-ossw, calvin-30qn): the sign-in dialog pads its own bottom with
+  `--gap-5` (the fault is in how it uses `Dialog`, not in `Dialog`, whose other users with no `actions` footer, the day sheet, the handoff overlay and the full editors, set their own bottom space); the
+  lock screen's "password is set" notice is `ok`, not `warn`; a Web pages & apps placement line spaces its words
+  with `--gap-tight` and its page link wraps inside the row; the dialog's field, notes and buttons share
+  `--gap-stack` and the answer is scrolled into view above the keyboard; the gallery gained the `auth` and `services-tab` sections, and its `SettingsSection`s
+  take unique ids.
+- 2026-12-22 — CLV-602 (calvin-5dg7, calvin-pirb): `Dialog` closes on an outside click only when the press
+  began outside; a wrapped page link keeps the `--touch-target` width and breaks a long word; the "Where …
+  show" rows wrap.
+- 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
+  theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
+  element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
+  `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.
+- 2026-12-22 — CLV-601 (calvin-rxr3): on short screens a theme's name wraps to two lines instead of being cut to one,
+  and where the picker is narrower than 35rem the theme's actions go under it, so names that differ only at the end
+  stay apart. The selected mark moved to the preview's corner.
+- 2026-12-22 — CLV-601 (calvin-rxr3): WebKit draws the names and actions wider than Chromium, which cut the longest
+  names at 115% text. The short-screen picker is 38rem (was 34rem), and below 20rem the preview sits above the name.
+- 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
+  neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
+  longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
+- 2026-12-22 — CLV-625 (calvin-b9vq): the slideshow can be paused (button, chip, Space). No new token. Space
+  on a focused button presses that button whatever the keyboard map says.
+- 2026-12-22 — CLV-627 (calvin-ut6x): in light themes field borders and the off switch track are 60% `--ink`
+  over `--bg-1` (owner's pick from the CLV-621 mocks), through the new `--field-border*` and `--field-halo`
+  tokens; `--line` and dark themes are unchanged. Rule: a field's boundary reads `--field-border`, never
+  `--line`.
+- 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
+  3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
+  focus. A gallery holds a state only as the component draws it.
+- 2026-12-23 — CLV-632 (calvin-ycu0, calvin-ljml, calvin-ibd0): off means a faded lead and a 70% name, never faded
+  information (new token `--off-dim`, replacing the row's 50% and the plugin card's 72%); a selected `ListRow`
+  tint is 10%, was 16%; Calvin light `--ok` and `--warn`, and Ocean light `--ink-2`, `--warn` and `--warn-ink`,
+  moved the least that passes. Rule: dim a name, not what it says, and measure a faded colour composited.
+- 2026-12-23 — CLV-632 review: a dimmed tab takes a glyph and `--ink-3` instead of a 70% name, which was no
+  step down from an ordinary tab's `--ink-2`; the "+N more" button under week and rolling days lost its 0.8
+  opacity (3.6:1 at worst); a selected `ListRow` keeps its tint under a pointer. Rule: a state shown by
+  quieter ink must be quieter than its neighbours, and needs a mark besides.
+- 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
+  item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
+  comes from the edges a region touches, never its centre.
+- 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
+  `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
+  is matched by a visible mark on the control that causes it, on touch too.

@@ -233,6 +233,7 @@
                         :path="[i]"
                         :parent-direction="layoutDir"
                         :selected-id="selectedRegionId"
+                        :highlight-id="swapHighlightId"
                         :layout-dir="layoutDir"
                         :coarse="coarsePointer"
                         :narrow="deviceNarrow"
@@ -341,6 +342,9 @@
               :source-options="sourceOptionsFor(selectedRegion.kind)"
               :context="selectionContext"
               :hide-heading="isPhone"
+              :swap-targets="swapTargets"
+              @swap-with="id => swapRegions(selectedRegionId, id)"
+              @swap-highlight="id => (swapHighlightId = id)"
               @patch-view="patchSelectedView"
               @set-component="setSelectedComponent"
               @enable-plugin="enableServicePlugin"
@@ -411,6 +415,7 @@
         @update:config="patch => emit('update:config', patch)"
         @close="clockDesignOpen = false"
       />
+      <p class="sre-swap-status" role="status" data-test="swap-status">{{ swapStatus }}</p>
     </div>
   </Dialog>
 </template>
@@ -433,7 +438,7 @@ import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import SelectPill from "@/components/ui/SelectPill.vue";
 import Tabs from "@/components/ui/Tabs.vue";
 import Tag from "@/components/ui/Tag.vue";
-import { mdiPlus } from "@mdi/js";
+import { mdiCalendarBlankOutline, mdiImageOutline, mdiPlus, mdiWeb } from "@mdi/js";
 import { getKioskId } from "@/utils/kioskId";
 import { screenLabel } from "@/utils/screenLabel";
 import ConfirmModal from "@/components/ui/ConfirmModal.vue";
@@ -450,9 +455,11 @@ import {
   computeClockBarPositionUpdate,
   createDashboardScreenFromPreset,
   createDashboardLayoutFromPreset,
+  describeLeafPositions,
   getClockBarBetweenIndex,
   getGlobalClockBarSettings,
   getLayoutDirection,
+  getLeafRegions,
   getNodeAtPath,
   getPathById,
   getSplitDirection,
@@ -465,6 +472,7 @@ import {
   setRegionView,
   setSplitDirectionAtPath,
   splitRegionAtPath,
+  swapLeavesAtPaths,
   unsplitRegionAtPath,
   addSubRegionAtPath,
 } from "@/utils/layout";
@@ -1415,6 +1423,65 @@ const patchSelectedView = patch => {
   );
 };
 
+/* --- swap --- */
+const swapHighlightId = ref(null);
+const swapStatus = ref("");
+
+// getServiceById answers a missing id with the current service, so ask only with one.
+const regionName = region =>
+  (region.kind === "service" &&
+    region.serviceId &&
+    webServicesStore.getServiceById(region.serviceId)?.name) ||
+  regionLabel(region);
+const regionIcon = kind =>
+  kind === "calendar" ? mdiCalendarBlankOutline : kind === "photos" ? mdiImageOutline : mdiWeb;
+
+// "Calendar · Family · top left". Labels are numbered over the whole page, so a
+// region keeps its name whichever one is selected.
+const leafLabels = computed(() => {
+  const layout = activeScreen.value.layout;
+  const positions = describeLeafPositions(layout, orientation.value);
+  const leaves = getLeafRegions(layout).map(leaf => {
+    const ids = leaf.instanceIds || [];
+    const source =
+      leaf.kind !== "service" && ids.length === 1
+        ? sourceOptionsFor(leaf.kind).find(option => option.id === ids[0])?.name
+        : "";
+    // The place is what finds the row in the preview: it wraps as one.
+    const place = positions.get(leaf.id)?.replaceAll(" ", "\u00a0");
+    const label = [regionName(leaf), source, place].filter(Boolean).join(" · ");
+    return { id: leaf.id, label, icon: regionIcon(leaf.kind) };
+  });
+  return leaves.map(leaf => {
+    const same = leaves.filter(other => other.label === leaf.label);
+    return same.length > 1
+      ? { ...leaf, label: `${leaf.label} (${same.indexOf(leaf) + 1} of ${same.length})` }
+      : leaf;
+  });
+});
+const swapTargets = computed(() =>
+  leafLabels.value.filter(leaf => leaf.id !== selectedRegionId.value)
+);
+
+// Both ids are looked up now: a save from elsewhere may have removed either.
+const swapRegions = async (idA, idB) => {
+  const layout = activeScreen.value.layout;
+  const pathA = getPathById(layout, idA);
+  const pathB = getPathById(layout, idB);
+  const next = swapLeavesAtPaths(layout, pathA, pathB);
+  if (next === layout) return;
+  const nameA = regionName(getNodeAtPath(layout, pathA));
+  const nameB = regionName(getNodeAtPath(layout, pathB));
+  updateActiveLayout(next);
+  // Set directly: selectRegion would toggle it off.
+  selectedRegionId.value = idA;
+  // Emptied first, so the same sentence is read again.
+  swapStatus.value = "";
+  await nextTick();
+  swapStatus.value =
+    nameA === nameB ? `Swapped the two ${nameA} regions.` : `Swapped ${nameA} and ${nameB}.`;
+};
+
 /* --- clock bar --- */
 const setClockEnabled = enabled => {
   const cur = activeScreen.value.clockBar || {};
@@ -1552,12 +1619,14 @@ watch(
       resetLayout();
       sheetOpen.value = false;
       clockDesignOpen.value = false;
+      swapStatus.value = "";
     }
   }
 );
 
 /* keep selection valid when screen changes */
 watch(activeScreenId, () => {
+  swapStatus.value = "";
   if (pendingRegionId.value) {
     const id = pendingRegionId.value;
     pendingRegionId.value = null;
@@ -1613,6 +1682,16 @@ onUnmounted(() => {
 <style scoped>
 /* The shell (surface, border, radius, elevation, header, Escape, focus trap and
    the OSK layer) comes from ui/Dialog size="full"; the editor fills its body. */
+.sre-swap-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .sre-root {
   display: flex;
   flex: 1 1 auto;

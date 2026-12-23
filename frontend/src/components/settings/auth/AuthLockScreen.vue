@@ -60,7 +60,7 @@
 
           <h1 v-if="!oskCollapsed" class="auth-card__title heading-title">{{ title }}</h1>
 
-          <InlineNote v-if="notice" class="auth-card__notice" tone="warn" role="status">
+          <InlineNote v-if="notice" class="auth-card__notice" :tone="noticeTone" role="status">
             {{ notice }}
           </InlineNote>
           <p v-else-if="!oskCollapsed" class="auth-card__lead">{{ lead }}</p>
@@ -246,6 +246,8 @@ const SIGNED_OUT_NOTICES = {
   ended: "Signed out. A kiosk signs out after 5 minutes without touch or when its screen sleeps.",
 };
 const notice = ref(SIGNED_OUT_NOTICES[auth.signedOutReason] ?? "");
+// Warn for a notice that asks for care; ok for the one that is good news.
+const noticeTone = ref("warn");
 const networkError = ref(false);
 const submitting = ref(false);
 const retrying = ref(false);
@@ -340,14 +342,16 @@ function focusField() {
   });
 }
 
-// The fields are disabled while a sign-in is sent, and a disabled field gives up
-// focus. When the answer leaves focus on the page itself, put it back, so the next
-// Tab does not skip the password. A field a handler already chose keeps it.
+// The fields and the button are disabled while a sign-in is sent, and a disabled
+// control gives up focus. When the answer leaves focus on the page itself, put it
+// back, so the next Tab does not skip the password. A browser may not have taken it
+// off a clicked button yet when a quick answer arrives, so the submit button counts
+// as the page. A field a handler already chose keeps it.
 function restoreFocus() {
   if (isTouch.value) return;
   nextTick(() => {
     const active = document.activeElement;
-    if (!active || active === document.body) focusField();
+    if (!active || active === document.body || active.matches(".auth-card__submit")) focusField();
   });
 }
 
@@ -469,6 +473,7 @@ async function retry() {
 async function submit() {
   if (submitting.value || rateLocked.value) return;
   notice.value = "";
+  noticeTone.value = "warn";
   networkError.value = false;
   submitBannerClear();
 
@@ -511,6 +516,7 @@ async function submitSetup() {
       // The password was set; only the check that it kept never got an answer. The
       // card is on "Sign in to Settings" now, so say why before it asks.
       notice.value = "Your admin password is set. Sign in with it once Calvin answers.";
+      noticeTone.value = "ok";
       resetSetupFields();
       networkError.value = true;
     } else {

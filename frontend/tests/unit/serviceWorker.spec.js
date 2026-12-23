@@ -107,10 +107,10 @@ const navigation = path => {
   return request;
 };
 const html = body => new Response(body, { status: 200, headers: { "Content-Type": "text/html" } });
-const json = (data, status = 200) =>
+const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 
 describe("service worker", () => {
@@ -125,12 +125,13 @@ describe("service worker", () => {
       await sw.caches.open("calvin-static-v1"); // the old fixed-name caches
       await sw.caches.open("calvin-api-v1");
       await sw.caches.open("calvin-shell-old-build");
+      await sw.caches.open("calvin-api-test-build"); // this build's name before the version
       await sw.caches.open("someone-elses-cache");
-      await sw.caches.open("calvin-shell-test-build");
+      await sw.caches.open("calvin-shell-v2-test-build");
 
       await sw.runLifecycle("activate");
 
-      expect(await sw.caches.keys()).toEqual(["someone-elses-cache", "calvin-shell-test-build"]);
+      expect(await sw.caches.keys()).toEqual(["someone-elses-cache", "calvin-shell-v2-test-build"]);
       expect(sw.self.clients.claim).toHaveBeenCalled();
     });
 
@@ -233,13 +234,70 @@ describe("service worker", () => {
       await expect(sw.dispatchFetch(req("/api/plugins"))).rejects.toThrow("Failed to fetch");
     });
 
+    it.each([["no-store"], ["private, No-Store"], ["no-store, max-age=0"]])(
+      "passes on an answer marked %s without storing it",
+      async cacheControl => {
+        sw.fetchMock.mockResolvedValueOnce(
+          json({ links: [1] }, 200, { "Cache-Control": cacheControl })
+        );
+
+        const live = await sw.dispatchFetch(req("/api/share/links"));
+
+        expect(await live.json()).toEqual({ links: [1] });
+        const cache = await sw.caches.open("calvin-api-v2-test-build");
+        expect(await cache.keys()).toEqual([]);
+        sw.fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        await expect(sw.dispatchFetch(req("/api/share/links"))).rejects.toThrow("Failed to fetch");
+      }
+    );
+
+    it("keeps the last public copy when a later answer is marked no-store", async () => {
+      sw.fetchMock.mockResolvedValueOnce(json({ kiosks: ["public"] }));
+      await sw.dispatchFetch(req("/api/kiosks"));
+      sw.fetchMock.mockResolvedValueOnce(
+        json({ kiosks: ["admin"] }, 200, { "Cache-Control": "no-store" })
+      );
+      await sw.dispatchFetch(req("/api/kiosks"));
+
+      sw.fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const replayed = await sw.dispatchFetch(req("/api/kiosks"));
+
+      expect(await replayed.json()).toEqual({ kiosks: ["public"] });
+    });
+
+    it.each([["no-cache"], ["private, no-cache"], ["public, max-age=3600"]])(
+      "still stores an answer marked %s for offline use",
+      async cacheControl => {
+        sw.fetchMock.mockResolvedValueOnce(json({ ok: 1 }, 200, { "Cache-Control": cacheControl }));
+        await sw.dispatchFetch(req("/api/config"));
+
+        sw.fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const replayed = await sw.dispatchFetch(req("/api/config"));
+
+        expect(await replayed.json()).toEqual({ ok: 1 });
+      }
+    );
+
+    it("never stores a no-store page or static file either", async () => {
+      const noStore = () =>
+        new Response("x", { status: 200, headers: { "Cache-Control": "no-store" } });
+      sw.fetchMock.mockImplementation(async () => noStore());
+      await sw.dispatchFetch(navigation("/"));
+      await sw.dispatchFetch(req("/manifest.json"));
+      await sw.dispatchFetch(req("/assets/js/index-abc123.js"));
+
+      for (const name of await sw.caches.keys()) {
+        expect(await (await sw.caches.open(name)).keys()).toEqual([]);
+      }
+    });
+
     it("caps the API cache, evicting the oldest entries", async () => {
       sw.fetchMock.mockImplementation(async () => json({}));
       for (let i = 0; i < 105; i++) {
         await sw.dispatchFetch(req(`/api/plugins/p${i}/data`));
       }
 
-      const cache = await sw.caches.open("calvin-api-test-build");
+      const cache = await sw.caches.open("calvin-api-v2-test-build");
       const urls = (await cache.keys()).map(r => new URL(r.url).pathname);
       expect(urls).toHaveLength(100);
       expect(urls[0]).toBe("/api/plugins/p5/data");
@@ -283,7 +341,7 @@ describe("service worker", () => {
 
       await sw.dispatchFetch(req("/api/images/abc123/thumbnail"));
 
-      const cache = await sw.caches.open("calvin-api-test-build");
+      const cache = await sw.caches.open("calvin-api-v2-test-build");
       expect(await cache.keys()).toHaveLength(1);
     });
   });
@@ -299,7 +357,7 @@ describe("service worker", () => {
       expect(await sw.dispatchFetch(navigation(`/share/${TOKEN}`))).toBeNull();
 
       // The dashboard shell is untouched, and no cache holds the token.
-      const shell = await sw.caches.open("calvin-shell-test-build");
+      const shell = await sw.caches.open("calvin-shell-v2-test-build");
       expect(await (await shell.match("/")).text()).toBe("dashboard shell");
       for (const name of await sw.caches.keys()) {
         const keys = await (await sw.caches.open(name)).keys();

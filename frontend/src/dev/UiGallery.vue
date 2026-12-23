@@ -148,7 +148,10 @@
               <template #action><Button size="sm">Change</Button></template>
               <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk']" />
             </Card>
-            <SettingsSection :title="`${corners.label} section`">
+            <SettingsSection
+              :id="`gallery-shape-${corners.id}`"
+              :title="`${corners.label} section`"
+            >
               <div class="ui-gallery__shape-controls">
                 <NumberStepper
                   :model-value="3"
@@ -207,8 +210,10 @@
           >
             <template #description>
               <InlineNote v-if="row.note">{{ row.note }}</InlineNote>
+              <!-- A screen's page says where the value comes from; Default's does not. -->
+              <ScopeLine v-if="row.scope" />
             </template>
-            <SegmentedControl
+            <SelectPill
               :model-value="row.value"
               :options="galleryFontOptions"
               :aria-label="`Font, ${row.key}`"
@@ -565,9 +570,15 @@
               <Button size="sm">Edit</Button>
             </template>
           </ListRow>
-          <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk · offline']" disabled>
+          <ListRow
+            :lead="mdiMonitor"
+            name="Hallway screen"
+            :meta="['Kiosk · offline']"
+            :disabled="!galleryRowOn"
+          >
             <template #actions>
-              <Button size="sm" disabled>Edit</Button>
+              <ToggleSwitch v-model="galleryRowOn" aria-label="Show Hallway screen" />
+              <Button size="sm">Edit</Button>
             </template>
           </ListRow>
         </div>
@@ -794,6 +805,26 @@
             <Button variant="ghost" size="sm" :icon="mdiPlus">Page</Button>
           </template>
         </Tabs>
+
+        <div data-test="gallery-tabs-dimmed">
+          <h3 class="ui-gallery__group">Dimmed, beside an ordinary tab</h3>
+          <Tabs v-model="galleryDimmedOpen" :items="galleryDimmedTabs" aria-label="Dimmed tabs" />
+
+          <h3 class="ui-gallery__group">A dimmed tab selected</h3>
+          <Tabs
+            v-model="galleryDimmedSelected"
+            :items="galleryDimmedTabs"
+            aria-label="Selected dimmed tab"
+          />
+
+          <h3 class="ui-gallery__group">Phone, without the meta line</h3>
+          <Tabs
+            v-model="galleryDimmedOpen"
+            :items="galleryDimmedTabs"
+            hide-meta
+            aria-label="Tabs without meta"
+          />
+        </div>
       </section>
 
       <section class="ui-gallery__section" data-test="gallery-event-detail-panel">
@@ -951,6 +982,7 @@ import Menu from "../components/ui/Menu.vue";
 import Popover from "../components/ui/Popover.vue";
 import ProgressBar from "../components/ui/ProgressBar.vue";
 import ScopeLine from "../components/ui/ScopeLine.vue";
+import SelectPill from "../components/ui/SelectPill.vue";
 import SegmentedControl from "../components/ui/SegmentedControl.vue";
 import SettingGroup from "../components/ui/SettingGroup.vue";
 import Tabs from "../components/ui/Tabs.vue";
@@ -1031,6 +1063,7 @@ const galleryFontRows = [
   },
   {
     key: "screen-follows-default",
+    scope: true,
     value: "instrument",
     note: themeFontNote({ theme: galleryFontTheme, scope: "screen", overridden: false }),
   },
@@ -1346,11 +1379,21 @@ const fieldTableRows = ref([
 ]);
 
 const galleryTab = ref("home");
+const galleryRowOn = ref(false);
 const galleryTabs = [
   { value: "home", label: "Home", meta: "Kitchen, Hallway" },
   { value: "week", label: "Week", meta: "All screens" },
   { value: "chores", label: "Chores", meta: "Not shown", metaTone: "warn", dimmed: true },
 ];
+// The dimmed cases the row above leaves out. "Garage" is the pages editor's usual
+// one: its meta lists where the page is shown.
+const galleryDimmedTabs = [
+  { value: "home", label: "Home", meta: "Kitchen, Hallway" },
+  { value: "chores", label: "Chores", meta: "Not shown", metaTone: "warn", dimmed: true },
+  { value: "garage", label: "Garage", meta: "Workshop, browsers", dimmed: true },
+];
+const galleryDimmedOpen = ref("home");
+const galleryDimmedSelected = ref("chores");
 
 const galleryEl = ref(null);
 const menuOpen = ref(false);
