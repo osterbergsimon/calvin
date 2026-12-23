@@ -615,6 +615,9 @@ export function useKeyboardActions() {
           imagesStore.previousImage();
         }
         break;
+      case "photos_toggle_pause":
+        if (imagesStore.slideshowShown) imagesStore.togglePaused();
+        break;
       case "photos_enter_fullscreen":
         // Enter fullscreen photos mode
         if (

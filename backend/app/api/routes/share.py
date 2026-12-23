@@ -25,6 +25,7 @@ import secrets
 import shutil
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
+from app.plugins.image.local import SHARE_FOLDER_MARKER
 from app.security.admin_auth import guest_token_limiter
 from app.security.guest_gate import share_page
 from app.security.share_links import (
@@ -44,8 +46,14 @@ from app.security.share_links import (
     DuplicateLinkName,
     InvalidFolder,
     get_share_link_store,
+    normalize_folder,
 )
 from app.services.guest_image import MAX_GUEST_UPLOAD_BYTES, prepare_guest_image
+from app.services.share_link_usage import (
+    LinkUsageCounter,
+    missing_share_part,
+    upload_file_gone,
+)
 
 __all__ = ["guest_token_limiter", "guest_upload_limiter", "router", "share_target_router"]
 
@@ -136,6 +144,101 @@ def _local_photos_off() -> HTTPException:
     )
 
 
+_usage_counter = LinkUsageCounter()
+# Seconds the photo count may take; after that the recorded counts are used.
+COUNT_TIMEOUT = 3.0
+# Looks at the photo drive run here, so a drive that hangs can only hold these
+# threads and not the ones the rest of Calvin uses.
+_drive_threads = ThreadPoolExecutor(max_workers=8, thread_name_prefix="share-drive")
+
+
+def _folder_problem_text(missing: str, folder: str) -> str:
+    """What the owner reads on the link's row; a refused new link says it too."""
+    if missing == "marker":
+        return (
+            f"The folder {folder} is in Local photos, but its hidden {SHARE_FOLDER_MARKER} file "
+            "is missing, so its links take no photos. Connect its drive if it isn't connected. "
+            f"If the photos are in the folder, add an empty file named {SHARE_FOLDER_MARKER} to "
+            f"it. Or revoke every link to {folder}, then create a new one."
+        )
+    return (
+        f"Calvin can't find the folder {folder} in Local photos, so its links take no photos. "
+        "Connect its drive or put the folder back. "
+        f"If it is gone for good, revoke every link to {folder}, then create a new one."
+    )
+
+
+async def _links_with_usage(link_id: str | None = None) -> list[dict[str, Any]]:
+    """Every link (or just ``link_id``), counting only photos that still exist.
+
+    The one source of ``uploadCount`` and ``uploadBytes`` for the admin answers
+    and both limit checks. Reads the files, so it runs in a worker thread, for
+    at most ``COUNT_TIMEOUT``: then every recorded photo counts, which is never
+    fewer. ``folderProblem`` says why a link's folder takes no photos, or is ``None``.
+    """
+    store = get_share_link_store()
+    plugin = _local_photos()
+    image_dir = plugin.image_dir if plugin is not None else None
+
+    problems: dict[str, str] = {}
+
+    def count() -> list[dict[str, Any]]:
+        everything = store.with_uploads()
+        if image_dir is not None:
+            for folder in {link["folder"] for link in everything if link["uploads"]}:
+                if missing := missing_share_part(image_dir, folder):
+                    problems[folder] = _folder_problem_text(missing, folder)
+        links = [link for link in everything if link_id in (None, link["id"])]
+        for link in links:
+            link["uploadCount"], link["uploadBytes"] = _usage_counter.count(
+                image_dir, link["folder"], link["uploads"]
+            )
+        return links
+
+    counting = asyncio.get_running_loop().run_in_executor(_drive_threads, count)
+    try:
+        links = await asyncio.wait_for(counting, COUNT_TIMEOUT)
+    except TimeoutError:
+        logger.warning("Counting share link photos in {} took too long", image_dir)
+        links = store.with_uploads(link_id)
+    for link in links:
+        del link["uploads"]
+        link["folderProblem"] = problems.get(link["folder"])
+    return links
+
+
+async def _with_usage(link: dict[str, Any]) -> dict[str, Any]:
+    """``link`` as the list shows it (unchanged if it was revoked just now)."""
+    return next(iter(await _links_with_usage(link["id"])), link)
+
+
+async def _missing_photo_folder(plugin: Any, folder: str) -> str | None:
+    """``"folder"`` or ``"marker"`` when a folder with recorded photos lacks it now.
+
+    Most likely its drive is not mounted. Creating the folder again would hide
+    new photos under the drive and make the earlier ones look deleted.
+    """
+    store = get_share_link_store()
+
+    def missing() -> str | None:
+        if any(link["folder"] == folder and link["uploads"] for link in store.with_uploads()):
+            return missing_share_part(plugin.image_dir, folder)
+        return None
+
+    return await asyncio.get_running_loop().run_in_executor(_drive_threads, missing)
+
+
+def _folder_missing() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={
+            "code": "photo_folder_missing",
+            "message": "Calvin can't find its photo folder right now. "
+            "Tell the person who sent you the link, then try again later.",
+        },
+    )
+
+
 def _with_path(link: dict[str, Any]) -> dict[str, Any]:
     token = get_share_link_store().token_for(link["id"])
     return {**link, "path": f"/share/{token}/" if token else None}
@@ -204,6 +307,16 @@ def _is_upload_file(plugin: Any, upload: dict[str, Any]) -> bool:
     return bool(stat.st_size == upload["size"] and stat.st_mtime_ns == upload["mtimeNs"])
 
 
+async def _delete_upload_file(plugin: Any, upload: dict[str, Any]) -> bool:
+    """Delete the file at the upload's recorded path. False when it may still be there."""
+    from app.services import plugin_image_service
+
+    image_id = plugin.image_id_for(plugin.image_dir / upload["path"])
+    if await plugin_image_service.delete_image(image_id):
+        return True
+    return upload_file_gone(plugin.image_dir, upload)
+
+
 def _upload_view(token: str, upload: dict[str, Any]) -> dict[str, Any]:
     return {
         "imageId": upload["imageId"],
@@ -243,6 +356,17 @@ async def _save_files(
                 "message": f"Send at most {MAX_FILES_PER_REQUEST} photos at a time.",
             },
         )
+    if missing := await _missing_photo_folder(plugin, link["folder"]):
+        lost = f"has no {SHARE_FOLDER_MARKER} file in" if missing == "marker" else "is missing from"
+        logger.warning(
+            "Share link {} ({}): photo refused, folder {} {} {}. Is its drive mounted?",
+            link["id"],
+            link["name"],
+            link["folder"],
+            lost,
+            plugin.image_dir,
+        )
+        raise _folder_missing()
     plugin.image_dir.mkdir(parents=True, exist_ok=True)
     if _free_bytes(plugin.image_dir) < MIN_FREE_BYTES:
         raise _disk_full()
@@ -253,8 +377,8 @@ async def _save_files(
     failed: list[dict[str, str]] = []
     for file in files:
         filename = file.filename or "photo"
-        current = store.get(link["id"])
-        if current is not None and current["uploadCount"] >= current["maxPhotos"]:
+        current = await _with_usage(link)
+        if current["uploadCount"] >= current["maxPhotos"]:
             # Already full: skip decoding. The authoritative check is under the lock.
             failed.append(
                 {
@@ -293,19 +417,27 @@ async def _save_one(
 ) -> dict[str, Any] | str:
     """Check, reserve and write one photo; the caller holds the link's lock.
 
-    The counts are re-read from the store (not the snapshot the gate took),
-    and the limiter event is recorded before the write and taken back if the
-    write fails. Returns the upload, or the message for a refused photo.
+    The usage is counted again here (not the snapshot the gate took). Only an
+    upload through this link adds to it, and those wait for the lock, so it
+    can't grow before this photo is recorded. The limiter event is recorded before the
+    write and taken back if the write fails. Returns the upload, or the message for a refused photo.
     """
     from app.services import plugin_image_service
 
+    usage = await _with_usage(link)
+    if await _missing_photo_folder(plugin, link["folder"]):
+        return (
+            "Calvin can't find its photo folder right now. "
+            "Tell the person who sent you the link, then try again later."
+        )
+    # Read last, with no await before the write: a revoke or a new limit applies.
     current = store.get(link["id"])
     if current is None:
         return "This link doesn't work any more."
     max_photos = int(current["maxPhotos"])
-    if int(current["uploadCount"]) >= max_photos:
+    if int(usage["uploadCount"]) >= max_photos:
         return f"This link has reached its limit of {max_photos} photos."
-    if int(current["uploadBytes"]) + len(prepared) > int(current["maxBytes"]):
+    if int(usage["uploadBytes"]) + len(prepared) > int(current["maxBytes"]):
         return "This link has run out of space."
     if _free_bytes(plugin.image_dir) - len(prepared) < MIN_FREE_BYTES:
         return "Calvin is out of space for photos."
@@ -382,6 +514,16 @@ def _clean_name(raw: str) -> str:
     return name
 
 
+def _invalid_folder() -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={
+            "code": "invalid_folder",
+            "message": "Use letters, numbers, spaces, - or _ for the folder name.",
+        },
+    )
+
+
 def _duplicate(name: str) -> HTTPException:
     return HTTPException(
         status_code=409,
@@ -392,7 +534,7 @@ def _duplicate(name: str) -> HTTPException:
 @router.get("/share/links")
 async def list_share_links():
     """Every link, newest first, with its guest URL path (admin read)."""
-    return {"links": [_with_path(link) for link in get_share_link_store().list()]}
+    return {"links": [_with_path(link) for link in await _links_with_usage()]}
 
 
 @router.get("/share/folders")
@@ -409,9 +551,22 @@ async def create_share_link(body: CreateLinkBody):
     if body.expires_in_days is not None:
         expires_at = (datetime.now(UTC) + timedelta(days=body.expires_in_days)).timestamp()
     try:
+        folder = normalize_folder(body.folder)
+    except InvalidFolder:
+        raise _invalid_folder() from None
+    plugin = _local_photos()
+    if plugin is not None and (missing := await _missing_photo_folder(plugin, folder)):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "photo_folder_missing",
+                "message": f"{_folder_problem_text(missing, folder)} Or choose another folder.",
+            },
+        )
+    try:
         link, _token = get_share_link_store().create(
             name,
-            body.folder,
+            folder,
             expires_at=expires_at,
             max_photos=body.max_photos,
             max_bytes=body.max_mb * 2**20,
@@ -419,20 +574,11 @@ async def create_share_link(body: CreateLinkBody):
         )
     except DuplicateLinkName:
         raise _duplicate(name) from None
-    except InvalidFolder:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "invalid_folder",
-                "message": "Use letters, numbers, spaces, - or _ for the folder name.",
-            },
-        ) from None
-    plugin = _local_photos()
     if plugin is not None:
         # Make the folder part of the library now; the first upload would too.
         plugin.mark_share_folder(link["folder"])
     logger.info("Share link created: {} ({}) -> {}", link["id"], link["name"], link["folder"])
-    return {"link": _with_path(link)}
+    return {"link": _with_path(await _with_usage(link))}
 
 
 @router.patch("/share/links/{link_id}")
@@ -450,28 +596,30 @@ async def update_share_link(link_id: str, body: UpdateLinkBody):
         raise _duplicate(str(name)) from None
     if link is None:
         raise _link_not_found()
-    return {"link": _with_path(link)}
+    return {"link": _with_path(await _with_usage(link))}
 
 
 @router.delete("/share/links/{link_id}", status_code=204)
 async def revoke_share_link(link_id: str, remove_photos: bool = False):
     """Revoke at once; optionally delete the photos guests sent through it."""
-    from app.services import plugin_image_service
-
     revoked = get_share_link_store().revoke(link_id)
     if revoked is None:
         raise _link_not_found()
     # The link is gone, so its lock is dead weight: don't leak one per revoke.
     _link_locks.pop(link_id, None)
-    removed = 0
+    removed = kept = 0
     plugin = _local_photos()
     if remove_photos and plugin is not None:
         for upload in revoked["uploads"]:
             # Only the file this upload wrote: not a later file at the same path.
-            if _is_upload_file(plugin, upload) and await plugin_image_service.delete_image(
-                upload["imageId"]
-            ):
+            if not _is_upload_file(plugin, upload):
+                continue
+            if await _delete_upload_file(plugin, upload):
                 removed += 1
+            else:
+                kept += 1
+    if kept:
+        logger.warning("Share link {}: {} photo(s) could not be removed", link_id, kept)
     logger.info(
         "Share link revoked: {} ({}), {} photo(s) removed", link_id, revoked["name"], removed
     )
@@ -610,12 +758,21 @@ def _own_upload(request: Request, image_id: str) -> dict[str, Any]:
 @router.delete("/guest/{token}/uploads/{image_id}", status_code=204)
 async def guest_remove_upload(token: str, image_id: str, request: Request):
     """Remove one upload this guest may see (file and record)."""
-    from app.services import plugin_image_service
-
-    _own_upload(request, image_id)
     link = _guest_link(request)
-    await plugin_image_service.delete_image(image_id)
-    get_share_link_store().remove_upload(link["id"], image_id, _scope_device(request, link))
+    # One step under the link's lock, like an upload: file and record go together.
+    async with _link_lock(link["id"]):
+        upload = _own_upload(request, image_id)
+        plugin = _local_photos()
+        if plugin is None or not await _delete_upload_file(plugin, upload):
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "remove_failed",
+                    "message": "Calvin can't change its photo folder right now. "
+                    "Ask the owner to check it.",
+                },
+            )
+        get_share_link_store().remove_upload(link["id"], image_id, _scope_device(request, link))
     return Response(status_code=204)
 
 

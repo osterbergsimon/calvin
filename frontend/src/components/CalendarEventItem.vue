@@ -127,13 +127,20 @@ const handleFocus = () => {
   /* The parent container will naturally limit the height */
 }
 
-/* FULL: the original all-property transition (calvin-e70v), so the focus
-   border and shadow fade in again. Standard keeps the compositor-only lift. */
+/* FULL: the focus border and shadow fade in (calvin-e70v). Standard keeps the
+   compositor-only lift. Never transition border width or padding: they offset
+   each other at rest and on focus but not in between, so a title rewraps, the
+   day list shrinks and loses its scroll offset (calvin-b898, CLV-519). */
 [data-effects="full"] .event-item {
-  transition: all var(--dur);
+  /* A property listed without a duration does not ease. */
+  transition:
+    all var(--dur),
+    border-width,
+    padding;
 }
 
-/* Multi-day events get special styling via event-start, event-end, event-middle classes */
+/* Multi-day events get special styling via event-start, event-end, event-middle classes.
+   Their 1px endcap sides take --chip-pad-cap where a view sets it (the narrow week view). */
 
 .event-item.event-start {
   border-top-left-radius: var(--radius-inset);
@@ -146,6 +153,7 @@ const handleFocus = () => {
   border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
+  padding-right: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-item.event-end {
@@ -159,6 +167,7 @@ const handleFocus = () => {
   border-left: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margin doesn't cause cell expansion */
   position: relative;
+  padding-left: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-item.event-middle {
@@ -171,6 +180,8 @@ const handleFocus = () => {
   border-right: 1px dashed color-mix(in srgb, var(--on-event, var(--on-event-ink)) 30%, transparent);
   /* Ensure negative margins don't cause cell expansion */
   position: relative;
+  padding-left: var(--chip-pad-cap, var(--chip-pad-inline));
+  padding-right: var(--chip-pad-cap, var(--chip-pad-inline));
 }
 
 .event-continuation {
@@ -250,18 +261,18 @@ const handleFocus = () => {
 .event-item.event-start:focus,
 .event-item.event-start.focused,
 .event-item.event-start.selected {
-  padding-right: calc(var(--chip-pad-inline) - 1px);
+  padding-right: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 .event-item.event-end:focus,
 .event-item.event-end.focused,
 .event-item.event-end.selected {
-  padding-left: calc(var(--chip-pad-inline) - 1px);
+  padding-left: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 .event-item.event-middle:focus,
 .event-item.event-middle.focused,
 .event-item.event-middle.selected {
-  padding-left: calc(var(--chip-pad-inline) - 1px);
-  padding-right: calc(var(--chip-pad-inline) - 1px);
+  padding-left: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
+  padding-right: calc(var(--chip-pad-cap, var(--chip-pad-inline)) - 1px);
 }
 
 /* The selection ring sits inside the chip too, for the same reason: a 2px
@@ -414,7 +425,9 @@ const handleFocus = () => {
 
   /* Box shadows are dropped here, and the outline belongs to focus, so
      selection is a dashed line of its own just inside the 2px border. It takes
-     no layout room, and stays within the 4px that the text already clears. */
+     no layout room, and stays within the 4px that the text already clears,
+     except in the narrow week view: text starts 3px in there, so the line covers
+     1px of the text box. */
   .event-item.selected::after {
     content: "";
     position: absolute;

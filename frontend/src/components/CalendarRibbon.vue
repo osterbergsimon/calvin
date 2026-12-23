@@ -19,11 +19,19 @@
     @focus="handleFocus"
   >
     <span v-if="ribbon.continuesLeft" class="ribbon-chevron" aria-hidden="true">‹</span>
-    <span class="ribbon-title">{{ ribbon.event.title }}</span>
-    <!-- A flex row drops this space; it keeps the visible text "title 3 days" for
-         label-in-name checks that read the DOM without the layout. -->
-    <template v-if="durationLabel">{{ " " }}</template>
-    <span v-if="durationLabel" class="ribbon-duration">{{ durationLabel }}</span>
+    <!-- The title wins (calvin-efyr): the body wraps, so a duration tag that does
+         not fit beside the whole title drops to a second line, which is clipped. -->
+    <span class="ribbon-body">
+      <span class="ribbon-line"
+        ><span class="ribbon-title">{{ ribbon.event.title }}</span></span
+      >
+      <!-- A flex row drops this space; it keeps the visible text "title 3 days" for
+           label-in-name checks that read the DOM without the layout. -->
+      <template v-if="durationLabel">{{ " " }}</template>
+      <span v-if="durationLabel" class="ribbon-line ribbon-line--tag"
+        ><span class="ribbon-duration">{{ durationLabel }}</span></span
+      >
+    </span>
     <span v-if="ribbon.continuesRight" class="ribbon-chevron ribbon-chevron--end" aria-hidden="true"
       >›</span
     >
@@ -162,6 +170,35 @@ const handleFocus = () => emit("focus", props.ribbon);
   margin-right: var(--ribbon-mx-r);
 }
 
+/* Title and duration tag. The tag is extra: a ribbon in the band already says
+   "all day" or "several days", so it shows only when it fits beside the whole
+   title. Otherwise it wraps to a second line, under the clip, and a narrow
+   one-day ribbon (a phone's 56px column) shows its title, not "all da".
+   Each line item is the body's full height, so the first line fills it and the
+   text, which keeps its own box, stays centred in every state. */
+.ribbon-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 0.28rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ribbon-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.ribbon-line--tag {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .ribbon-title {
   min-width: 0;
   overflow: hidden;
@@ -169,8 +206,6 @@ const handleFocus = () => emit("focus", props.ribbon);
 }
 
 .ribbon-duration {
-  margin-left: auto;
-  flex-shrink: 0;
   font-family: var(--font-data);
   font-size: var(--fs-3xs);
   letter-spacing: 0.02em;

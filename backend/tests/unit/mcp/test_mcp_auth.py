@@ -4,6 +4,7 @@ import pytest
 
 from app.mcp_server import tools
 from app.mcp_server.tools import TOOL_SCOPES
+from app.middleware.admin_no_store import AdminNoStoreMiddleware
 from app.security.api_keys import SCOPE_RANK
 
 from .conftest import client_for, fake_ctx
@@ -56,6 +57,15 @@ async def test_valid_key_initializes(gateway, secrets):
         response = await client.post("/api/mcp", json=INIT, headers=HEADERS)
     assert response.status_code == 200
     assert response.json()["result"]["serverInfo"]["name"] == "Calvin"
+
+
+@pytest.mark.parametrize(("scope", "expected"), [("read", False), ("admin", True), ("host", True)])
+async def test_answers_to_an_admin_key_are_no_store(gateway, secrets, scope, expected):
+    """The gateway is not a FastAPI route, so it asks the policy itself (calvin-47jr)."""
+    async with client_for(AdminNoStoreMiddleware(gateway), secrets[scope]) as client:
+        response = await client.post("/api/mcp", json=INIT, headers=HEADERS)
+    assert response.status_code == 200
+    assert (response.headers.get("cache-control") == "no-store") is expected
 
 
 async def test_limited_key_refused_at_gateway(gateway, key_store):

@@ -342,14 +342,16 @@ function focusField() {
   });
 }
 
-// The fields are disabled while a sign-in is sent, and a disabled field gives up
-// focus. When the answer leaves focus on the page itself, put it back, so the next
-// Tab does not skip the password. A field a handler already chose keeps it.
+// The fields and the button are disabled while a sign-in is sent, and a disabled
+// control gives up focus. When the answer leaves focus on the page itself, put it
+// back, so the next Tab does not skip the password. A browser may not have taken it
+// off a clicked button yet when a quick answer arrives, so the submit button counts
+// as the page. A field a handler already chose keeps it.
 function restoreFocus() {
   if (isTouch.value) return;
   nextTick(() => {
     const active = document.activeElement;
-    if (!active || active === document.body) focusField();
+    if (!active || active === document.body || active.matches(".auth-card__submit")) focusField();
   });
 }
 

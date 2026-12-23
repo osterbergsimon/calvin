@@ -3,12 +3,12 @@
     type="button"
     class="month-more-count"
     :class="{ 'is-long': count > 9 }"
-    :title="`${count} more event${count > 1 ? 's' : ''}`"
+    :title="summary"
     :aria-label="label"
     data-native-activation
     @click="emit('open')"
   >
-    +{{ count }}<span class="more-word"> more</span>
+    <span class="more-text">+{{ count }}<span class="more-word"> more</span></span>
   </button>
 </template>
 
@@ -20,16 +20,24 @@ import { computed } from "vue";
 // never competes with the event rows for height: a wall cell has room for one.
 // It is a real button (calvin-5f30): on the touch wall it is the only way to a
 // busy day's other events, and the parent listens for `open`. Its name says the
-// count and the day; the visible "+N more" is the short form of it.
+// count and the day; the visible "+N more" is the short form of it. When the
+// month's ribbon band is capped, all-day events count here too, and the name
+// says how many of them there are: "5 more events, 4 all day" (calvin-efyr).
 const props = defineProps({
   count: { type: Number, required: true },
+  allDay: { type: Number, default: 0 },
   date: { type: Date, required: true },
 });
 const emit = defineEmits(["open"]);
 
+const summary = computed(() => {
+  const events = `${props.count} more event${props.count > 1 ? "s" : ""}`;
+  return props.allDay > 0 ? `${events}, ${props.allDay} all day` : events;
+});
+
 const label = computed(() => {
   const day = props.date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
-  return `${props.count} more event${props.count > 1 ? "s" : ""} on ${day}`;
+  return props.allDay > 0 ? `${summary.value}, on ${day}` : `${summary.value} on ${day}`;
 });
 </script>
 
@@ -87,9 +95,36 @@ const label = computed(() => {
   text-decoration: underline;
 }
 
-/* A phone cell (about 22px) keeps the count and drops the word; so does a
-   two-digit count in a wall cell. The title still says "N more events". */
-@container holiday-cell (width < 3.5rem) {
+/* A wall cell: the count never takes a line of its own, which would halve the
+   day's list (calvin-dvj6). It asks for no width (so the header does not wrap
+   it), grows to its text, and when "+1 more" is wider than what the number
+   leaves, "more" wraps to a second line that is clipped: "+1". */
+@container holiday-cell (width < 100px) {
+  .month-more-count {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: max-content;
+  }
+  .more-text {
+    display: block;
+    height: 1.25em;
+    overflow: hidden;
+    white-space: normal;
+  }
+  /* The ring goes round the text, at no offset: the button starts right after a
+     two-digit date, and a ring outside it crossed the last digit (CLV-597). */
+  .month-more-count:focus-visible {
+    outline: none;
+  }
+  .month-more-count:focus-visible .more-text {
+    outline: 2px solid var(--focus-ring);
+    border-radius: var(--radius-control);
+  }
+}
+
+/* A phone cell keeps the count and drops the word; so does a two-digit count in
+   a wall cell. The title still says "N more events". */
+@container holiday-cell (width < 3rem) {
   .month-more-count .more-word {
     display: none;
   }
@@ -99,6 +134,7 @@ const label = computed(() => {
      the number instead, so a week's rows start level. */
   .month-more-count {
     flex: 0 0 100%;
+    max-width: none;
     padding: 0;
     text-align: left;
   }
