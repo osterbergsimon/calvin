@@ -63,7 +63,26 @@ describe("ListRow", () => {
 
     const disabled = mount(ListRow, { props: { name: "Disabled", disabled: true } });
     expect(disabled.classes()).toContain("list-row--disabled");
-    expect(disabled.attributes("aria-disabled")).toBe("true");
+  });
+
+  it("does not announce a disabled row's working controls as disabled", () => {
+    const w = mount(ListRow, {
+      props: { name: "Family", disabled: true },
+      slots: { actions: '<button type="button">Edit</button>' },
+    });
+    expect(w.find("[aria-disabled]").exists()).toBe(false);
+  });
+
+  it("dims a disabled row's lead and body text, not the row, its links or its actions", () => {
+    expect(STYLE).not.toMatch(/\.list-row--disabled\s*\{[^}]*opacity/);
+    expect(STYLE).not.toMatch(/\.list-row--disabled[^{]*__(body|actions)[^{]*\{[^}]*opacity/);
+    expect(STYLE).toMatch(/\.list-row--disabled \.list-row__lead\s*\{\s*opacity:\s*0\.5/);
+    expect(STYLE).toMatch(
+      /\.list-row--disabled \.list-row__body\s*\{[^}]*--ink:\s*var\(--row-off-ink\)/
+    );
+    expect(STYLE).toMatch(
+      /\.list-row__body :deep\(:is\(a, button, input, select, textarea, summary\)\)\s*\{[^}]*--ink:\s*var\(--row-on-ink\)/
+    );
   });
 
   it("uses the card radius, label type and a single action group", () => {

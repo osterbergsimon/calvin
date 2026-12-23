@@ -91,3 +91,8 @@ photo-slideshow-fullscreen /ui-gallery.html?section=photo-slideshow&state=fullsc
 photo-slideshow-frame /ui-gallery.html?section=photo-slideshow&state=frame
 photo-slideshow-dimmed /ui-gallery.html?section=photo-slideshow&state=dimmed
 photo-slideshow-corner /ui-gallery.html?section=photo-slideshow&state=corner
+# Every field border and switch track in every state, on a card and on the page (calvin-ut6x).
+field-borders /ui-gallery.html?section=field-borders
+field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean
+field-borders-forest /ui-gallery.html?section=field-borders&theme=forest
+field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
