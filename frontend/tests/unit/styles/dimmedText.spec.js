@@ -20,13 +20,8 @@ const resolveColour = value => {
   return [value.match(/^var\(--([\w-]+)\)$/)[1], 1];
 };
 
-/** An off row's body must not redefine an ink token: its second line is
-    drawn from them. */
-const bodyAlpha = token =>
-  row.style.includes(`--${token}: var(--row-off-${token})`) ||
-  row.rule(".list-row--disabled .list-row__body").includes("opacity")
-    ? 0.5
-    : 1;
+/** An off row must have no rule that fades its body: the second line lives there. */
+const bodyAlpha = () => (row.style.includes(".list-row--disabled .list-row__body") ? 0.5 : 1);
 
 const offName = () => resolveColour(row.colour(".list-row--disabled .list-row__name"));
 
@@ -49,14 +44,14 @@ const reads = (vars, token, alpha, surface, label) =>
 describe.each(palettes())("$id $mode", ({ vars }) => {
   it("an off row's second line reads", () => {
     for (const [state, surface] of Object.entries(rowSurfaces(vars))) {
-      reads(vars, "ink-2", bodyAlpha("ink-2"), surface, state);
+      reads(vars, "ink-2", bodyAlpha(), surface, state);
     }
   });
 
   it("an off plugin card's version reads", () => {
     const [token] = resolveColour(card.colour(".pc-ver"));
     for (const [state, surface] of Object.entries(rowSurfaces(vars))) {
-      reads(vars, token, bodyAlpha(token), surface, state);
+      reads(vars, token, bodyAlpha(), surface, state);
     }
   });
 

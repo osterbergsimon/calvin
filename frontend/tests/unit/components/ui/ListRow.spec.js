@@ -73,15 +73,12 @@ describe("ListRow", () => {
     expect(w.find("[aria-disabled]").exists()).toBe(false);
   });
 
-  it("dims a disabled row's lead and body text, not the row, its links or its actions", () => {
-    expect(STYLE).not.toMatch(/\.list-row--disabled\s*\{[^}]*opacity/);
-    expect(STYLE).not.toMatch(/\.list-row--disabled[^{]*__(body|actions)[^{]*\{[^}]*opacity/);
+  it("fades a disabled row's lead and name, not the row, its second line or its actions", () => {
+    expect(STYLE).not.toMatch(/\.list-row--disabled\s*\{/);
+    expect(STYLE).not.toMatch(/\.list-row--disabled[^{]*__(body|meta|actions)/);
     expect(STYLE).toMatch(/\.list-row--disabled \.list-row__lead\s*\{\s*opacity:\s*0\.5/);
     expect(STYLE).toMatch(
-      /\.list-row--disabled \.list-row__body\s*\{[^}]*--ink:\s*var\(--row-off-ink\)/
-    );
-    expect(STYLE).toMatch(
-      /\.list-row__body :deep\(:is\(a, button, input, select, textarea, summary\)\)\s*\{[^}]*--ink:\s*var\(--row-on-ink\)/
+      /\.list-row--disabled \.list-row__name\s*\{[^}]*var\(--off-dim\), transparent/
     );
   });
 
