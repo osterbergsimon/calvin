@@ -70,8 +70,17 @@
           </div>
           <!-- Always there, so the note is announced when it appears. -->
           <div role="status" data-test="shows-status">
-            <InlineNote v-if="undoNote" class="ins-undo" data-test="shows-undo">
-              {{ undoNote }}
+            <!-- A note that has gone stays as empty space, so that no control
+                 moves up under the finger that just edited the region. -->
+            <InlineNote
+              v-if="heldNote"
+              :key="undoNote ? 'note' : 'space'"
+              class="ins-undo"
+              :class="{ 'ins-undo--gone': !undoNote }"
+              :aria-hidden="undoNote ? undefined : 'true'"
+              :data-test="undoNote ? 'shows-undo' : 'shows-undo-space'"
+            >
+              {{ heldNote }}
               <template #action>
                 <Button size="sm" @click="undo">Undo</Button>
               </template>
@@ -364,6 +373,18 @@ watch(pickerOpen, open => {
   if (!open) search.value = "";
 });
 
+// The words of the latest note here, kept until another region or page.
+const heldNote = ref(props.undoNote);
+watch(
+  () => props.undoNote,
+  text => {
+    if (text) heldNote.value = text;
+  }
+);
+watch([() => props.screen.id, () => props.region.id, () => !!props.region.split], () => {
+  heldNote.value = props.undoNote;
+});
+
 const pickerEl = ref(null);
 // The Undo button goes with its note: focus moves to the control it belongs to.
 const undo = () => {
@@ -576,6 +597,9 @@ const photoFitModel = computed(() => props.region.view?.fit || "smart");
 }
 .ins-undo {
   margin-top: var(--gap-2);
+}
+.ins-undo--gone {
+  visibility: hidden;
 }
 /* The sentence sits level with its button. */
 .ins-undo :deep(.inline-note__body) {

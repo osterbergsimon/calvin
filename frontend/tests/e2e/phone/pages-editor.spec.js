@@ -8,7 +8,7 @@
 
 import { expect } from "@playwright/test";
 import { test, expectPhoneLayout } from "./fixtures/phone-audit.js";
-import { installApiMock } from "./fixtures/api-mock.js";
+import { installApiMock, sampleConfig } from "./fixtures/api-mock.js";
 import {
   PHONE,
   expectSettingsReady,
@@ -180,5 +180,93 @@ test("phone: changing Shows keeps the settings, with Undo", async ({ page, conso
   await change("Calendar");
   await expect(note).toContainText("Calendar settings are back.");
   await expect.poll(saved).toEqual(original);
+  expect(consoleErrors).toEqual([]);
+});
+
+// calvin-7at6.4: an app's name on a preview face must read at least as well as
+// the word "Service" would in the same cell, down to the shortest cells.
+test("phone: a short preview cell still says which app it shows", async ({
+  page,
+  consoleErrors,
+}) => {
+  const app = (id, size, instanceId) => ({
+    id,
+    size,
+    kind: "service",
+    instanceIds: instanceId ? [instanceId] : [],
+  });
+  const dashboardScreens = JSON.parse(JSON.stringify(sampleConfig.dashboardScreens));
+  const [stacked, split] = dashboardScreens.screens;
+  stacked.layout.direction = "column";
+  stacked.layout.regions = [
+    app("region-1", 20, "svc-recipes"),
+    { id: "region-2", size: 20, kind: "calendar", instanceIds: [] },
+    app("region-3", 60, "svc-recipes"),
+  ];
+  split.layout.direction = "row";
+  split.layout.regions = [
+    { id: "region-1", size: 40, kind: "calendar", instanceIds: [] },
+    {
+      ...app("region-2", 30),
+      split: {
+        direction: "column",
+        regions: [app("region-2-a", 50, "svc-recipes"), app("region-2-b", 50)],
+      },
+    },
+    { id: "region-3", size: 30, kind: "photos", instanceIds: [] },
+  ];
+  const api = await installApiMock(page, { config: { dashboardScreens } });
+  const recipes = Object.values(api.instances)
+    .flat()
+    .find(instance => instance.id === "svc-recipes");
+  recipes.name = "Recipes and the weekly shopping list";
+  await gotoSettings(page);
+  await expectSettingsReady(page);
+  await selectCategory(page, "Screens");
+  await page.locator('[data-test="screen-default-card"]').click();
+  await openSection(page, "default-pages");
+  await page.locator('[data-test="default-edit-pages-btn"]').click();
+  const editor = page.locator(".sre-root");
+  await expect(editor.locator(".sre-clockbar").first()).toBeVisible();
+
+  for (const [tab, names] of [
+    [/Home/, 3],
+    [/Kitchen/, 4],
+  ]) {
+    await editor.getByRole("tab", { name: tab }).click();
+    await expect(editor.locator(".sre-region-name")).toHaveCount(names);
+    await expect(editor.getByText(recipes.name).first()).toBeAttached();
+    // How much of each name shows, and how much "Service" would show there.
+    const short = await editor.evaluate(root =>
+      [...root.querySelectorAll(".sre-region-name.is-app-name")].flatMap(name => {
+        const cell = name.closest("[data-region-id]");
+        const seen = () => {
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          let { left, right, top, bottom } = range.getBoundingClientRect();
+          for (let el = name; el !== cell.parentElement; el = el.parentElement) {
+            if (getComputedStyle(el).overflow === "visible") continue;
+            const clip = el.getBoundingClientRect();
+            left = Math.max(left, clip.left);
+            right = Math.min(right, clip.right);
+            top = Math.max(top, clip.top);
+            bottom = Math.min(bottom, clip.bottom);
+          }
+          return { width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+        };
+        const text = name.firstChild.data;
+        const app = seen();
+        name.firstChild.data = "Service";
+        name.classList.remove("is-app-name");
+        const word = seen();
+        name.firstChild.data = text;
+        name.classList.add("is-app-name");
+        return app.width >= word.width - 1 && app.height >= word.height - 1
+          ? []
+          : [{ region: cell.dataset.regionId, app, word }];
+      })
+    );
+    expect(short, `${tab}`).toEqual([]);
+  }
   expect(consoleErrors).toEqual([]);
 });

@@ -64,6 +64,10 @@ region-swap-equal /ui-gallery.html?section=region-swap&state=equal
 # What changing Shows leaves behind: "settings were reset" and "settings are back", each with Undo.
 region-shows-reset /ui-gallery.html?section=region-swap&state=reset
 region-shows-back /ui-gallery.html?section=region-swap&state=back
+# The note gone, its space kept; preview faces with the clock bar on (real time) and in short stacked regions.
+region-shows-held /ui-gallery.html?section=region-swap&state=held
+region-faces-clockbar /ui-gallery.html?section=region-swap&state=clockbar
+region-faces-stacked /ui-gallery.html?section=region-swap&state=stacked
 # The admin sign-in: the in-place dialog (signing in, no password yet, after a refused password, no answer, a 429) and the Settings lock screen (signing in, choosing a password, signed out on its own, password set but unconfirmed). No state sends a request.
 auth-dialog /ui-gallery.html?section=auth&state=dialog
 auth-dialog-setup /ui-gallery.html?section=auth&state=dialog-setup

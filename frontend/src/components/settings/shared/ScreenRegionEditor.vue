@@ -1405,14 +1405,13 @@ const enableServicePlugin = async pluginId => {
 /* --- Shows: a region keeps its settings per kind, with Undo --- */
 // Whether the latest change of kind brought remembered settings back.
 const restoredSettings = ref(false);
-const kindLabel = kind => regionLabel({ kind });
 const showsNote = computed(() => {
   const region = selectedRegion.value;
   const before = region && parked.undoFor(activeScreenId.value, region.id);
   if (!before) return "";
   return restoredSettings.value
-    ? `${kindLabel(region.kind)} settings are back.`
-    : `${kindLabel(before.kind)} settings were reset.`;
+    ? `${regionName(region)} settings are back.`
+    : `${regionName(before)} settings were reset.`;
 });
 // Another selection or page ends the offer to undo; so does any other edit.
 watch([selectedRegionId, activeScreenId], () => parked.clearUndo());

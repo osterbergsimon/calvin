@@ -238,7 +238,7 @@ defineExpose({ focusFirst });
   background: color-mix(in srgb, var(--err) 10%, transparent);
 }
 
-/* Forced colours drops the tint and the bar. */
+/* Forced colours drops the tint and the ring. */
 @media (forced-colors: active) {
   .menu__item--active:not(:focus-visible) {
     outline: 2px dashed CanvasText;

@@ -112,6 +112,7 @@ const regionNow = (id = "region-1", pageId = "home") => {
   return walk(screen.layout.regions).find(r => r.id === id);
 };
 const note = () => wrapper.find('[data-test="shows-undo"]');
+const space = () => wrapper.find('[data-test="shows-undo-space"]');
 const noteText = () => note().find(".inline-note__text").text();
 const undo = async () => {
   await note().find("button").trigger("click");
@@ -271,6 +272,93 @@ describe("Pages & regions: Shows keeps settings", () => {
     await apply();
     await select("region-1");
     expect(note().exists()).toBe(false);
+  });
+
+  it("drops the note for a source filter and for another app", async () => {
+    await mountEditor(oneCalendar());
+    await select("region-1");
+
+    await pick("photos");
+    await emitFromInspector("toggle-source", "family", true);
+    expect(note().exists()).toBe(false);
+
+    await pick("calendar");
+    await emitFromInspector("clear-sources");
+    expect(note().exists()).toBe(false);
+
+    await pick("recipes");
+    await pick("buses");
+    expect(note().exists()).toBe(false);
+  });
+
+  it("remembers the kind that was undone", async () => {
+    await mountEditor(oneCalendar());
+    await select("region-1");
+    await pick("photos");
+    await undo();
+    await pick("photos");
+    expect(noteText()).toBe("Photos settings are back.");
+  });
+
+  it("names the app, as the button and the face do", async () => {
+    await mountEditor(
+      configWith(page("home", [app("region-1", 70, "recipes", { linkAction: "off" }), photos()]))
+    );
+    await select("region-1");
+    await pick("photos");
+    expect(noteText()).toBe("Recipes settings were reset.");
+    await pick("buses");
+    expect(noteText()).toBe("Bus times settings are back.");
+  });
+
+  it("keeps the note's space, empty and unannounced, after the note goes", async () => {
+    await mountEditor(oneCalendar());
+    await select("region-1");
+    expect(space().exists()).toBe(false);
+
+    await pick("photos");
+    await emitFromInspector("patch-view", { fit: "fill" });
+    expect(note().exists()).toBe(false);
+    expect(space().classes()).toContain("ins-undo--gone");
+    expect(space().attributes("aria-hidden")).toBe("true");
+
+    await pick("calendar");
+    expect(space().exists()).toBe(false);
+    await undo();
+    expect(space().exists()).toBe(true);
+  });
+
+  it("ends the kept space with the selection, the page and a split", async () => {
+    await mountEditor(
+      configWith(page("home", [calendar(), photos()]), page("kitchen", [photos("region-1", 100)]))
+    );
+    await select("region-1");
+
+    const leaveSpace = async () => {
+      await pick("photos");
+      await undo();
+      expect(space().exists()).toBe(true);
+    };
+
+    await leaveSpace();
+    await select("region-2");
+    expect(space().exists()).toBe(false);
+    await select("region-1");
+    expect(space().exists()).toBe(false);
+
+    await leaveSpace();
+    await wrapper.findAll('[role="tab"]')[1].trigger("click");
+    await apply();
+    await select("region-1");
+    expect(space().exists()).toBe(false);
+    await wrapper.findAll('[role="tab"]')[0].trigger("click");
+    await apply();
+    await select("region-1");
+
+    await leaveSpace();
+    await emitFromInspector("toggle-split");
+    await emitFromInspector("toggle-split");
+    expect(space().exists()).toBe(false);
   });
 
   it("keeps the note through a resize", async () => {
@@ -439,6 +527,10 @@ describe("Pages & regions: a name in a small preview cell", () => {
 
   it("keeps the start of a word too wide for its cell", () => {
     expect(source).toMatch(/\.sre-region-face\s*{[^}]*align-items:\s*safe center/);
+  });
+
+  it("keeps no room for a size that the phone preview does not draw", () => {
+    expect(source).toMatch(/:not\(\.is-narrow\)[^{]*\.is-app-name\s*{[^}]*calc\(100% - 7rem\)/);
   });
 
   it("keeps an app's name clear of the swap target's dashes", () => {

@@ -85,7 +85,7 @@ const icon = computed(() =>
       : mdiWeb
 );
 const title = computed(() => props.names[props.region.id] ?? "");
-// Only an app's own name is cut; the short kind words may run into the padding.
+// An app's own name is one line, cut in a wide enough cell; kind words never are.
 const appName = computed(() => props.region.kind === "service" && title.value !== "Service");
 const onResize = (firstIndex, event) =>
   emit("resize", {
@@ -188,17 +188,31 @@ const onResize = (firstIndex, event) =>
   color: var(--ink-2);
 }
 .sre-region-name {
+  /* The name is what says which region this is: it never shrinks away. */
+  flex-shrink: 0;
   font-size: var(--text-caption);
   font-weight: var(--weight-title);
   color: var(--ink);
   letter-spacing: 0.01em;
 }
-/* An app's own name can be long: one line, cut with an ellipsis. */
+/* An app's own name can be long: one line. In a wide enough cell it is cut
+   with an ellipsis; a narrower one clips it at the cell's edge like any other
+   word, which shows more of it than an ellipsis inside the padding would. */
 .sre-region-name.is-app-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+@container (min-width: 5rem) {
+  .sre-region-name.is-app-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+/* No room for both: the name says more than the icon. */
+@container (max-height: 2.5rem) {
+  .sre-region-icon {
+    display: none;
+  }
 }
 .sre-region-size {
   position: absolute;
@@ -218,7 +232,7 @@ const onResize = (firstIndex, event) =>
   }
 }
 @container (max-height: 5.5rem) and (min-width: 12rem) {
-  .sre-region-name.is-app-name {
+  .sre-region:not(.is-narrow) .sre-region-name.is-app-name {
     max-width: calc(100% - 7rem);
   }
 }

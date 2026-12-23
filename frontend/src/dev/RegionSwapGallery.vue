@@ -5,8 +5,11 @@
      hand and its region in the preview), `?state=swapped` picks its first entry
      and `?state=equal` opens it on four regions with the same name. `?state=reset`
      turns the calendar into photos (the Undo note under Shows) and `?state=back`
-     turns it into the calendar again. `?theme=` picks the theme, `?mode=` light or
-     dark. Nothing is saved. Fixed data. -->
+     turns it into the calendar again. `?state=held` presses Undo, which leaves the
+     note's empty space. `?state=clockbar` shows the preview alone with the clock bar
+     on (it tells the real time) and `?state=stacked` with short stacked regions and
+     long names. `?theme=` picks the theme, `?mode=` light or dark. Nothing is saved.
+     Fixed data. -->
 <template>
   <div class="region-swap-gallery" data-test="region-swap-gallery">
     <h1 class="region-swap-gallery__title">Calvin: swap two regions</h1>
@@ -100,7 +103,18 @@ const config = ref({
   },
 });
 
-if (state === "equal") config.value.dashboardScreens.screens[0].layout.regions = equalRegions;
+const [home] = config.value.dashboardScreens.screens;
+if (state === "equal") home.layout.regions = equalRegions;
+if (state === "clockbar") delete home.clockBar;
+if (state === "stacked") {
+  const app = (id, size) => ({ id, size, kind: "service", instanceIds: ["recipes"] });
+  home.layout.direction = "column";
+  home.layout.regions = [
+    app("region-1", 20),
+    { id: "region-2", size: 20, kind: "calendar", instanceIds: [] },
+    app("region-3", 60),
+  ];
+}
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 20));
 // The editor draws in a dialog a few ticks after mounting.
@@ -123,7 +137,17 @@ const show = async name => {
 };
 
 const arrange = async () => {
-  (await find('[data-region-id="region-1"]'))?.click();
+  const first = await find('[data-region-id="region-1"]');
+  // A selection would open the phone's sheet over the preview.
+  if (state === "clockbar" || state === "stacked") return;
+  first?.click();
+  if (state === "held") {
+    await show("Photos");
+    (await find('[data-test="shows-undo"] button'))?.click();
+    await until(() => !document.querySelector('[data-test="shows-undo"]'));
+    (await find(".sre-rail .picker-trigger"))?.scrollIntoView({ block: "nearest" });
+    return;
+  }
   if (state === "reset" || state === "back") {
     await show("Photos");
     if (state === "back") await show("Calendar");

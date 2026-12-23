@@ -504,16 +504,21 @@ in hand. No Undo: swapping the same two again puts everything back.
 A change of kind starts from that kind's defaults and all sources, unless the region showed that kind while the
 editor was open: then its settings come back (an app is always the one picked). Under the Shows button an
 `InlineNote` (inside an always-present `role="status"`, its button level with the sentence) says **Calendar
-settings were reset.** or **Calendar settings are back.**, with a small **Undo** that puts the old content back and
-returns focus to the Shows button. The note goes with another selection or page, or any other edit to the region
-but a resize. What is remembered is per page and region, never saved, gone when the editor closes, and forgotten
-for a region that is removed, split, rebuilt by a preset or rewritten from elsewhere.
+settings were reset.** or **Calendar settings are back.** (an app goes by its own name, `Service` without one),
+with a small **Undo** that puts the old content back and returns focus to the Shows button. The note goes with
+another selection or page, or any other edit to the region but a resize. Its space stays, empty and hidden from
+screen readers, until another region or page is selected (or the region is split), so the edit that ends the note
+moves no control under the finger. What is remembered is per page and region, never saved, gone when the editor
+closes, and forgotten for a region that is removed, split, rebuilt by a preset or rewritten from elsewhere.
 
-**Preview faces** say Calendar, Photos or the app's own name, `Service` without one. An app's name is one line with
-an ellipsis; the kind words get none, so a cell too narrow for one (the phone preview) clips its end and keeps its
-start. A face shorter than 5.5rem hides the size under 12rem wide, and keeps an
-app's name clear of the corner above that. Gallery `?section=region-swap` (`&state=menu`, `&state=swapped`,
-`&state=equal`: four regions with the same name; `&state=reset`, `&state=back`: the Undo note; `&theme=ocean`,
+**Preview faces** say Calendar, Photos or the app's own name, `Service` without one. The name never shrinks
+away: a face with less than 2.5rem of height leaves the icon out. An app's name is one line, with an ellipsis in
+a cell 5rem or wider; in a narrower cell it is clipped at the cell's edge like the kind words, so it shows at
+least as much as `Service` would there, keeping its start. A face shorter than 5.5rem hides the size under 12rem
+wide, and above that keeps an app's name clear of the corner that holds it (not in the phone preview, which draws
+no size). Gallery `?section=region-swap` (`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the
+same name; `&state=reset`, `&state=back`: the Undo note; `&state=held`: its empty space; `&state=clockbar`:
+a split with the clock bar on; `&state=stacked`: short stacked regions with long names; `&theme=ocean`,
 `&mode=dark`).
 
 ### card-grid
