@@ -117,23 +117,23 @@ const CELLS = [
   }),
   cell(
     "wall-narrow",
-    "Narrow wall cell (header wraps, list 14.5px): the row squeezes, title whole",
+    "Short wall cell (a tight week, list 14.5px): the row squeezes, title whole",
     {
       narrow: true,
       hidden: 2,
     }
   ),
-  cell("wall-narrow-focus", "Narrow wall cell, row focused (1px ring, clear of the title)", {
+  cell("wall-narrow-focus", "Short wall cell, row focused (1px ring, clear of the title)", {
     narrow: true,
     hidden: 2,
     focused: "a",
   }),
-  cell("wall-narrow-today", "Narrow wall cell, today (list 14.5px)", {
+  cell("wall-narrow-today", "Short wall cell, today (list 14.5px)", {
     narrow: true,
     hidden: 2,
     today: true,
   }),
-  cell("wall-narrow-today-focus", "Narrow wall cell, today, row focused", {
+  cell("wall-narrow-today-focus", "Short wall cell, today, row focused", {
     narrow: true,
     hidden: 2,
     today: true,
@@ -168,11 +168,10 @@ const CELLS = [
 </script>
 
 <style scoped>
-/* The count's keyboard focus, forced for a still shot: the same ring the button
-   draws on :focus-visible. */
-.is-count-focus :deep(.month-more-count) {
+/* The count's keyboard focus, forced for a still shot: the ring a wall cell's
+   count draws round its text on :focus-visible. */
+.is-count-focus :deep(.more-text) {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
   border-radius: var(--radius-control);
 }
 
@@ -225,7 +224,7 @@ const CELLS = [
 /* A real 760x480 month cell: 66 x 58px, the header wraps under 56px of content. */
 .month-busy-gallery__cell.is-narrow {
   width: 66px;
-  height: 58px;
+  height: 46px;
   padding-bottom: 0.3rem;
 }
 /* The wall's holiday cell, as the real one: no bottom padding, and 1.5px taller

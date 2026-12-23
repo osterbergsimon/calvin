@@ -52,6 +52,18 @@ select-pill-hover-sunset /ui-gallery.html?section=select-pill&state=hover&theme=
 month-all-day /ui-gallery.html?section=month-all-day
 month-all-day-wall /ui-gallery.html?section=month-all-day&size=wall
 month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
+# A day with six all-day events and two timed ones (calvin-efyr): the ribbon band stays capped, the rest go to +N more.
+month-all-day-many /ui-gallery.html?section=month-all-day&state=many
+month-all-day-many-wall /ui-gallery.html?section=month-all-day&state=many&size=wall
+# A weekly all-day event in every week (calvin-efyr): in the wall's calendar region (size=panel, 504x399; true at 800 wide)
+# every week keeps its ribbon line, and the weeks with timed events a row.
+month-all-day-weekly /ui-gallery.html?section=month-all-day&state=weekly
+month-all-day-weekly-panel /ui-gallery.html?section=month-all-day&state=weekly&size=panel
+month-all-day-many-panel /ui-gallery.html?section=month-all-day&state=many&size=panel
+# An ordinary family month (calvin-0wme) with a busy today (calvin-dvj6), and a six-week month.
+month-all-day-family /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14
+month-all-day-family-panel /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14&size=panel
+month-all-day-six-panel /ui-gallery.html?section=month-all-day&state=six&today=2026-08-12&size=panel
 # "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
 place-source /ui-gallery.html?section=place-source
 place-source-replace /ui-gallery.html?section=place-source&state=replace
@@ -112,3 +124,7 @@ field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
 # Settings' share links: healthy, folder missing, marker file missing, checked and still missing, checking, long names (calvin-hx4a).
 share-links /ui-gallery.html?section=share-links
 share-links-ocean /ui-gallery.html?section=share-links&theme=ocean
+# The real week view with timed, all-day and holiday text in Swedish and English (calvin-b898); ?size=wall is 800x480.
+week-chips /ui-gallery.html?section=week-chips
+week-chips-wall /ui-gallery.html?section=week-chips&size=wall
+week-chips-focus /ui-gallery.html?section=week-chips&focus=1
