@@ -10,14 +10,15 @@ import { installApiMock, sampleConfig } from "./phone/fixtures/api-mock.js";
 import { KIOSK, KIOSK_ID } from "./phone/fixtures/navigation.js";
 
 const day = offset => `2026-12-${21 + offset}`;
-const timed = (offset, title) => ({
-  id: `t-${offset}-${title}`,
+const at = (offset, hour, title) => ({
+  id: `t-${offset}-${hour}-${title}`,
   title,
-  start: `${day(offset)}T10:00:00Z`,
-  end: `${day(offset)}T11:00:00Z`,
+  start: `${day(offset)}T${String(hour).padStart(2, "0")}:00:00Z`,
+  end: `${day(offset)}T${String(hour + 1).padStart(2, "0")}:00:00Z`,
   all_day: false,
   color: "#275f86",
 });
+const timed = (offset, title) => at(offset, 10, title);
 // Not "Swimming": in a wide fallback font it is a letter too long for a narrow
 // column, which has no more spacing to give (calvin-zv6c, until calvin-kg6k).
 const COMMON = ["School", "Dentist", "Football", "Skola", "Simning", "Fotboll"];
@@ -31,7 +32,16 @@ const TRIP = {
   color: "#8a3a2b",
 };
 
-async function openWeek(page, { size, titles, view = {}, url = `/?kiosk=${KIOSK_ID}` }) {
+// Today, the 23rd: a continued trip and four events of its own. The 30th is busy in
+// the second row, and most days have something.
+const BUSY = [
+  TRIP,
+  ...[9, 13, 17, 19].map((hour, i) => at(2, hour, ["Choir", "School", "Dentist", "Dinner"][i])),
+  ...[8, 12, 16].map((hour, i) => at(9, hour, ["Football", "Piano", "Guests for the weekend"][i])),
+  ...[0, 1, 3, 5, 6, 7, 8].map(offset => at(offset, 10, "School")),
+];
+
+async function openWeek(page, { size, titles, events, view = {}, url = `/?kiosk=${KIOSK_ID}` }) {
   const screens = structuredClone(sampleConfig.dashboardScreens);
   const { layout } = screens.screens[0];
   layout.regions[0].view = { mode: "week", rolling: false, days: 7, ...view };
@@ -40,8 +50,8 @@ async function openWeek(page, { size, titles, view = {}, url = `/?kiosk=${KIOSK_
   layout.regions[0].size = size;
   await page.clock.setFixedTime(new Date("2026-12-23T09:00:00Z"));
   await installApiMock(page, { config: { dashboardScreens: screens, holidaysCountry: "SE" } });
-  const events = [...titles.map((title, i) => timed(i % 7, title)), TRIP];
-  await page.route("**/api/calendar/events**", route => route.fulfill({ json: { events } }));
+  const json = { events: events ?? [...titles.map((title, i) => timed(i % 7, title)), TRIP] };
+  await page.route("**/api/calendar/events**", route => route.fulfill({ json }));
   await page.goto(url);
   await expect(page.locator(".event-item").first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -67,6 +77,31 @@ const brokenWords = (page, words) =>
     }
     return broken;
   }, words);
+
+/** Each day: its events drawn whole, those the list cuts, and what its count says. */
+const readDays = page =>
+  page.locator(".calendar-days .calendar-day").evaluateAll(cells =>
+    cells.map(cell => {
+      const list = cell.querySelector(".day-events").getBoundingClientRect();
+      const chips = [...cell.querySelectorAll(".event-item")];
+      const cut = chip => chip.getBoundingClientRect().bottom > list.bottom + 0.5;
+      const lines = [...cell.querySelectorAll(".event-continuation")].map(
+        el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)
+      );
+      return {
+        date: Number(cell.querySelector(".day-number").textContent),
+        drawn: chips.filter(chip => !cut(chip)).length,
+        cut: chips.filter(cut).length,
+        hidden: Number(cell.querySelector(".month-more-count")?.textContent.match(/\d+/)[0] ?? 0),
+        lines: Math.max(0, ...lines),
+        height: cell.getBoundingClientRect().height,
+      };
+    })
+  );
+const eventsOn = offset =>
+  BUSY.filter(
+    ({ start, end }) => start.slice(0, 10) <= day(offset) && end.slice(0, 10) >= day(offset)
+  ).length;
 
 const spacing = page =>
   page.evaluate(() => {
@@ -128,5 +163,71 @@ test.describe("800x480 wall, the week in a region", () => {
     expect(tops).toHaveLength(14);
     expect(new Set(tops).size).toBe(2);
     expect(await brokenWords(page, COMMON)).toEqual([]);
+  });
+
+  for (const [size, days, viewport] of [
+    [50, 10, KIOSK],
+    [50, 14, KIOSK],
+    [65, 14, KIOSK],
+    [50, 14, { width: 800, height: 1280 }],
+  ]) {
+    const where = `${size}% of ${viewport.width}x${viewport.height}`;
+    test(`${where}, ${days} busy days: what a day hides is in its count`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openWeek(page, { size, events: BUSY, view: { days } });
+      await expect(page.locator(".calendar-grid.week-wrapped")).toBeVisible();
+      const cells = await readDays(page);
+      expect(cells).toHaveLength(days);
+      cells.forEach((cell, offset) => {
+        expect(cell.cut, `${cell.date}: cut`).toBe(0);
+        expect(cell.drawn + cell.hidden, `${cell.date}: drawn and counted`).toBe(eventsOn(offset));
+        expect(cell.drawn > 0, `${cell.date}: shows one`).toBe(eventsOn(offset) > 0);
+        expect(cell.lines, `${cell.date}: a continued title's lines`).toBeLessThan(1.5);
+      });
+    });
+  }
+
+  test("a wrapped row is as tall as what it holds", async ({ page }) => {
+    // Nothing in the second row but one event: the first gets the rest.
+    const events = BUSY.filter(event => event.start < day(7)).concat(at(8, 10, "School"));
+    await openWeek(page, { size: 50, events, view: { days: 14 } });
+    await expect(page.locator(".month-more-count").first()).toBeVisible();
+    const cells = await readDays(page);
+    expect(cells[0].height).toBeGreaterThan(cells[7].height + 20);
+  });
+
+  test("the count opens the day's list and Escape returns to the week", async ({ page }) => {
+    await openWeek(page, { size: 50, events: BUSY, view: { days: 14 } });
+    await page.locator(".calendar-day.today .month-more-count").tap();
+    const dialog = page.getByRole("dialog", { name: /23 December/ });
+    await expect(dialog.locator(".day-sheet__event")).toHaveCount(5);
+    await expect(dialog.getByRole("button", { name: "Back to the week" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".calendar-day.today .month-more-count")).toBeFocused();
+  });
+
+  test("half width: every weekday stays on one line", async ({ page }) => {
+    await openWeek(page, { size: 50, titles: COMMON });
+    const heights = await page.locator(".calendar-weekdays .weekday").evaluateAll(headers =>
+      headers.map(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+      })
+    );
+    expect(heights).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  test("fullscreen spaces the strip for its own width, not the header's", async ({ page }) => {
+    // 752px of strip under 696px of header: seven days are snug by the first only.
+    await page.setViewportSize({ width: 768, height: 480 });
+    await openWeek(page, { size: 100, titles: LONG });
+    const before = await spacing(page);
+    await page.locator(".calendar-view").focus();
+    await page.getByRole("button", { name: "Fullscreen calendar" }).click();
+    await expect(page.locator(".calendar-view--fullscreen .event-item").first()).toBeVisible();
+    expect(await spacing(page)).toEqual(before);
+    expect(before).toEqual({ gap: 4, cell: 4, chip: 4 });
   });
 });

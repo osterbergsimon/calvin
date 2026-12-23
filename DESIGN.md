@@ -78,8 +78,8 @@ built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or be
 the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
 surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
 tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
-`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
-rolling day, composited as the browser draws
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button in a day
+cell and on today, composited as the browser draws
 them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
 page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
 1280.
@@ -227,14 +227,21 @@ a clock bar gets no weights: it is a statusbar layout.
   band inside a chip's focus or selection ring is 1px, so a focused or a selected chip's marks end where its text
   begins. Two cases still cover the outer 1px of the text box: focused and selected together (ring, band and
   selection line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the border).
+  The strip is measured by its own width in fullscreen too, where the header keeps 4rem free for the close button.
   Where even that leaves under 3.6rem ("Football", and "Swimming" in a narrow enough font), as in a half-width region of the wall, the chips take
-  `--text-dense` and no holiday name shows, as on a portrait phone; and where more than seven days would leave no room for "School",
-  the strip wraps into rows of seven under one row of weekday names. Words break only between words; one
+  `--text-dense`, the headings say the weekday alone (the date is in the cell) and no holiday name shows, as on a portrait phone.
+  At 9.6px a seven-day week in a half-width region of the wall is for reading up close, not from across the room: for that,
+  show fewer days or the day view there. Where more than seven days would leave no room for "School",
+  the strip wraps into rows of seven under one row of weekday names. Those rows share the height by what they hold: a row takes
+  no more than its content needs while they are short of it. A continued title keeps to one line there, a day draws
+  the events that fit whole, in order, and the rest count in the month's own "+N more" (`MonthMoreCount`, `fitWeekDay`), which opens the
+  day's list; a first title too tall for its day is cut to whole lines, so a day with events shows one wherever a line of it fits.
+  A strip in one row has no count: its last chips can be out of sight on a busy day. Words break only between words; one
   wider than its column breaks across lines instead of ending in an ellipsis, because the column has height to spare
-  and the whole title stays readable, on a continued day too. No automatic hyphens: it may split words that would
+  and the whole title stays readable, on a continued day too (but for the wrapped rows above). No automatic hyphens: it may split words that would
   fit on the next line, and event titles need not be in the document's language. Gallery:
   `/ui-gallery.html?section=week-chips` (`?size=wall` for 800×480, `?size=half` for a half-width region of it,
-  `&days=14`).
+  `&days=14`, `&busy=1`).
 - Event chip motion: with effects `full` a chip eases every property except border width and padding. Those
   offset each other at rest and on focus but not in between, so easing them rewrapped titles mid-transition
   and the day list lost its scroll offset.
@@ -272,7 +279,7 @@ a clock bar gets no weights: it is a statusbar layout.
   some, cells give up their bottom padding and all but 1px above the number (`.week-days.is-tight`), and if rows are still short the current
   week gets one first, then the weeks after it, then back from it. A band folds whole only where
   the day numbers and the counts' own lines do not fit beside one lane in every week, and then only in as many weeks as
-  the height needs: where it frees the most, the current week last. Each day draws the rows its own list holds
+  the height needs: where it frees the most, the current week last, and a week that the last fold leaves room for keeps its band. Each day draws the rows its own list holds
   (`visibleTimedRows`), never the smallest list's, so a short cell folds only its own events. What is not
   drawn, ribbon or row, counts in its days' "+N more" (`MonthMoreCount`), which lists it in the day's sheet.
   No timed row is drawn under its title's 1.2 line, which holds the descenders. Today's 1px edge comes out of
@@ -283,7 +290,8 @@ a clock bar gets no weights: it is a statusbar layout.
   with one event draws it in the count's place, in a tight week with no gap above it, and every week gets that
   row before a busy day gets one beside its count. The row needs about 2px more than the count's line it replaces;
   a week without them keeps the "+1", the current week last. Under 3rem a holiday's name is not shown, as on a phone
-  (the number is red and the header's title has the name); wider, the plan holds the whole name. The fit always ends on a cut month, at its limit too.
+  (the number is red and the header's title has the name); wider, a tight week gets room for the whole name from
+  what rows and ribbons leave, and draws no name where that is too little. The fit always ends on a cut month, at its limit too.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -372,7 +380,7 @@ A holiday is a red day number with its name, on the weekend tint; never a red ce
 status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1). Today keeps its border,
 tint and number colour; the name stays red. Days outside the month show nothing.
 
-- `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
+- `MonthMoreCount` — a month day's "+N more" (also a day's in a week strip in rows of seven), at the right of the day number's line inside the cell's header
   (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. In a cell under 100px it
   never wraps under the number: "more" drops when it does not fit beside it ("+1", a wall under 800 wide), and
@@ -392,7 +400,7 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 - `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
   the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
-  panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
+  panel returns to the list. Escape, the close control ("Back to the month", or "Back to the week" from a week strip) or a tap outside returns to the month and
   focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
   list scrolls (`Dialog` `scrollBody`), and the header has a `--line` edge only while rows are under it; coming back from a panel focuses the row that was opened. The sheet sits
   above the clock bar (the boxes around the open list are marked `data-day-sheet-open` and raised; never an app-wide
@@ -1040,7 +1048,10 @@ specs mock every API route.
 - 2026-12-23 — CLV-639 (calvin-tcml): a month too low for a ribbon line in every week folds as few weeks' ribbons as
   the height needs, the current week last; before, the first missing pixel folded them all. A holiday's name is
   never sliced by the cell's edge (a long one still ends in "…"): none in a cell under 3rem, and a tight week gets room for the part under the header where
-  the spare height would not hold it, so a month that showed it whole does not move.
+  the spare height would not hold it, so a month that showed it whole does not move. Rows and ribbons come first: where they leave too little, that week draws no name.
 - 2026-12-23 — CLV-639 (calvin-96bx, calvin-zv6c, calvin-p8jt): the week strip's spacing follows its own columns, not
   the phone rule, and one decision drives gap, cell and chip padding; a continued title is no longer cut at 15
   characters. Rule: a region is spaced for its own width; never gate a narrow layout on the screen.
+- 2026-12-23 — CLV-639 review: a week strip in rows of seven sizes its rows by what they hold and counts what a day hides
+  in the month's "+N more"; its equal rows hid today's appointments with no sign of them. Rule: a layout that can hide an
+  event says how many it hides.

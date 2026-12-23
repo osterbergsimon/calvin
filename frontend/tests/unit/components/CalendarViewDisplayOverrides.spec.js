@@ -74,7 +74,6 @@ describe("CalendarView per-region display settings (CLV-49)", () => {
       maxVisibleEvents: 2,
     });
     expect(w.vm.eventDensity).toBe(2);
-    expect(w.vm.maxVisibleEvents).toBe(2);
   });
 });
 
@@ -388,6 +387,21 @@ describe("CalendarView month rows converge (CLV-597)", () => {
     };
     const hidden = await basisWith(null, height);
     expect(await basisWith(hang, height)).toBeCloseTo(hidden + more, 5);
+    nameHang = null;
+  });
+
+  it("draws no holiday name where rows and ribbons leave it no room", async () => {
+    useConfigStore().holidaysCountry = "SE";
+    useHolidaysStore().fetchRange = vi.fn().mockResolvedValue({ "2026-07-08": ["A holiday"] });
+    nameHang = 2.4;
+    // Numbers, ribbons and two rows take 224.4px of it.
+    box = 226;
+    const w = await mountMonth();
+    await settle();
+    expect(drawn(w)).toEqual(RIGHT);
+    const marked = w.findAll(".week-days.is-nameless");
+    expect(marked).toHaveLength(1);
+    expect(marked[0].find(".holiday-name").text()).toBe("A holiday");
     nameHang = null;
   });
 

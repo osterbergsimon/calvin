@@ -560,7 +560,7 @@ const HOLIDAY_MONTH = [
   ...[24, 25, 26, 31].map(d => timedAt(`meal-${d}`, "Dinner", `2026-12-${isoTwo(d)}T15:00:00Z`)),
 ];
 
-test.describe("800x480 wall, a holiday's name is whole or not there (calvin-tcml)", () => {
+test.describe("800x480 wall, a holiday's name is never sliced by the cell's edge (calvin-tcml)", () => {
   test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
 
   for (const [size, shown] of [

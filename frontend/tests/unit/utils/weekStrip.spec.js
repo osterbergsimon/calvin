@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { weekStripLayout } from "@/utils/weekStrip";
+import { fitWeekDay, weekStripLayout } from "@/utils/weekStrip";
 
 // `width` is what the strip has inside the calendar's padding: the region less 16px.
 const strip = (width, days = 7, rem = 16) => weekStripLayout({ width, days, rem });
@@ -77,5 +77,38 @@ describe("weekStripLayout: one decision for a week column's spacing", () => {
 
   it("keeps the usual spacing before the width is known", () => {
     expect(strip(0)).toEqual({ columns: 7, spacing: "wide", dense: false });
+  });
+});
+
+describe("fitWeekDay: what a day of a wrapped strip shows", () => {
+  // A list of 58px under a 12px count, chips 4px apart, 12px lines in 8px of chip.
+  const fit = (heights, more = {}) =>
+    fitWeekDay({ heights, room: 58, countLine: 12, gap: 4, line: 12, chrome: 8, ...more });
+
+  it("shows every event that fits without a count", () => {
+    expect(fit([])).toEqual({ shown: 0, lines: null });
+    expect(fit([20, 20])).toEqual({ shown: 2, lines: null });
+    // 3 * 20 + 2 * 4 = 68 of the 70px a day has when it needs no count.
+    expect(fit([20, 20, 20])).toEqual({ shown: 3, lines: null });
+  });
+
+  it("keeps whole events, in order, and leaves the rest to the count", () => {
+    expect(fit([20, 20, 20, 20])).toEqual({ shown: 2, lines: null });
+    expect(fit([32, 32, 20])).toEqual({ shown: 1, lines: null });
+  });
+
+  it("cuts a first title that is too tall to whole lines, so the day never looks empty", () => {
+    // 8 + 4 * 12 = 56 of 58.
+    expect(fit([80, 20])).toEqual({ shown: 1, lines: 4 });
+    // Alone it needs no count: 8 + 5 * 12 = 68 of 70.
+    expect(fit([80])).toEqual({ shown: 1, lines: 5 });
+  });
+
+  it("leaves a list too low for one line to the count", () => {
+    expect(fit([20, 20], { room: 10 })).toEqual({ shown: 0, lines: null });
+  });
+
+  it("does not drop an event for a rounding error", () => {
+    expect(fit([20, 20], { room: 43.98, countLine: 0 })).toEqual({ shown: 2, lines: null });
   });
 });

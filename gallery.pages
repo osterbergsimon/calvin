@@ -134,6 +134,7 @@ week-chips /ui-gallery.html?section=week-chips
 week-chips-wall /ui-gallery.html?section=week-chips&size=wall
 week-chips-half /ui-gallery.html?section=week-chips&size=half
 week-chips-half-14 /ui-gallery.html?section=week-chips&size=half&days=14
+week-chips-half-14-busy /ui-gallery.html?section=week-chips&size=half&days=14&busy=1
 week-chips-focus /ui-gallery.html?section=week-chips&focus=1
 # What the browser draws (time, select, checkbox, radio, slider, file, scrollbar), embedded pages and a web component (calvin-8p3e).
 native-controls /ui-gallery.html?section=native-controls

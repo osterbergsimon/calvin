@@ -3,7 +3,8 @@
      that words break only between words (calvin-b898). It fills the window, so
      the screenshot width is the screen width; `?size=wall` is the 800x480 wall
      panel, `?size=half` a half-width region of it (388x399); shoot both 800
-     wide. `&days=14` shows more days. `?focus=1` puts keyboard focus on the first chip. Fixed data, no
+     wide. `&days=14` shows more days, `&busy=1`
+     adds a busy Wednesday (today with a fixed clock) and a second busy week. `?focus=1` puts keyboard focus on the first chip. Fixed data, no
      network. -->
 <template>
   <div
@@ -77,6 +78,17 @@ const EVENTS = [
   timed(6, "Recycling", 11),
   timed(6, "Städdag", 12),
 ];
+// A continued trip and more events than a row of a wrapped strip can hold.
+if (params.get("busy")) {
+  EVENTS.push(
+    timed(2, "Choir", 18),
+    timed(2, "Dinner", 19),
+    timed(2, "Parents' evening at school", 20),
+    timed(9, "Skidresa till Sälen med kusinerna", 8),
+    timed(9, "Dentist", 13),
+    timed(9, "Football", 17)
+  );
+}
 // The week's holiday names, in each language a country's list comes in.
 const HOLIDAYS = {
   [iso(3)]: ["Julafton"],

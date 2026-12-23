@@ -49,3 +49,35 @@ export function weekStripLayout({ width, days, rem = 16 }) {
     dense: spacing === "narrow" && !holds(columns, COMMON_WORD_REM, NARROW_PX),
   };
 }
+
+// Layout works in fractions of a pixel; an event this much too tall still fits.
+const TOLERANCE_PX = 0.05;
+
+/**
+ * What one day of a wrapped strip shows: the events that fit whole, in order; the
+ * rest count in its "+N more". A first title too tall for the day is cut to whole
+ * lines, so a day with events shows one wherever a line of it fits.
+ *
+ * @param {object} d
+ * @param {number[]} d.heights each event's chip, uncut (px)
+ * @param {number} d.room the day's list under a "+N more" (px)
+ * @param {number} d.countLine what the count takes from the list when it has a
+ *   line of its own (px); a day that shows everything has that too
+ * @param {number} d.gap the gap between chips (px)
+ * @param {number} d.line a line of a chip's title (px)
+ * @param {number} d.chrome a chip's padding and borders, top and bottom (px)
+ * @returns {{shown: number, lines: number|null}} the events to draw, and the lines
+ *   to cut the first one's title to (null: all of it)
+ */
+export function fitWeekDay({ heights, room, countLine, gap, line, chrome }) {
+  const fits = (n, list) =>
+    heights.slice(0, n).reduce((sum, height) => sum + height + gap, -gap) <= list + TOLERANCE_PX;
+  const all = heights.length;
+  if (!all || fits(all, room + countLine)) return { shown: all, lines: null };
+  let shown = all - 1;
+  while (shown > 0 && !fits(shown, room)) shown -= 1;
+  if (shown) return { shown, lines: null };
+  const list = all === 1 ? room + countLine : room;
+  const lines = Math.floor((list - chrome + TOLERANCE_PX) / line);
+  return lines >= 1 ? { shown: 1, lines } : { shown: 0, lines: null };
+}

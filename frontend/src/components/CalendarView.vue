@@ -106,6 +106,7 @@
             'day-view': viewMode === 'day',
             [`week-${weekStrip.spacing}`]: isAgenda && weekStrip.spacing !== 'wide',
             'week-dense': isAgenda && weekStrip.dense,
+            'week-wrapped': isWrappedWeek,
             'show-week-numbers': showWeekNumbers && !isAgenda && viewMode !== 'day',
           }"
         >
@@ -148,6 +149,7 @@
                     'has-spine': showWeekNumbers,
                     'is-tight': !!monthPlan.basis,
                     'counts-under': countsUnder,
+                    'is-nameless': monthPlan.nameless?.[weekIndex],
                   }"
                   :style="weekRowStyle(weekIndex)"
                 >
@@ -205,7 +207,7 @@
             </div>
           </template>
 
-          <!-- AGENDA (week strip) / DAY: unchanged per-day chip grid -->
+          <!-- AGENDA (week strip) / DAY: per-day chip grid -->
           <template v-else>
             <div class="calendar-weekdays" :style="rollingColumnStyle">
               <div v-for="header in weekdayHeaders" :key="header.key" class="weekday">
@@ -230,6 +232,14 @@
                     <div class="day-number">
                       {{ day.date.getDate() }}
                     </div>
+                    <!-- Only a strip in rows of seven counts what it hides (fitWeek). -->
+                    <MonthMoreCount
+                      v-if="hiddenInDay(day, dayIndex) > 0"
+                      :count="hiddenInDay(day, dayIndex)"
+                      :date="day.date"
+                      :data-day-more="day.date.getTime()"
+                      @open="openDay(day.date)"
+                    />
                     <!-- The day view's one column is as wide as the region, so
                          its name sits beside the number, never in the date
                          header it would share with the controls. -->
@@ -245,9 +255,11 @@
                   </div>
                   <div class="day-events" @transitionend="revealAfterTransition">
                     <CalendarEventItem
-                      v-for="(event, eventIndex) in getVisibleEvents(day.events)"
+                      v-for="(event, eventIndex) in eventsInDay(day, dayIndex)"
                       :key="eventChipKey(day, event, eventIndex)"
                       :ref="el => setEventRef(el, dayIndex, eventIndex)"
+                      :class="{ 'is-clamped': titleLines(dayIndex) }"
+                      :style="{ '--title-lines': titleLines(dayIndex) }"
                       :event="event"
                       :day-index="dayIndex"
                       :event-index="eventIndex"
@@ -257,18 +269,6 @@
                       @click="selectEvent"
                       @focus="setFocusedEvent"
                     />
-                    <button
-                      v-if="getOverflowCount(day.events) > 0"
-                      type="button"
-                      class="event-overflow-indicator"
-                      :title="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''}`"
-                      :aria-label="`${getOverflowCount(day.events)} more event${getOverflowCount(day.events) > 1 ? 's' : ''} on ${dayLabel(day.date)}`"
-                      data-native-activation
-                      :data-day-more="day.date.getTime()"
-                      @click="openDay(day.date)"
-                    >
-                      +{{ getOverflowCount(day.events) }} more
-                    </button>
                   </div>
                 </div>
               </template>
@@ -307,6 +307,7 @@
       :date="dayDate"
       :events="dayEvents"
       :focus-key="openedKey"
+      :close-label="isMonthView ? 'Back to the month' : 'Back to the week'"
       @update:model-value="value => !value && closeDay()"
       @select="openEventFromDay"
     />
@@ -348,7 +349,7 @@ import {
   MIN_ROW_EMS,
 } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
-import { weekStripLayout } from "@/utils/weekStrip";
+import { fitWeekDay, weekStripLayout } from "@/utils/weekStrip";
 import DashboardPanel from "./DashboardPanel.vue";
 import Button from "./ui/Button.vue";
 import IconButton from "./ui/IconButton.vue";
@@ -442,9 +443,6 @@ let fittedTo = "";
 let fitRun = 0;
 let densityObserver = null;
 let fitFrame = 0;
-const maxVisibleEvents = computed(() =>
-  eventDensity.value === "auto" ? Infinity : eventDensity.value
-);
 const weekStartDay = computed(() => configStore.weekStartDay ?? 1);
 const weekendDays = computed(() => configStore.weekendDays || [0, 6]);
 const rollingWeeks = computed(() => Math.min(12, Math.max(1, props.view?.weeks ?? 4)));
@@ -709,15 +707,17 @@ const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
 let headerWidthFrame = null;
 const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
-// The header's content is as wide as the week strip (both 0.5rem in; a phone's
-// strip a few pixels wider), so the strip needs no measuring of its own.
-const weekStrip = computed(() =>
-  weekStripLayout({
-    width: headerWidth.value,
-    days: rollingDays.value,
-    rem: isAgenda.value ? rootFontSize() : undefined,
-  })
-);
+// What the fullscreen header keeps free for the close button, and the strip under
+// it does not: its 4rem of padding less the usual 0.5rem.
+const FULLSCREEN_HEADER_REM = 3.5;
+// The header's content is otherwise as wide as the week strip (both 0.5rem in; a
+// phone's strip a few pixels wider), so the strip needs no measuring of its own.
+const weekStrip = computed(() => {
+  const rem = isAgenda.value ? rootFontSize() : 16;
+  const closeRoom = props.isFullscreen ? FULLSCREEN_HEADER_REM * rem : 0;
+  return weekStripLayout({ width: headerWidth.value + closeRoom, days: rollingDays.value, rem });
+});
+const isWrappedWeek = computed(() => isAgenda.value && weekStrip.value.columns < rollingDays.value);
 // One synchronous read at mount, before the first paint: waiting for the
 // observer's frame painted a header without its selector, which then jumped
 // (calvin-4cwc). Content width, to match the observer's contentRect. Nothing is
@@ -772,18 +772,19 @@ const weekDays = computed(() => {
 
 // Column headers for the grid. Fixed weekday names for month; a single weekday
 // for day view; per-day date labels ("Wed 2") for the week agenda strip, since
-// a variable day count breaks fixed weekday columns.
+// a variable day count breaks fixed weekday columns, or the weekday alone where
+// its columns are too narrow for both.
 const weekdayHeaders = computed(() => {
   if (viewMode.value === "day") {
     return [{ key: "day", label: getCurrentWeekdayName() }];
   }
   if (isAgenda.value) {
-    const { columns } = weekStrip.value;
+    const { columns, dense } = weekStrip.value;
     // Over rows of seven a header stands for a weekday, not a date.
-    const wrapped = columns < calendarDays.value.length;
+    const weekdayOnly = dense || isWrappedWeek.value;
     return calendarDays.value.slice(0, columns).map(d => ({
       key: d.date.toISOString(),
-      label: wrapped
+      label: weekdayOnly
         ? weekDayNames[d.date.getDay()]
         : `${weekDayNames[d.date.getDay()]} ${d.date.getDate()}`,
     }));
@@ -913,28 +914,6 @@ const getEventsForDate = date => {
       const bStart = new Date(b.start).getTime();
       return aStart - bStart;
     });
-};
-
-// Get visible events (limited) for a day
-// Note: Overflow limiting only applies to month/rolling views, not week/day views
-const getVisibleEvents = events => {
-  if (!events || events.length === 0) return [];
-  // Don't limit events in week or day view where we have more space
-  if (viewMode.value === "week" || viewMode.value === "day") {
-    return events;
-  }
-  return events.slice(0, maxVisibleEvents.value);
-};
-
-// Get count of overflow events
-// Note: Overflow indicator only shows in month/rolling views
-const getOverflowCount = events => {
-  if (!events || events.length === 0) return 0;
-  // Don't show overflow indicator in week or day view
-  if (viewMode.value === "week" || viewMode.value === "day") {
-    return 0;
-  }
-  return Math.max(0, events.length - maxVisibleEvents.value);
 };
 
 // Local calendar-day identity (YYYY-MM-DD). Dates in the grid are local
@@ -1253,6 +1232,14 @@ const monthWeeks = computed(() => {
   return result;
 });
 
+// The line a "+N more" takes under the day number; 0 when it stands beside it.
+const countLineOf = header => {
+  const more = header.querySelector(".month-more-count");
+  const number = header.querySelector(".day-number");
+  const wrapped = more && number && more.offsetTop >= number.offsetTop + number.offsetHeight / 2;
+  return wrapped ? layoutHeight(more) : 0;
+};
+
 // What a day cell spends besides its list, and apart from that the line a "+N
 // more" has of its own in a narrow cell: it is there only while the day hides
 // something, so it is the plan's to give, never a cost of the week.
@@ -1261,14 +1248,11 @@ const measureDayCell = (list, listGap, rem) => {
   const header = cell?.querySelector(".day-header");
   if (!header) return null;
   const style = getComputedStyle(cell);
-  const more = header.querySelector(".month-more-count");
-  const number = header.querySelector(".day-number");
-  const wrapped = more && number && more.offsetTop >= number.offsetTop + number.offsetHeight / 2;
   // The cell's own paddings, not the ones in use: a tight week gives them up,
   // and the plan must read the same before and after.
   const pad = side => (parseFloat(style.getPropertyValue(`--day-pad-${side}`)) || 0) * rem;
   const edge = parseFloat(style.borderBottomWidth) || 0;
-  const countLine = wrapped ? layoutHeight(more) : 0;
+  const countLine = countLineOf(header);
   const box = header.getBoundingClientRect();
   // The last 1px is the week's rule, under the cell.
   const line = box.height - countLine + 1;
@@ -1416,6 +1400,85 @@ watch(
   { flush: "post", immediate: true }
 );
 
+// The week strip in rows of seven shares its height between the rows, each only
+// as tall as what it holds, so a busy day can hide events: what it shows is
+// measured once on the strip with every event and a count in each day, the most a
+// day can need. A row never gets lower than that, so the cut days fit theirs and
+// there is nothing to measure again. Null, or made for other days: that uncut look.
+const weekFit = shallowRef(null);
+let weekFitRun = 0;
+let weekObserver = null;
+let weekFrame = 0;
+const weekCut = dayIndex =>
+  weekFit.value?.days === calendarDays.value ? weekFit.value.cuts[dayIndex] : null;
+const eventsInDay = (day, dayIndex) =>
+  isWrappedWeek.value ? day.events.slice(0, weekCut(dayIndex)?.shown) : day.events;
+const hiddenInDay = (day, dayIndex) =>
+  isWrappedWeek.value ? day.events.length - (weekCut(dayIndex)?.shown ?? 0) : 0;
+const titleLines = dayIndex => (isWrappedWeek.value && weekCut(dayIndex)?.lines) || undefined;
+
+const weekGrid = () => calendarView.value?.querySelector?.(".calendar-days");
+const weekSize = () => {
+  const { width, height } = getComputedStyle(weekGrid());
+  return `${width} ${height}`;
+};
+const readWeekDay = cell => {
+  const list = cell.querySelector(".day-events");
+  const chips = [...list.querySelectorAll(".event-item")];
+  const style = getComputedStyle(list);
+  const chip = chips.length ? getComputedStyle(chips[0]) : {};
+  const px = (from, ...keys) => keys.reduce((sum, key) => sum + (parseFloat(from[key]) || 0), 0);
+  return fitWeekDay({
+    heights: chips.map(layoutHeight),
+    room: layoutHeight(list) - px(style, "paddingBottom"),
+    countLine: countLineOf(cell.querySelector(".day-header")),
+    gap: px(style, "rowGap"),
+    line: px(chip, "lineHeight"),
+    chrome: px(chip, "paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"),
+  });
+};
+// In microtasks, like the month's: the browser paints only the result.
+const fitWeek = async () => {
+  const run = ++weekFitRun;
+  weekFit.value = null;
+  if (!isWrappedWeek.value) return;
+  await nextTick();
+  const grid = weekGrid();
+  if (run !== weekFitRun || !isWrappedWeek.value || !grid) return;
+  weekFit.value = {
+    days: calendarDays.value,
+    size: weekSize(),
+    cuts: [...grid.querySelectorAll(".calendar-day")].map(readWeekDay),
+  };
+};
+
+watch(
+  [calendarDays, weekStrip, isWrappedWeek, holidayDays, showWeekNumbers],
+  async () => {
+    await fitWeek();
+    weekObserver?.disconnect();
+    weekObserver = null;
+    if (!isWrappedWeek.value || !weekGrid() || typeof ResizeObserver === "undefined") return;
+    // The grid's own size, which nothing the fit does can change.
+    weekObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(weekFrame);
+      weekFrame = requestAnimationFrame(() => {
+        // Off the page it has no size, and nothing to fit.
+        const grid = weekGrid();
+        if (grid && layoutHeight(grid) > 0 && weekFit.value?.size !== weekSize()) fitWeek();
+      });
+    });
+    weekObserver.observe(weekGrid());
+  },
+  { flush: "post", immediate: true }
+);
+onUnmounted(() => {
+  weekFitRun += 1;
+  weekObserver?.disconnect();
+  weekObserver = null;
+  cancelAnimationFrame(weekFrame);
+});
+
 // The strip is a 7-column grid (day columns line up via a left pad for the
 // spine); ribbons place themselves by column span and ride one row per lane.
 const stripStyle = wk => ({
@@ -1470,11 +1533,11 @@ const isWeekend = date => {
   return weekendDays.value.includes(dayOfWeek);
 };
 
-// Get all events in a flat list for keyboard navigation
+// The drawn events in a flat list for keyboard navigation
 const allEvents = computed(() => {
   const flatEvents = [];
   calendarDays.value.forEach((day, dayIndex) => {
-    day.events.forEach((event, eventIndex) => {
+    eventsInDay(day, dayIndex).forEach((event, eventIndex) => {
       flatEvents.push({
         event,
         dayIndex,
@@ -1618,7 +1681,6 @@ const openedKey = ref("");
 let resumeDay = null;
 let focusTimer = null;
 const dayEvents = computed(() => (dayDate.value ? getEventsForDate(dayDate.value) : []));
-const dayLabel = date => date.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 const openDay = date => {
   clearTimeout(focusTimer);
   openedKey.value = "";
@@ -2214,7 +2276,7 @@ onActivated(() => {
   --week-space: 0.25rem;
 }
 
-/* "Wed 23" in a half-width region; :where, so a phone keeps its own size. */
+/* The weekday alone; :where, so a phone keeps its own size. */
 :where(.calendar-grid.week-dense) .weekday {
   font-size: var(--text-caption);
 }
@@ -2419,22 +2481,6 @@ onActivated(() => {
   align-content: flex-start;
 }
 
-.event-overflow-indicator {
-  font-size: var(--text-caption);
-  padding: 0.15rem 0.35rem;
-  background: var(--bg-2);
-  color: var(--ink-2);
-  border-radius: var(--radius-control);
-  text-align: center;
-  cursor: pointer;
-  border: 0;
-  font-family: inherit;
-  min-height: 24px;
-  margin-top: 0.1rem;
-  font-weight: var(--weight-strong);
-  flex-shrink: 0;
-}
-
 /* ===== Month view: ribbon strip above the day cells =======================
    Each week is a grid: a spanning ribbon strip in the gutter above the day
    cells (never overlaying them, so it can't collide with the today border),
@@ -2557,6 +2603,11 @@ onActivated(() => {
 /* A row in the place of a "+N more" under the number (countsUnder). */
 .calendar-weeks .week-days.counts-under > .calendar-day:not(:has(.month-more-count)) {
   gap: 0;
+}
+/* A week that has no room for the part of a holiday's name under its header
+   (planMonthRows): the number stays red. Hidden, not gone, so nothing moves. */
+.calendar-weeks .week-days.is-nameless :deep(.holiday-name) {
+  visibility: hidden;
 }
 /* Timed events, drawn or in its "+N more": the list needs the room. A day whose
    count holds only folded ribbons has no use for it (calvin-6yyl). */
@@ -2822,9 +2873,47 @@ onActivated(() => {
   display: none;
 }
 
+/* Rows of seven (fitWeek): each as tall as what it holds, an equal share of the
+   height at most while they are short of it. */
+.calendar-grid.agenda-view.week-wrapped .calendar-days {
+  grid-auto-rows: minmax(0, auto);
+}
+
+/* The day's "+N more" lies as in a month cell, over the list, the name under it. */
+.calendar-grid.week-wrapped .day-header {
+  flex-wrap: wrap;
+  align-items: baseline;
+  container: holiday-cell / inline-size;
+  position: relative;
+  z-index: var(--z-raised);
+}
+
+.calendar-grid.week-wrapped :deep(.holiday-name--week) {
+  order: 3;
+}
+
+.calendar-grid.week-wrapped :deep(.event-item.is-clamped .event-text) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--title-lines);
+  line-clamp: var(--title-lines);
+  overflow: hidden;
+}
+
 /* The arrow shares only the first line with a continued title. */
 .calendar-grid.week-narrow :deep(.event-continuation) {
   display: block;
+}
+
+/* One line there: the day's own events need the room. */
+.calendar-grid.week-wrapped :deep(.event-continuation) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-grid.week-wrapped :deep(.continuation-text) {
+  white-space: nowrap;
 }
 
 /* Atomic, so the line may break after the arrow. */
