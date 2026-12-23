@@ -1018,6 +1018,6 @@ specs mock every API route.
   ask for.
 - 2026-12-23 — CLV-638 (calvin-zvwd, calvin-b1ma, calvin-m9vu): one way for every refused create (above).
   `SettingRow`'s stacked and flush rules reach only the row's own parts, since a form inside a stacked row has
-  rows of its own. `InlineNote` breaks a word with no spaces. The keyboard scrolls inside the pane it is in,
+  rows of its own, padded `--gap-2` above and below. `InlineNote` breaks a word with no spaces. The keyboard scrolls inside the pane it is in,
   not under the bar above it, and brings a field's error with it. Rule: a reply that did not look neither
   ticks nor clears a warning.

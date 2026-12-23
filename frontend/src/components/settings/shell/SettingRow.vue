@@ -119,6 +119,12 @@ defineProps({
   padding: 0;
 }
 
+/* A form's own rows inside a stacked row keep clear of what comes before and
+   after them: a wrapped description otherwise runs into the next button. */
+.setting-row--stacked .setting-row--flush {
+  padding-block: var(--gap-2);
+}
+
 /* Let the label column shrink before the control wraps below it, so two
    dialog rows with a toggle keep the same label-left / toggle-right layout. */
 .setting-row--flush > .setting-row__info {

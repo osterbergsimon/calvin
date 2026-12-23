@@ -124,6 +124,10 @@ for (const size of SIZES) {
         expect(lines, `${text}: lines`).toBeLessThanOrEqual(1);
         expect(overlap, `${text}: control over label`).toBe(false);
       }
+      // Room for Create's focus ring (2px, 2px off) below the last description.
+      const text = await rows.last().locator(".setting-row__desc").boundingBox();
+      const create = await page.locator("[data-test='share-link-submit']").boundingBox();
+      expect(create.y - (text.y + text.height), "room above Create").toBeGreaterThanOrEqual(4);
     });
 
     for (const refused of CASES) {
