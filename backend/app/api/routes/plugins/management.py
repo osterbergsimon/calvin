@@ -60,6 +60,7 @@ from app.services import plugin_catalog
 from app.services.config_service import config_service
 from app.services.csp import get_sealed_mode
 from app.services.event_system import event_system
+from app.services.legacy_mode_themes import clear_theme_choices
 from app.services.plugin_installer import (
     REPLACED_DIR,
     plugin_installer,
@@ -670,6 +671,9 @@ async def uninstall_plugin(plugin_id: str):
         if db_type and db_type.plugin_type == PluginType.THEME.value:
             # Uninstall theme
             theme_installer.uninstall_theme(plugin_id)
+            # Before the row goes: a "dark" left chosen without one would be taken
+            # for the retired theme at the next start.
+            await clear_theme_choices(plugin_id)
             # Remove theme from database
             await _unregister_theme_from_db(plugin_id)
 

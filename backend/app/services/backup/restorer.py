@@ -20,6 +20,7 @@ from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
 from app.plugins.instance_store import save_columns, saving, switch_row_off
 from app.plugins.manager import plugin_manager
 from app.services.config_service import config_service, is_plugin_type_config_key
+from app.services.legacy_mode_themes import RETIRED_THEME_IDS, migrate_legacy_mode_themes
 from app.utils.db_retry import retry_on_db_locked
 from app.utils.errors import raise_site
 
@@ -352,6 +353,22 @@ async def _restore_type_config(
         )
         if warning not in out.warnings:  # this may be a retry
             out.warnings.append(warning)
+
+
+@retry_on_db_locked(max_retries=5)
+async def _list_reserved_themes(doc: BackupDocument) -> None:
+    """List the backup's own "light" and "dark" themes, also without their files.
+
+    Otherwise a choice of one would be taken for the retired theme, now or at
+    the next start (legacy_mode_themes).
+    """
+    from app.api.routes.plugins.themes import _register_theme_in_db
+
+    themes = {t.id for t in doc.packages.themes}
+    themes |= {t.type_id for t in doc.data.plugin_types if t.plugin_type == "theme"}
+    for theme_id in sorted(themes & RETIRED_THEME_IDS):
+        if await PluginTypeDB.objects.get_or_none(type_id=theme_id) is None:
+            await _register_theme_in_db({"id": theme_id})
 
 
 @retry_on_db_locked(max_retries=5)
@@ -797,6 +814,7 @@ async def apply_restore(
             safety_name = (await write_backup_unlocked(kind="pre-restore")).name
 
         await _install_packages(loaded, plan, out)
+        await _list_reserved_themes(doc)
         await _restore_config(doc, mode, out)
         # Straight after the config restore, before anything slow (an instance
         # start, the network): a later failure must not leave the household mode
@@ -825,6 +843,7 @@ async def apply_restore(
         await _migrate_photo_frame(out, doc)
         await _migrate_screen_now(out)
         await _migrate_screen_modes(out)
+        out.warnings.extend(await migrate_legacy_mode_themes())
 
         if loaded.signing_key and restore_signing_key:
             _write_signing_key(loaded.signing_key)
