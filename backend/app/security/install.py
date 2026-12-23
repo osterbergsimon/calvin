@@ -81,6 +81,7 @@ def install_security(app: FastAPI) -> None:
     if not any(isinstance(f, ShareTokenRedactor) for f in access_log.filters):
         access_log.addFilter(ShareTokenRedactor())
     from app.api.routes.auth import router as auth_router
+    from app.middleware.admin_no_store import AdminNoStoreMiddleware
     from app.security.body_gate import BodyGateMiddleware
     from app.security.guest_gate import GuestGateMiddleware
     from app.security.host_origin import HostOriginMiddleware
@@ -88,8 +89,9 @@ def install_security(app: FastAPI) -> None:
     # Appended, so it is the innermost middleware: its refusals keep the CORS and
     # CSP headers, and the guest and Host/Origin checks run before it.
     app.user_middleware.append(Middleware(BodyGateMiddleware))
-    # Added first, so it runs inside the Host/Origin check (the last added
-    # middleware is the outermost one).
+    app.add_middleware(AdminNoStoreMiddleware)
+    # Added before HostOriginMiddleware, so it runs inside the Host/Origin check
+    # (the last added middleware is the outermost one).
     app.add_middleware(GuestGateMiddleware)
     app.add_middleware(HostOriginMiddleware)
     app.include_router(auth_router, prefix="/api", tags=["auth"])

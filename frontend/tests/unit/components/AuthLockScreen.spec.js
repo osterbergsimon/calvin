@@ -271,6 +271,27 @@ describe("AuthLockScreen", () => {
       expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
     });
 
+    // WebKit on Linux focuses a clicked button, and takes focus off a disabled
+    // one only at its next rendering update. An answer that beats that update
+    // leaves focus on the submit button, as jsdom always does (calvin-vtep).
+    it.each([
+      ["after a lost cookie", () => Promise.resolve({ data: { authenticated: false } })],
+      ["when the status read goes unanswered", () => Promise.reject(new Error("timeout"))],
+    ])("takes focus from a Sign in button that never lost it %s", async (_name, status) => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      api.post.mockResolvedValueOnce({ data: { ok: true, session: "device" } });
+      api.get.mockImplementation(status);
+      const wrapper = mountLock();
+      await wrapper.get("#auth-signin-password").setValue("correct horse");
+      wrapper.get("button[type='submit']").element.focus();
+
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+
+      expect(document.activeElement).toBe(wrapper.get("#auth-signin-password").element);
+    });
+
     it("leaves the password unfocused on touch, so no keyboard pops up", async () => {
       useConfigStore().touchControls = "on";
       const auth = useAuthStore();

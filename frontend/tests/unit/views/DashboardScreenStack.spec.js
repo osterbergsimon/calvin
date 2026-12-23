@@ -293,3 +293,28 @@ describe("Dashboard screen stack", () => {
     expect(wrapper.findAll(".region-stub")).toHaveLength(2);
   });
 });
+
+// calvin-aa1j: the gap above a bottom clock bar showed as a strip under a
+// fullscreen photo. The fullscreen view reaches over it, for photos only.
+describe("Dashboard fullscreen photo and a bottom clock bar", () => {
+  const overBarGap = async (position, mode = "photos") => {
+    const store = setup();
+    store.clockBarPosition = position;
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    useModeStore().enterFullscreen(mode);
+    await flushPromises();
+    return wrapper.find(".fullscreen-mode").classes("fullscreen-mode--over-bar-gap");
+  };
+
+  it("reaches over the gap with the bar at the bottom", async () => {
+    expect(await overBarGap("bottom")).toBe(true);
+  });
+
+  it("keeps to the cell with the bar at the top", async () => {
+    expect(await overBarGap("top")).toBe(false);
+  });
+
+  it("leaves other fullscreen views in the cell", async () => {
+    expect(await overBarGap("bottom", "calendar")).toBe(false);
+  });
+});

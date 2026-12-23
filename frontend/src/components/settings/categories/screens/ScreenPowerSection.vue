@@ -145,12 +145,11 @@
       @turn-on="setScreenNow('on')"
     />
     <InlineNote
-      v-if="note.text"
+      status
+      :show="Boolean(note.text)"
       class="screens-saved"
       data-test="screen-now-message"
       :tone="note.tone"
-      role="status"
-      aria-live="polite"
     >
       {{ note.text }}
     </InlineNote>
