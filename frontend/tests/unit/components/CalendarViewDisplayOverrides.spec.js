@@ -364,13 +364,18 @@ describe("CalendarView month rows converge (CLV-597)", () => {
     expect(drawn(w)).toEqual(RIGHT);
   });
 
-  it("gives a tight week the part of a holiday's name that hangs under its header, where it would be cut (calvin-tcml)", async () => {
+  // calvin-tcml: only where the week's share of the spare height would cut it.
+  it.each([
+    ["gives a tight week the part of a holiday's name under its header", 2.4, 230, 2.4],
+    ["gives it nothing for a name that ends inside its header", -1, 230, 0],
+    ["gives it nothing in a month high enough to hold the name", 2.4, 250, 0],
+  ])("%s", async (_, hang, height, more) => {
     // Wednesday 8 July is a holiday, in a week with no timed event.
     useConfigStore().holidaysCountry = "SE";
     useHolidaysStore().fetchRange = vi.fn().mockResolvedValue({ "2026-07-08": ["A holiday"] });
-    const basisWith = async (hang, height) => {
-      nameHang = hang;
-      box = height;
+    const basisWith = async (reach, high) => {
+      nameHang = reach;
+      box = high;
       const w = mountCalendar({ mode: "month", rolling: false });
       await flushPromises();
       await settle();
@@ -381,11 +386,8 @@ describe("CalendarView month rows converge (CLV-597)", () => {
       w.unmount();
       return basis;
     };
-    const hidden = await basisWith(null, 230);
-    expect(await basisWith(-1, 230)).toBeCloseTo(hidden, 5);
-    expect(await basisWith(2.4, 230)).toBeCloseTo(hidden + 2.4, 5);
-    // A little higher, the week's share of the spare height holds the name.
-    expect(await basisWith(2.4, 250)).toBeCloseTo(await basisWith(null, 250), 5);
+    const hidden = await basisWith(null, height);
+    expect(await basisWith(hang, height)).toBeCloseTo(hidden + more, 5);
     nameHang = null;
   });
 
