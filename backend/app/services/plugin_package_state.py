@@ -18,8 +18,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from email import message_from_string
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
@@ -61,6 +61,10 @@ class Needs:
 
     def keeps(self, name: str) -> bool:
         return not self.complete or name in self.requirements
+
+    def accepts(self, name: str, version: str) -> bool:
+        """Whether every requirement on ``name`` allows ``version``."""
+        return all(_allows(req, version) for req in self.requirements.get(name, []))
 
     def broken_by(self, name: str, old: str, now: str) -> bool:
         """Whether going from version ``now`` back to ``old`` breaks a requirement."""
@@ -118,6 +122,16 @@ def _old_style_names(target: Path) -> set[str]:
     return {canonicalize_name(name) for name in names}
 
 
+def _read_package(info: Path) -> tuple[str, TargetPackage] | None:
+    """The canonical name and the package of one ``<name>-<version>.dist-info``."""
+    raw_name, _, version = info.name.removesuffix(".dist-info").partition("-")
+    if not raw_name or not version:
+        return None
+    headers = message_from_string(_read(info / "METADATA"))
+    requires = tuple(str(line) for line in headers.get_all("Requires-Dist") or [])
+    return canonicalize_name(raw_name), TargetPackage(version, requires, *_files(info))
+
+
 def read_target(target: Path) -> dict[str, TargetPackage]:
     """Every package in ``target`` by canonical name.
 
@@ -127,22 +141,21 @@ def read_target(target: Path) -> dict[str, TargetPackage]:
     packages: dict[str, TargetPackage] = {}
     old_style = _old_style_names(target)
     for info in sorted(target.glob("*.dist-info")):
-        raw_name, _, version = info.name.removesuffix(".dist-info").partition("-")
-        if not raw_name or not version:
+        found = _read_package(info)
+        if found is None:
             continue
-        name = canonicalize_name(raw_name)
-        headers = message_from_string(_read(info / "METADATA"))
-        requires = tuple(str(line) for line in headers.get_all("Requires-Dist") or [])
-        files, removable = _files(info)
-        removable = removable and name not in old_style
+        name, package = found
+        package = replace(package, removable=package.removable and name not in old_style)
         twin = packages.get(name)
         if twin is not None:
             # Two directories, one name: uv removes both, and either may be the real one.
-            version = twin.version
-            requires = twin.requires + requires
-            files |= twin.files
-            removable = removable and twin.removable
-        packages[name] = TargetPackage(version, requires, files, removable)
+            package = TargetPackage(
+                twin.version,
+                twin.requires + package.requires,
+                twin.files | package.files,
+                twin.removable and package.removable,
+            )
+        packages[name] = package
     return packages
 
 
@@ -246,6 +259,19 @@ def _brought_by_others(target: Path) -> list[Path]:
     return [path for name, path in entries.items() if name in foreign]
 
 
+def brought_by(target: Path) -> dict[str, list[str]]:
+    """For each metadata entry, the other packages that list files in it."""
+    packages: dict[str, list[str]] = {}
+    entries = _metadata_entries(target)
+    for lister in entries:
+        tops = {file.split(os.sep)[0] for file in _listed(lister)[0]}
+        for path in entries:
+            if path != lister and os.path.normcase(path.name) in tops:
+                name = lister.name.removesuffix(".dist-info")
+                packages.setdefault(path.name, []).append(name)
+    return packages
+
+
 def _uv_reads(target: Path) -> bool:
     """Whether uv can read the metadata in ``target``: if not, it refuses every action."""
     cmd = ["uv", "pip", "list", "--target", str(target), "--python", sys.executable]
@@ -294,7 +320,7 @@ def unusable_metadata(target: Path) -> list[str]:
     return sorted(found)
 
 
-def _forget_missing_metadata(target: Path) -> None:
+def _forget_missing_metadata(target: Path, warn: Callable[[str], object]) -> None:
     """Take metadata entries that are gone out of the file lists of other packages.
 
     Otherwise a package installed under such a name later would seem to be theirs.
@@ -311,17 +337,27 @@ def _forget_missing_metadata(target: Path) -> None:
         if not complete or not any(gone(file) for file in files):
             continue
         rows = [r for r in csv.reader(_read(info / "RECORD").splitlines()) if r and not gone(r[0])]
-        partial = info / "RECORD.tmp"
-        with partial.open("w", encoding="utf-8", newline="") as record:
-            csv.writer(record, lineterminator="\n").writerows(rows)
-        partial.replace(info / "RECORD")
+        try:
+            # Not in the metadata folder: the package decides what that holds.
+            with tempfile.TemporaryDirectory(prefix=STAGING_PREFIX, dir=target.parent) as scratch:
+                partial = Path(scratch) / "RECORD"
+                with partial.open("w", encoding="utf-8", newline="") as record:
+                    csv.writer(record, lineterminator="\n").writerows(rows)
+                partial.replace(info / "RECORD")
+        except OSError as e:
+            warn(f"could not update the file list of {info.name}: {e}")
 
 
-def set_aside_metadata(target: Path) -> list[str]:
+def _warn_on_stderr(message: str) -> None:
+    print(f"WARNING: {message}", file=sys.stderr)
+
+
+def set_aside_metadata(target: Path, warn: Callable[[str], object] = _warn_on_stderr) -> list[str]:
     """Move what ``unusable_metadata`` finds next to the target. Returns the names.
 
-    Nothing is deleted, and no other file of a package moves, so modules still
-    import. Never raises: what cannot be moved now is tried again next time.
+    No file is deleted and no module moves; entries for metadata that is gone are
+    taken out of the file lists. Never raises: ``warn`` gets what went wrong, and
+    what cannot be moved now is tried again next time.
     """
     moved: list[str] = []
 
@@ -337,18 +373,27 @@ def set_aside_metadata(target: Path) -> list[str]:
         try:
             move(_brought_by_others(target))
             move(_unreadable(target))
-            _forget_missing_metadata(target)
-        except (OSError, shutil.Error, subprocess.SubprocessError):
-            pass
+        except (OSError, shutil.Error, subprocess.SubprocessError) as e:
+            warn(f"could not set package metadata aside: {e}")
+        _forget_missing_metadata(target, warn)
     return moved
 
 
-def packages_set_aside(target: Path) -> dict[str, frozenset[str]]:
-    """The packages whose metadata was set aside, with the files it lists."""
-    packages: dict[str, frozenset[str]] = {}
-    for info in sorted((target.parent / SET_ASIDE_DIRNAME).glob("*/*.dist-info")):
-        name = canonicalize_name(info.name.partition("-")[0])
-        packages[name] = packages.get(name, frozenset()) | _listed(info)[0]
+def packages_set_aside(target: Path) -> dict[str, list[TargetPackage]]:
+    """The packages whose metadata was set aside, by name, the last one moved first."""
+
+    def moved_at(info: Path) -> int:
+        try:
+            return info.parent.stat().st_mtime_ns
+        except OSError:
+            return 0
+
+    packages: dict[str, list[TargetPackage]] = {}
+    infos = (target.parent / SET_ASIDE_DIRNAME).glob("*/*.dist-info")
+    for info in sorted(infos, key=moved_at, reverse=True):
+        found = _read_package(info)
+        if found is not None:
+            packages.setdefault(found[0], []).append(found[1])
     return packages
 
 

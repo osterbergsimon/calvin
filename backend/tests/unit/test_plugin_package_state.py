@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from loguru import logger
 
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
 from app.services import plugin_package_state, plugin_packages
@@ -794,6 +795,15 @@ def test_a_package_that_writes_into_installed_metadata_is_refused(box, file):
     assert_other_can_move(box)
 
 
+def test_a_refusal_names_the_package_that_brought_the_metadata(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", extra_files=in_wheel({"libx-1.0.dist-info/x": "x"}))
+    box.installed("other", ["libx<2"])
+
+    with pytest.raises(ValueError, match=r"libx-1\.0\.dist-info \(brought by front-1\.0\)"):
+        box.install("demo", ["front"])
+
+
 def test_a_refused_package_leaves_the_working_copy_of_its_plugin(box):
     publish_two_libx(box)
     box.wheel("front", "1.0", extra_files=in_wheel(EXTRA_METADATA["no-version"]))
@@ -822,7 +832,7 @@ def test_a_package_that_differs_from_the_one_tried_is_undone(box, monkeypatch):
         return result
 
     monkeypatch.setattr("app.services.plugin_installer.subprocess.run", changing)
-    with pytest.raises(ValueError, match="metadata"):
+    with pytest.raises(ValueError, match=r"foo-bar\.dist-info \(brought by front-1\.0\)"):
         box.install("demo", ["front"])
     monkeypatch.undo()
 
@@ -892,6 +902,91 @@ def test_a_needed_package_with_unreadable_metadata_is_restored_at_the_next_start
     assert box.stamp_is_current()
 
 
+def list_in_front(box, *infos):
+    for info in infos:
+        box.put({f"{info}.dist-info/x": "x"}, listed_by="front-1.0")
+
+
+def damage(box, *infos):
+    for info in infos:
+        box.put({f"{info}.dist-info/uv_cache.json": "{"})
+
+
+@pytest.mark.parametrize("make_unusable", [list_in_front, damage])
+@pytest.mark.parametrize("moved_by", ["the reinstall", "an earlier install"])
+def test_a_rollback_restores_a_package_whose_metadata_was_set_aside(box, make_unusable, moved_by):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.wheel("clean", "1.0")
+    box.installed("demo", ["front"])
+    box.installed("other", ["libx<2"])
+    make_unusable(box, "libx-1.0")
+    if moved_by == "an earlier install":
+        box.installed("third", ["clean"])
+        assert box.set_aside() == ["libx-1.0.dist-info"]
+
+    box.reinstall("other", ["libx>=2"])
+    box.installer.rollback_install("other")
+
+    assert box.version("other") == "1.0.0"
+    assert box.import_version("libx") == "1.0"
+    assert "libx-1.0" in box.packages()
+    assert box.leftovers() == []
+    assert box.stamp_is_current()
+
+
+def test_a_rollback_restores_what_a_package_with_metadata_set_aside_needs(box):
+    publish_two_libx(box)
+    box.wheel("top", "1.0", requires=["libx<2"])
+    box.wheel("top", "2.0", requires=["libx>=2"])
+    box.installed("other", ["top<2"])
+    damage(box, "libx-1.0", "top-1.0")
+
+    box.reinstall("other", ["top>=2"])
+    box.installer.rollback_install("other")
+
+    assert box.packages() == ["libx-1.0", "top-1.0"]
+    assert box.leftovers() == []
+
+
+def test_a_rollback_restores_the_version_the_plugin_accepts(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0")
+    box.installed("demo", ["front"])
+    box.installed("other", ["libx<2"])
+    list_in_front(box, "libx-1.0", "libx-2.0")
+
+    box.reinstall("other", ["libx>=2"])
+    box.installer.rollback_install("other")
+
+    assert box.import_version("libx") == "1.0"
+    assert box.leftovers() == []
+
+
+def test_the_next_start_restores_a_package_left_at_a_version_a_plugin_excludes(box):
+    publish_two_libx(box)
+    box.installed("other", ["libx<2"])
+    damage(box, "libx-1.0")
+    box.installed("demo", ["libx>=2"])
+
+    box.installer.uninstall_plugin("demo")
+
+    assert box.packages() == ["libx-2.0"]
+    assert not box.stamp_is_current()
+
+
+def test_the_next_start_trusts_a_newer_version_than_the_one_set_aside(box):
+    publish_two_libx(box)
+    box.installed("other", ["libx<2"])
+    damage(box, "libx-1.0")
+
+    box.reinstall("other", ["libx>=2"])
+    box.installer.finish_install("other")
+
+    assert box.packages() == ["libx-2.0"]
+    assert box.stamp_is_current()
+
+
 def test_files_of_a_package_whose_metadata_is_set_aside_are_kept(box):
     box.wheel("shared", "1.0")
     box.wheel("front", "1.0", extra_files={"shared.py": "V = '1.0'\n"})
@@ -916,6 +1011,76 @@ def test_a_package_can_be_installed_under_a_name_that_was_set_aside(box):
     assert box.packages() == ["libx-2.0"]
     assert (box.target / "libx-2.0.dist-info" / "METADATA").is_file()
     assert box.import_version("libx") == "2.0"
+
+
+def test_a_file_list_is_cleaned_whatever_the_metadata_folder_holds(box):
+    publish_two_libx(box)
+    box.wheel("front", "1.0", extra_files={"front-1.0.dist-info/RECORD.tmp/x": "x"})
+    box.installed("demo", ["front"])
+    box.put({"libx-1.0.dist-info/METADATA": META}, listed_by="front-1.0")
+
+    box.installed("other", ["libx<2"])
+
+    assert box.packages() == ["front-1.0", "libx-1.0"]
+    assert "libx" not in (box.target / "front-1.0.dist-info" / "RECORD").read_text()
+    assert_other_can_move(box)
+
+
+def test_a_file_list_that_cannot_be_written_does_not_stop_the_others(box, monkeypatch):
+    box.wheel("back", "1.0")
+    box.wheel("front", "1.0")
+    box.installed("demo", ["back", "front"])
+    records = {n: box.target / f"{n}-1.0.dist-info" / "RECORD" for n in ("back", "front")}
+    for record in records.values():
+        with record.open("a") as f:
+            f.write("gone-1.0.dist-info/x,,\n")
+    replace = Path.replace
+
+    def failing(self, target):
+        if Path(target) == records["back"]:
+            raise PermissionError(f"cannot write {target}")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", failing)
+    problems = []
+    set_aside_metadata(box.target, problems.append)
+
+    assert "gone" in records["back"].read_text()
+    assert "gone" not in records["front"].read_text()
+    assert len(problems) == 1 and "back-1.0.dist-info" in problems[0]
+
+
+def block_set_aside(box):
+    """Extra metadata in the target, and a file where the folder for it should be."""
+    box.wheel("libx", "1.0")
+    box.installed("demo", ["libx"])
+    box.put(EXTRA_METADATA["readable"], listed_by="libx-1.0")
+    (box.target.parent / "set-aside").write_text("")
+
+
+def test_the_entrypoint_reports_metadata_it_cannot_set_aside(box):
+    block_set_aside(box)
+
+    script = plugin_package_state.__file__
+    result = subprocess.run(
+        [sys.executable, "-I", script, str(box.target)], capture_output=True, text=True
+    )
+
+    assert (result.returncode, result.stdout) == (0, "")
+    assert "WARNING: could not set package metadata aside" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_the_backend_logs_metadata_it_cannot_set_aside(box):
+    block_set_aside(box)
+    logged = []
+    sink = logger.add(logged.append, level="WARNING", format="{message}")
+    try:
+        box.installer.uninstall_plugin("demo")
+    finally:
+        logger.remove(sink)
+
+    assert any("could not set package metadata aside" in line for line in logged)
 
 
 def test_the_entrypoint_can_set_metadata_aside_with_the_file_alone(box):

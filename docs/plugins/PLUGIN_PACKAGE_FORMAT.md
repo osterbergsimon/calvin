@@ -164,7 +164,9 @@ regenerates this file — don't edit it by hand there.
   A failed or timed-out install (120 s per package) **rolls the whole plugin back**.
   Packages are installed into a staging directory first. A package may bring only its own
   metadata (one `<name>-<version>.dist-info`), in a form `uv` can read; otherwise the
-  install is refused before the target changes.
+  install is refused before its packages reach the shared target, and the message names the
+  package whose file list has the metadata. If the index serves something else the second
+  time, the install is undone.
 - Shape is validated at install: must be a list of non-empty strings, each naming a
   package. pip options (an entry starting with `-`) and control characters are rejected.
 

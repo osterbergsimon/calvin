@@ -187,9 +187,14 @@ a value a package ships is dropped.
 Before Calvin runs `uv` on the target, and when the container restores packages at start,
 it moves metadata out of the target that `uv` cannot read or that came with another
 package. It goes to `<data dir>/python/<major>.<minor>/set-aside/`, one folder per copy.
-Nothing is deleted and no module moves, so packages still import; the folder can be
-removed by hand. If a plugin needs a package whose own metadata was moved, the container
-restores that package at the next start.
+No file is deleted and no module moves; entries for metadata that is gone are taken out of
+the file lists of the other packages. A package that reads its own metadata when it is
+imported fails until that metadata is restored.
+
+If a plugin needs a package whose own metadata was moved, the container restores that
+package at the next start, which needs the package index. A rollback restores it too, at
+the version the moved metadata names. The folder can be removed by hand once the packages
+in it are restored. What cannot be moved is reported in the log.
 
 ## Startup
 

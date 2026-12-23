@@ -23,6 +23,7 @@ from app.services.plugin_package_state import (
     STAGING_PREFIX,
     Needs,
     TargetPackage,
+    brought_by,
     copy_metadata,
     find_needs,
     packages_set_aside,
@@ -520,7 +521,7 @@ class PluginInstaller:
             )
         plugin_path = self.get_plugin_path(plugin_id)
         self._set_aside_metadata()
-        before = read_target(plugin_packages_dir())
+        before = self._read_target_with_set_aside()
         if earlier and earlier.phase == UNDOING and earlier.before is not None:
             # Its packages are not restored yet; do not forget what they were.
             before = earlier.before
@@ -622,10 +623,26 @@ class PluginInstaller:
 
     def _set_aside_metadata(self) -> list[str]:
         """Before uv runs: move metadata out of the target that would stop it."""
-        moved = set_aside_metadata(plugin_packages_dir())
+        moved = set_aside_metadata(plugin_packages_dir(), logger.warning)
         if moved:
             logger.warning("Moved package metadata out of the plugin package target: {}", moved)
         return moved
+
+    def _read_target_with_set_aside(self) -> dict[str, TargetPackage]:
+        """The target, with the packages a plugin needs whose metadata was set aside.
+
+        Of several copies, the version the plugins accept counts, then the last one moved.
+        """
+        packages = read_target(plugin_packages_dir())
+        aside = packages_set_aside(plugin_packages_dir())
+        while True:  # What is added can need another one.
+            needs = self._needs(packages)
+            missing = needs.requirements.keys() & aside.keys() - packages.keys()
+            if not missing:
+                return packages
+            for name in missing:
+                accepted = [pkg for pkg in aside[name] if needs.accepts(name, pkg.version)]
+                packages[name] = (accepted or aside[name])[0]
 
     def _needs(self, packages: dict[str, TargetPackage]) -> Needs:
         """What every plugin on disk needs, replaced copies included."""
@@ -648,9 +665,9 @@ class PluginInstaller:
         needs = self._needs(packages)
         going = {name for name in names if name in packages and not needs.keeps(name)}
         staying: set[str] = set()
-        for name, files in packages_set_aside(plugin_packages_dir()).items():
+        for name, copies in packages_set_aside(plugin_packages_dir()).items():
             if name not in packages:
-                staying |= files
+                staying = staying.union(*(pkg.files for pkg in copies))
         for name, pkg in packages.items():
             if name not in going:
                 staying |= pkg.files
@@ -690,14 +707,18 @@ class PluginInstaller:
     def _write_stamp(self) -> None:
         """Tell the container's entrypoint that it can trust the target (calvin-26c).
 
-        Not while versions still have to be restored, or a needed package has no
-        metadata since that was set aside: then its restore at the next start helps.
+        Not while versions still have to be restored, or while a needed package whose
+        metadata was set aside is missing or at a version a plugin does not accept:
+        then its restore at the next start helps.
         """
         trials = [self._read_trial(plugin_id) for plugin_id in self._trial_ids()]
         packages = read_target(plugin_packages_dir())
-        missing = packages_set_aside(plugin_packages_dir()).keys() - packages.keys()
-        needed = self._needs(packages).requirements.keys()
-        if missing & needed or any(trial and trial.phase == UNDOING for trial in trials):
+        needs = self._needs(packages)
+        unmet = any(
+            name not in packages or not needs.accepts(name, packages[name].version)
+            for name in packages_set_aside(plugin_packages_dir()).keys() & needs.requirements.keys()
+        )
+        if unmet or any(trial and trial.phase == UNDOING for trial in trials):
             dependency_stamp_path().unlink(missing_ok=True)
         else:
             write_dependency_stamp(self.plugins_dir)
@@ -783,18 +804,23 @@ class PluginInstaller:
         with tempfile.TemporaryDirectory(prefix=STAGING_PREFIX, dir=target.parent) as staging:
             copy_metadata(target, Path(staging))
             self._install_into(Path(staging), requirements)
-            self._require_usable(unusable_metadata(Path(staging)))
+            self._require_usable(unusable_metadata(Path(staging)), brought_by(Path(staging)))
         self._install_into(target, requirements)
         # The index can have answered differently the second time.
-        self._require_usable(self._set_aside_metadata())
+        sources = brought_by(target)  # Setting it aside changes the file lists.
+        self._require_usable(self._set_aside_metadata(), sources)
         return requirements
 
     @staticmethod
-    def _require_usable(unusable: list[str]) -> None:
+    def _require_usable(unusable: list[str], sources: dict[str, list[str]]) -> None:
         if unusable:
+            named = [
+                f"{entry} (brought by {', '.join(sources[entry])})" if entry in sources else entry
+                for entry in unusable
+            ]
             raise ValueError(
                 "A package may only bring its own metadata, in a form uv can read. "
-                f"Not usable: {', '.join(unusable)}"
+                f"Not usable: {', '.join(named)}"
             )
 
     def _install_into(self, target: Path, requirements: list[str]) -> None:
