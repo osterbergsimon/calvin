@@ -56,6 +56,28 @@ def test_corrupt_update_key_names_path_and_is_not_replaced(tmp_path, content):
     assert p.read_text() == content
 
 
+def test_empty_update_key_error_says_what_to_do(tmp_path):
+    p = tmp_path / "k.key"
+    p.write_text("")
+    with pytest.raises(ValueError) as err:
+        kiosk_signing.load_or_create_update_key(p)
+    assert f"{p} is empty" in str(err.value)
+    assert "Put it back from a backup" in str(err.value)
+    assert "delete the file" in str(err.value)
+
+
+def test_empty_previous_key_error_says_what_to_do(tmp_path):
+    p = tmp_path / "k.key"
+    kiosk_signing.load_or_create_update_key(p)
+    previous = kiosk_signing.previous_key_path(p)
+    previous.write_text("")
+    with pytest.raises(ValueError) as err:
+        kiosk_signing.load_update_keys(p)
+    assert f"{previous} is empty" in str(err.value)
+    assert "Put it back from a backup" in str(err.value)
+    assert "delete the file" in str(err.value)
+
+
 def test_fingerprint_is_128_bits_of_sha256_in_groups():
     import hashlib
 
@@ -292,6 +314,14 @@ def test_rotation_clears_temporary_key_files(tmp_path, step):
     getattr(kiosk_signing, step)(path)
     left = {p.name for p in tmp_path.iterdir() if p.name.startswith(".")}
     assert left == {keep.name}
+
+
+def test_making_the_first_key_leaves_other_temporary_files(tmp_path):
+    """One may belong to a second process that is making the key now (calvin-edzq)."""
+    other = tmp_path / ".kiosk-update-signing.key.ab12_xyz"
+    other.write_text("00" * 32)
+    kiosk_signing.load_or_create_update_key(tmp_path / "kiosk-update-signing.key")
+    assert other.exists()
 
 
 def test_git_ignores_the_key_files_and_their_temporary_names():

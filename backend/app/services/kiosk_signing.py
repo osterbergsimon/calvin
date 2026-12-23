@@ -41,6 +41,12 @@ SIGNATURE_FIELDS = ("signature", "sig_alg", "ed25519_signatures")
 
 def _read_hex_key(path: Path, what: str) -> bytes:
     raw = path.read_text().strip()
+    if not raw:
+        raise ValueError(
+            f"{what} at {path} is empty. Put it back from a backup, or delete the file and "
+            "restart the server; a screen that trusts only this key then needs the install "
+            "command with --replace-key."
+        )
     try:
         key = bytes.fromhex(raw)
     except ValueError as exc:
@@ -62,7 +68,10 @@ def _fsync_dir(path: Path) -> None:
 
 
 def _remove_temp_keys(path: Path) -> None:
-    """Remove what an interrupted :func:`_write_temp_key` for ``path`` left behind."""
+    """Remove what an interrupted :func:`_write_temp_key` for ``path`` left behind.
+
+    Only for a rotation: while the first key is made, another process may be using one.
+    """
     temp_name = re.compile(re.escape(f".{path.name}.") + r"[a-z0-9_]{8}")  # mkstemp's names
     for entry in path.parent.iterdir():
         if temp_name.fullmatch(entry.name):
@@ -94,7 +103,6 @@ def _write_key(fd: int, target: Path, key: bytes, owner_like: Path) -> None:
 
 def _write_temp_key(path: Path, key: bytes, owner_like: Path) -> Path:
     """Write ``key`` (0600) to a temporary file beside ``path``; returns that file."""
-    _remove_temp_keys(path)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     _write_key(fd, Path(name), key, owner_like)
     return Path(name)
@@ -244,7 +252,8 @@ def rotate(path: Path) -> str:
     """
     path = Path(path)
     previous = previous_key_path(path)
-    _remove_temp_keys(previous)
+    for key_file in (path, previous):
+        _remove_temp_keys(key_file)
     load_or_create_update_key(path)  # validates the current key (creates on a new server)
     current = _read_hex_key(path, "kiosk update signing key")
     if (
@@ -283,7 +292,7 @@ def finish_rotation(path: Path) -> bool:
         _read_hex_key(path, "kiosk update signing key")
     except (OSError, ValueError) as exc:
         raise RuntimeError(
-            f"The current key cannot be used ({exc}), so the previous key was kept."
+            f"The previous key was kept, because the current key cannot be used: {exc}"
         ) from exc
     previous.unlink()
     for key_file in (path, previous):

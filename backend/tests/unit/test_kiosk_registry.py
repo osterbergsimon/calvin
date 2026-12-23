@@ -1323,6 +1323,25 @@ async def test_a_screen_reports_the_version_that_failed_there(test_db):
 
 @pytest.mark.asyncio
 @pytest.mark.unit
+async def test_an_agent_poll_without_a_failed_version_stores_none(test_db):
+    """An agent that cannot name the version leaves it unknown (calvin-edzq)."""
+    await kiosk_registry.record_kiosk(
+        "k", agent_version="v2", agent_status="running", failed_version="none"
+    )
+    # The browser's own poll says nothing about it.
+    await kiosk_registry.record_kiosk("k", hostname="pi")
+    assert (await kiosk_registry.list_kiosks())[0]["agentFailedVersion"] == "none"
+    await kiosk_registry.record_kiosk(
+        "k",
+        agent_version="v1",
+        agent_status="error",
+        agent_message="rolled back to previous version",
+    )
+    assert (await kiosk_registry.list_kiosks())[0]["agentFailedVersion"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.unit
 async def test_a_new_screen_is_stored_with_its_key_and_failed_version(test_db):
     await kiosk_registry.record_kiosk(
         "k", agent_version="v1", server_key="ab" * 32, failed_version="0123456789abcdef"

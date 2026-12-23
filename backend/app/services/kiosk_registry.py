@@ -700,6 +700,9 @@ async def record_kiosk(
     wifi_power_save = _normalized_wifi_power_save(wifi_power_save)
     features = _normalized_agent_features(agent_features) if agent_version is not None else None
     server_key = _normalized_server_key(server_key) if agent_version is not None else None
+    # An agent that sends no failed version cannot name one (an older agent): then it
+    # is unknown, whatever was stored. A value that is no version changes nothing.
+    failed_version_unknown = agent_version is not None and failed_version is None
     failed_version = (
         _normalized_failed_version(failed_version) if agent_version is not None else None
     )
@@ -792,7 +795,9 @@ async def record_kiosk(
     if server_key is not None and existing.server_key != server_key:
         existing.server_key = server_key
         changed = True
-    if failed_version is not None and existing.agent_failed_version != failed_version:
+    if (
+        failed_version is not None or failed_version_unknown
+    ) and existing.agent_failed_version != failed_version:
         existing.agent_failed_version = failed_version
         changed = True
     # The request ends once the agent confirms it runs the AVAILABLE (target)
