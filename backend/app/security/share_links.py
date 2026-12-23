@@ -70,7 +70,11 @@ def _iso(epoch: int | float) -> str:
 
 
 def _public(entry: dict[str, Any], now: float) -> dict[str, Any]:
-    """The shape the admin API returns: never the hash, never the uploads' devices."""
+    """The shape the admin API returns: never the hash, never the uploads' devices.
+
+    ``uploadCount`` and ``uploadBytes`` are what was recorded. The API and the
+    limits use the photos that still exist: see ``app.services.share_link_usage``.
+    """
     last_used = entry.get("last_used_at")
     expires = entry.get("expires_at")
     uploads = entry.get("uploads", [])
@@ -209,6 +213,19 @@ class ShareLinkStore:
             if entry["id"] == link_id:
                 return _public(entry, current)
         return None
+
+    def with_uploads(self, link_id: str | None = None) -> builtins.list[dict[str, Any]]:
+        """Every link (or just ``link_id``), newest first, each with its ``uploads``.
+
+        One read of the file. For counting only: the uploads never leave the server.
+        """
+        current = time.time()
+        entries = [entry for entry in self._load() if link_id in (None, entry["id"])]
+        entries.sort(key=lambda e: e["created_at"], reverse=True)
+        return [
+            {**_public(entry, current), "uploads": [_public_upload(u) for u in entry["uploads"]]}
+            for entry in entries
+        ]
 
     def create(
         self,

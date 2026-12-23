@@ -1618,9 +1618,32 @@ describe("OnScreenKeyboard", () => {
       );
       expect(oskRoot().querySelector(".hg-button-space").textContent.trim()).toBe("English");
       const spaceLabel = spaceLabelButton();
-      expect(spaceLabel.getAttribute("role")).toBe("button");
-      expect(spaceLabel.getAttribute("aria-label")).toBe("Change keyboard layout");
+      // calvin-zre9: the space key is a button, so nothing inside it is one.
+      expect(spaceLabel.closest(".hg-button-space")).not.toBeNull();
+      expect(
+        oskRoot().querySelector('.hg-button-space [role="button"], .hg-button-space [tabindex]')
+      ).toBeNull();
+      expect(spaceLabel.hasAttribute("aria-label")).toBe(false);
     });
+  });
+
+  // calvin-zre9: Shift on was shown by colour only.
+  it("exposes the Shift state as aria-pressed", async () => {
+    setTouchPoints(5);
+    mountOsk();
+    await focus(addInput({ type: "text" }));
+    const shift = () => oskRoot().querySelector('[data-skbtn="{shift}"]');
+    const before = shift().getAttribute("aria-pressed");
+    await key("{shift}");
+    await nextTick();
+    expect([before, shift().getAttribute("aria-pressed")]).toEqual(["false", "true"]);
+    // A second quick tap locks capitals, a third releases them.
+    await key("{shift}");
+    await nextTick();
+    expect(shift().getAttribute("aria-pressed")).toBe("true");
+    await key("{shift}");
+    await nextTick();
+    expect(shift().getAttribute("aria-pressed")).toBe("false");
   });
 
   describe("layout picker (CLV-21)", () => {

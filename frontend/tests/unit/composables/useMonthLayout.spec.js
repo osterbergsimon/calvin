@@ -145,6 +145,25 @@ describe("buildMonthWeeks — timed events", () => {
     expect(wk.days[2].hiddenCount).toBe(2);
   });
 
+  it("asks for each day's own cap, with what the day holds (calvin-dvj6)", () => {
+    const events = n =>
+      Array.from({ length: n }, (_, i) => copy(`e${i}`, { start: `2026-07-15T0${i}:00:00Z` }));
+    const days = [...week({ 2: events(3) }), ...week({ 2: events(3), 4: events(1) })];
+    const asked = [];
+    const weeks = buildMonthWeeks(days, {
+      maxTimed: day => {
+        asked.push(day);
+        return day.index === 2 ? 0 : 2;
+      },
+    });
+    // One short day folds its own rows and nobody else's.
+    expect(weeks[0].days[2]).toMatchObject({ timed: [], hiddenCount: 3 });
+    expect(weeks[1].days[2].timed).toHaveLength(2);
+    expect(weeks[1].days[2].hiddenCount).toBe(1);
+    expect(weeks[1].days[4].timed).toHaveLength(1);
+    expect(asked[9]).toEqual({ index: 9, timed: 3, hiddenRibbons: 0 });
+  });
+
   it("does not hide anything when timed count is within the cap", () => {
     const days = week({ 2: [copy("only", { start: "2026-07-15T14:00:00Z" })] });
     const [wk] = buildMonthWeeks(days, { maxTimed: 4 });
@@ -163,5 +182,105 @@ describe("buildMonthWeeks — shape", () => {
   it("is empty for empty input", () => {
     expect(buildMonthWeeks([])).toEqual([]);
     expect(buildMonthWeeks()).toEqual([]);
+  });
+});
+
+describe("buildMonthWeeks — ribbon lane cap (calvin-efyr)", () => {
+  // Six one-day all-day events on Wednesday (col 2), a two-day one from
+  // Wednesday to Thursday, and a timed event on Wednesday.
+  const crowded = () =>
+    week({
+      2: [
+        copy("trip", { allDay: true, multi: true, isStart: true, isEnd: false }),
+        ...["a", "b", "c", "d", "e"].map(id =>
+          copy(id, { allDay: true, isStart: true, isEnd: true })
+        ),
+        copy("swim", {}),
+      ],
+      3: [copy("trip", { allDay: true, multi: true, isStart: false, isEnd: true })],
+    });
+
+  it("draws no more than maxLanes lanes of ribbons", () => {
+    const [wk] = buildMonthWeeks(crowded(), { maxLanes: 2 });
+    expect(wk.laneCount).toBe(2);
+    expect(wk.ribbons).toHaveLength(2);
+    expect(wk.ribbons.every(r => r.lane < 2)).toBe(true);
+  });
+
+  it("counts each hidden ribbon in +N more on every day it covers", () => {
+    const [wk] = buildMonthWeeks(crowded(), { maxLanes: 2 });
+    // The two-day trip holds the top lane; four one-day ribbons are hidden.
+    expect(wk.ribbons[0].event.id).toBe("trip");
+    expect(wk.days[2].hiddenCount).toBe(4);
+    expect(wk.days[3].hiddenCount).toBe(0);
+    expect(wk.days[2].timed).toHaveLength(1);
+  });
+
+  it("adds hidden ribbons to the hidden timed count", () => {
+    const [wk] = buildMonthWeeks(crowded(), { maxLanes: 1, maxTimed: 0 });
+    expect(wk.laneCount).toBe(1);
+    expect(wk.days[2].hiddenCount).toBe(5 + 1);
+    expect(wk.days[3].hiddenCount).toBe(0);
+  });
+
+  it("hides a multi-day ribbon on each of its days", () => {
+    const days = week({
+      0: [copy("x", { allDay: true, isStart: true, isEnd: true })],
+      1: [
+        copy("y", { allDay: true, isStart: true, isEnd: true }),
+        copy("z", { allDay: true, multi: true, isStart: true, isEnd: false }),
+      ],
+      2: [copy("z", { allDay: true, multi: true, isStart: false, isEnd: true })],
+    });
+    const [wk] = buildMonthWeeks(days, { maxLanes: 1 });
+    // z (longer, from col 1) is placed after x (col 0), so lane 0 holds x and
+    // z; y is the one in lane 1, hidden.
+    expect(wk.ribbons.map(r => r.event.id).sort()).toEqual(["x", "z"]);
+    expect(wk.days.map(d => d.hiddenCount)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+  });
+
+  it("folds the whole band into +N more with a cap of 0 lanes", () => {
+    const [wk] = buildMonthWeeks(crowded(), { maxLanes: 0 });
+    expect(wk.laneCount).toBe(0);
+    expect(wk.ribbons).toEqual([]);
+    expect(wk.days[2].hiddenCount).toBe(6);
+    expect(wk.days[3].hiddenCount).toBe(1);
+    expect(wk.days[2].timed).toHaveLength(1);
+  });
+
+  it("says how many of a day's hidden events are all-day ones", () => {
+    const [wk] = buildMonthWeeks(crowded(), { maxLanes: 2, maxTimed: 0 });
+    expect(wk.days[2].hiddenCount).toBe(5);
+    expect(wk.days[2].hiddenAllDay).toBe(4);
+    expect(wk.days[3].hiddenAllDay).toBe(0);
+  });
+
+  it("does not call a hidden multi-day timed event all day", () => {
+    const days = week({
+      0: [
+        copy("a", { allDay: true, isStart: true, isEnd: true }),
+        copy("red-eye", { multi: true, isStart: true, isEnd: false }),
+      ],
+      1: [copy("red-eye", { multi: true, isStart: false, isEnd: true })],
+    });
+    const [wk] = buildMonthWeeks(days, { maxLanes: 0 });
+    expect(wk.days.map(d => d.hiddenCount).slice(0, 2)).toEqual([2, 1]);
+    expect(wk.days.map(d => d.hiddenAllDay).slice(0, 2)).toEqual([1, 0]);
+  });
+
+  it("says how many timed events a day has, drawn or hidden (calvin-6yyl)", () => {
+    for (const maxTimed of [0, 1, 5]) {
+      const [wk] = buildMonthWeeks(crowded(), { maxLanes: 0, maxTimed });
+      expect(wk.days[2].timedCount).toBe(1);
+      // Only a folded ribbon.
+      expect(wk.days[3].timedCount).toBe(0);
+      expect(wk.days[3].hiddenCount).toBe(1);
+    }
+  });
+
+  it("hides nothing without a cap", () => {
+    const [wk] = buildMonthWeeks(crowded());
+    expect(wk.laneCount).toBe(6);
+    expect(wk.days[2].hiddenCount).toBe(0);
   });
 });
