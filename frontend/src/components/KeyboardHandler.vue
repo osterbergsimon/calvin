@@ -7,6 +7,7 @@
 </template>
 
 <script setup>
+import { IMPLICIT_MAPPINGS } from "@/utils/keyboardActionsCatalog";
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import { useKeyboardStore } from "../stores/keyboard";
 import { useImagesStore } from "../stores/images";
@@ -145,7 +146,7 @@ const onKeyDown = async event => {
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
   // Space pauses photos wherever a saved map leaves it free; nothing is saved.
-  let action = mappings[keyCode] ?? (keyCode === "KEY_SPACE" ? "photos_toggle_pause" : null);
+  let action = mappings[keyCode] ?? IMPLICIT_MAPPINGS[keyCode] ?? null;
   if (action === "photos_toggle_pause") {
     // With no slideshow on screen the page keeps the key (Space scrolls).
     if (!imagesStore.slideshowShown) action = null;

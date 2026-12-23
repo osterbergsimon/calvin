@@ -3,6 +3,10 @@
 // action VALUES must stay in lockstep with the handler's switch cases and the
 // backend allow-list (keyboard_mapping_service.get_available_actions).
 
+// What a key does while the saved map says nothing about it. An existing map is
+// never written to; binding the key to "none" turns this off.
+export const IMPLICIT_MAPPINGS = { KEY_SPACE: "photos_toggle_pause" };
+
 export const ACTION_GROUPS = [
   {
     id: "generic",
