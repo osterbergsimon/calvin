@@ -209,6 +209,12 @@ onMounted(() => {
   line-height: 1.3;
 }
 
+/* A value breaks between its parts first, after the separator dot. */
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-part) {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* Every tile in this group was left out of a crowded bar (CLV-514). */
 .plugin-statusbar-items.plugin-statusbar-items[data-fit-dropped] {
   display: none;

@@ -414,15 +414,28 @@ onMounted(() => {
   min-width: min-content;
 }
 
-/* A large clock on a phone: rather than run past the bar, the date drops under
-   the time, and wraps itself if it still does not fit (calvin-n12y). A Centre
-   zone holding tiles stays on one line, so the tiles give way as above. */
-.clock-bar-content:not(:has(.plugin-statusbar-items)) {
+/* A large clock on a phone: when the parts are too wide even with every tile
+   left out, the fit pass lets the date drop under the time and wrap, rather than
+   push the menu off the screen (calvin-n12y). */
+.clock-bar-horizontal[data-fit-wrap] .clock-bar-zone {
   flex-wrap: wrap;
   row-gap: 0;
 }
 
-.clock-bar-content:not(:has(.plugin-statusbar-items)) :deep(.clock-date) {
+/* A side zone takes the width the others leave, and its date starts at its
+   narrowest and grows into what is free: the menu stays beside it. */
+.clock-bar-horizontal[data-fit-wrap] .clock-bar-side {
+  flex: 1 1 auto;
+}
+
+.clock-bar-horizontal[data-fit-wrap]
+  .clock-bar-side
+  > :deep(:is(.clock-date, .clock-bar-chip[data-part-id="date"])) {
+  flex: 1 1 min-content;
+  max-width: max-content;
+}
+
+.clock-bar-horizontal[data-fit-wrap] :deep(.clock-date) {
   white-space: normal;
   text-align: center;
   text-wrap: balance;

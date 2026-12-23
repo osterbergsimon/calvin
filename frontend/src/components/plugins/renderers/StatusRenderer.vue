@@ -36,8 +36,12 @@
         <span class="status__cell-text">{{ labelFor(item) }}</span>
       </span>
       <span v-if="hasValue(item)" class="status__cell-value calvin-plugin-readout__value">
-        {{ valueFor(item)
-        }}<span v-if="unitFor(item)" class="status__cell-unit">{{ unitFor(item) }}</span>
+        <template v-for="(part, p) in valueParts(item)" :key="p"
+          >{{ p ? " " : ""
+          }}<span class="status__cell-part"
+            >{{ part.text }}<span v-if="part.unit" class="status__cell-unit">{{ part.unit }}</span>
+          </span></template
+        >
       </span>
     </span>
   </span>
@@ -79,7 +83,7 @@
 //   item: { icon, label, value, unit, status } — each key also accepts a
 //         `<key>_path` variant resolved against the item, plus `value_format`.
 //         status values: "ok" (renders monochrome) | "warn" | "error"
-import { computed, ref } from "vue";
+import { computed, ref, toDisplayString } from "vue";
 import { resolvePath } from "../../../utils/jsonPath";
 import { applyFormat } from "../../../utils/formatters";
 import { useFitScroll } from "../../../composables/useFitScroll.js";
@@ -132,6 +136,14 @@ function hasValue(item) {
   return v !== undefined && v !== null && v !== "";
 }
 
+// "Buss 53 · 7 min" is two parts, so a side bar can wrap between them, after the
+// dot, before it breaks one. The unit belongs to the last.
+function valueParts(item) {
+  const texts = toDisplayString(valueFor(item)).split(" · ");
+  const last = texts.length - 1;
+  return texts.map((text, i) => (i < last ? { text: `${text} ·` } : { text, unit: unitFor(item) }));
+}
+
 function statusFor(item) {
   const spec = itemSpec.value;
   return spec.status_path ? resolvePath(item, spec.status_path) : spec.status;
@@ -169,6 +181,11 @@ function readoutClass(item) {
   min-width: 0;
   max-width: 100%;
   flex-shrink: var(--tile-shrink, 1);
+}
+
+/* Nothing to show takes no slot and no gap. */
+.status--row:empty {
+  display: none;
 }
 
 /* A row in a bar gives way before it overlaps its neighbour: every cell can

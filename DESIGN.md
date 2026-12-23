@@ -174,6 +174,7 @@ starts with every tile restored, so what is drawn never depends on load order or
 3. Each dropped cell then gets one chance back: short ones from the start of the bar, then longer ones in
    the reverse of the order they went.
 4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
+5. If the bar still runs over with every tile out, the date gives way: see the size limits below.
 
 A pass runs when a tile changes, a part is added or removed, or a box in the bar changes size, never for a
 clock tick that keeps its width. It reads each natural size once and costs one layout per trial. A status
@@ -190,19 +191,26 @@ When the bar is too short its tiles scroll and the time, date and menu stay put 
 the bar's one pass, `fitSideBar`). Nobody may take a scrolled list for a whole one, so while it overflows:
 
 - it rests on whole rows, and "+N more" stands under it: the month count's words and look (`--font-data`,
-  `--text-dense`, `--ink-2`). N counts rows (cells) not wholly in view below. Overflow is measured without that
+  `--ink-2`) one step larger (`--text-caption`), since it is read from across the room. N counts rows (cells) not
+  wholly in view below; a tile that draws nothing is no row and has no slot. Overflow is measured without that
   line, so it never costs a row that would have fitted; its place is kept at the end of the list;
 - the lower edge takes `.calvin-plugin-scroll-shade--block` no taller than the gap the list ends in (`--gap-2`
-  at most), so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge;
-- it is a named tab stop ("Clock bar tiles, 3 more below") with the focus ring around it. Up and Down move it a
-  row while it has focus (`data-scroll-keys`, read by `KeyboardHandler`); mapped keys keep their action anywhere else.
+  at most), so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge. Every stop is the
+  start of a row, the last one too (the fit pass adds the room it needs under the last row). An unscrolled list
+  stays at its start whatever its tiles do: it snaps only once scrolled;
+- it is a named tab stop ("Clock bar tiles, 3 more rows below") with the focus ring around it. Up and Down move it
+  a row while it has focus (`data-scroll-keys`, read by `KeyboardHandler`); mapped keys keep their action anywhere
+  else. A tap or click never focuses it, so it cannot take those keys unseen.
+
+A value breaks after a " · " before it breaks inside a part. A name's language is unknown, so none is hyphenated.
 
 Nothing moves by itself. The editor holds the side bar to the wall's height (480px, 800px in portrait), so it
 overflows as the live bar does, and names the tiles out of view; picking a name scrolls its tile into view.
 
-A top or bottom bar never runs past its own box: a Centre zone without tiles wraps, so the date drops under
-the time, and the date wraps itself if it must. In a zone holding tiles, Centre or side, the date stays on one
-line and the tiles follow the fit rule.
+A top or bottom bar never runs past its own box. The tiles give way first, by the fit rule, and the date stays on
+one line. If the bar still runs over with every tile out, the pass marks it (`data-fit-wrap`) and the tiles stay
+out: in Centre the date drops under the time, in a side zone it wraps beside the menu. One rule for every zone.
+The day never parts from its month.
 
 ## Components
 
@@ -529,9 +537,9 @@ fill the region.
 | Component | Gallery | States |
 | --- | --- | --- |
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
-| `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
-| `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps), Marquee at 1.15, scale 0.9, light and dark |
-| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1` (`&state=scrolled\|focus`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused; everything fits (no sign) without `wall=1` |
+| `ClockBarChip` / `ClockBarPart` | `ui-gallery.html?section=clock-bar&editable=1` (dragging and the inspector: e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps; `&with=center\|right`: beside the tiles), Marquee at 1.15, scale 0.9, light and dark |
+| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1` (`&state=scrolled\|focus`, `&empty=first\|last`, `&editable=1`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused, a first or last tile without data, as the editor draws it; everything fits (no sign) without `wall=1` |
 | `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
@@ -877,6 +885,10 @@ specs mock every API route.
   do not all fit the list says "+N more", rests on whole rows and takes Up and Down when focused; tiles are
   grouped by space, not by a line.
 - 2026-12-22 — CLV-596 (calvin-n12y): on a narrow top or bottom bar the date drops under the time.
+- 2026-12-23 — CLV-596 review (calvin-55o2, calvin-hgfd, calvin-vk2g): the date wraps in any zone, once every tile
+  is out and the bar still runs over; this replaces "only a Centre zone without tiles". A tile that draws nothing
+  has no slot and is not counted, the list ends on a row's start, "+N more" is `--text-caption`, and only a
+  keyboard focuses the list. Rule: an untouched list never moves; a control that takes keys shows its focus.
 - 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
   theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
   element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to

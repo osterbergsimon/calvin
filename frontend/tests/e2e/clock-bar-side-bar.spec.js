@@ -4,7 +4,7 @@
  * mocked. Swiping is in phone/clock-bar-sizing.spec.js.
  */
 import { expect, test } from "@playwright/test";
-import { TILES, openDashboard, row, unreadable } from "./fixtures/clock-bar.js";
+import { MANY, TILES, openDashboard, unreadable } from "./fixtures/clock-bar.js";
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -31,10 +31,6 @@ test.describe("side clock bar with four wide tiles", () => {
 });
 
 const WALL = { width: 800, height: 480 };
-const MANY = Array.from({ length: 9 }, (_, i) => ({
-  id: `many${i}`,
-  items: [row(`Stop ${i}`, `Buss ${i} · 7 min`), row(`Outdoor ${i}`, "2", "°")],
-}));
 const VIEW = ".clock-bar-vertical [data-tile-scroll]";
 
 // The list as drawn: how many rows are whole, cut at the lower edge, or below it.
@@ -177,7 +173,7 @@ test.describe("a side bar's tiles from a keyboard or a remote", () => {
     const focused = () => view.evaluate(el => el === document.activeElement);
     for (let i = 0; i < 12 && !(await focused()); i += 1) await page.keyboard.press("Tab");
     expect(await focused()).toBe(true);
-    await expect(view).toHaveAccessibleName(/^Clock bar tiles, \d+ more below$/);
+    await expect(view).toHaveAccessibleName(/^Clock bar tiles, \d+ more rows? below$/);
     const ring = await view.evaluate(el => getComputedStyle(el.parentElement).outlineStyle);
     expect(ring).toBe("solid");
 

@@ -11,6 +11,7 @@
       data-tile-scroll
       v-bind="focusProps"
       @scroll.passive="read"
+      @mousedown="keepFocus"
       @keydown="onKeydown"
     >
       <slot />
@@ -52,13 +53,20 @@ const read = () => {
 };
 
 const label = computed(
-  () => `Clock bar tiles${below.value ? `, ${below.value} more below` : ", end of the list"}`
+  () =>
+    `Clock bar tiles, ${below.value ? `${below.value} more ${below.value === 1 ? "row" : "rows"} below` : "end of the list"}`
 );
 const focusProps = computed(() =>
   overflowing.value && !props.editable
     ? { tabindex: 0, role: "group", "aria-label": label.value, "data-scroll-keys": "" }
     : {}
 );
+
+// Only a keyboard or a remote focuses the list: it takes Up and Down, which a tap
+// or a click must leave to their dashboard action (calvin-hgfd).
+const keepFocus = event => {
+  if (focusProps.value.tabindex === 0) event.preventDefault();
+};
 
 // One row at a time, so no row is ever skipped; the browser's own arrow step
 // is a fixed distance.
@@ -106,6 +114,8 @@ onBeforeUnmount(() => viewEl.value?.removeEventListener(SIDE_BAR_FIT_EVENT, read
    passing, never the last whole row. */
 .clock-bar-tiles__view {
   --shade: var(--tile-edge);
+  /* The list scrolls instead of squeezing a tile, an editor's chip included. */
+  --tile-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -123,17 +133,31 @@ onBeforeUnmount(() => viewEl.value?.removeEventListener(SIDE_BAR_FIT_EVENT, read
   max-width: 100%;
 }
 
+/* The chip of a tile with nothing to show, as the live bar draws it. */
+.clock-bar-tiles__view > :deep(.clock-bar-chip:has(.status--row:empty)) {
+  display: none;
+}
+
+/* A stop is a row's start, the list's own top padding above it, so the first
+   stop is the unscrolled list. The fit pass adds what the last stop needs under
+   the last row. */
 .clock-bar-tiles__view[data-fit-overflow] {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-snap-type: y proximity;
-  scroll-padding-block: var(--tile-edge);
+  scroll-padding-block: var(--gap-1) var(--tile-edge);
   padding-bottom: var(--tile-edge);
   /* "+N more" says there is more; a bar this narrow has no room for a track. */
   scrollbar-width: none;
 }
 
-.clock-bar-tiles__view[data-fit-overflow] :deep(.status__cell) {
+/* Only a list that has been scrolled snaps. The browser keeps a snapped row in
+   place, so at the start a first tile whose data comes late would open above it,
+   out of view (calvin-55o2). */
+.clock-bar-tiles.is-scrolled .clock-bar-tiles__view {
+  scroll-snap-type: y proximity;
+}
+
+.clock-bar-tiles__view[data-fit-overflow] :deep(:is(.status__cell, [data-fit-tile])) {
   scroll-snap-align: start;
 }
 
@@ -163,7 +187,7 @@ onBeforeUnmount(() => viewEl.value?.removeEventListener(SIDE_BAR_FIT_EVENT, read
   display: none;
   flex: none;
   font-family: var(--font-data);
-  font-size: var(--text-dense);
+  font-size: var(--text-caption);
   line-height: 1.25;
   color: var(--ink-2);
   white-space: nowrap;

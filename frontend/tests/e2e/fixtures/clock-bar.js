@@ -4,6 +4,7 @@
  */
 import { expect } from "@playwright/test";
 import { installApiMock } from "../phone/fixtures/api-mock.js";
+import { expectSettingsReady, gotoSettings, selectCategory } from "../phone/fixtures/navigation.js";
 
 export const row = (label, value, unit) => ({ label, value, ...(unit ? { unit } : {}) });
 
@@ -19,6 +20,14 @@ export const TILES = [
     items: [row("Elpris just nu", "148,2 öre/kWh"), row("Solceller idag", "12,4 kWh")],
   },
 ];
+// A plugin with nothing to say, and one whose data request fails. A tile with
+// `after`, a promise, answers only once that settles.
+export const EMPTY = { id: "empty", items: [] };
+export const OFFLINE = { id: "offline", items: [], fails: true };
+export const MANY = Array.from({ length: 9 }, (_, i) => ({
+  id: `many${i}`,
+  items: [row(`Stop ${i}`, `Buss ${i} · 7 min`), row(`Outdoor ${i}`, "2", "°")],
+}));
 export const cellCount = tiles => tiles.reduce((sum, tile) => sum + tile.items.length, 0);
 
 const plugin = tile => ({
@@ -69,7 +78,17 @@ export const overrides = (tiles, theme) => [
           ],
         }),
     ],
-    [new RegExp(`^/api/plugins/${tile.id}/data$`), route => json(route, { items: tile.items })],
+    [
+      new RegExp(`^/api/plugins/${tile.id}/data$`),
+      async route => {
+        if (tile.after) await tile.after;
+        if (tile.fails) {
+          await route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+        } else {
+          await json(route, { items: tile.items });
+        }
+      },
+    ],
   ]),
 ];
 
@@ -102,12 +121,31 @@ export const openDashboard = async (
   });
   await page.goto("/");
   await expect(page.locator(`.clock-bar-${mode}`).first()).toBeVisible();
-  if (tiles.length) await expect(page.locator(".status__cell")).toHaveCount(cellCount(tiles));
+  const ready = tiles.filter(tile => !tile.after);
+  if (ready.length) await expect(page.locator(".status__cell")).toHaveCount(cellCount(ready));
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.cssText))
     .toContain("--theme-text-scale");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
+};
+
+/** The clock bar editor over the same tiles, opened from Settings. */
+export const openEditor = async (page, { side, tiles = TILES, scale = 1.15, design } = {}) => {
+  await installApiMock(page, {
+    overrides: overrides(tiles, shapeTheme({ scale })),
+    config: { selectedTheme: "test-shape", ...(design ? { clockBarDesign: design } : {}) },
+  });
+  await gotoSettings(page);
+  await expectSettingsReady(page);
+  await selectCategory(page, "Dashboard");
+  await page.locator('[data-test="edit-clock-bar"]').click();
+  const editor = page.locator(".cbe-root");
+  await expect(editor).toBeVisible();
+  if (side) await editor.getByRole("radio", { name: "Side bar" }).click();
+  await expect(editor.locator(".status__cell")).toHaveCount(cellCount(tiles));
+  await page.waitForTimeout(400);
+  return editor;
 };
 
 // Each piece of text must be drawn whole, inside the bar and the screen, once

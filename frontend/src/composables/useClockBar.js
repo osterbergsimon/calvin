@@ -19,6 +19,15 @@ import { useConfigStore } from "../stores/config";
 // flush against the screen edge regardless of the thickness slider.
 const INLINE_GUTTER = 8;
 
+/** "Tue, Dec 22, 2026" in the browser's language; the day never parts from its month. */
+export function formatClockDate(date, timeZone = null, locale = undefined) {
+  const options = { weekday: "short", year: "numeric", month: "short", day: "numeric" };
+  if (timeZone) options.timeZone = timeZone;
+  const parts = new Intl.DateTimeFormat(locale, options).formatToParts(date);
+  const joins = i => [parts[i - 1]?.type, parts[i + 1]?.type].sort().join() === "day,month";
+  return parts.map(({ value }, i) => (joins(i) ? value.replace(/\s/g, "\u00a0") : value)).join("");
+}
+
 export function useClockBar(opts) {
   const configStore = useConfigStore();
 
@@ -133,23 +142,10 @@ export function useClockBar(opts) {
 
   const formattedDate = computed(() => {
     if (!showDate.value) return "";
-    const now = currentTime.value;
-    const options = {
-      weekday: "short",
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    };
-    if (timezone.value) options.timeZone = timezone.value;
     try {
-      return now.toLocaleDateString(undefined, options);
+      return formatClockDate(currentTime.value, timezone.value);
     } catch {
-      return now.toLocaleDateString(undefined, {
-        weekday: "short",
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
+      return formatClockDate(currentTime.value);
     }
   });
 

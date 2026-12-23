@@ -9,16 +9,7 @@
  */
 import { expect } from "@playwright/test";
 import { test } from "./fixtures/phone-audit.js";
-import { installApiMock } from "./fixtures/api-mock.js";
-import {
-  TILES,
-  cellCount,
-  openDashboard,
-  overrides,
-  shapeTheme,
-  unreadable,
-} from "../fixtures/clock-bar.js";
-import { gotoSettings, expectSettingsReady, selectCategory } from "./fixtures/navigation.js";
+import { openDashboard, openEditor, unreadable } from "../fixtures/clock-bar.js";
 
 test.describe("side clock bar with four wide tiles", () => {
   test("a finger can scroll to the last tile on the wall panel", async ({ page }) => {
@@ -88,25 +79,8 @@ test.describe("top and bottom bar with a large clock on a phone", () => {
 });
 
 test.describe("clock bar editor preview", () => {
-  const openEditor = async (page, side) => {
-    await installApiMock(page, {
-      overrides: overrides(TILES, shapeTheme({ scale: 1.15 })),
-      config: { selectedTheme: "test-shape", ...(side ? {} : { clockBarDesign: LARGE }) },
-    });
-    await gotoSettings(page);
-    await expectSettingsReady(page);
-    await selectCategory(page, "Dashboard");
-    await page.locator('[data-test="edit-clock-bar"]').click();
-    const editor = page.locator(".cbe-root");
-    await expect(editor).toBeVisible();
-    if (side) await editor.getByRole("radio", { name: "Side bar" }).click();
-    await expect(editor.locator(".status__cell")).toHaveCount(cellCount(TILES));
-    await page.waitForTimeout(400);
-    return editor;
-  };
-
   test("the side bar is capped as on the dashboard", async ({ page }) => {
-    const editor = await openEditor(page, true);
+    const editor = await openEditor(page, { side: true });
     const share = await editor
       .locator(".clock-bar-vertical")
       .evaluate(bar => bar.offsetWidth / bar.parentElement.clientWidth);
@@ -115,7 +89,7 @@ test.describe("clock bar editor preview", () => {
   });
 
   test("names the side bar's tiles that are out of view, and brings one in", async ({ page }) => {
-    const editor = await openEditor(page, true);
+    const editor = await openEditor(page, { side: true });
     const hidden = await editor.locator(".clock-bar-vertical [data-tile-scroll]").evaluate(view => {
       const bottom = view.getBoundingClientRect().bottom + 1;
       return [...view.querySelectorAll("[data-part-id]")]
@@ -149,7 +123,7 @@ test.describe("clock bar editor preview", () => {
   });
 
   test("the side bar's scrolling list leaves room for a chip's outline", async ({ page }) => {
-    const editor = await openEditor(page, true);
+    const editor = await openEditor(page, { side: true });
     const room = await editor.locator(".clock-bar-vertical [data-tile-scroll]").evaluate(view => {
       const scale = view.getBoundingClientRect().width / view.offsetWidth;
       const frame = view.getBoundingClientRect();
@@ -167,7 +141,7 @@ test.describe("clock bar editor preview", () => {
   });
 
   test("the top bar with a large clock stays inside its box", async ({ page }) => {
-    const editor = await openEditor(page, false);
+    const editor = await openEditor(page, { design: LARGE });
     const over = await editor
       .locator(".clock-bar-horizontal .clock-bar-outer")
       .evaluate(line => line.scrollWidth - line.clientWidth);

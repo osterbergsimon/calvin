@@ -39,6 +39,18 @@ const PAGES = [
     '[data-test="services-tab-gallery"]',
     0,
   ],
+  [
+    "clock bar, first tile empty",
+    "/ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&empty=first",
+    null,
+    0,
+  ],
+  [
+    "clock bar, editable",
+    "/ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&editable=1",
+    null,
+    0,
+  ],
 ];
 
 for (const [name, url, scope, fewest] of PAGES) {
