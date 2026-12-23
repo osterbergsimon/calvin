@@ -20,8 +20,7 @@
             <path :d="mdiEyeOffOutline" fill="currentColor" /></svg
           ><span class="tabs__label">{{ item.label }}</span
           >{{ item.dimmed ? " " : ""
-          }}<span v-if="item.dimmed" class="tabs__sr">(not on the previewed screen)</span
-          >{{ " "
+          }}<span v-if="item.dimmed" class="tabs__sr">(not on the previewed screen)</span>{{ " "
           }}<span
             v-if="item.meta && !hideMeta"
             class="tabs__meta"
