@@ -499,7 +499,8 @@ but a resize. What is remembered is per page and region, never saved, gone when 
 for a region that is removed, split, rebuilt by a preset or rewritten from elsewhere.
 
 **Preview faces** say Calendar, Photos or the app's own name, `Service` without one. An app's name is one line with
-an ellipsis; the kind words are never cut. A face shorter than 5.5rem hides the size under 12rem wide, and keeps an
+an ellipsis; the kind words get none, so a cell too narrow for one (the phone preview) clips its end and keeps its
+start. A face shorter than 5.5rem hides the size under 12rem wide, and keeps an
 app's name clear of the corner above that. Gallery `?section=region-swap` (`&state=menu`, `&state=swapped`,
 `&state=equal`: four regions with the same name; `&state=reset`, `&state=back`: the Undo note; `&theme=ocean`,
 `&mode=dark`).
