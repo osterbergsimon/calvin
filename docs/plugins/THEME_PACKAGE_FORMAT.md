@@ -37,6 +37,11 @@ and installed theme again on every startup. Both use the same rules in
 ```
 
 `id` must be a lowercase slug (it names the directory under `themes/`).
+`calvin`, `light`, `dark`, `none`, `null` and `undefined` are reserved: Calvin
+refuses to add a repository theme with one of them, and gives a theme made here
+or uploaded the next free id (`dark-2`). The name may still be "Dark". A theme
+installed under one of these ids by an older Calvin keeps it and still updates;
+one with the id `calvin` can't be chosen, so save it as a file and add it again.
 `theme_api` is optional but recommended: a package without it is read as
 theme_api 2. A package declaring a newer `theme_api` than this Calvin supports
 is rejected.
@@ -151,7 +156,7 @@ changed in place; an installed theme never is. Older Calvins ignore the key.
 
 | Route (admin unless noted) | What it does |
 |---|---|
-| `POST /api/themes/custom` | Make a theme: `name`, `variables`, `dark_mode`, optional `description`, `font`, `text_scale`, `corners`, `made_here`. The id comes from the name (`plum`, then `plum-2` on a clash; built-in, installed and plugin ids are taken). Version 1.0.0. |
+| `POST /api/themes/custom` | Make a theme: `name`, `variables`, `dark_mode`, optional `description`, `font`, `text_scale`, `corners`, `made_here`. The id comes from the name (`plum`, then `plum-2` on a clash; reserved, built-in, installed and plugin ids are taken). Version 1.0.0. |
 | `PUT /api/themes/custom/{id}` | Change a theme made here (same body). The id stays; the patch version goes up. 409 `theme_not_made_here` for an installed theme. |
 | `DELETE /api/plugins/installed/{id}` | Delete, through the existing uninstall. |
 | `GET /api/themes/{id}/export` (public, like `GET /api/plugins/{id}`) | `{id}.zip` holding `{id}/theme.json` byte for byte, and a `preview.*` image if there is one. Nothing else in the directory. |
@@ -170,7 +175,7 @@ is parsed only then, with at most one file. Its answers:
   `variables`;
 - `422 theme_refused`: the contract refused it; `errors` lists why and `theme`
   carries its name and palettes, so the editor can open it to be fixed;
-- `409 theme_exists`: the id is taken. The answer names `suggested_id` and
+- `409 theme_exists`: the id is taken or reserved. The answer names `suggested_id` and
   `suggested_name` ("Plum 2") and `can_replace` (only over an installed theme,
   never a built-in one or a plugin). Send the file again with `on_clash=add`
   ("Add Plum 2") or `on_clash=replace` ("Replace my Plum"). A replacement
@@ -181,6 +186,14 @@ is parsed only then, with at most one file. Its answers:
 Every save writes a new `version`. The config (`GET /api/config` and a screen's
 config) carries `themeVersions`, `{id: version}` for the installed themes, so a
 screen showing a theme re-reads it when its version changes.
+
+## The retired Light and Dark themes
+
+Light and dark are modes, not themes. A stored choice of the theme `light` or
+`dark` becomes Calvin (`dark` also sets the mode to dark) at startup and after a
+restore, in the layer it stands in: the household's config or one screen's own.
+A choice of an installed theme that has the id is left alone. Loading a page
+never writes the config.
 
 ## Applying
 
