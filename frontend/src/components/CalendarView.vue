@@ -349,7 +349,7 @@ import {
   MIN_ROW_EMS,
 } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
-import { fitWeekDay, weekStripLayout } from "@/utils/weekStrip";
+import { fitWeekRows, weekStripLayout } from "@/utils/weekStrip";
 import DashboardPanel from "./DashboardPanel.vue";
 import Button from "./ui/Button.vue";
 import IconButton from "./ui/IconButton.vue";
@@ -1403,7 +1403,7 @@ watch(
 // The week strip in rows of seven shares its height between the rows, each only
 // as tall as what it holds, so a busy day can hide events: what it shows is
 // measured once on the strip with every event and a count in each day, the most a
-// day can need. A row never gets lower than that, so the cut days fit theirs and
+// day can need. What is cut always fits the height that look had (fitWeekRows), so
 // there is nothing to measure again. Null, or made for other days: that uncut look.
 const weekFit = shallowRef(null);
 let weekFitRun = 0;
@@ -1428,14 +1428,15 @@ const readWeekDay = cell => {
   const style = getComputedStyle(list);
   const chip = chips.length ? getComputedStyle(chips[0]) : {};
   const px = (from, ...keys) => keys.reduce((sum, key) => sum + (parseFloat(from[key]) || 0), 0);
-  return fitWeekDay({
+  return {
+    cell: layoutHeight(cell),
     heights: chips.map(layoutHeight),
     room: layoutHeight(list) - px(style, "paddingBottom"),
     countLine: countLineOf(cell.querySelector(".day-header")),
     gap: px(style, "rowGap"),
     line: px(chip, "lineHeight"),
     chrome: px(chip, "paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"),
-  });
+  };
 };
 // In microtasks, like the month's: the browser paints only the result.
 const fitWeek = async () => {
@@ -1448,7 +1449,11 @@ const fitWeek = async () => {
   weekFit.value = {
     days: calendarDays.value,
     size: weekSize(),
-    cuts: [...grid.querySelectorAll(".calendar-day")].map(readWeekDay),
+    cuts: fitWeekRows({
+      days: [...grid.querySelectorAll(".calendar-day")].map(readWeekDay),
+      columns: weekStrip.value.columns,
+      first: calendarDays.value.findIndex(day => day.isToday) < weekStrip.value.columns ? 0 : 1,
+    }),
   };
 };
 
@@ -2301,11 +2306,6 @@ onActivated(() => {
   /* Allow content to expand within the cell */
   align-items: stretch;
   box-sizing: border-box;
-}
-
-/* Half the height goes to the events; :where, so a phone keeps its own padding. */
-:where(.calendar-grid.week-wrapped) .calendar-day {
-  padding-block: 0.25rem;
 }
 
 .calendar-day:hover {

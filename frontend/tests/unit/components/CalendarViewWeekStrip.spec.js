@@ -168,9 +168,13 @@ describe("CalendarView week strip", () => {
         const fake = {};
         if (has("calendar-days")) Object.assign(fake, { height: `${room * 3}px`, width: "368px" });
         if (has("month-more-count")) fake.height = "12px";
+        // The second row is empty: 30px of its own, and no list.
+        const second = cell => [...cell.parentElement.children].indexOf(cell) >= 7;
+        if (has("calendar-day")) fake.height = second(el) ? "30px" : `${room + 42}px`;
         if (has("day-events")) {
           const counted = el.parentElement.querySelector(".month-more-count");
-          Object.assign(fake, { height: `${room + (counted ? 0 : 12)}px`, rowGap: "4px" });
+          const list = second(el.parentElement) ? 0 : room + (counted ? 0 : 12);
+          Object.assign(fake, { height: `${list}px`, rowGap: "4px" });
           fake.paddingBottom = "0px";
         }
         if (has("event-item")) {

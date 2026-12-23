@@ -81,3 +81,44 @@ export function fitWeekDay({ heights, room, countLine, gap, line, chrome }) {
   const lines = Math.floor((list - chrome + TOLERANCE_PX) / line);
   return lines >= 1 ? { shown: 1, lines } : { shown: 0, lines: null };
 }
+
+/**
+ * What the days of a wrapped strip show. Each day first gets what fits its cell
+ * while the rows have equal shares (`fitWeekDay`). A row that cuts its events may
+ * then need less than its share: what is left goes to the events that fit in it, one
+ * a day at a time, today's row first.
+ *
+ * @param {object} s
+ * @param {object[]} s.days each day, in order, as `fitWeekDay` takes it, and its
+ *   cell's height (`cell`, px), measured with every event and a count in place
+ * @param {number} s.columns the days in a row
+ * @param {number} [s.first] the row that gets the first choice
+ * @returns {{shown: number, lines: number|null}[]} each day's, as `fitWeekDay` gives it
+ */
+export function fitWeekRows({ days, columns, first = 0 }) {
+  const cuts = days.map(fitWeekDay);
+  const need = (day, { shown, lines }) => {
+    const drawn = lines ? [day.chrome + lines * day.line] : day.heights.slice(0, shown);
+    const list = drawn.reduce((sum, height) => sum + height + day.gap, drawn.length ? -day.gap : 0);
+    const count = shown < day.heights.length ? day.countLine : 0;
+    return day.cell - day.room - day.countLine + count + list;
+  };
+  const rowOf = i => Math.floor(i / columns);
+  const rows = Array.from({ length: Math.ceil(days.length / columns) }, (_, row) => row);
+  const total = of => rows.reduce((sum, row) => sum + Math.max(...days.map(of(row))), 0);
+  const height = total(row => (day, i) => (rowOf(i) === row ? day.cell : 0));
+  const needed = () => total(row => (day, i) => (rowOf(i) === row ? need(day, cuts[i]) : 0));
+
+  const order = days.map((_, i) => i).sort((a, b) => (rowOf(b) === first) - (rowOf(a) === first));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const i of order) {
+      const cut = cuts[i];
+      if (!cut.lines && cut.shown >= days[i].heights.length) continue;
+      cuts[i] = { shown: cut.lines ? 1 : cut.shown + 1, lines: null };
+      if (needed() <= height + TOLERANCE_PX) grew = true;
+      else cuts[i] = cut;
+    }
+  }
+  return cuts;
+}

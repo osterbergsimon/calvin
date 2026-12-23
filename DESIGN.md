@@ -234,8 +234,9 @@ a clock bar gets no weights: it is a statusbar layout.
   show fewer days or the day view there. Where more than seven days would leave no room for "School",
   the strip wraps into rows of seven under one row of weekday names. Those rows share the height by what they hold: a row takes
   no more than its content needs while they are short of it. A continued title keeps to one line there, a day draws
-  the events that fit whole, in order, and the rest count in the month's own "+N more" (`MonthMoreCount`, `fitWeekDay`), which opens the
+  the events that fit whole, in order, and the rest count in the month's own "+N more" (`MonthMoreCount`, `fitWeekRows`), which opens the
   day's list; a first title too tall for its day is cut to whole lines, so a day with events shows one wherever a line of it fits.
+  Height that one row leaves goes to events that then fit, today's row first.
   A strip in one row has no count: its last chips can be out of sight on a busy day. Words break only between words; one
   wider than its column breaks across lines instead of ending in an ellipsis, because the column has height to spare
   and the whole title stays readable, on a continued day too (but for the wrapped rows above). No automatic hyphens: it may split words that would

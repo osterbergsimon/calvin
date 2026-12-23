@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitWeekDay, weekStripLayout } from "@/utils/weekStrip";
+import { fitWeekDay, fitWeekRows, weekStripLayout } from "@/utils/weekStrip";
 
 // `width` is what the strip has inside the calendar's padding: the region less 16px.
 const strip = (width, days = 7, rem = 16) => weekStripLayout({ width, days, rem });
@@ -110,5 +110,62 @@ describe("fitWeekDay: what a day of a wrapped strip shows", () => {
 
   it("does not drop an event for a rounding error", () => {
     expect(fit([20, 20], { room: 43.98, countLine: 0 })).toEqual({ shown: 2, lines: null });
+  });
+});
+
+describe("fitWeekRows: the height a cut row leaves goes to events", () => {
+  // A 100px cell: 30px of its own, a 12px count and a list of 58px under it.
+  const day = (heights, cell = 100) => ({
+    heights,
+    cell,
+    room: cell - 42,
+    countLine: 12,
+    gap: 4,
+    line: 12,
+    chrome: 8,
+  });
+  const none = day([]);
+  const fit = (days, first) => fitWeekRows({ days, columns: 2, first }).map(cut => cut.shown);
+
+  it("draws one more event where the other row does not need its share", () => {
+    // 3 * 20 + 2 * 4 + 42 = 110, and the second row needs 30 + 12 + 32 = 74 of its 100.
+    expect(fit([day([20, 20, 20, 40]), none, day([32, 60]), none])).toEqual([3, 0, 1, 0]);
+  });
+
+  it("gives it to today's row first", () => {
+    const busy = day([20, 20, 32, 20]);
+    // Each row holds two (86px); 28 are left, and a third takes 36 of them in neither.
+    expect(fit([busy, none, busy, none], 1)).toEqual([2, 0, 2, 0]);
+    // 26 of the 28 for a 22px event: one row only.
+    const third = day([20, 20, 22, 60]);
+    expect(fit([third, none, third, none], 0)).toEqual([3, 0, 2, 0]);
+    expect(fit([third, none, third, none], 1)).toEqual([2, 0, 3, 0]);
+  });
+
+  it("draws the whole of a title it had cut, before another event", () => {
+    const days = [day([68, 20]), none, day([], 100), none];
+    expect(fitWeekRows({ days, columns: 2, first: 0 })[0]).toEqual({ shown: 2, lines: null });
+    const less = [day([68, 60]), none, day([20, 60]), none];
+    expect(fitWeekRows({ days: less, columns: 2, first: 0 })[0]).toEqual({ shown: 1, lines: null });
+  });
+
+  it("never asks for more than the rows have", () => {
+    const sizes = [20, 32, 44, 80];
+    for (let seed = 0; seed < 400; seed++) {
+      const pick = i => sizes[(seed * 7 + i * i * 3 + (seed >> 3)) % 4];
+      const days = [0, 1, 2, 3].map(d => {
+        const count = (seed + d * 3) % 5;
+        return day(Array.from({ length: count }, (_, i) => pick(i + d)));
+      });
+      const cuts = fitWeekRows({ days, columns: 2, first: seed % 2 });
+      const need = (d, { shown, lines }) => {
+        const { heights } = days[d];
+        const drawn = lines ? [8 + lines * 12] : heights.slice(0, shown);
+        const list = drawn.reduce((sum, height) => sum + height + 4, drawn.length ? -4 : 0);
+        return 30 + (shown < heights.length ? 12 : 0) + list;
+      };
+      const rows = [0, 2].map(d => Math.max(need(d, cuts[d]), need(d + 1, cuts[d + 1])));
+      expect(rows[0] + rows[1], `seed ${seed}`).toBeLessThanOrEqual(200);
+    }
   });
 });
