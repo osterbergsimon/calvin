@@ -3,6 +3,10 @@
 // action VALUES must stay in lockstep with the handler's switch cases and the
 // backend allow-list (keyboard_mapping_service.get_available_actions).
 
+// What a key does while the saved map says nothing about it. An existing map is
+// never written to; binding the key to "none" turns this off.
+export const IMPLICIT_MAPPINGS = { KEY_SPACE: "photos_toggle_pause" };
+
 export const ACTION_GROUPS = [
   {
     id: "generic",
@@ -83,6 +87,11 @@ export const ACTION_GROUPS = [
       { value: "images_prev", label: "Photos: Previous" },
       { value: "photos_enter_fullscreen", label: "Photos: Enter Fullscreen" },
       { value: "photos_exit_fullscreen", label: "Photos: Exit Fullscreen" },
+      {
+        value: "photos_toggle_pause",
+        label: "Photos: Pause / Play",
+        description: "Space does this while no other action uses it",
+      },
     ],
   },
   {

@@ -183,7 +183,7 @@ onUnmounted(() => window.removeEventListener("resize", refreshPhone));
   font-size: var(--text-body);
   color: var(--ink);
   background: var(--bg-1);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
 }
 </style>

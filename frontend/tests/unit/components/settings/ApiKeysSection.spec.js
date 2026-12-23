@@ -211,7 +211,8 @@ describe("ApiKeysSection", () => {
       await openForm();
       const radio = get("scope-host");
       expect(radio.attributes("disabled")).toBeDefined();
-      expect(get("scope-card-host").attributes("aria-disabled")).toBe("true");
+      // The radio is what is disabled; the row only looks off.
+      expect(get("scope-card-host").classes()).toContain("list-row--disabled");
       expect(wrapper.text()).toContain("Not available: this Calvin doesn't control its machine.");
     });
 
@@ -220,7 +221,7 @@ describe("ApiKeysSection", () => {
       await mountSection();
       await openForm();
       expect(get("scope-host").attributes("disabled")).toBeUndefined();
-      expect(get("scope-card-host").attributes("aria-disabled")).toBeUndefined();
+      expect(get("scope-card-host").classes()).not.toContain("list-row--disabled");
     });
 
     it("shows the touch hint only on a wide touch kiosk", async () => {

@@ -9,7 +9,7 @@
 
     <KeyBindingBoard
       v-else
-      :mappings="store.mappings"
+      :mappings="shownMappings"
       :capturing="capturing"
       @edit="openPicker"
       @clear="clearKey"
@@ -27,17 +27,18 @@
   >
     <ActionPicker
       :key-code="pickerKey"
-      :current-action="store.mappings[pickerKey] || null"
+      :current-action="shownMappings[pickerKey] || null"
       @select="onSelect"
     />
   </Dialog>
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { useKeyboardStore } from "@/stores/keyboard";
 import { useKeyCapture } from "@/composables/useKeyCapture";
 import { logError } from "@/utils/logger";
+import { IMPLICIT_MAPPINGS } from "@/utils/keyboardActionsCatalog";
 import SettingRow from "@/components/settings/shell/SettingRow.vue";
 import Dialog from "@/components/ui/Dialog.vue";
 import InlineNote from "@/components/ui/InlineNote.vue";
@@ -48,6 +49,8 @@ const store = useKeyboardStore();
 const { capturing, capture } = useKeyCapture();
 
 const pickerKey = ref(null);
+// The board lists what each key does, saved or not.
+const shownMappings = computed(() => ({ ...IMPLICIT_MAPPINGS, ...store.mappings }));
 
 onMounted(() => {
   store.fetchMappings().catch(err => logError("[Keyboard]", "load failed:", err));
@@ -76,7 +79,11 @@ const onSelect = async action => {
 
 const clearKey = async key => {
   try {
-    await store.removeMapping(key);
+    // Removing a key with an implicit action would bring the action back, so
+    // clearing that action saves "none".
+    const implicit = IMPLICIT_MAPPINGS[key];
+    if (implicit && shownMappings.value[key] === implicit) await store.setMapping(key, "none");
+    else await store.removeMapping(key);
   } catch (err) {
     logError("[Keyboard]", "clear failed:", err);
   }

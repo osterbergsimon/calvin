@@ -112,6 +112,7 @@ describe("usePhotoFrameMode", () => {
 
       expect(mockModeStore.enterFullscreen).toHaveBeenCalledWith(mockModeStore.MODES.PHOTOS, {
         sourceIds: [],
+        photoFrame: true,
       });
       expect(photoFrame.isPhotoFrameActive.value).toBe(true);
       expect(mockRouter.push).toHaveBeenCalledWith("/");
@@ -127,6 +128,7 @@ describe("usePhotoFrameMode", () => {
       expect(mockImagesStore.fetchImages).toHaveBeenCalledWith(["src-a", "src-b"]);
       expect(mockModeStore.enterFullscreen).toHaveBeenCalledWith(mockModeStore.MODES.PHOTOS, {
         sourceIds: ["src-a", "src-b"],
+        photoFrame: true,
       });
     });
 
@@ -213,6 +215,7 @@ describe("usePhotoFrameMode", () => {
 
       expect(mockModeStore.enterFullscreen).toHaveBeenCalledWith(mockModeStore.MODES.PHOTOS, {
         sourceIds: [],
+        photoFrame: true,
       });
       expect(photoFrame.isPhotoFrameActive.value).toBe(true);
       expect(mockRouter.push).toHaveBeenCalledWith("/");

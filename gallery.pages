@@ -55,6 +55,11 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
 place-source /ui-gallery.html?section=place-source
 place-source-replace /ui-gallery.html?section=place-source&state=replace
+# "Swap with…" in the region inspector: a region selected, the menu open, and just after a swap.
+region-swap /ui-gallery.html?section=region-swap
+region-swap-menu /ui-gallery.html?section=region-swap&state=menu
+region-swap-swapped /ui-gallery.html?section=region-swap&state=swapped
+region-swap-equal /ui-gallery.html?section=region-swap&state=equal
 # The admin sign-in: the in-place dialog (signing in, no password yet, after a refused password, no answer, a 429) and the Settings lock screen (signing in, choosing a password, signed out on its own, password set but unconfirmed). No state sends a request.
 auth-dialog /ui-gallery.html?section=auth&state=dialog
 auth-dialog-setup /ui-gallery.html?section=auth&state=dialog-setup
@@ -87,3 +92,27 @@ clock-bar-bottom /ui-gallery.html?section=clock-bar&bar=bottom
 clock-bar-bottom-big /ui-gallery.html?section=clock-bar&bar=bottom&tiles=0&time=32&date=18
 clock-bar-top-marquee /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=1.15&font=marquee
 clock-bar-top-small /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=0.9
+# The theme picker open under the settings top bar (Done stays clear), at the page's size and framed as the 800x480 wall (calvin-qecq).
+theme-picker /ui-gallery.html?section=theme-picker
+theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall
+# The same picker with the states that broke on the wall: a long name, a made-here theme (Change), an installed one, one that needs an update, a status-colour warning (calvin-qecq).
+theme-picker-many /ui-gallery.html?section=theme-picker&themes=many
+theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wall
+# Narrow short screens, framed at their own size (calvin-rxr3).
+theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
+theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500
+theme-picker-many-320x256 /ui-gallery.html?section=theme-picker&themes=many&size=320x256
+# The photo slideshow and its pause (calvin-b9vq), one state per page.
+photo-slideshow-playing /ui-gallery.html?section=photo-slideshow&state=playing
+photo-slideshow-paused /ui-gallery.html?section=photo-slideshow&state=paused
+photo-slideshow-focus /ui-gallery.html?section=photo-slideshow&state=focus
+photo-slideshow-hidden /ui-gallery.html?section=photo-slideshow&state=hidden
+photo-slideshow-fullscreen /ui-gallery.html?section=photo-slideshow&state=fullscreen
+photo-slideshow-frame /ui-gallery.html?section=photo-slideshow&state=frame
+photo-slideshow-dimmed /ui-gallery.html?section=photo-slideshow&state=dimmed
+photo-slideshow-corner /ui-gallery.html?section=photo-slideshow&state=corner
+# Every field border and switch track in every state, on a card and on the page (calvin-ut6x).
+field-borders /ui-gallery.html?section=field-borders
+field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean
+field-borders-forest /ui-gallery.html?section=field-borders&theme=forest
+field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset

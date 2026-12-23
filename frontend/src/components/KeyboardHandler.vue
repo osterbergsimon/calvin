@@ -7,8 +7,10 @@
 </template>
 
 <script setup>
+import { IMPLICIT_MAPPINGS } from "@/utils/keyboardActionsCatalog";
 import { ref, onMounted, onUnmounted, watch } from "vue";
 import { useKeyboardStore } from "../stores/keyboard";
+import { useImagesStore } from "../stores/images";
 import { useKeyboardActions } from "../composables/useKeyboardActions";
 import { usePhotoFrameMode } from "../composables/usePhotoFrameMode";
 import { useConfigStore } from "../stores/config";
@@ -23,6 +25,7 @@ import api from "@/services/api";
 
 const keyboardStore = useKeyboardStore();
 const configStore = useConfigStore();
+const imagesStore = useImagesStore();
 const notificationsStore = useNotificationsStore();
 const { handleAction } = useKeyboardActions();
 const { resetInactivityTimer } = usePhotoFrameMode();
@@ -83,13 +86,25 @@ const triggerReboot = async () => {
   }
 };
 
+// Space belongs to a dialog, the event panel or an open modal, and with a
+// modifier to the browser. A hidden screen's panel (inert) does not count.
+const OVERLAYS = "[role='dialog'], [aria-modal='true'], dialog[open], .event-detail-panel";
+const leavesSpaceToPage = (event, path) =>
+  event.shiftKey ||
+  event.ctrlKey ||
+  event.altKey ||
+  event.metaKey ||
+  path.some(el => el.matches?.(OVERLAYS)) ||
+  [...document.querySelectorAll("[aria-modal='true'], dialog[open], .event-detail-panel")].some(
+    el => !el.closest("[inert]")
+  );
+
 const onKeyDown = async event => {
   // Don't handle if user is typing in an input/textarea
-  if (
-    event.target.tagName === "INPUT" ||
-    event.target.tagName === "TEXTAREA" ||
-    event.target.isContentEditable
-  ) {
+  // The real target: at window level `target` is only a shadow root's host.
+  const path = event.composedPath();
+  const origin = path[0] ?? event.target;
+  if (origin.tagName === "INPUT" || origin.tagName === "TEXTAREA" || origin.isContentEditable) {
     return;
   }
 
@@ -119,6 +134,14 @@ const onKeyDown = async event => {
       event.key === "Enter" ||
       event.key === " ") &&
     !!event.target?.closest?.("[data-native-activation]");
+  // Space presses a focused button, whatever the map says (calvin-b9vq).
+  const pressesControl =
+    keyCode === "KEY_SPACE" &&
+    path.some(el =>
+      el.matches?.(
+        "button, summary, select, [role='button'], [role='switch'], [role='tab'], [role='option'], [role^='menuitem']"
+      )
+    );
 
   // Up and Down in a focused list that scrolls (the side bar's tiles) are the
   // list's own (calvin-p2g5); every other key keeps its action there.
@@ -128,17 +151,33 @@ const onKeyDown = async event => {
 
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
-  const action = mappings[keyCode];
+  // Space pauses photos wherever a saved map leaves it free; nothing is saved.
+  let action = mappings[keyCode] ?? IMPLICIT_MAPPINGS[keyCode] ?? null;
+  if (action === "photos_toggle_pause") {
+    // With no slideshow on screen the page keeps the key (Space scrolls).
+    if (!imagesStore.slideshowShown) action = null;
+    else if (keyCode === "KEY_SPACE" && leavesSpaceToPage(event, path)) action = null;
+    else if (event.repeat) {
+      // A held key toggles once, and must not scroll the page either.
+      if (!pressesControl) event.preventDefault();
+      action = "none";
+    }
+  }
 
-  if (action && action !== "none" && !nativeActivation && !scrollsList) {
+  if (action && action !== "none" && !nativeActivation && !pressesControl && !scrollsList) {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();
-    // Show visual feedback
-    if (notificationRef.value) {
-      notificationRef.value.showKeyboardFeedback(keyCode, action);
+    // Visual feedback comes first, except for the pause toggle: its popup names
+    // the state the press led to.
+    const showFeedback = () => notificationRef.value?.showKeyboardFeedback(keyCode, action);
+    if (action === "photos_toggle_pause") {
+      handleAction(action);
+      showFeedback();
+    } else {
+      showFeedback();
+      handleAction(action);
     }
-    handleAction(action);
   } else {
     // Even if no mapped action, reset timer on any keypress
     resetInactivityTimer();
