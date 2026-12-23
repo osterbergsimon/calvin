@@ -458,11 +458,18 @@ anything that finds a region names its page too. "Replace X?" names what the reg
 **Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
 the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
 filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
-and labels that still match are numbered). While an item has focus or the pointer, its region in the preview
-takes the clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges), so
-it differs from the selected region's lighter wash. A hidden `role="status"` says what was swapped. `ui/Menu`
-items may carry an `icon`. No Undo: swapping the same two again puts everything back. Gallery
-`?section=region-swap` (`&state=menu`, `&state=swapped`).
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
+else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
+`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
+`--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
+(`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
+closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
+of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
+`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
+in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
+(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
 
 ### card-grid
 
@@ -827,3 +834,6 @@ specs mock every API route.
 - 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
   item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
   comes from the edges a region touches, never its centre.
+- 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
+  `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
+  is matched by a visible mark on the control that causes it, on touch too.

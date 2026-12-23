@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import RegionNode from "../../../src/components/settings/shared/regions/RegionNode.vue";
@@ -60,5 +62,28 @@ describe("RegionNode", () => {
     expect(marked()).toEqual(["r1-b-a"]);
     await wrapper.setProps({ highlightId: null });
     expect(marked()).toEqual([]);
+  });
+
+  it("says when the preview is too small for the dashed edge", () => {
+    const wrapper = mount(RegionNode, {
+      props: {
+        region: split3,
+        path: [0],
+        selectedId: null,
+        layoutDir: "row",
+        highlightId: "r1-b-a",
+        narrow: true,
+      },
+    });
+    expect(wrapper.find(".is-swap-target").classes()).toContain("is-narrow");
+  });
+
+  it("keeps the target's size readable and clear of the dashes", () => {
+    const source = readFileSync(
+      resolve(__dirname, "../../../src/components/settings/shared/regions/RegionNode.vue"),
+      "utf-8"
+    );
+    expect(source).toMatch(/\.is-swap-target \.sre-region-size\s*{[^}]*color:\s*var\(--ink\)/);
+    expect(source).toMatch(/\.is-swap-target\.is-narrow\s*{[^}]*outline:\s*none/);
   });
 });

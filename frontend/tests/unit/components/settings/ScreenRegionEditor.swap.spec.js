@@ -76,10 +76,12 @@ const openSwap = async id => {
   await flushPromises();
 };
 const menuItems = () => wrapper.findAll('[role="menu"] [role="menuitem"]');
-const labels = () => menuItems().map(item => item.text());
+// Place words are held together with no-break spaces.
+const plain = text => text.replace(/\u00a0/g, " ");
+const labels = () => menuItems().map(item => plain(item.text()));
 const choose = async label => {
   await menuItems()
-    .find(item => item.text() === label)
+    .find(item => plain(item.text()) === label)
     .trigger("click");
   await flushPromises();
 };
@@ -217,5 +219,76 @@ describe("Pages & regions: Swap with…", () => {
     await flushPromises();
     expect(target()).not.toContain("is-swap-target");
     expect(updates()).toHaveLength(0);
+  });
+
+  it("keeps the words of a place together", async () => {
+    await mountEditor(configWith([service("region-1", 34, null), service("region-2", 33, null)]));
+    await openSwap("region-1");
+    expect(menuItems()[0].text()).toBe("Service · right");
+    await wrapper.find('[role="menu"]').trigger("keydown", { key: "Escape" });
+    await wrapper.setProps({
+      config: configWith([
+        region("region-1", "calendar", 50),
+        region("region-2", "photos", 50, {
+          split: {
+            direction: "column",
+            regions: [region("a", "photos", 50), region("b", "photos", 50)],
+          },
+        }),
+      ]),
+    });
+    await swapButton().trigger("click"); // region-1 is still selected
+    await flushPromises();
+    expect(menuItems()[0].text()).toBe("Photos · top\u00a0right");
+  });
+
+  it.each([
+    [
+      "the selected region is split",
+      configWith([
+        region("region-1", "calendar", 70, {
+          split: {
+            direction: "column",
+            regions: [region("a", "calendar", 50), region("b", "calendar", 50)],
+          },
+        }),
+        region("region-2", "photos", 30),
+      ]),
+    ],
+    ["the last other region goes", configWith([region("region-1", "calendar", 100)])],
+  ])("closes the menu for good when %s under it", async (_, changed) => {
+    await mountEditor(calendarAndPhotos());
+    await openSwap("region-1");
+    await wrapper.setProps({ config: changed });
+    await flushPromises();
+    expect(wrapper.findAll(".is-swap-target")).toHaveLength(0);
+    await wrapper.setProps({ config: calendarAndPhotos() });
+    await flushPromises();
+    expect(menuItems()).toHaveLength(0);
+    expect(wrapper.findAll(".is-swap-target")).toHaveLength(0);
+  });
+
+  it("forgets what it said once the editor is closed", async () => {
+    await mountEditor(calendarAndPhotos());
+    await openSwap("region-1");
+    await choose("Photos · right");
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(wrapper.find('[data-test="swap-status"]').text()).toBe("");
+  });
+
+  it("forgets what it said once another page is shown", async () => {
+    const config = calendarAndPhotos();
+    const { screens } = config.dashboardScreens;
+    screens.push({ ...screens[0], id: "kitchen", name: "Kitchen" });
+    await mountEditor(config);
+    await openSwap("region-1");
+    await choose("Photos · right");
+    await wrapper.setProps({
+      config: { dashboardScreens: { ...config.dashboardScreens, activeScreenId: "kitchen" } },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-test="swap-status"]').text()).toBe("");
   });
 });

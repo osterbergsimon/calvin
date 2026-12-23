@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import RegionInspector from "@/components/settings/shared/regions/RegionInspector.vue";
 
@@ -304,5 +304,44 @@ describe("RegionInspector Swap with…", () => {
     const w = await open();
     w.unmount();
     expect(w.emitted("swap-highlight").at(-1)).toEqual([null]);
+  });
+
+  it("marks the row in hand, the same one the preview is told about", async () => {
+    const w = await open();
+    expect(w.find('[role="menuitem"]').classes()).toContain("menu__item--active");
+  });
+
+  // The Split group appears above Arrange when the content lands in a split cell.
+  const chooseWithScrollSpy = async () => {
+    const w = await open({ context });
+    const button = swapButton(w).element;
+    button.focus(); // where Popover returns focus after a choice
+    button.scrollIntoView = vi.fn();
+    await w.find('[role="menuitem"]').trigger("click");
+    await flushPromises();
+    button.focus();
+    return { w, button };
+  };
+
+  it("brings the focused button back into view when the rail grows above it", async () => {
+    const { w, button } = await chooseWithScrollSpy();
+    await w.setProps({ context: { ...context, isSub: true } });
+    await flushPromises();
+    expect(button.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  it("does not scroll when nothing above the button changed", async () => {
+    const { w, button } = await chooseWithScrollSpy();
+    await w.setProps({ context: { ...context }, region: { ...leaf } });
+    await flushPromises();
+    expect(button.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll when focus is elsewhere", async () => {
+    const { w, button } = await chooseWithScrollSpy();
+    button.blur();
+    await w.setProps({ context: { ...context, isSub: true } });
+    await flushPromises();
+    expect(button.scrollIntoView).not.toHaveBeenCalled();
   });
 });

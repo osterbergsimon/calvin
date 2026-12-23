@@ -1447,7 +1447,9 @@ const leafLabels = computed(() => {
       leaf.kind !== "service" && ids.length === 1
         ? sourceOptionsFor(leaf.kind).find(option => option.id === ids[0])?.name
         : "";
-    const label = [regionName(leaf), source, positions.get(leaf.id)].filter(Boolean).join(" · ");
+    // The place is what finds the row in the preview: it wraps as one.
+    const place = positions.get(leaf.id)?.replaceAll(" ", "\u00a0");
+    const label = [regionName(leaf), source, place].filter(Boolean).join(" · ");
     return { id: leaf.id, label, icon: regionIcon(leaf.kind) };
   });
   return leaves.map(leaf => {
@@ -1617,12 +1619,14 @@ watch(
       resetLayout();
       sheetOpen.value = false;
       clockDesignOpen.value = false;
+      swapStatus.value = "";
     }
   }
 );
 
 /* keep selection valid when screen changes */
 watch(activeScreenId, () => {
+  swapStatus.value = "";
   if (pendingRegionId.value) {
     const id = pendingRegionId.value;
     pendingRegionId.value = null;

@@ -137,14 +137,14 @@ describe("Menu icons and the item in hand", () => {
     expect(w.emitted("active").at(-1)).toEqual(["b"]);
   });
 
-  it("says which item the pointer is on, and none once it leaves", async () => {
+  it("says which item the pointer is on, and the focused one once it leaves", async () => {
     const w = mountMenu(ITEMS_WITH_ICON);
     await nextTick(); // the menu has taken its first item
     const items = w.findAll('[role="menuitem"]');
     await items[1].trigger("pointerenter");
     expect(w.emitted("active").at(-1)).toEqual(["b"]);
     await items[1].trigger("pointerleave");
-    expect(w.emitted("active").at(-1)).toEqual([null]);
+    expect(w.emitted("active").at(-1)).toEqual(["a"]); // the row still in focus
   });
 
   it("says nothing for a disabled item", async () => {
@@ -153,5 +153,65 @@ describe("Menu icons and the item in hand", () => {
     await w.find('[role="menuitem"]').trigger("pointerenter");
     await w.find('[role="menuitem"]').trigger("pointerleave");
     expect(w.emitted("active")).toBeUndefined();
+  });
+});
+
+describe("Menu marking the item in hand", () => {
+  const PLAIN = [
+    { key: "a", label: "Photos" },
+    { key: "b", label: "Calendar" },
+  ];
+  const mountMarked = async (props = { markActive: true }) => {
+    const w = mount(Menu, { props: { items: PLAIN, ...props }, attachTo: document.body });
+    await nextTick();
+    return w;
+  };
+  const marked = w => w.findAll(".menu__item--active").map(n => n.text());
+  const inHand = w => w.emitted("active").at(-1);
+
+  it("marks the row it names, for focus, keyboard and pointer alike", async () => {
+    const w = await mountMarked();
+    const items = w.findAll('[role="menuitem"]');
+    expect([marked(w), inHand(w)]).toEqual([["Photos"], ["a"]]);
+
+    await items[0].trigger("keydown", { key: "ArrowDown" });
+    expect([marked(w), inHand(w)]).toEqual([["Calendar"], ["b"]]);
+
+    await items[0].trigger("pointerenter");
+    expect([marked(w), inHand(w)]).toEqual([["Photos"], ["a"]]);
+  });
+
+  it("goes back to the focused row when the pointer leaves", async () => {
+    const w = await mountMarked();
+    const items = w.findAll('[role="menuitem"]');
+    await items[1].trigger("pointerenter");
+    await items[1].trigger("pointerleave");
+    expect([marked(w), inHand(w)]).toEqual([["Photos"], ["a"]]);
+  });
+
+  it("marks nothing once the pointer leaves and no row has focus", async () => {
+    const w = await mountMarked({ markActive: true, autofocus: false });
+    const items = w.findAll('[role="menuitem"]');
+    await items[1].trigger("pointerenter");
+    expect(marked(w)).toEqual(["Calendar"]);
+    await items[1].trigger("pointerleave");
+    expect([marked(w), inHand(w)]).toEqual([[], [null]]);
+  });
+
+  it("marks no row unless asked, so other menus look as before", async () => {
+    const w = await mountMarked({});
+    await w.findAll('[role="menuitem"]')[1].trigger("pointerenter");
+    expect(marked(w)).toEqual([]);
+  });
+
+  it("gives the mark a second sign besides the tint, and one in forced colours", () => {
+    expect(STYLE).toMatch(
+      /\.menu__item--active[^{]*{[^}]*var\(--row-tint\)[^}]*box-shadow:\s*inset/
+    );
+    expect(STYLE).toMatch(/forced-colors: active[\s\S]*\.menu__item--active/);
+  });
+
+  it("breaks a long word beside an icon instead of scrolling sideways", () => {
+    expect(STYLE).toMatch(/\.menu__label--icon\s*{[^}]*overflow-wrap:\s*anywhere/);
   });
 });

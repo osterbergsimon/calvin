@@ -128,6 +128,18 @@ test("phone: Swap with… trades two regions and keeps the sheet open", async ({
     ["region-1", "calendar", 35],
   ]);
 
+  // A swap into a split adds the Split group above Arrange; the button that
+  // reverses the swap stays in the sheet's view.
+  const inside = id => editor.locator(`[data-region-id="${id}"]`);
+  await inside("region-2").click();
+  await sheet.getByRole("button", { name: "Split region" }).click();
+  await inside("region-1").click();
+  await swap.click();
+  await page.getByRole("menuitem").first().click();
+  await expect(sheet.getByText("one cell of a split")).toBeAttached();
+  await expect(swap).toBeFocused();
+  await expect(swap).toBeInViewport({ ratio: 1 });
+
   expect(api.unmatched).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });

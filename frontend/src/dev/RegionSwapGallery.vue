@@ -1,8 +1,10 @@
 <!-- Dev-only: /ui-gallery.html?section=region-swap. Swap with… in the real pages
      editor: a calendar limited to one source, a service with a long name, a
-     service with none, and photos. A region is selected; `?state=menu` opens the
-     menu (icons, position labels, the region in hand marked in the preview) and
-     `?state=swapped` picks its first entry. Nothing is saved. Fixed data. -->
+     service with none, and photos. A region is selected and the Swap with… button
+     is in view; `?state=menu` opens the menu (icons, position labels, the row in
+     hand and its region in the preview), `?state=swapped` picks its first entry
+     and `?state=equal` opens it on four regions with the same name. Nothing is
+     saved. Fixed data. -->
 <template>
   <div class="region-swap-gallery" data-test="region-swap-gallery">
     <h1 class="region-swap-gallery__title">Calvin: swap two regions</h1>
@@ -47,6 +49,14 @@ useWebServicesStore().services = [
   { id: "recipes", name: "Recipes and the weekly shopping list", enabled: true },
 ];
 
+const state = params.get("state");
+const equalRegions = [1, 2, 3, 4].map(n => ({
+  id: `region-${n}`,
+  size: 25,
+  kind: "service",
+  instanceIds: [],
+}));
+
 const config = ref({
   orientation: "landscape",
   dashboardScreens: {
@@ -85,20 +95,26 @@ const config = ref({
   },
 });
 
-const click = async selector => {
-  // The editor draws in a dialog a few ticks after mounting.
+if (state === "equal") config.value.dashboardScreens.screens[0].layout.regions = equalRegions;
+
+// The editor draws in a dialog a few ticks after mounting.
+const find = async selector => {
   for (let i = 0; i < 100 && !document.querySelector(selector); i += 1) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
-  document.querySelector(selector)?.click();
+  return document.querySelector(selector);
 };
 
 onMounted(async () => {
-  await click('[data-region-id="region-1"]');
-  const state = params.get("state");
+  (await find('[data-region-id="region-1"]'))?.click();
+  const button = await find('.sre-rail [aria-haspopup="menu"]');
+  if (!button) return;
+  button.scrollIntoView({ block: "nearest" });
   if (!state) return;
-  await click('.sre-rail [aria-haspopup="menu"]');
-  if (state === "swapped") await click('[role="menuitem"]');
+  // Focus first, as a press would: it is where focus returns after a choice.
+  button.focus({ preventScroll: true });
+  button.click();
+  if (state === "swapped") (await find('[role="menuitem"]'))?.click();
 });
 </script>
 

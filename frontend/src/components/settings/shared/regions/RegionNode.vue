@@ -6,6 +6,7 @@
       {
         'is-active': region.id === selectedId,
         'is-swap-target': region.id === highlightId,
+        'is-narrow': narrow,
       },
     ]"
     :style="{ flex: `${region.size} ${region.size} 0` }"
@@ -136,6 +137,16 @@ const onResize = (firstIndex, event) =>
   box-shadow: inset 0 0 0 2px var(--focus);
   outline: 2px dashed var(--focus-ring);
   outline-offset: -6px;
+}
+/* What the content is about to get: full ink, and clear of the dashes. */
+.sre-region.is-swap-target .sre-region-size {
+  right: 9px;
+  bottom: 8px;
+  color: var(--ink);
+}
+/* A tiny cell has no room inside: the inset dashes would cross the name. */
+.sre-region.is-swap-target.is-narrow {
+  outline: none;
 }
 .sre-subsplit {
   display: flex;

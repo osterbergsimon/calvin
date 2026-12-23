@@ -6,14 +6,17 @@
         type="button"
         role="menuitem"
         class="menu__item"
-        :class="{ 'menu__item--danger': item.danger }"
+        :class="{
+          'menu__item--danger': item.danger,
+          'menu__item--active': markActive && item.key === inHand,
+        }"
         :data-test="item.testId || undefined"
         :disabled="item.disabled"
         tabindex="-1"
         @click="choose(item)"
         @focus="hold(item)"
-        @pointerenter="!item.disabled && emit('active', item.key)"
-        @pointerleave="!item.disabled && emit('active', null)"
+        @pointerenter="!item.disabled && take(item.key)"
+        @pointerleave="!item.disabled && take(focusedKey())"
       >
         <span class="menu__label" :class="{ 'menu__label--icon': item.icon }">
           <svg v-if="item.icon" class="menu__icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -41,12 +44,16 @@ const props = defineProps({
   // A picker puts a search field above the list; it owns focus first, so the
   // menu must not steal it on mount (the field can call focusFirst()).
   autofocus: { type: Boolean, default: true },
+  // Tint the row in hand, for a menu whose `active` changes something elsewhere.
+  markActive: { type: Boolean, default: false },
 });
 
-// `active` names the item in hand (focus or pointer), null when the pointer leaves.
+// `active` names the item in hand: the one the pointer is on, else the one with
+// focus, else null.
 const emit = defineEmits(["select", "close", "active"]);
 
 const activeKey = ref(null);
+const inHand = ref(null);
 const itemEls = new Map();
 
 // Stable partition: danger items last, everything else in authored order.
@@ -62,9 +69,17 @@ const setItemRef = (el, key) => {
   else itemEls.delete(key);
 };
 
+// The row's mark and the `active` event are one state.
+function take(key) {
+  inHand.value = key;
+  emit("active", key);
+}
+
+const focusedKey = () => [...itemEls].find(([, el]) => el === document.activeElement)?.[0] ?? null;
+
 function hold(item) {
   activeKey.value = item.key;
-  emit("active", item.key);
+  take(item.key);
 }
 
 function focusItem(key) {
@@ -163,6 +178,8 @@ defineExpose({ focusFirst });
   display: flex;
   align-items: flex-start;
   gap: var(--gap-2);
+  /* A host and path with no spaces breaks instead of widening the panel. */
+  overflow-wrap: anywhere;
 }
 
 .menu__icon {
@@ -187,6 +204,12 @@ defineExpose({ focusFirst });
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* A tap or click draws no focus ring, so the row in hand has its own mark. */
+.menu__item.menu__item--active {
+  background: var(--row-tint);
+  box-shadow: inset 4px 0 0 var(--focus-ring);
+}
+
 .menu__item:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -204,5 +227,13 @@ defineExpose({ focusFirst });
 .menu__item--danger:hover:not(:disabled),
 .menu__item--danger:focus-visible {
   background: color-mix(in srgb, var(--err) 10%, transparent);
+}
+
+/* Forced colours drops the tint and the bar. */
+@media (forced-colors: active) {
+  .menu__item--active:not(:focus-visible) {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
 }
 </style>
