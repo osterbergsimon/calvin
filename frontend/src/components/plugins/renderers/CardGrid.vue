@@ -364,6 +364,11 @@ function itemKey(item, idx) {
   color: var(--ink-2);
 }
 
+/* --ink-3 does not reach 4.5:1 on the today tint. */
+.card-grid__card--today .card-grid__none {
+  color: var(--ink-2);
+}
+
 /* One subgrid per card, so every value in a card starts at the same x. Each list
    picks its row layout from its own width (the container query below). The
    container is the list, never the card: on the snapping card WebKit opens the

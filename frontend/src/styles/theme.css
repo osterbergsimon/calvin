@@ -24,10 +24,10 @@
      One pair per tone: focus, ok, warn, err. */
   --focus-ink: #1b242b;
   --focus-text: #875c24;
-  --ok: #2e9e6b;
+  --ok: #2e9d6a;
   --ok-ink: #1b242b;
   --ok-text: #25674e;
-  --warn: #b38f00;
+  --warn: #a98700;
   --warn-ink: #1b242b;
   --warn-text: #7f6a0f;
   --err: #c0392b;
