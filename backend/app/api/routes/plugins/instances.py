@@ -12,11 +12,14 @@ from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.instance_store import save_columns, saving
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import failure_reason, plugin_manager
-from app.plugins.registry.enable_policy import turn_type_on
 from app.plugins.utils.instance_manager import (
+    InstanceGoneError,
+    SavedUpdate,
+    SettingsIncompleteError,
     apply_plugin_config_update,
-    bring_in_line,
-    set_wanted_state,
+    finish_update,
+    store_changes,
+    turn_type_on_with,
 )
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
@@ -396,7 +399,7 @@ async def create_plugin_instance(
     # identity) is updated: what the request leaves out stays as stored.
     try:
         result = await apply_plugin_config_update(plugin_id, instance_config, None, db_plugin_type)
-    except SecretEndpointChangedError as e:
+    except (SecretEndpointChangedError, SettingsIncompleteError) as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         # Not error=e: a plugin's own error text can carry config.
@@ -462,56 +465,53 @@ async def update_plugin_instance(instance_id: str, instance_data: dict[str, Any]
 
     enabled = instance_data.get("enabled")
     updated_config = None
-    async with saving(type_id):
-        # Another save may have finished while this one waited for its turn.
-        db_plugin = await PluginDB.objects.get_or_none(id=instance_id)
-        if not db_plugin:
-            raise not_found
-        was_enabled = bool(db_plugin.enabled)
-        changes: dict[str, Any] = {}
-        if enabled is not None:
-            changes["enabled"] = enabled
-        config = instance_data.get("config")
-        if isinstance(config, dict):
-            # Secrets come back blank (or legacy-masked) from the edit form;
-            # those mean "unchanged", unless their address changes.
-            try:
-                updated_config = merge_settings(type_id, dict(db_plugin.config or {}), config)
-            except SecretEndpointChangedError as e:
-                raise HTTPException(status_code=400, detail=str(e)) from e
-            changes["config"] = updated_config
-        if "name" in instance_data:
-            changes["name"] = instance_data["name"]
-
-        await save_columns(db_plugin, **changes)
-        # Only a real off -> on transition of the instance turns its type on
-        # (calvin-zbcg), unless sealed mode forbids it. The edit forms send
-        # `enabled` on every save, and that must not undo a deliberate type off.
-        if enabled is True and not was_enabled:
-            await turn_type_on(type_id)
-        if enabled is not None:
-            set_wanted_state(instance_id, bool(db_plugin.enabled))
-
-    # Bring the instance in memory in line; one that is on but not loaded is loaded
-    async def follow(settings_changed: bool) -> dict[str, Any]:
-        return await bring_in_line(
-            type_id,
-            instance_id,
-            enabled=bool(db_plugin.enabled),
-            settings_changed=settings_changed,
-            state_changed=enabled is not None,
-        )
-
+    saved = SavedUpdate(type_id)
     try:
-        result = await follow(updated_config is not None)
+        async with saving(type_id):
+            # Another save may have finished while this one waited for its turn.
+            db_plugin = await PluginDB.objects.get_or_none(id=instance_id)
+            if not db_plugin:
+                raise not_found
+            was_enabled = bool(db_plugin.enabled)
+            changes: dict[str, Any] = {}
+            if enabled is not None:
+                changes["enabled"] = enabled
+            config = instance_data.get("config")
+            sent = config if isinstance(config, dict) else {}
+            if isinstance(config, dict):
+                # Secrets come back blank (or legacy-masked) from the edit form;
+                # those mean "unchanged", unless their address changes.
+                updated_config = merge_settings(type_id, dict(db_plugin.config or {}), config)
+                changes["config"] = updated_config
+            if "name" in instance_data:
+                changes["name"] = instance_data["name"]
+
+            await store_changes(saved, db_plugin, changes, sent=sent)
+            # Only a real off -> on transition of the instance turns its type on
+            # (calvin-zbcg), unless sealed mode forbids it. The edit forms send
+            # `enabled` on every save, and that must not undo a deliberate type off.
+            if enabled is True and not was_enabled:
+                await turn_type_on_with(saved)
+        # Bring the instance in memory in line; one that is on but not loaded is loaded
+        result = await finish_update(saved)
+    except HTTPException:
+        raise
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except InstanceGoneError:
+        raise not_found from None
     except Exception as e:
-        logger.warning(
-            "Error updating plugin {} config: {} at {}",
-            instance_id,
-            failure_reason(e),
-            raise_site(e),
+        # Not error=e: a plugin's own error text can carry config.
+        logger.error(
+            "Updating instance {} failed: {} at {}", instance_id, failure_reason(e), raise_site(e)
         )
-        result = await follow(False)
+        raise internal_error(
+            "plugin_config_apply_failed",
+            "The plugin did not accept these settings, so nothing was saved. "
+            "Check the server logs for details.",
+        ) from None
+    finally:
+        saved.accept()
 
     was_new_instance = bool(result.get("instance_created"))
     if was_new_instance:

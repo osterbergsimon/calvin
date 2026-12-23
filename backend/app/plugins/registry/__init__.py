@@ -40,6 +40,7 @@ class PluginRegistry:
         config: dict[str, Any],
         enabled: bool = False,
         start: bool = True,
+        store: bool = True,
     ) -> Any:
         """
         Register a new plugin instance.
@@ -51,11 +52,12 @@ class PluginRegistry:
             config: Plugin configuration dictionary
             enabled: Whether the plugin is enabled
             start: Also start it; with False the caller calls ``start_new_plugin``
+            store: Also store it; with False the caller has
 
         Returns:
             Registered plugin instance
         """
-        return await register_plugin(plugin_id, type_id, name, config, enabled, start)
+        return await register_plugin(plugin_id, type_id, name, config, enabled, start, store)
 
     async def start_new_plugin(self, plugin: Any) -> None:
         """Start an instance registered with ``start=False``."""

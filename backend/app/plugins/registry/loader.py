@@ -1,8 +1,11 @@
 """Plugin loading logic - loading plugin types and instances from database."""
 
+from typing import Any
+
 from loguru import logger
 
 from app.models.db_models import PluginDB, PluginTypeDB
+from app.plugins.instance_store import save_columns, saving
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager as instance_manager
 from app.plugins.registry.enable_policy import initial_enabled, keeps_reason
@@ -134,7 +137,7 @@ async def load_plugin_types_for_single(plugin_id: str) -> None:
     ``plugin_id`` so a freshly installed plugin appears in
     ``get_plugin_types()`` output without a server restart. Handles both
     create (no existing row) and update (row already exists). No-ops with a
-    warning if the type is not found after install.
+    warning if the type is not found after install. Takes ``saving``.
     """
     plugin_types = plugin_loader.get_plugin_types()
     type_info = next((t for t in plugin_types if t.type_id == plugin_id), None)
@@ -146,19 +149,18 @@ async def load_plugin_types_for_single(plugin_id: str) -> None:
 
     type_id: str = type_info.type_id
 
-    db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
-    seed_enabled, seed_reason = await initial_enabled(type_info) if not db_type else (True, None)
-
     from app.utils.db_retry import retry_on_db_locked
 
     @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
     async def _save_plugin_type() -> None:
+        db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
         plugin_type_value = (
             type_info.plugin_type.value
             if type_info.plugin_type is not None
             else str(type_info.plugin_type)
         )
         if not db_type:
+            seed_enabled, seed_reason = await initial_enabled(type_info)
             await PluginTypeDB.objects.create(
                 type_id=type_id,
                 plugin_type=plugin_type_value,
@@ -172,18 +174,23 @@ async def load_plugin_types_for_single(plugin_id: str) -> None:
                 error_message=seed_reason,
             )
         else:
-            db_type.name = type_info.name or type_id or "Unknown Plugin"
-            db_type.description = type_info.description
-            db_type.version = type_info.version
-            metadata_schema = type_info.common_config_schema or {}
-            existing_schema = db_type.common_config_schema or {}
-            db_type.common_config_schema = {**metadata_schema, **existing_schema}
-            db_type.plugin_type = plugin_type_value
+            changes: dict[str, Any] = {
+                "name": type_info.name or type_id or "Unknown Plugin",
+                "description": type_info.description,
+                "version": type_info.version,
+                # The stored one also holds what a user set, such as the place.
+                "common_config_schema": {
+                    **(type_info.common_config_schema or {}),
+                    **(db_type.common_config_schema or {}),
+                },
+                "plugin_type": plugin_type_value,
+            }
             if not await keeps_reason(db_type):
-                db_type.error_message = None
-            await db_type.save_with_timestamp()
+                changes["error_message"] = None
+            await save_columns(db_type, **changes)
 
-    await _save_plugin_type()
+    async with saving(type_id):
+        await _save_plugin_type()
 
 
 async def load_plugin_instances() -> None:

@@ -35,6 +35,10 @@ class PluginCallTimeoutError(PluginCallError):
     """A plugin did not answer in time."""
 
 
+class PluginNotAvailableError(ValueError):
+    """No plugin of this type is installed and loaded."""
+
+
 def failure_reason(exc: BaseException) -> str:
     """What may be shown and logged of a plugin's error: its own text can carry config."""
     return str(exc) if isinstance(exc, PluginCallError) else type(exc).__name__
@@ -416,20 +420,6 @@ class PluginManager:
         async with self.get_lifecycle_lock(plugin.plugin_id):
             if not plugin.is_running():
                 await self._shut_down(plugin, worker=worker)
-
-    async def apply_config(
-        self, plugin_id: str, read_config: Callable[[], Awaitable[dict[str, Any] | None]]
-    ) -> None:
-        """Configure the registered instance, if any. Raises what ``configure()`` raises.
-
-        ``read_config`` runs once this instance's turn has come, so of several
-        edits the last one applied is the last one saved. ``None``: nothing to do.
-        """
-        async with self.get_lifecycle_lock(plugin_id):
-            config = await read_config()
-            plugin = self.get_plugin(plugin_id)
-            if plugin is not None and config is not None:
-                await call_plugin(plugin.configure(config))
 
     async def _shut_down(self, plugin: BasePlugin, worker: bool | None = None) -> bool:
         """Stop an instance and close what it holds. Never raises.

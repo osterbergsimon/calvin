@@ -18,6 +18,7 @@ from loguru import logger
 from app.config import settings
 from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
 from app.plugins.instance_store import save_columns, saving, switch_row_off
+from app.plugins.manager import plugin_manager
 from app.services.config_service import config_service, is_plugin_type_config_key
 from app.utils.db_retry import retry_on_db_locked
 from app.utils.errors import raise_site
@@ -396,11 +397,10 @@ async def _restore_plugin_types(doc: BackupDocument, out: _Outcome) -> None:
     from app.plugins.registry.loader import load_plugin_types_for_single
 
     for row in doc.data.plugin_types:
+        if await PluginTypeDB.objects.get_or_none(type_id=row.type_id) is None:
+            await load_plugin_types_for_single(row.type_id)
         async with saving(row.type_id):
             db_type = await PluginTypeDB.objects.get_or_none(type_id=row.type_id)
-            if db_type is None:
-                await load_plugin_types_for_single(row.type_id)
-                db_type = await PluginTypeDB.objects.get_or_none(type_id=row.type_id)
             if db_type is None:
                 out.warnings.append(
                     f"Plugin type {row.type_id} is not available; its settings were skipped."
@@ -600,25 +600,6 @@ async def _migrate_screen_modes(out: _Outcome) -> None:
         )
 
 
-async def _stop_and_unregister(instance_id: str) -> None:
-    from app.plugins.manager import plugin_manager
-    from app.plugins.protocols import BackendPlugin
-    from app.services.backend_scheduler import backend_plugin_scheduler
-
-    plugin = plugin_manager.get_plugin(instance_id)
-    if not plugin:
-        return
-    try:
-        if plugin.is_running():
-            plugin.stop()
-            if isinstance(plugin, BackendPlugin):
-                await backend_plugin_scheduler.unregister_plugin_tasks(instance_id)
-            await plugin.cleanup()
-    except Exception as exc:
-        logger.warning(f"Error stopping instance {instance_id} during restore: {exc}")
-    await plugin_manager.unregister(instance_id)
-
-
 @retry_on_db_locked(max_retries=5)
 async def _delete_instance_row(instance_id: str) -> None:
     row = await PluginDB.objects.get_or_none(id=instance_id)
@@ -661,7 +642,7 @@ async def _restore_instances(
     doc: BackupDocument, plan: dict[str, Any], mode: str, out: _Outcome
 ) -> None:
     for instance_id in plan["instances"]["remove"]:
-        await _stop_and_unregister(instance_id)
+        await plugin_manager.remove_plugin(instance_id)
         await _delete_instance_row(instance_id)
         out.removed.append(instance_id)
 
@@ -678,6 +659,7 @@ async def _restore_instance(inst: PluginInstanceRow, stripped: set[str], out: _O
     from app.plugins.loader import plugin_loader
     from app.plugins.utils.instance_manager import (
         SavedUpdate,
+        SettingsIncompleteError,
         find_stored_instance,
         finish_update,
         save_update,
@@ -685,15 +667,16 @@ async def _restore_instance(inst: PluginInstanceRow, stripped: set[str], out: _O
 
     saved: SavedUpdate | None = None
     result: dict[str, Any] = {}
+    existing = await PluginDB.objects.get_or_none(id=inst.id)
+    if existing and existing.type_id != inst.type_id:
+        await _delete_instance_row(inst.id)
+        await plugin_manager.remove_plugin(inst.id)
     async with saving(inst.type_id):
         existing = await PluginDB.objects.get_or_none(id=inst.id)
-        if existing and existing.type_id != inst.type_id:
-            await _stop_and_unregister(inst.id)
-            await _delete_instance_row(inst.id)
-            existing = None
 
-        # A secret left out of the backup never blanks the one already here;
-        # one we cannot fill keeps the instance off until it is entered.
+        # A secret the backup holds blank, or not at all, never blanks the one
+        # already here (for the same address); one we cannot fill keeps the
+        # instance off until it is entered.
         current = existing or await find_stored_instance(
             inst.type_id, {**inst.config, "_instance_id": inst.id}
         )
@@ -726,26 +709,31 @@ async def _restore_instance(inst: PluginInstanceRow, stripped: set[str], out: _O
                 db_type,
                 replace_config=True,
             )
-            result = (saved.result if saved else None) or {}
         except Exception as exc:
             result = _restore_failed(inst.id, exc)
-        if saved is None or (saved.result is not None and not result.get("instance_id")):
-            # The settings were refused, or no instance could be made: keep it,
-            # disabled, under the same id so the layout still points at it.
-            await _stop_and_unregister(inst.id)
+        if saved is None:
+            # Nothing could be stored: keep it, disabled, under the same id so the
+            # layout still points at it.
             await _write_disabled_row(inst, config)
         else:
             await _set_display_order(saved.instance_id, inst.display_order)
 
-    if saved is not None and saved.result is None:
+    if saved is None:
+        await plugin_manager.remove_plugin(inst.id)
+    else:
+        complete = True
         try:
             result = await finish_update(saved, undo_refused=False)
+        except SettingsIncompleteError:
+            complete = False
         except Exception as exc:
             result = _restore_failed(inst.id, exc)
-        if result.get("error"):
+        if result.get("error") or not complete:
             # It did not come up: keep it, disabled.
-            await _stop_and_unregister(saved.instance_id)
             await switch_row_off(saved.instance_id)
+            await plugin_manager.remove_plugin(saved.instance_id)
+            reason = result.get("error") or "its settings did not pass validation"
+            result = {"error": reason}
         result = {**result, "instance_id": saved.instance_id}
 
     restored_id = result.get("instance_id") or inst.id
@@ -755,9 +743,8 @@ async def _restore_instance(inst: PluginInstanceRow, stripped: set[str], out: _O
             f"Instance {inst.id} was restored as {restored_id} (single-instance plugin); "
             "screens that referenced the old id need to be pointed at it."
         )
-    if (result.get("error") or not result.get("instance_id")) and not missing:
-        reason = result.get("error") or "its settings did not pass validation"
-        out.warnings.append(f"Instance {inst.id} was restored disabled: {reason}.")
+    if result.get("error") and not missing:
+        out.warnings.append(f"Instance {inst.id} was restored disabled: {result['error']}.")
 
 
 def _restore_failed(instance_id: str, exc: Exception) -> dict[str, Any]:

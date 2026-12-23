@@ -242,6 +242,34 @@ def test_switching_on_leaves_an_instance_with_incomplete_settings_off(
     assert _row().config == {**STORED, "api_key": ""}
 
 
+@pytest.mark.parametrize("how", ["type", "post"])
+def test_settings_that_leave_a_required_one_empty_are_refused(test_client, types, monkeypatch, how):
+    monkeypatch.setitem(plugin_loader._types, SINGLE, NeedsKeyPlugin)
+    config = {**STORED, "api_key": ""}
+    _run(_add(NeedsKeyPlugin, SINGLE_ID, config=config))
+
+    if how == "type":
+        response = test_client.put(f"/api/plugins/{SINGLE}", json={"count": 7})
+    else:
+        response = _post(test_client, SINGLE, {"count": 7}, name="X")
+
+    assert response.status_code == 400
+    assert (_row().config, _row().name) == (config, "My name")
+    saved = _run(config_service.get_value(f"plugin_{SINGLE}_config"))
+    assert json.loads(saved or "{}") == {}
+
+
+def test_type_settings_that_make_no_instance_yet_are_kept(test_client, types, monkeypatch):
+    monkeypatch.setitem(plugin_loader._types, SINGLE, NeedsKeyPlugin)
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"enabled": True, "count": 7})
+
+    assert response.status_code == 200
+    assert _rows(SINGLE) == []
+    saved = json.loads(_run(config_service.get_value(f"plugin_{SINGLE}_config")))
+    assert saved == {"count": "7"}
+
+
 def test_switching_on_creates_the_single_instance_when_there_is_none(test_client, types):
     _switch(test_client, True)
 
@@ -426,6 +454,14 @@ def test_type_put_with_another_address_asks_for_the_secret(test_client, single, 
     assert _run(config_service.get_value(f"plugin_{SINGLE}_config")) is None
 
 
+@pytest.mark.parametrize("url", ["http://demo.local/", "http://DEMO.local", "http://demo.local:80"])
+def test_an_address_written_another_way_counts_as_another_one(test_client, single, url):
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"url": url})
+
+    assert response.status_code == 400
+    assert _row().config == STORED
+
+
 def test_type_put_asks_for_the_types_own_secret_for_another_address(test_client, single):
     row = f"plugin_{SINGLE}_config"
     saved = {"url": "http://older.local", "api_key": "type-key"}
@@ -581,6 +617,24 @@ def test_restore_with_a_blank_secret_keeps_the_stored_one(
     # The backup holds the whole instance, so settings it does not list go.
     assert _row().config == {"url": STORED["url"], "api_key": KEY, "count": 8}
     assert _row().enabled is True
+
+
+@pytest.mark.parametrize("url", ["http://demo.local", "http://other.local"])
+@pytest.mark.usefixtures("backup_dir")
+def test_restore_without_an_entry_for_the_secret_keeps_the_stored_one(test_client, single, url):
+    row = f"plugin_{SINGLE}_config"
+    _run(config_service.set_value(row, json.dumps(STORED)))
+    backup = {"url": url, "count": 8}
+
+    result = _restore(test_client, backup, type_config=backup)
+
+    same = url == STORED["url"]
+    assert _row().config == {**backup, "api_key": KEY if same else ""}
+    assert _row().enabled is same
+    assert result["needs_credentials"] == ([] if same else [SINGLE_ID])
+    type_config = json.loads(_run(config_service.get_value(row)))
+    assert type_config == ({**backup, "api_key": KEY} if same else backup)
+    assert any("Keep Single" in warning for warning in result["warnings"]) is not same
 
 
 @pytest.mark.usefixtures("backup_dir")

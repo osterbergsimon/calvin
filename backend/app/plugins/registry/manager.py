@@ -7,9 +7,22 @@ from loguru import logger
 from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.instance_store import switch_row_off
 from app.plugins.loader import plugin_loader
-from app.plugins.manager import PluginCallError, call_plugin
+from app.plugins.manager import (
+    PluginCallError,
+    PluginNotAvailableError,
+    call_plugin,
+    failure_reason,
+)
 from app.plugins.manager import plugin_manager as instance_manager
 from app.plugins.registry.enable_policy import turn_type_on
+
+
+async def discard(plugin: Any) -> None:
+    """Close what an object that is not put to use may have opened. Never raises."""
+    try:
+        await call_plugin(plugin.cleanup(), stopping=True)
+    except Exception as e:
+        logger.error("Error cleaning up plugin {}: {}", plugin.plugin_id, failure_reason(e))
 
 
 async def register_plugin(
@@ -19,6 +32,7 @@ async def register_plugin(
     config: dict[str, Any],
     enabled: bool = False,  # Default to disabled - user must explicitly enable
     start: bool = True,
+    store: bool = True,
 ) -> Any:
     """
     Register a new plugin instance.
@@ -30,6 +44,7 @@ async def register_plugin(
         config: Plugin configuration dictionary
         enabled: Whether the plugin is enabled
         start: Also start it; with False the caller calls ``start_new_plugin``
+        store: Also store it; with False the caller has
 
     Returns:
         Registered plugin instance
@@ -44,22 +59,26 @@ async def register_plugin(
 
     if not plugin:
         # Check if plugin type is registered
-        raise ValueError(
+        raise PluginNotAvailableError(
             f"Plugin type '{type_id}' is not installed or not loaded. "
             f"Please install the plugin from the plugin repository first."
         )
 
-    # Configure plugin
-    await call_plugin(plugin.configure(config))
+    try:
+        # Configure plugin
+        await call_plugin(plugin.configure(config))
 
-    # Set enabled status
-    if enabled:
-        plugin.enable()
-    else:
-        plugin.disable()
+        # Set enabled status
+        if enabled:
+            plugin.enable()
+        else:
+            plugin.disable()
 
-    # Register plugin
-    await instance_manager.register(plugin)
+        # Register plugin
+        await instance_manager.register(plugin)
+    except Exception:
+        await discard(plugin)
+        raise
 
     # Save to database with retry logic for SQLite concurrency
     # Get plugin type to determine plugin_type
@@ -85,7 +104,8 @@ async def register_plugin(
             config=config,
         )
 
-    await _save_plugin_to_db()
+    if store:
+        await _save_plugin_to_db()
 
     if start:
         await start_new_plugin(plugin)
@@ -101,6 +121,8 @@ async def start_new_plugin(plugin: Any) -> None:
     async with instance_manager.get_lifecycle_lock(plugin_id):
         # Initialize plugin, and mark an enabled one running: data routes (e.g.
         # GET /plugins/{id}/data) refuse instances that aren't running.
+        if plugin.is_running():
+            return  # another save has started it already
         wanted = plugin.enabled
         try:
             await call_plugin(plugin.initialize())

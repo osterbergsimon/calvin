@@ -110,7 +110,8 @@ def fill_secrets(
 ) -> tuple[dict[str, Any], set[str], set[str]]:
     """Fill the secrets a backup leaves out from the ``current`` config of the same plugin.
 
-    Those are the listed ``paths`` and the ones the backup holds blank. A stored
+    Those are the listed ``paths``, and the ones the backup holds blank or has no
+    entry for. A stored
     secret stays with the address it was stored for: when the backup gives
     another one, none is filled.
 
@@ -126,11 +127,7 @@ def fill_secrets(
     )
 
     secrets = secret_keys_for_type(type_id, {**current, **config})
-    blank = {
-        key
-        for key in secrets
-        if key in config and is_unchanged_secret(config[key]) and current.get(key)
-    }
+    blank = {key for key in secrets if is_unchanged_secret(config.get(key)) and current.get(key)}
     filled, missing = refill_secrets(config, current, paths | blank)
     taken = (paths | blank) - missing
     if not taken:

@@ -79,6 +79,5 @@ async def clear_sealed_reasons() -> int:
     """
     rows = await PluginTypeDB.objects.filter(error_message=SEALED_REASON).all()
     for row in rows:
-        row.error_message = None
-        await row.save_with_timestamp()
+        await save_columns(row, error_message=None)
     return len(rows)

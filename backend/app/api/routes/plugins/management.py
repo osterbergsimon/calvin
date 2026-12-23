@@ -23,7 +23,13 @@ from app.plugins.compat import (
     needs_newer_calvin_detail,
     requirement_of,
 )
-from app.plugins.instance_store import save_columns, saving
+from app.plugins.instance_store import (
+    Save,
+    saving,
+    settings_for,
+    stored_type_settings,
+    type_settings_slot,
+)
 from app.plugins.isolated_check import run_isolated_plugin_check
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import failure_reason, plugin_manager
@@ -32,12 +38,14 @@ from app.plugins.registry.loader import load_plugin_types_for_single
 from app.plugins.reinstall import one_plugin_change_at_a_time
 from app.plugins.utils.instance_manager import (
     SavedUpdate,
+    SettingsIncompleteError,
     find_stored_instance,
     finish_update,
     save_update,
 )
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
+    carried_settings,
     changed_addresses,
     declared_keys_for_type,
     drop_unchanged_secrets,
@@ -831,16 +839,6 @@ async def get_plugin(plugin_id: str):
     return plugin_info
 
 
-async def _stored_type_config(plugin_id: str) -> dict[str, Any]:
-    """The saved settings of a plugin type, empty if there are none."""
-    stored_json = await config_service.get_value(f"plugin_{plugin_id}_config")
-    try:
-        stored = json.loads(stored_json) if stored_json else {}
-    except json.JSONDecodeError:
-        stored = {}
-    return stored if isinstance(stored, dict) else {}
-
-
 def _lend_type_secrets(
     plugin_id: str, config: dict[str, Any], own: dict[str, Any], type_config: dict[str, Any]
 ) -> dict[str, Any]:
@@ -881,7 +879,7 @@ async def _keep_stored_type_secrets(
     also counts only when the current schema declares it); keys the request
     invents never count.
     """
-    stored = await _stored_type_config(plugin_id)
+    stored = await stored_type_settings(plugin_id)
     instance_id = instance_id or config.get("_instance_id")
     if instance_id:
         db_instance = await PluginDB.objects.get_or_none(id=instance_id, type_id=plugin_id)
@@ -945,14 +943,18 @@ async def _update_plugin_type(
 
     # Clean config values - ensure all values are strings, not objects
     config = normalize_plugin_config(config)
+    # Until the instance's plugin accepts the update, this can be taken back with it.
+    type_save = Save()
     try:
         async with saving(plugin_id):
-            type_info, previous_enabled, saved = await _save_plugin_type(plugin_id, config, enabled)
+            type_info, previous_enabled, saved = await _save_plugin_type(
+                plugin_id, config, enabled, type_save
+            )
         if saved is not None:
             await finish_update(saved)
     except HTTPException:
         raise
-    except SecretEndpointChangedError as e:
+    except (SecretEndpointChangedError, SettingsIncompleteError) as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         # Not error=e: a plugin's own error text can carry config.
@@ -963,6 +965,8 @@ async def _update_plugin_type(
             "plugin_config_apply_failed",
             "Could not apply the plugin configuration. Check the server logs for details.",
         ) from None
+    finally:
+        type_save.accept()
 
     # Emit plugin_enabled or plugin_disabled events if enabled status changed
     if enabled is not None and previous_enabled is not None and previous_enabled != enabled:
@@ -996,7 +1000,7 @@ async def _update_plugin_type(
 
 
 async def _save_plugin_type(
-    plugin_id: str, config: dict[str, Any], enabled: bool | None
+    plugin_id: str, config: dict[str, Any], enabled: bool | None, type_save: Save
 ) -> tuple[Any, bool | None, SavedUpdate | None]:
     """Store what an update of a plugin type carries. The caller holds ``saving``.
 
@@ -1004,15 +1008,14 @@ async def _save_plugin_type(
         The type's metadata, the state it had, and the update of its instance to
         finish, None if the update is not for an instance.
     """
-    stored_type_config = await _stored_type_config(plugin_id)
-    type_config = {k: v for k, v in config.items() if not k.startswith("_instance_")}
+    stored_type_config = await stored_type_settings(plugin_id)
+    sent = {k: v for k, v in config.items() if not k.startswith("_instance_")}
     # The place is the type's own; an instance has one in its row.
     instance_update = {k: v for k, v in config.items() if k not in UNIVERSAL_TYPE_CONFIG_KEYS}
     # Both are checked before anything is written. A blank secret means
     # "unchanged": for the saved type settings the one they have, for the
     # instance the one it has, or else the type's.
-    if type_config:
-        type_config = merge_settings(plugin_id, stored_type_config, type_config)
+    type_config = merge_settings(plugin_id, stored_type_config, sent) if sent else {}
     instance = await find_stored_instance(plugin_id, instance_update)
     own = dict(instance.config or {}) if instance else {}
     instance_update = _lend_type_secrets(plugin_id, instance_update, own, stored_type_config)
@@ -1067,7 +1070,7 @@ async def _save_plugin_type(
         # Themes have a state only, no config and no instances
         previous_enabled = db_type.enabled
         if enabled is not None:
-            await save_columns(db_type, enabled=enabled)
+            await type_save.write(db_type, enabled=enabled)
         return type_info, previous_enabled, None
 
     # Store previous enabled state for event emission
@@ -1123,15 +1126,17 @@ async def _save_plugin_type(
                 **(db_type.common_config_schema or {}),
                 **universal,
             }
-        await save_columns(db_type, **changes)
+        await type_save.write(db_type, universal, **changes)
 
     # Save common config to config service for backward compatibility
     if type_config:
-        await config_service.set_value(f"plugin_{plugin_id}_config", json.dumps(type_config))
+        accepted = settings_for(None, type_settings_slot(plugin_id), stored_type_config)
+        carried = carried_settings(plugin_id, sent, accepted, type_config)
+        await type_save.write_type_settings(plugin_id, stored_type_config, type_config, carried)
 
     if not instance_update and enabled is None:
         return type_info, previous_enabled, None
-    saved = await save_update(plugin_id, instance_update, enabled, db_type)
+    saved = await save_update(plugin_id, instance_update, enabled, db_type, type_save=type_save)
     return type_info, previous_enabled, saved
 
 

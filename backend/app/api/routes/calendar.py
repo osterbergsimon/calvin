@@ -1,6 +1,8 @@
 """Calendar API endpoints."""
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -342,9 +344,14 @@ async def add_calendar_source(source: CalendarSource):
 @router.put("/calendar/sources/{source_id}", response_model=CalendarSource)
 async def update_calendar_source(source_id: str, source: CalendarSource):
     """Update a calendar source plugin (e.g., color, show_time)."""
-    from app.plugins.instance_store import save_columns, saving
+    from app.plugins.instance_store import saving
     from app.plugins.manager import failure_reason, plugin_manager
-    from app.plugins.utils.instance_manager import bring_in_line, set_wanted_state
+    from app.plugins.utils.instance_manager import (
+        InstanceGoneError,
+        SavedUpdate,
+        finish_update,
+        store_changes,
+    )
 
     # Validate Proton Calendar URL format if URL is provided
     if source.type == "proton" and source.ical_url:
@@ -367,59 +374,64 @@ async def update_calendar_source(source_id: str, source: CalendarSource):
     db_plugin = await PluginDB.objects.get_or_none(id=source_id)
     type_id = db_plugin.type_id if db_plugin else source.type
     carried = source.model_fields_set
-    # The URL check is inside too, so that a later save does not overtake this one.
-    async with saving(type_id):
-        # Validate the URL before the existence check so callers get a 400 for a
-        # bad URL even when the source doesn't exist yet. Skip the outbound HTTP
-        # request when the URL is unchanged on an existing source (just updating
-        # color, show_time, etc.).
-        db_plugin = await PluginDB.objects.get_or_none(id=source_id)
-        existing_url = (db_plugin.config or {}).get("ical_url") if db_plugin else None
-        # The sources list never returns ical_url/api_key, so blank means unchanged.
-        if (
-            source.ical_url is not None
-            and not is_unchanged_secret(source.ical_url)
-            and source.ical_url != existing_url
-        ):
+    # The sources list never returns ical_url/api_key, so blank means unchanged.
+    new_url = None if is_unchanged_secret(source.ical_url) else source.ical_url
+    if db_plugin is None:
+        # A bad URL is a 400 also when the source doesn't exist.
+        if source.ical_url is not None and new_url is not None:
             await validate_calendar_url(source.ical_url, source.type)
+        raise HTTPException(status_code=404, detail="Calendar source not found")
 
-        if not db_plugin:
-            raise HTTPException(status_code=404, detail="Calendar source not found")
-
-        # Only with what the request carries, and never a stored api_key for a
-        # different feed URL.
-        try:
-            config = merge_settings(
-                type_id,
-                dict(db_plugin.config or {}),
-                {
-                    key: getattr(source, key)
-                    for key in ("ical_url", "api_key", "color", "show_time")
-                    if key in carried
-                },
-            )
-        except SecretEndpointChangedError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
-        state = {"enabled": source.enabled} if "enabled" in carried else {}
-        await save_columns(db_plugin, name=source.name, config=config, **state)
-        enabled = bool(db_plugin.enabled)
-        if state:
-            set_wanted_state(source_id, enabled)
+    saved = SavedUpdate(type_id)
+    result: dict[str, Any] = {}
+    try:
+        async with saving(type_id):
+            db_plugin = await PluginDB.objects.get_or_none(id=source_id)
+            if db_plugin is None:
+                raise HTTPException(status_code=404, detail="Calendar source not found")
+            stored = dict(db_plugin.config or {})
+            # Only what the request carries, and never a stored api_key for a
+            # different feed URL.
+            sent = {
+                key: getattr(source, key)
+                for key in ("ical_url", "api_key", "color", "show_time")
+                if key in carried
+            }
+            changes: dict[str, Any] = {
+                "name": source.name,
+                "config": merge_settings(type_id, stored, sent),
+            }
+            if "enabled" in carried:
+                changes["enabled"] = source.enabled
+            # Skip the outbound request when the URL is the stored one (just
+            # updating color, show_time, etc.).
+            if new_url is not None and new_url != stored.get("ical_url"):
+                saved.check = partial(validate_calendar_url, new_url, source.type)
+            await store_changes(saved, db_plugin, changes, sent=sent)
+            enabled = bool(db_plugin.enabled)
+        result = await finish_update(saved)
+    except HTTPException:
+        raise
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except InstanceGoneError:
+        raise HTTPException(status_code=404, detail="Calendar source not found") from None
+    except Exception as e:
+        # Not error=e: a plugin's own error text can carry config.
+        logger.error(
+            "Updating calendar {} failed: {} at {}", source_id, failure_reason(e), raise_site(e)
+        )
+        raise internal_error(
+            "plugin_config_apply_failed",
+            "The calendar did not accept these settings, so nothing was saved. "
+            "Check the server logs.",
+        ) from None
+    finally:
+        saved.accept()
 
     if enabled:
-        failed = False
-        try:
-            result = await bring_in_line(
-                type_id, source_id, enabled=True, settings_changed=True, state_changed=bool(state)
-            )
-            failed = bool(result.get("error"))
-        except Exception as e:
-            # Not error=e: a plugin's own error text can carry config.
-            logger.error(
-                "Updating calendar {} failed: {} at {}", source_id, failure_reason(e), raise_site(e)
-            )
-            failed = True
         plugin = plugin_manager.get_plugin(source_id)
+        failed = bool(result.get("error"))
         if plugin and plugin.enabled and not plugin.stopped_by_request:
             failed = failed or not plugin.is_running()
         if failed:

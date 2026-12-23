@@ -190,6 +190,25 @@ def merge_settings(
     return merged
 
 
+def carried_settings(
+    type_id: str, sent: dict[str, Any], accepted: dict[str, Any], new: dict[str, Any]
+) -> set[str]:
+    """The settings a save is answerable for: those its request carries.
+
+    A secret and its address belong together, so that neither is ever undone or
+    tried without the other: a new secret comes with the address it was entered
+    for, and an address other than the ``accepted`` one with all secrets.
+    """
+    secrets = secret_keys_for_type(type_id, {**new, **sent})
+    addresses = endpoint_keys_for_type(type_id, {**new, **sent})
+    carried = set(drop_unchanged_secrets(sent, secrets))
+    if carried & (secrets | addresses) and changed_addresses(type_id, accepted, new):
+        return carried | secrets | addresses
+    if carried & secrets:
+        return carried | addresses
+    return carried
+
+
 def is_unchanged_secret(value: Any) -> bool:
     """True for a value that means "keep the stored secret"."""
     if value is None:

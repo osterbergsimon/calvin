@@ -14,19 +14,25 @@ from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.manager import plugin_manager
 from app.services.config_service import config_service
 
-from .test_api_instance_settings_kept import (  # noqa: F401 - types is a fixture
+from .test_api_instance_settings_kept import (  # noqa: F401 - types and backup_dir are fixtures
+    KEY,
     MULTI,
     MULTI_ID,
     SINGLE,
     SINGLE_ID,
     STORED,
     MultiPlugin,
+    NeedsKeyPlugin,
     SinglePlugin,
     _add,
     _forget_live_instance,
     _live_config,
+    _restore,
     _row,
+    _rows,
     _run,
+    _save_type_config,
+    backup_dir,
     types,
 )
 
@@ -119,8 +125,11 @@ def test_off_during_a_slow_start_stays_off(types, monkeypatch, put, path, live, 
     _run(_add(SinglePlugin, SINGLE_ID, enabled=False, live=live))
     gate = Gate(monkeypatch, SinglePlugin, method)
 
-    gate.run(put({"enabled": True}, path), put({"enabled": False}, path))
+    off = _while_held(gate, put({"enabled": False}, path))
 
+    gate.run(put({"enabled": True}, path), off)
+
+    assert off.early
     assert _row().enabled is False
     assert not _runs()
     if path.endswith(SINGLE):
@@ -275,6 +284,398 @@ def test_refusing_settings_keeps_what_is_saved_meanwhile(test_client, types, mon
     )
 
     assert (_row().config, _row().name) == (STORED, "Renamed")
+
+
+BAD = 13
+INSTANCE = f"/api/plugins/instances/{SINGLE_ID}"
+
+
+@pytest.fixture
+def refusing(types, monkeypatch):  # noqa: F811
+    """Both plugins raise on a count of 13, after taking it in like a careless plugin does."""
+    for cls in (SinglePlugin, MultiPlugin):
+
+        async def configure(self, config, _super=cls.configure):
+            await _super(self, config)
+            if self.config["count"] == BAD:
+                raise ValueError("no")
+
+        monkeypatch.setattr(cls, "configure", configure)
+
+
+def _type_settings(type_id=SINGLE):
+    return json.loads(_run(config_service.get_value(f"plugin_{type_id}_config")) or "{}")
+
+
+LATER = [
+    pytest.param(f"/api/plugins/{SINGLE}", {"extra": "blue"}, {"extra": "blue"}, id="type"),
+    pytest.param(INSTANCE, {"config": {"api_key": "NEW"}}, {"api_key": "NEW"}, id="instance"),
+    pytest.param(
+        INSTANCE,
+        {"config": {**STORED, "api_key": "", "extra": "blue"}, "enabled": True},
+        {"extra": "blue"},
+        id="edit-form",
+    ),
+]
+
+
+@pytest.mark.parametrize("first", ["type", "instance"])
+@pytest.mark.parametrize(("path", "body", "change"), LATER)
+def test_a_good_save_during_a_refused_one_is_kept(
+    refusing, monkeypatch, put, first, path, body, change
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+    refused = put({"count": BAD}) if first == "type" else put({"config": {"count": BAD}}, INSTANCE)
+
+    gate.run(refused, put(body, path), expected=(500, 200))
+
+    assert _row().config == {**STORED, **change}
+    assert _live_config() == {**STORED, **change}
+    _restart()
+    assert _runs()
+
+
+def test_a_refused_save_during_a_good_one_takes_back_only_its_own(refusing, monkeypatch, put):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(
+        put({"extra": "blue"}),
+        put({"count": BAD, "_instance_name": "X"}),
+        put({"name": "Renamed"}, INSTANCE),
+        expected=(200, 500, 200),
+    )
+
+    assert (_row().config, _row().name) == ({**STORED, "extra": "blue"}, "Renamed")
+    assert _live_config() == {**STORED, "extra": "blue"}
+    assert _type_settings() == {"extra": "blue"}
+
+
+def test_two_refused_saves_leave_the_settings_from_before(refusing, monkeypatch, put):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(
+        put({"count": BAD, "extra": "a"}),
+        put({"config": {"count": BAD, "extra": "b"}}, INSTANCE),
+        expected=(500, 500),
+    )
+
+    assert _row().config == _live_config() == STORED
+    assert _type_settings() == {}
+
+
+@pytest.mark.parametrize("path", [f"/api/plugins/{SINGLE}", INSTANCE])
+def test_a_secret_saved_for_an_address_that_is_refused_stays_with_it(
+    refusing, monkeypatch, put, path
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+    seen = []
+    configure = SinglePlugin.configure
+
+    async def watch(self, config):
+        seen.append((config["url"], config["api_key"]))
+        await configure(self, config)
+
+    monkeypatch.setattr(SinglePlugin, "configure", watch)
+    new = {"url": "http://new.local", "api_key": "first"}
+    later = {"api_key": "second"}
+
+    gate.run(
+        put({**new, "count": BAD}),
+        put(later if path != INSTANCE else {"config": later}, path),
+        expected=(500, 200),
+    )
+
+    assert _row().config == {**STORED, "url": "http://new.local", "api_key": "second"}
+    assert ("http://demo.local", "second") not in seen
+    assert ("http://new.local", KEY) not in seen
+
+
+SAVES = [
+    pytest.param("PUT", f"/api/plugins/{SINGLE}", {"count": BAD, "extra": "x"}, id="type"),
+    pytest.param("PUT", INSTANCE, {"config": {"count": BAD, "extra": "x"}}, id="instance"),
+    pytest.param(
+        "POST",
+        f"/api/plugins/{SINGLE}/instances",
+        {"name": "X", "config": {"count": BAD, "extra": "x"}},
+        id="post",
+    ),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "body"), SAVES)
+def test_refused_settings_reach_nothing(test_client, refusing, method, path, body):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    _save_type_config(SINGLE, {"count": 3})
+
+    response = test_client.request(method, path, json=body)
+
+    assert response.status_code == 500
+    assert (_row().config, _row().name, _row().enabled) == (STORED, "My name", True)
+    assert _live_config() == STORED
+    assert _type_settings() == {"count": 3}
+    assert _runs()
+
+
+@pytest.mark.parametrize("how", ["type", "instance"])
+def test_refused_settings_leave_an_instance_that_was_off_as_it_was(test_client, refusing, how):
+    _run(_add(SinglePlugin, SINGLE_ID, enabled=False, live=False))
+    _run(_type_off())
+    path = f"/api/plugins/{SINGLE}" if how == "type" else INSTANCE
+    settings = {"count": BAD} if how == "type" else {"config": {"count": BAD}}
+
+    response = test_client.put(path, json={"enabled": True, **settings})
+
+    assert response.status_code == 500
+    assert (_row().config, _row().enabled, _type_enabled()) == (STORED, False, False)
+    assert plugin_manager.get_plugin(SINGLE_ID) is None
+
+
+async def _type_off(type_id=SINGLE):
+    await (await PluginTypeDB.objects.get(type_id=type_id)).update(enabled=False)
+
+
+@pytest.mark.parametrize("how", ["type", "post"])
+def test_a_new_instance_the_plugin_refuses_is_not_kept(test_client, refusing, how):
+    if how == "type":
+        response = test_client.put(f"/api/plugins/{SINGLE}", json={"enabled": True, "count": BAD})
+    else:
+        body = {"name": "X", "config": {"url": "http://a.local", "count": BAD}}
+        response = test_client.post(f"/api/plugins/{MULTI}/instances", json=body)
+
+    assert response.status_code == 500
+    assert _rows(SINGLE) == _rows(MULTI) == []
+    assert _type_settings() == {}
+
+
+@pytest.mark.parametrize("path", [f"/api/plugins/{SINGLE}", INSTANCE])
+def test_an_instance_that_is_off_is_asked_when_it_is_turned_on(test_client, refusing, path):
+    _run(_add(SinglePlugin, SINGLE_ID, enabled=False, live=False))
+    _run(_type_off())
+
+    saved = test_client.put(INSTANCE, json={"config": {"count": BAD}})
+    response = test_client.put(path, json={"enabled": True})
+
+    assert (saved.status_code, response.status_code) == (200, 500)
+    assert (_row().config["count"], _row().enabled, _type_enabled()) == (BAD, False, False)
+
+
+def test_settings_for_a_new_instance_go_with_it_when_it_is_refused(refusing, monkeypatch, put):
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(
+        put({"enabled": True, "count": BAD}),
+        put({"config": {"extra": "blue"}}, INSTANCE),
+        expected=(500, 404),
+    )
+
+    assert _rows(SINGLE) == []
+
+
+def test_a_slow_configure_that_runs_out_of_time_keeps_the_settings(
+    test_client,
+    types,  # noqa: F811
+    monkeypatch,
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+
+    async def hang(self, config):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(SinglePlugin, "configure", hang)
+    monkeypatch.setattr("app.plugins.manager.PLUGIN_START_TIMEOUT", 0.05)
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"count": 8})
+
+    assert response.status_code == 200
+    assert _row().config == {**STORED, "count": 8}
+
+
+# --- no save waits for plugin code or a network call --------------------------
+
+
+def _while_held(gate, call):
+    """The call, noting in ``.early`` whether it was answered before the gate opened."""
+
+    def run():
+        answer = call()
+        run.early = not gate._open.is_set()
+        return answer
+
+    return run
+
+
+@pytest.mark.parametrize("method", ["configure", "initialize", "validate_config"])
+def test_adding_an_instance_holds_up_no_save_of_another(
+    test_client,
+    types,  # noqa: F811
+    monkeypatch,
+    put,
+    method,  # noqa: F811
+):
+    _run(_add(MultiPlugin, MULTI_ID))
+    gate = Gate(monkeypatch, MultiPlugin, method)
+    other = f"/api/plugins/instances/{MULTI_ID}"
+    rename = _while_held(gate, put({"name": "Renamed"}, other))
+    off = _while_held(gate, put({"enabled": False}, other))
+    body = {"name": "New", "config": {"url": "http://b.local"}}
+
+    gate.run(lambda: test_client.post(f"/api/plugins/{MULTI}/instances", json=body), rename, off)
+
+    assert rename.early and off.early
+    rows = {row.name: row.enabled for row in _rows(MULTI)}
+    assert rows == {"Renamed": False, "New": True}
+
+
+def _calendars():
+    from app.plugins.loader import plugin_loader
+
+    cls = plugin_loader.get_plugin_class("ical")
+    for name in ("order-ical", "order-other"):
+        config = {"ical_url": "https://feed.example/a.ics", "color": "#111111", "show_time": True}
+        _run(_add(cls, name, config=config))
+    return cls
+
+
+@pytest.fixture
+def feed(test_client, monkeypatch):
+    """Two calendars, and the check of a feed address, which answers 400 for "bad"."""
+    from fastapi import HTTPException
+
+    from app.api.routes import calendar
+
+    class Feed:
+        @staticmethod
+        async def check(url, kind):
+            if "bad" in url:
+                raise HTTPException(status_code=400, detail="no such feed")
+
+    monkeypatch.setattr(calendar, "validate_calendar_url", lambda *args: Feed.check(*args))
+    _calendars()
+    yield Feed
+    for name in ("order-ical", "order-other"):
+        _forget_live_instance(name)
+
+
+def _calendar_row(name="order-ical"):
+    return _run(PluginDB.objects.get(id=name))
+
+
+def test_checking_a_feed_address_holds_up_no_other_calendar(feed, monkeypatch, put):
+    gate = Gate(monkeypatch, feed, "check")
+    body = {
+        "id": "order-ical",
+        "type": "ical",
+        "name": "A",
+        "ical_url": "https://new.example/b.ics",
+    }
+    path = "/api/calendar/sources/order-other"
+    off = {"id": "order-other", "type": "ical", "name": "B", "enabled": False}
+    other = _while_held(gate, put(off, path))
+
+    gate.run(put(body, "/api/calendar/sources/order-ical"), other)
+
+    assert other.early
+    assert _calendar_row("order-other").enabled is False
+    assert _calendar_row().config["ical_url"] == "https://new.example/b.ics"
+
+
+@pytest.mark.parametrize("address", ["good", "bad"])
+def test_a_calendar_switched_off_while_its_address_is_checked_stays_off(
+    feed, monkeypatch, put, address
+):
+    gate = Gate(monkeypatch, feed, "check")
+    path = "/api/calendar/sources/order-ical"
+    body = {"id": "order-ical", "type": "ical", "name": "A"}
+    url = f"https://{address}.example/b.ics"
+
+    gate.run(
+        put({**body, "ical_url": url, "enabled": True}, path),
+        put({**body, "color": "#222222", "enabled": False}, path),
+        expected=(200 if address == "good" else 400, 200),
+    )
+
+    row = _calendar_row()
+    assert row.enabled is False
+    assert row.config["color"] == "#222222"
+    kept = url if address == "good" else "https://feed.example/a.ics"
+    assert row.config["ical_url"] == kept
+    assert not _runs("order-ical")
+
+
+def test_a_calendar_keeps_its_settings_when_the_plugin_refuses_new_ones(feed, monkeypatch, put):
+    from app.plugins.loader import plugin_loader
+
+    cls = plugin_loader.get_plugin_class("ical")
+    configure = cls.configure
+
+    async def refuse(self, config):
+        await configure(self, config)
+        if config["color"] == "#bad":
+            raise ValueError("no")
+
+    monkeypatch.setattr(cls, "configure", refuse)
+    before = _calendar_row()
+    body = {"id": "order-ical", "type": "ical", "name": "A", "color": "#bad"}
+
+    response = put(body, "/api/calendar/sources/order-ical")()
+
+    assert response.status_code == 500
+    assert (_calendar_row().config, _calendar_row().name) == (before.config, before.name)
+    assert _live_config("order-ical")["ical_url"] == before.config["ical_url"]
+    assert _runs("order-ical")
+
+
+@pytest.mark.parametrize("refuses", ["configure", "validate"])
+@pytest.mark.usefixtures("backup_dir")
+def test_a_restore_that_shuts_an_instance_down_holds_up_no_save(
+    test_client, refusing, monkeypatch, put, refuses
+):
+    from app.plugins.loader import plugin_loader
+
+    config = {**STORED, "count": BAD}
+    if refuses == "validate":
+        monkeypatch.setitem(plugin_loader._types, SINGLE, NeedsKeyPlugin)
+        config = {"url": "http://demo.local", "count": 8}
+        _run(_add(NeedsKeyPlugin, SINGLE_ID, config={**STORED, "api_key": ""}))
+    else:
+        _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "cleanup")
+    rename = _while_held(gate, put({"name": "Renamed"}, INSTANCE))
+
+    class Done:
+        status_code, text = 200, ""
+
+    def restore():
+        result = _restore(test_client, config)
+        assert result["warnings"]
+        return Done
+
+    gate.run(restore, rename)
+
+    assert rename.early
+    assert (_row().name, _row().enabled) == ("Renamed", False)
+    assert _row().config["count"] == config["count"]
+    assert plugin_manager.get_plugin(SINGLE_ID) is None
+
+
+@pytest.mark.usefixtures("backup_dir")
+def test_a_restore_gives_up_on_a_shutdown_that_hangs(test_client, refusing, monkeypatch):
+    _run(_add(SinglePlugin, SINGLE_ID))
+
+    async def hang(self):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(SinglePlugin, "cleanup", hang)
+    monkeypatch.setattr("app.plugins.manager.PLUGIN_STOP_TIMEOUT", 0.05)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        restore = pool.submit(_restore, test_client, {**STORED, "count": BAD})
+        assert restore.result(timeout=20)["warnings"]
+    assert _row().enabled is False
 
 
 # --- calendars ----------------------------------------------------------------

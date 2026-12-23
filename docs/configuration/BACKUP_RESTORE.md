@@ -43,10 +43,10 @@ backup folder are readable only by the Calvin user (`0600`).
 
 Turn off **Include passwords and API keys** (or pass `--no-secrets` /
 `include_secrets=false`) to blank them. On restore, a password or key that is
-blank in the backup is taken from the server's current settings when it has one,
-so a blank never overwrites a password the server already has. That holds for
-sources and plugin-level settings alike, **while the address stays the same**: a
-password belongs to the address it was stored for.
+blank in the backup, or has no entry there, is taken from the server's current
+settings when it has one. That holds for sources and plugin-level settings
+alike, **while the address stays the same**: a password belongs to the address
+it was stored for.
 
 A source still missing one, or that the backup gives another address, is
 restored **switched off**, with its other settings intact, and listed under

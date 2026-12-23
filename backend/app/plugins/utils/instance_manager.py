@@ -8,25 +8,25 @@ handler. Plugins implement no config-update hooks of their own.
 
 import hashlib
 import inspect
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from loguru import logger
 
 from app.models.db_models import PluginDB, PluginTypeDB
 from app.plugins.base import BasePlugin
-from app.plugins.instance_store import save_columns, saving
+from app.plugins.instance_store import Save, instance_settings, saving
 from app.plugins.manager import (
-    PluginCallError,
     PluginCallTimeoutError,
+    PluginNotAvailableError,
     call_plugin,
     failure_reason,
     plugin_manager,
 )
 from app.plugins.registry import plugin_registry
-from app.plugins.utils.secrets import merge_settings
+from app.plugins.registry.manager import discard
+from app.plugins.utils.secrets import carried_settings, merge_settings
 from app.utils.errors import raise_site
 
 
@@ -125,13 +125,13 @@ def _settings_of(config: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in config.items() if not k.startswith("_instance_")}
 
 
-async def _is_valid(manager_config: InstanceManagerConfig, config: dict[str, Any]) -> bool:
+async def _is_valid(manager_config: InstanceManagerConfig | None, config: dict[str, Any]) -> bool:
     """Run the plugin's validate_config, sync or async, if it has one."""
-    if not manager_config.validate_config:
+    if manager_config is None or not manager_config.validate_config:
         return True
     valid = manager_config.validate_config(config)
     if inspect.isawaitable(valid):
-        # Limited in time: the caller holds the saves of this plugin.
+        # Limited in time: the caller holds the instance's lifecycle lock.
         valid = await call_plugin(valid)
     return bool(valid)
 
@@ -213,151 +213,62 @@ def set_wanted_state(instance_id: str, enabled: bool) -> None:
         plugin.disable()
 
 
-async def apply_stored_config(instance_id: str) -> None:
-    """Configure the live instance with what is stored by the time its turn comes.
+async def _follow_state(instance_id: str, enabled: bool, state_changed: bool) -> bool:
+    """Start or shut down the live instance if a save asks for it. Not under ``saving``.
 
-    One that does not answer in time keeps the edit: by then it usually holds the
-    new config in memory.
+    One that someone stopped stays stopped unless the save carried a state.
     """
-
-    async def read_config() -> dict[str, Any] | None:
-        row = await PluginDB.objects.get_or_none(id=instance_id)
-        return None if row is None else dict(row.config or {})
-
-    try:
-        await plugin_manager.apply_config(instance_id, read_config)
-    except PluginCallTimeoutError as e:
-        logger.warning("Error updating plugin {} config: {}", instance_id, e)
-
-
-async def _discard(plugin: BasePlugin) -> None:
-    """Close what an object that is not put to use may have opened."""
-    try:
-        await call_plugin(plugin.cleanup(), stopping=True)
-    except Exception as e:
-        logger.error("Error cleaning up plugin {}: {}", plugin.plugin_id, failure_reason(e))
-
-
-async def _register_from_row(type_id: str, instance_id: str) -> bool:
-    """Make and register the object of a stored instance that has none.
-
-    The plugin takes its time to configure, so the row is read again before the
-    object is registered.
-
-    Returns:
-        False if there is nothing to start: it was switched off or deleted meanwhile.
-    """
-    from app.plugins.loader import plugin_loader
-
-    plugin: BasePlugin | None = None
-    config: dict[str, Any] = {}
-    while True:
-        async with saving(type_id):
-            row = await PluginDB.objects.get_or_none(id=instance_id)
-            wanted = row is not None and bool(row.enabled)
-            registered = plugin_manager.get_plugin(instance_id) is not None
-            if row is not None and wanted and not registered:
-                if plugin is not None and (row.config or {}) == config:
-                    plugin.name = row.name
-                    plugin.enable()
-                    plugin.enabled = True
-                    plugin.stopped_by_request = False
-                    await plugin_manager.register(plugin)
-                    return True
-                config = dict(row.config or {})
-        if row is None or not wanted or registered:
-            if plugin is not None:
-                await _discard(plugin)
-            return wanted
-        if plugin is None:
-            plugin = plugin_loader.create_plugin_instance(
-                plugin_id=instance_id,
-                type_id=type_id,
-                name=row.name,
-                config={**config, "enabled": True},
-            )
-            if plugin is None:
-                raise PluginCallError("the plugin type is not available")
-        await call_plugin(plugin.configure(config))
-
-
-async def _load_instance(type_id: str, instance_id: str) -> dict[str, Any]:
-    """Register and start the instance of a row that has no live object.
-
-    Returns:
-        Result dict; with an ``error`` the instance does not run, but its row is kept.
-    """
-    logger.info(f"[{type_id}] Instance {instance_id} exists in DB but not in manager")
-    result: dict[str, Any] = {"instance_id": instance_id}
-    try:
-        if not await _register_from_row(type_id, instance_id):
-            return {**result, "instance_updated": True}
-        if not await plugin_manager.settle(instance_id):
-            raise PluginCallError("the instance did not start")
-    except Exception as e:
-        reason = failure_reason(e)
-        logger.error(
-            "[{}] Failed to load instance {}: {} at {}", type_id, instance_id, reason, raise_site(e)
-        )
-        return {**result, "instance_updated": True, "error": reason}
-    # Counts as created since it was not in the manager
-    return {**result, "instance_created": True}
-
-
-async def bring_in_line(
-    type_id: str,
-    instance_id: str,
-    *,
-    enabled: bool,
-    settings_changed: bool,
-    state_changed: bool,
-) -> dict[str, Any]:
-    """Make the live instance follow the row a save has written. Not under ``saving``.
-
-    ``enabled`` is the state that was saved. An instance someone stopped stays
-    stopped unless the save carried a state.
-
-    Raises:
-        Exception: What the plugin's ``configure()`` raised.
-    """
-    if plugin_manager.get_plugin(instance_id) is None:
-        if enabled:
-            return await _load_instance(type_id, instance_id)
-        # Switched off instances are not loaded, so only the row changes
-        return {"instance_updated": True, "instance_id": instance_id}
-    if settings_changed:
-        await apply_stored_config(instance_id)
     plugin = plugin_manager.get_plugin(instance_id)
     if (
         plugin is not None
         and plugin.is_running() is not enabled
         and (state_changed or not plugin.stopped_by_request)
     ):
-        await plugin_manager.settle(instance_id)
-    return {"instance_updated": True, "instance_id": instance_id}
+        return await plugin_manager.settle(instance_id)
+    return True
 
 
 # --- an update of a plugin type's instance --------------------------------------
 
 
+class SettingsIncompleteError(ValueError):
+    """The settings do not pass the plugin's ``validate_config``."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "These settings are not complete or not valid, so nothing was saved. "
+            "Check the required settings."
+        )
+
+
+class InstanceGoneError(LookupError):
+    """The instance was deleted, or refused by its plugin, while a save waited for its turn."""
+
+
 @dataclass
 class SavedUpdate:
-    """An update that is stored; ``finish_update`` brings the live instance in line."""
+    """An update that is stored; ``finish_update`` has the plugin take it in."""
 
     type_id: str
-    manager_config: InstanceManagerConfig
+    save: Save = field(default_factory=Save)
+    # What the same request stored for the plugin type, taken back with the rest
+    type_save: Save | None = None
+    # None: saved without the plugin's validate_config and callbacks
+    manager_config: InstanceManagerConfig | None = None
     # The answer when there is nothing more to do
     result: dict[str, Any] | None = None
-    # A new instance: registered and stored, not started
-    created: BasePlugin | None = None
     instance_id: str = ""
-    enabled: bool = False
+    created: bool = False
     settings_changed: bool = False
     state_changed: bool = False
-    # For settings the plugin refuses: the row before and after
-    before: dict[str, Any] | None = None
-    config: dict[str, Any] | None = None
-    saved_at: datetime | None = None
+    # What has to pass before the plugin gets the settings
+    validate: bool = False
+    check: Callable[[], Awaitable[None]] | None = None
+
+    def accept(self) -> None:
+        self.save.accept()
+        if self.type_save is not None:
+            self.type_save.accept()
 
 
 async def apply_plugin_config_update(
@@ -417,8 +328,13 @@ async def handle_plugin_config_update_generic(
     """
     if type_id != manager_config.type_id:
         return None
-    async with saving(type_id):
-        saved = await _save_update(config, enabled, db_type, manager_config)
+    saved = SavedUpdate(type_id, manager_config=manager_config)
+    try:
+        async with saving(type_id):
+            await _save_update(saved, config, enabled, db_type)
+    except BaseException:
+        saved.accept()
+        raise
     return await finish_update(saved)
 
 
@@ -428,13 +344,14 @@ async def save_update(
     enabled: bool | None,
     db_type: Any,
     *,
+    type_save: Save | None = None,
     replace_config: bool = False,
 ) -> SavedUpdate | None:
     """The first half of ``apply_plugin_config_update``, for callers that hold ``saving``.
 
-    They call ``finish_update`` once they have let go of it. ``replace_config``
-    (restore) takes ``config`` as the whole config; the caller then has filled in
-    the secrets to keep.
+    They call ``finish_update`` once they have let go of it. ``type_save`` is what
+    the same request stored for the plugin type. ``replace_config`` (restore) takes
+    ``config`` as the whole config; the caller then has filled in the secrets to keep.
 
     Returns:
         None if the type is unknown.
@@ -442,9 +359,13 @@ async def save_update(
     manager_config = _manager_config_for(type_id)
     if manager_config is None:
         return None
-    return await _save_update(
-        config, enabled, db_type, manager_config, replace_config=replace_config
-    )
+    saved = SavedUpdate(type_id, type_save=type_save, manager_config=manager_config)
+    try:
+        await _save_update(saved, config, enabled, db_type, replace_config=replace_config)
+    except BaseException:
+        saved.accept()
+        raise
+    return saved
 
 
 def _as_bool(value: Any) -> bool:
@@ -454,21 +375,22 @@ def _as_bool(value: Any) -> bool:
 
 
 async def _save_update(
+    saved: SavedUpdate,
     config: dict[str, Any],
     enabled: bool | None,
     db_type: Any,
-    manager_config: InstanceManagerConfig,
     *,
     replace_config: bool = False,
-) -> SavedUpdate:
+) -> None:
     """Store an update. The caller holds ``saving``."""
-    type_id = manager_config.type_id
-    saved = SavedUpdate(type_id, manager_config)
+    type_id = saved.type_id
+    manager_config = saved.manager_config
+    assert manager_config is not None
 
     if not config and not manager_config.single_instance:
         # Only the type itself is switched: its instances keep their own state.
         saved.result = {"instance_created": False, "instance_updated": False}
-        return saved
+        return
 
     db_instance = await _stored_instance(config, manager_config)
 
@@ -500,12 +422,7 @@ async def _save_update(
         instance_enabled = _as_bool(db_type.enabled) if db_type else False
 
     # Settings already stored are checked only before they are put to use
-    if (not keeps_config or (carried_state is not None and instance_enabled)) and not (
-        await _is_valid(manager_config, new_config)
-    ):
-        logger.info(f"[{type_id}] Skipping instance update - config validation failed")
-        saved.result = {"instance_created": False, "instance_updated": False}
-        return saved
+    saved.validate = not keeps_config or (carried_state is not None and instance_enabled)
 
     instance_config = dict(new_config)
     if manager_config.prepare_instance_config and not keeps_config:
@@ -516,168 +433,307 @@ async def _save_update(
         }
         instance_config = manager_config.prepare_instance_config(new_config, context)
 
-    saved.enabled = instance_enabled
     if db_instance is None:
-        instance_id = _target_instance_id(config, manager_config)
-        await _create_instance(saved, instance_id, instance_name, instance_config)
-        return saved
+        instance_id = await _free_instance_id(_target_instance_id(config, manager_config))
+        logger.info(f"[{type_id}] Creating new instance: {instance_id} with name: {instance_name}")
+        await _store_new_instance(
+            saved, instance_id, instance_name, instance_config, instance_enabled
+        )
+        return
 
     logger.info(f"[{type_id}] Updating existing instance: {db_instance.id}")
-    saved.instance_id = db_instance.id
-    saved.settings_changed = not keeps_config
-    saved.state_changed = carried_state is not None
-    was_enabled = bool(db_instance.enabled)
     changes: dict[str, Any] = {}
     if given_name:
         changes["name"] = given_name
-    if saved.state_changed:
+    if carried_state is not None:
         changes["enabled"] = instance_enabled
-    if saved.settings_changed:
+    if not keeps_config:
         changes["config"] = instance_config
-    if changes:
-        saved.before = {column: getattr(db_instance, column) for column in changes}
-        await save_columns(db_instance, **changes)
-        saved.config = instance_config
-        saved.saved_at = db_instance.updated_at
-    if saved.state_changed:
-        await _save_type_state(db_type, was_enabled, instance_enabled)
-        set_wanted_state(db_instance.id, instance_enabled)
-    return saved
+    was_enabled = bool(db_instance.enabled)
+    await store_changes(saved, db_instance, changes, sent=config if replace_config else settings)
+    if carried_state is not None and isinstance(db_type, PluginTypeDB):
+        # Let the type follow. Only a real off -> on transition of the instance
+        # turns it on; an edit of an enabled one leaves a deliberate type off alone.
+        if not instance_enabled:
+            await saved.save.write(db_type, enabled=False)
+        elif not was_enabled:
+            await turn_type_on_with(saved)
 
 
-async def _save_type_state(db_type: Any, was_enabled: bool, enabled: bool) -> None:
-    """Let the type follow a state its instance was given."""
-    if not isinstance(db_type, PluginTypeDB):
-        return
-    if not enabled:
-        await save_columns(db_type, enabled=False)
-    elif not was_enabled:
-        # Only a real off -> on transition of the instance turns the type on, under
-        # the same sealed-mode rule as every other enable path; an edit of an
-        # enabled instance leaves a deliberate type off alone.
-        from app.plugins.registry.enable_policy import turn_type_on
-
-        await turn_type_on(db_type.type_id)
-
-
-async def _create_instance(
-    saved: SavedUpdate, instance_id: str, name: str, config: dict[str, Any]
+async def store_changes(
+    saved: SavedUpdate, row: PluginDB, changes: dict[str, Any], *, sent: dict[str, Any]
 ) -> None:
-    """Register and store a new instance; ``finish_update`` starts it."""
-    type_id = saved.type_id
-    if await PluginDB.objects.get_or_none(id=instance_id):
-        # The base id collides — append a suffix and re-check until it's
-        # actually free. Without the re-check, a suffixed id that also exists
-        # would be handed to register_plugin, raise "already registered", and
-        # silently re-enable the wrong instance instead of creating a new one
-        # (the timestamp wraps every 100s). See calvin-eaf.
-        import time
+    """Store changes of an existing instance. The caller holds ``saving``.
 
-        base_id = instance_id
-        suffix = int(time.time() * 1000) % 100000
-        instance_id = f"{base_id}-{suffix}"
-        while await PluginDB.objects.get_or_none(id=instance_id):
-            suffix += 1
-            instance_id = f"{base_id}-{suffix}"
+    ``changes`` has the new columns, ``sent`` the settings as the request has them.
+    """
+    saved.instance_id = row.id
+    saved.settings_changed = "config" in changes
+    saved.state_changed = "enabled" in changes
+    carried: set[str] = set()
+    if saved.settings_changed:
+        accepted = instance_settings(None, row)
+        carried = carried_settings(saved.type_id, sent, accepted, changes["config"])
+    if changes:
+        await saved.save.write(row, carried, **changes)
+    if saved.state_changed:
+        set_wanted_state(row.id, bool(row.enabled))
 
-    logger.info(f"[{type_id}] Creating new instance: {instance_id} with name: {name}")
+
+async def turn_type_on_with(saved: SavedUpdate) -> None:
+    """Turn the type of an instance on, under the sealed-mode rule of every enable path."""
+    from app.plugins.registry.enable_policy import turn_type_on
+
+    db_type = await PluginTypeDB.objects.get_or_none(type_id=saved.type_id)
+    if db_type is not None:
+        enabled = await turn_type_on(saved.type_id)
+        slot = (PluginTypeDB.__name__, saved.type_id, "enabled", None)
+        saved.save.note(slot, bool(db_type.enabled), enabled)
+
+
+async def _free_instance_id(base_id: str) -> str:
+    """The id itself, or with a suffix when another instance has it (calvin-eaf)."""
+    if await PluginDB.objects.get_or_none(id=base_id) is None:
+        return base_id
+    import time
+
+    suffix = int(time.time() * 1000) % 100000
+    while await PluginDB.objects.get_or_none(id=f"{base_id}-{suffix}"):
+        suffix += 1
+    return f"{base_id}-{suffix}"
+
+
+async def _store_new_instance(
+    saved: SavedUpdate, instance_id: str, name: str, config: dict[str, Any], enabled: bool
+) -> None:
+    """Store a new instance; ``finish_update`` makes and starts it."""
+    db_type = await PluginTypeDB.objects.get_or_none(type_id=saved.type_id)
     saved.instance_id = instance_id
-    try:
-        saved.created = await plugin_registry.register_plugin(
-            plugin_id=instance_id,
-            type_id=type_id,
-            name=name,
-            config=config,
-            enabled=saved.enabled,
-            start=False,
-        )
-    except Exception as e:
-        if not isinstance(e, ValueError):
-            saved.result = _creation_failed(type_id, e)
-            return
-        if "already registered" not in str(e):
-            raise
-        logger.info(f"[{type_id}] Plugin {instance_id} already registered, ensuring it's enabled")
-        existing_plugin = plugin_manager.get_plugin(instance_id)
-        if existing_plugin:
-            if saved.enabled and not existing_plugin.enabled:
-                existing_plugin.enable()
-            elif not saved.enabled and existing_plugin.enabled:
-                existing_plugin.disable()
-        saved.result = {
-            "instance_created": False,
-            "instance_id": instance_id,
-            "already_exists": True,
+    saved.created = saved.settings_changed = saved.state_changed = True
+    await saved.save.create(
+        {
+            "id": instance_id,
+            "type_id": saved.type_id,
+            "plugin_type": db_type.plugin_type if db_type else "unknown",
+            "name": name,
+            "enabled": enabled,
+            "config": config,
         }
-
-
-def _creation_failed(type_id: str, error: Exception) -> dict[str, Any]:
-    reason = failure_reason(error)
-    logger.error("[{}] Failed to create instance: {} at {}", type_id, reason, raise_site(error))
-    return {"instance_created": False, "error": reason}
+    )
+    if enabled:
+        # The host loads no instances for a type that is off (calvin-zbcg).
+        await turn_type_on_with(saved)
 
 
 async def finish_update(saved: SavedUpdate, *, undo_refused: bool = True) -> dict[str, Any]:
-    """Bring the live instance in line with a stored update. Not under ``saving``.
+    """Have the plugin take in a stored update. Not under ``saving``.
 
-    Settings the plugin's ``configure()`` refuses are taken back out of the row,
-    unless ``undo_refused`` is False.
+    What it refuses is taken back out of what is stored, unless ``undo_refused``
+    is False. It refuses by raising in ``configure()``, or through
+    ``validate_config``; one that does not answer ``configure()`` in time keeps
+    the update, since by then it usually holds the new settings in memory.
 
     Raises:
-        Exception: What the plugin's ``configure()`` raised.
+        SettingsIncompleteError: ``validate_config`` does not pass settings sent for
+            an existing instance (any, with ``undo_refused`` False).
+        InstanceGoneError: There is no instance left to take in the settings.
+        Exception: What the plugin's ``configure()`` or ``saved.check`` raised.
     """
     if saved.result is not None:
+        saved.accept()
         return saved.result
-    manager_config = saved.manager_config
-
-    if saved.created is not None:
-        try:
-            await plugin_registry.start_new_plugin(saved.created)
-        except ValueError:
-            raise
-        except Exception as e:
-            return _creation_failed(saved.type_id, e)
-        result: dict[str, Any] = {"instance_created": True, "instance_id": saved.instance_id}
-        if manager_config.on_instance_created:
-            manager_config.on_instance_created(saved.created, result)
-        return result
-
     try:
-        result = await bring_in_line(
-            saved.type_id,
-            saved.instance_id,
-            enabled=saved.enabled,
-            settings_changed=saved.settings_changed,
-            state_changed=saved.state_changed,
+        return await _finish(saved, undo_refused)
+    finally:
+        saved.accept()
+
+
+async def _finish(saved: SavedUpdate, undo_refused: bool) -> dict[str, Any]:
+    instance_id = saved.instance_id
+    new: BasePlugin | None = None
+    result: dict[str, Any] = {"instance_updated": True, "instance_id": instance_id}
+
+    row = await PluginDB.objects.get_or_none(id=instance_id)
+    if (
+        row is not None
+        and not (saved.settings_changed or saved.validate)
+        and not (row.enabled and plugin_manager.get_plugin(instance_id) is None)
+    ):
+        # A name or an "off": nothing to take in, so no wait for the plugin's turn.
+        saved.accept()
+        await _follow_state(instance_id, bool(row.enabled), saved.state_changed)
+        return _call_back(saved, plugin_manager.get_plugin(instance_id), result)
+
+    refused: Exception | None = None
+
+    # One at a time per instance, so each save is tried on its own: with the
+    # accepted settings and its own, not with what others have stored meanwhile.
+    async with plugin_manager.get_lifecycle_lock(instance_id):
+        async with saving(saved.type_id):
+            row = await PluginDB.objects.get_or_none(id=instance_id)
+            config = instance_settings(saved.save, row) if row else {}
+        if row is None:
+            if saved.settings_changed:
+                raise InstanceGoneError(f"Instance {instance_id} is not there any more")
+            return result
+        try:
+            if saved.check is not None:
+                await saved.check()
+            if saved.validate and not await _is_valid(saved.manager_config, config):
+                raise SettingsIncompleteError
+            if plugin_manager.get_plugin(instance_id) is None:
+                if saved.created or row.enabled:
+                    new = await _make_live(saved, row, config)
+            elif saved.settings_changed:
+                await _configure(instance_id, config)
+        except _NotLoadedError as e:
+            return {**result, "error": str(e)}
+        except Exception as e:
+            refused = e
+            if undo_refused:
+                await _take_back(saved, e)
+
+    if refused is not None:
+        plugin = plugin_manager.get_plugin(instance_id)
+        if undo_refused and plugin is not None:
+            await _follow_state(instance_id, plugin.enabled, saved.state_changed)
+        if (
+            undo_refused
+            and isinstance(refused, SettingsIncompleteError)
+            and (saved.created or not saved.settings_changed)
+        ):
+            # Nothing to put the settings in yet, or only a switch: not an error.
+            logger.info(f"[{saved.type_id}] The settings of {instance_id} are not complete")
+            return {"instance_created": False, "instance_updated": False}
+        raise refused
+
+    saved.accept()  # before the start, which can take minutes
+    if saved.created and new is not None:
+        try:
+            await plugin_registry.start_new_plugin(new)
+        except Exception as e:
+            reason = failure_reason(e)
+            logger.error("[{}] {} did not start: {}", saved.type_id, instance_id, reason)
+            return {"instance_created": False, "error": reason}
+        result = {"instance_created": True, "instance_id": instance_id}
+    elif new is not None:
+        if not await plugin_manager.settle(instance_id):
+            return {**result, "error": "the instance did not start"}
+        # Counts as created since it was not in the manager
+        result = {"instance_created": True, "instance_id": instance_id}
+    else:
+        await _follow_state(instance_id, bool(row.enabled), saved.state_changed)
+
+    return _call_back(saved, new or plugin_manager.get_plugin(instance_id), result)
+
+
+def _call_back(
+    saved: SavedUpdate, plugin: BasePlugin | None, result: dict[str, Any]
+) -> dict[str, Any]:
+    if saved.manager_config is not None and plugin is not None:
+        callback = (
+            saved.manager_config.on_instance_created
+            if result.get("instance_created")
+            else saved.manager_config.on_instance_updated
         )
-    except Exception:
-        if undo_refused:
-            await _undo_refused(saved)
-        raise
-    plugin = plugin_manager.get_plugin(saved.instance_id)
-    callback = (
-        manager_config.on_instance_created
-        if result.get("instance_created")
-        else manager_config.on_instance_updated
-    )
-    if plugin and callback:
-        callback(plugin, result)
+        if callback:
+            callback(plugin, result)
     return result
 
 
-async def _undo_refused(saved: SavedUpdate) -> None:
-    """Put back the row of an update the plugin refused, except what was saved since."""
-    before = dict(saved.before or {})
+class _NotLoadedError(RuntimeError):
+    """A stored instance could not be loaded, for no fault of what was saved."""
+
+
+async def _configure(instance_id: str, config: dict[str, Any]) -> None:
+    """Configure the live instance. The caller holds its lifecycle lock."""
+    plugin = plugin_manager.get_plugin(instance_id)
+    if plugin is None:
+        return
+    try:
+        await call_plugin(plugin.configure(config))
+    except PluginCallTimeoutError as e:
+        logger.warning("Error updating plugin {} config: {}", instance_id, e)
+
+
+async def _make_live(
+    saved: SavedUpdate, row: PluginDB, config: dict[str, Any]
+) -> BasePlugin | None:
+    """Make, configure and register the object of a stored instance that has none.
+
+    The caller holds its lifecycle lock.
+
+    Returns:
+        None if there is nothing to start: it was switched off or deleted meanwhile.
+
+    Raises:
+        _NotLoadedError: It is not there, for no fault of what was saved.
+        Exception: What the plugin's ``configure()`` raised.
+    """
+    try:
+        plugin: BasePlugin = await plugin_registry.register_plugin(
+            plugin_id=row.id,
+            type_id=saved.type_id,
+            name=row.name,
+            config=config,
+            enabled=bool(row.enabled),
+            start=False,
+            store=False,
+        )
+    except Exception as e:
+        if plugin_manager.get_plugin(row.id) is not None:
+            return None  # a reinstall was first, from the same row
+        reason = failure_reason(e)
+        logger.error(
+            "[{}] Failed to load instance {}: {} at {}",
+            saved.type_id,
+            row.id,
+            reason,
+            raise_site(e),
+        )
+        if not saved.created and (
+            isinstance(e, PluginNotAvailableError | PluginCallTimeoutError)
+            or not (saved.settings_changed or saved.state_changed)
+        ):
+            raise _NotLoadedError(reason) from e
+        raise
     async with saving(saved.type_id):
+        now = await PluginDB.objects.get_or_none(id=row.id)
+        if now is not None and (now.enabled or saved.created):
+            plugin.name = now.name
+            if now.enabled != row.enabled:
+                set_wanted_state(row.id, bool(now.enabled))
+            plugin.enabled = bool(now.enabled)
+            plugin.stopped_by_request = False
+            return plugin
+    await plugin_manager.unregister(row.id)
+    await discard(plugin)
+    return None
+
+
+async def _take_back(saved: SavedUpdate, refused: Exception) -> None:
+    """Undo a refused update. The caller holds the instance's lifecycle lock."""
+    async with saving(saved.type_id):
+        await saved.save.take_back()
+        # Settings of the type that are not enough for an instance are still the type's.
+        if saved.type_save is not None and not (
+            isinstance(refused, SettingsIncompleteError)
+            and (saved.created or not saved.settings_changed)
+        ):
+            await saved.type_save.take_back()
         row = await PluginDB.objects.get_or_none(id=saved.instance_id)
         if row is None:
             return
-        if row.config != saved.config:
-            before.pop("config", None)
-        if row.updated_at != saved.saved_at:
-            before.pop("name", None)
-            before.pop("enabled", None)
-        if before:
-            await save_columns(row, **before)
-        if "enabled" in before:
-            set_wanted_state(saved.instance_id, bool(before["enabled"]))
+        if saved.state_changed:
+            set_wanted_state(row.id, bool(row.enabled))
+        config = instance_settings(None, row)
+    if saved.settings_changed:
+        try:
+            await _configure(row.id, config)
+        except Exception as e:
+            logger.error(
+                "Putting back the settings of {} failed: {} at {}",
+                row.id,
+                failure_reason(e),
+                raise_site(e),
+            )

@@ -209,11 +209,16 @@ Each `instance_config_schema` entry is a field dict in one canonical shape:
   instance leaves the other settings, the name and the on/off state as stored,
   and a blank secret keeps the stored one. Turning the plugin on or off carries
   no settings. Saves of one plugin are stored in the order they come in, before
-  `configure()` runs; settings `configure()` raises on are taken back out.
+  `validate_config()` and `configure()` run. If `configure()` raises, that save is
+  taken back setting by setting and answered with an error, and `configure()` runs
+  again with the accepted settings; what other saves changed meanwhile stays. A
+  `configure()` that runs out of time keeps the settings.
 - **`ui.endpoint: true` names the address a secret is sent to.** A stored
   secret (`password` field) is reused when the settings form sends it blank,
   but never when the same request changes the address, which would make Calvin
-  send it to any host. A blank address counts as the field's default. The host finds the address field by `ui.endpoint: true`,
+  send it to any host. A blank address counts as the field's default; one
+  written another way, for example with a slash at the end, counts as another
+  address. The host finds the address field by `ui.endpoint: true`,
   a `url` type or validation type, or a key name containing `url`, `uri`,
   `host`, `server`, `endpoint`, `domain` or `port`. Name your address field
   anything you like, but mark it `ui.endpoint: true` unless it matches one of
