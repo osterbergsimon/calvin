@@ -191,6 +191,15 @@ class Save:
         history.append((self, after))
         self._slots.add(slot)
 
+    def replaces_unanswered(self) -> bool:
+        """Whether it wrote another value over one that another save still has in flight."""
+        for slot in self._slots:
+            history = _in_flight.get(slot, [])
+            own = [value for owner, value in history if owner is self]
+            if any(owner not in (None, self) and value != own[0] for owner, value in history):
+                return True
+        return False
+
     def accept(self) -> None:
         """Let go of what was written. Does nothing after ``take_back``."""
         for slot in self._slots:

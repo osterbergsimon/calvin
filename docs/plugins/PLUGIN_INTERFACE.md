@@ -212,7 +212,10 @@ Each `instance_config_schema` entry is a field dict in one canonical shape:
   `validate_config()` and `configure()` run. If `configure()` raises, that save is
   taken back setting by setting and answered with an error, and `configure()` runs
   again with the accepted settings; what other saves changed meanwhile stays. A
-  `configure()` that runs out of time keeps the settings.
+  `configure()` that runs out of time keeps the settings. If it would refuse
+  them, later saves fail until that setting is changed. A save that changes no
+  setting of a loaded instance, as `normalize_config()` reads them, does not run
+  `configure()`; a restore always does.
 - **`ui.endpoint: true` names the address a secret is sent to.** A stored
   secret (`password` field) is reused when the settings form sends it blank,
   but never when the same request changes the address, which would make Calvin

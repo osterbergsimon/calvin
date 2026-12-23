@@ -111,9 +111,8 @@ def fill_secrets(
     """Fill the secrets a backup leaves out from the ``current`` config of the same plugin.
 
     Those are the listed ``paths``, and the ones the backup holds blank or has no
-    entry for. A stored
-    secret stays with the address it was stored for: when the backup gives
-    another one, none is filled.
+    entry for. A stored secret stays with the address it was stored for: when the
+    backup gives another one, none is filled.
 
     Returns:
         The config, the secrets that still have no value, and those of them left

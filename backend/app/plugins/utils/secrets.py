@@ -6,6 +6,7 @@ null or in the legacy ``x***y`` masked form keeps the stored value
 (audit S4, calvin-ua2).
 """
 
+import json
 import re
 from typing import Any
 
@@ -146,6 +147,24 @@ def changed_addresses(type_id: str, before: dict[str, Any], after: dict[str, Any
         for key in endpoint_keys_for_type(type_id, {**before, **after})
         if text(old.get(key)) != text(new.get(key))
     )
+
+
+def same_settings(type_id: str, before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Whether the plugin reads the same settings from both configs.
+
+    So ``"3"`` is the integer 3, and a default is the same written out or left out.
+    The edit form puts the instance's state in its config as ``enabled``, which is
+    a setting only where the plugin declares it.
+    """
+
+    def read(config: dict[str, Any]) -> str:
+        settings = _normalized(type_id, config)
+        if "enabled" not in declared_keys_for_type(type_id):
+            settings = {key: value for key, value in settings.items() if key != "enabled"}
+        # As JSON, where True is not 1
+        return json.dumps(settings, sort_keys=True, default=str)
+
+    return read(before) == read(after)
 
 
 def require_same_address(

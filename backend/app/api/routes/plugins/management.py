@@ -955,8 +955,11 @@ async def _update_plugin_type(
     except HTTPException:
         raise
     except (SecretEndpointChangedError, SettingsIncompleteError) as e:
+        # Raised before anything is written, or with everything taken back.
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
+        async with saving(plugin_id):
+            await type_save.take_back()
         # Not error=e: a plugin's own error text can carry config.
         logger.error(
             "Updating plugin type {} failed: {} at {}", plugin_id, failure_reason(e), raise_site(e)

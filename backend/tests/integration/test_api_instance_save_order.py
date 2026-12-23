@@ -494,6 +494,320 @@ def test_a_slow_configure_that_runs_out_of_time_keeps_the_settings(
     assert _row().config == {**STORED, "count": 8}
 
 
+@pytest.fixture
+def hanging(types, monkeypatch):  # noqa: F811
+    """Has one method of the single plugin run out of time."""
+
+    def start(method):
+        async def hang(*args):
+            await asyncio.sleep(60)
+
+        monkeypatch.setattr(SinglePlugin, method, hang)
+        monkeypatch.setattr("app.plugins.manager.PLUGIN_START_TIMEOUT", 0.05)
+
+    return start
+
+
+def test_a_new_instance_that_runs_out_of_time_is_not_made(test_client, hanging):
+    hanging("configure")
+    body = {"name": "X", "config": {"count": 8}}
+
+    response = test_client.post(f"/api/plugins/{SINGLE}/instances", json=body)
+
+    assert response.status_code == 500
+    assert _rows(SINGLE) == []
+
+
+def test_settings_whose_check_runs_out_of_time_are_not_kept(test_client, hanging):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    hanging("validate_config")
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"count": 8})
+
+    assert response.status_code == 500
+    assert _row().config == _live_config() == STORED
+    assert _type_settings() == {}
+
+
+def test_settings_the_plugin_finds_not_valid_change_nothing(test_client, types, monkeypatch):  # noqa: F811
+    _run(_add(SinglePlugin, SINGLE_ID))
+
+    async def validate(config):
+        return config["count"] != BAD
+
+    monkeypatch.setattr(SinglePlugin, "validate_config", validate)
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"count": BAD, "extra": "x"})
+
+    assert response.status_code == 400
+    assert _row().config == _live_config() == STORED
+    assert _type_settings() == {}
+
+
+def test_settings_being_taken_in_when_calvin_stops_stay_stored(refusing, monkeypatch, put):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+    stored = []
+
+    def look():
+        stored.append(_row())
+        return put({"name": "My name"}, INSTANCE)()
+
+    gate.run(put({"count": BAD}), look, expected=(500, 200))
+    assert stored[0].config == {**STORED, "count": BAD}
+
+    async def stopped_then():
+        await (await PluginDB.objects.get(id=SINGLE_ID)).update(config=stored[0].config)
+
+    _run(stopped_then())
+    _restart()
+
+    assert (_row().config["count"], _row().enabled) == (BAD, False)
+
+
+# --- settings that are sent but not changed -----------------------------------
+
+
+@pytest.fixture
+def failing(monkeypatch):
+    """Lets the single plugin's configure() raise from now on; returns the configs it was given."""
+
+    def start(cls=SinglePlugin):
+        given = []
+
+        async def configure(self, config):
+            given.append(config)
+            raise OSError("no connection")
+
+        monkeypatch.setattr(cls, "configure", configure)
+        return given
+
+    return start
+
+
+def _loaded(test_client):
+    """The instance's settings as the settings page has them."""
+    (instance,) = test_client.get(f"/api/plugins/{SINGLE}/instances").json()["instances"]
+    return instance["config"]
+
+
+SAME_SETTINGS = {
+    "list-switch": lambda loaded, state: loaded,
+    "edit-form": lambda loaded, state: {
+        "url": loaded["url"],
+        "api_key": "",
+        "count": int(loaded.get("count", 5)),
+        "enabled": state,
+    },
+    "masked-secret": lambda loaded, state: {**loaded, "api_key": "s***y"},
+    "null-secret": lambda loaded, state: {**loaded, "api_key": None},
+}
+STORED_AS = [
+    pytest.param("list-switch", STORED, id="list-switch"),
+    pytest.param("list-switch", {**STORED, "count": {"value": 3}}, id="list-switch-wrapped"),
+    pytest.param("edit-form", {**STORED, "count": "3"}, id="edit-form-text"),
+    pytest.param("edit-form", {"url": STORED["url"], "api_key": KEY}, id="edit-form-default"),
+    pytest.param("masked-secret", STORED, id="masked-secret"),
+    pytest.param("null-secret", STORED, id="null-secret"),
+]
+
+
+@pytest.mark.parametrize(("form", "stored"), STORED_AS)
+def test_switching_off_with_the_same_settings_does_not_ask_the_plugin(
+    test_client,
+    types,  # noqa: F811
+    failing,
+    form,
+    stored,
+):
+    _run(_add(SinglePlugin, SINGLE_ID, config=stored))
+    config = SAME_SETTINGS[form](_loaded(test_client), False)
+    given = failing()
+
+    response = test_client.put(
+        INSTANCE, json={"name": "My name", "enabled": False, "config": config}
+    )
+
+    assert response.status_code == 200, response.text
+    assert given == []
+    assert _row().enabled is False
+    assert _row().config["api_key"] == KEY
+    assert not _runs()
+
+
+@pytest.mark.parametrize("form", ["list-switch", "edit-form"])
+@pytest.mark.parametrize("live", [True, False], ids=["loaded", "not-loaded"])
+def test_renaming_with_the_same_settings_is_kept_when_the_plugin_fails(
+    test_client,
+    types,  # noqa: F811
+    failing,
+    form,
+    live,
+):
+    _run(_add(SinglePlugin, SINGLE_ID, live=live))
+    config = SAME_SETTINGS[form](_loaded(test_client), True)
+    failing()
+
+    response = test_client.put(
+        INSTANCE, json={"name": "Renamed", "enabled": True, "config": config}
+    )
+
+    assert response.status_code == 200, response.text
+    assert (_row().name, _row().enabled) == ("Renamed", True)
+    assert _runs() is live
+
+
+@pytest.mark.parametrize("how", ["type", "post"])
+def test_other_saves_with_the_same_settings_switch_off_too(test_client, types, failing, how):  # noqa: F811
+    _run(_add(SinglePlugin, SINGLE_ID))
+    given = failing()
+
+    if how == "type":
+        body = {"enabled": False, "count": 3, "api_key": ""}
+        response = test_client.put(f"/api/plugins/{SINGLE}", json=body)
+    else:
+        body = {"name": "My name", "enabled": False, "config": {"count": 3, "api_key": ""}}
+        response = test_client.post(f"/api/plugins/{SINGLE}/instances", json=body)
+
+    assert response.status_code == 200, response.text
+    assert given == []
+    assert (_row().enabled, _row().config) == (False, STORED)
+
+
+def test_an_incomplete_instance_is_switched_off_with_the_same_settings(
+    test_client,
+    types,  # noqa: F811
+    monkeypatch,
+):
+    from app.plugins.loader import plugin_loader
+
+    monkeypatch.setitem(plugin_loader._types, SINGLE, NeedsKeyPlugin)
+    _run(_add(NeedsKeyPlugin, SINGLE_ID, config={**STORED, "api_key": ""}))
+
+    response = test_client.put(f"/api/plugins/{SINGLE}", json={"enabled": False, "count": 3})
+
+    assert response.status_code == 200, response.text
+    assert _row().enabled is False
+
+
+def test_a_changed_setting_sent_with_the_switch_is_still_the_plugins_to_refuse(
+    test_client,
+    types,  # noqa: F811
+    failing,
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    given = failing()
+
+    response = test_client.put(INSTANCE, json={"enabled": False, "config": {"count": 4}})
+
+    assert response.status_code == 500
+    assert given[0]["count"] == 4
+    assert (_row().enabled, _row().config) == (True, STORED)
+
+
+def test_switching_off_with_the_same_settings_does_not_wait_for_a_slow_start(
+    types,  # noqa: F811
+    monkeypatch,
+    put,
+):
+    _run(_add(SinglePlugin, SINGLE_ID, enabled=False))
+    gate = Gate(monkeypatch, SinglePlugin, "initialize")
+    off = _while_held(gate, put({"enabled": False, "config": STORED}, INSTANCE))
+
+    gate.run(put({"enabled": True, "config": STORED}, INSTANCE), off)
+
+    assert off.early
+    assert _row().enabled is False
+    assert not _runs()
+
+
+def test_the_settings_from_before_win_over_a_save_the_plugin_is_taking_in(
+    types,  # noqa: F811
+    monkeypatch,
+    put,
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(put({"count": 8}), put({"config": {**STORED, "api_key": ""}}, INSTANCE))
+
+    assert _row().config == _live_config() == STORED
+
+
+def test_switching_off_with_the_settings_from_before_outlasts_a_refused_save(
+    types,  # noqa: F811
+    monkeypatch,
+    failing,
+    put,
+):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    failing()
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(
+        put({"count": 8}),
+        put({"enabled": False, "config": {**STORED, "api_key": ""}}, INSTANCE),
+        expected=(500, 200),
+    )
+
+    assert (_row().enabled, _row().config) == (False, STORED)
+    assert not _runs()
+
+
+# --- the plugin type's saved settings go with the instance's ------------------
+
+
+def test_type_settings_go_with_a_new_instance_that_is_refused(refusing, monkeypatch, put):
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    gate.run(
+        put({"enabled": True, "count": BAD}),
+        put({"extra": "blue"}),
+        put({"count": BAD}),
+        expected=(500, 500, 500),
+    )
+
+    assert _rows(SINGLE) == []
+    assert _type_settings() == {}
+
+
+def test_type_settings_go_with_an_instance_that_is_deleted(test_client, refusing, monkeypatch, put):
+    _run(_add(SinglePlugin, SINGLE_ID))
+    _save_type_config(SINGLE, {"count": 3})
+    gate = Gate(monkeypatch, SinglePlugin, "configure")
+
+    def delete():
+        async def row():
+            await (await PluginDB.objects.get(id=SINGLE_ID)).delete()
+
+        _run(row())
+        return test_client.get("/api/health")
+
+    gate.run(put({"count": 8}), put({"extra": "blue"}), delete, expected=(200, 500, 200))
+
+    assert _type_settings() == {"count": "8"}
+
+
+def test_type_settings_the_plugin_cannot_read_are_not_kept(test_client, types, monkeypatch):  # noqa: F811
+    _run(_add(SinglePlugin, SINGLE_ID))
+    _save_type_config(SINGLE, {"count": 3})
+    normalize = SinglePlugin.normalize_config
+
+    def raising(config):
+        if str(config.get("count")) == "99":
+            raise ValueError("no")
+        return normalize(config)
+
+    monkeypatch.setattr(SinglePlugin, "normalize_config", staticmethod(raising))
+
+    body = {"count": 99, "extra": "x", "enabled": False}
+    response = test_client.put(f"/api/plugins/{SINGLE}", json=body)
+
+    assert response.status_code == 500
+    assert _type_settings() == {"count": 3}
+    assert (_row().config, _row().enabled, _type_enabled()) == (STORED, True, True)
+
+
 # --- no save waits for plugin code or a network call --------------------------
 
 
@@ -699,3 +1013,26 @@ def test_a_calendar_switched_off_during_a_slow_start_stays_off(test_client, monk
     assert answer.json()["enabled"] is False
     assert _run(PluginDB.objects.get(id="order-ical")).enabled is False
     assert not _runs("order-ical")
+
+
+def test_a_calendar_is_switched_off_with_the_same_settings_when_the_plugin_fails(
+    feed, failing, put
+):
+    from app.plugins.loader import plugin_loader
+
+    given = failing(plugin_loader.get_plugin_class("ical"))
+    body = {
+        "id": "order-ical",
+        "type": "ical",
+        "name": "My name",
+        "ical_url": "",
+        "color": "#111111",
+        "show_time": True,
+        "enabled": False,
+    }
+
+    response = put(body, "/api/calendar/sources/order-ical")()
+
+    assert response.status_code == 200, response.text
+    assert given == []
+    assert _calendar_row().enabled is False
