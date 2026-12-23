@@ -162,11 +162,16 @@ const onKeyDown = async event => {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();
-    // Show visual feedback
-    if (notificationRef.value) {
-      notificationRef.value.showKeyboardFeedback(keyCode, action);
+    // Visual feedback comes first, except for the pause toggle: its popup names
+    // the state the press led to.
+    const showFeedback = () => notificationRef.value?.showKeyboardFeedback(keyCode, action);
+    if (action === "photos_toggle_pause") {
+      handleAction(action);
+      showFeedback();
+    } else {
+      showFeedback();
+      handleAction(action);
     }
-    handleAction(action);
   } else {
     // Even if no mapped action, reset timer on any keypress
     resetInactivityTimer();

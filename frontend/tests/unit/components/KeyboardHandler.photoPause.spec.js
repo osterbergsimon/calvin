@@ -20,6 +20,7 @@ describe("KeyboardHandler photo pause", () => {
   let keyboard;
   let images;
   let release;
+  let pausedAtFeedback;
 
   beforeEach(async () => {
     pinia = createPinia();
@@ -29,13 +30,21 @@ describe("KeyboardHandler photo pause", () => {
     keyboard.fetchMappings = vi.fn().mockResolvedValue(undefined);
     keyboard.mappings = { KEY_1: "generic_prev" };
     images = useImagesStore();
+    pausedAtFeedback = [];
     release = images.registerSlideshow();
     wrapper = mount(KeyboardHandler, {
       attachTo: document.body,
       global: {
         plugins: [pinia],
         stubs: {
-          NotificationSystem: { template: "<i />", methods: { showKeyboardFeedback() {} } },
+          NotificationSystem: {
+            template: "<i />",
+            methods: {
+              showKeyboardFeedback() {
+                pausedAtFeedback.push(images.paused);
+              },
+            },
+          },
         },
       },
     });
@@ -66,6 +75,12 @@ describe("KeyboardHandler photo pause", () => {
     space();
     expect(images.paused).toBe(false);
     expect(keyboard.mappings).toEqual({ KEY_1: "generic_prev" });
+  });
+
+  it("shows the popup after the toggle, so it can say what happened", () => {
+    space();
+    space();
+    expect(pausedAtFeedback).toEqual([true, false]);
   });
 
   it("leaves a key the person gave something else", () => {

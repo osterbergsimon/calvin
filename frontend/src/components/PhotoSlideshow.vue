@@ -1,15 +1,5 @@
 <template>
   <div class="photo-slideshow" :class="{ fullscreen: isFullscreen }">
-    <IconButton
-      v-if="isFullscreen"
-      class="fs-close"
-      size="lg"
-      shape="circle"
-      data-action="exit-fullscreen"
-      :icon="mdiClose"
-      label="Exit fullscreen"
-      @click="handleAction('photos_exit_fullscreen')"
-    />
     <!-- Not in the photo frame: there any tap or key wakes the dashboard. -->
     <IconButton
       v-if="isFullscreen && !isPhotoFrame"
@@ -22,6 +12,16 @@
       :title="pauseControl.title"
       :active="imagesStore.paused"
       @click="imagesStore.togglePaused()"
+    />
+    <IconButton
+      v-if="isFullscreen"
+      class="fs-close"
+      size="lg"
+      shape="circle"
+      data-action="exit-fullscreen"
+      :icon="mdiClose"
+      label="Exit fullscreen"
+      @click="handleAction('photos_exit_fullscreen')"
     />
     <DashboardPanel
       title="Photos"

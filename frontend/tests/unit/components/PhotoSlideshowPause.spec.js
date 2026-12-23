@@ -163,6 +163,12 @@ describe("PhotoSlideshow pause", () => {
     expect(chip(full).exists()).toBe(true);
   });
 
+  it("tabs through the fullscreen buttons in the order they are drawn", async () => {
+    const w = await render({ isFullscreen: true });
+    const order = w.findAll(".photo-slideshow > button").map(b => b.attributes("data-action"));
+    expect(order).toEqual(["pause", "exit-fullscreen"]);
+  });
+
   it("counts as shown only while it is on screen", async () => {
     expect(store.slideshowShown).toBe(false);
     const w = await render();
