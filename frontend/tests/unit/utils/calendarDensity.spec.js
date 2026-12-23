@@ -289,6 +289,14 @@ describe("planMonthRows: folding ribbons for the counts' lines (calvin-tcml)", (
     expect(folded(fit)).toBe(Infinity);
   });
 
+  it("gives a folded week its ribbon back when the current week's fold frees enough", () => {
+    // Four weeks with only an all-day event (5px each), and the current one (20px).
+    const weeks = [0, 1, 2, 3, 4].map(i => (i === 2 ? week([1, 0], [0, 1], true) : week([0], [1])));
+    // 95 + 15 + 3 * 20 + 15 = 185 keeps three ribbons.
+    expect(folded(plan(weeks, 185))).toEqual([0, 2]);
+    expect(folded(plan(weeks, 184))).toEqual([0, 1, 2]);
+  });
+
   it("caps the weeks that keep a ribbon at one lane", () => {
     const weeks = family(2);
     weeks[4] = week([1, 0], [0, 3]);
@@ -321,6 +329,30 @@ describe("planMonthRows: a holiday's name under its header (calvin-tcml)", () =>
     // 243 of 257: 2.8px each.
     expect(plan(month(2.4))).toEqual(plan(month(0)));
     expect(plan(month(2.4))).toEqual([19, 35, 35, 35, 19]);
+  });
+
+  it("never costs another week its row: a name with no room is not drawn", () => {
+    const month = hang => [week(0), week(0, { hang }), week(1), week(1), week(0, { hang })];
+    // 195 of 229 and two rows of 16: 2px are left, and a name needs 2.4.
+    const fit = planMonthRows({ ...geometry, height: 229, weeks: month(2.4) });
+    expect(fit.basis).toEqual([19, 19, 35, 35, 19]);
+    expect(fit.nameless).toEqual([false, true, false, false, true]);
+    // Room for one of the two: the first in the weeks' order.
+    const more = planMonthRows({ ...geometry, height: 230, weeks: month(2.4) });
+    expect(more.basis).toEqual([19, 21.4, 35, 35, 19]);
+    expect(more.nameless).toEqual([false, false, false, false, true]);
+    expect(planMonthRows({ ...geometry, height: 257, weeks: month(2.4) }).nameless).toBeUndefined();
+  });
+
+  it("never costs a week its ribbon", () => {
+    const low = { ...geometry, countLine: 15 };
+    const month = hang =>
+      [0, 1, 2, 3, 4].map(i => week(i === 2 ? 1 : 0, { hang, current: i === 2 }));
+    for (let height = 100; height <= 260; height++) {
+      const named = planMonthRows({ ...low, height, weeks: month(2.4) });
+      const plain = planMonthRows({ ...low, height, weeks: month(0) });
+      expect(named.maxLanes, `${height}px`).toEqual(plain.maxLanes);
+    }
   });
 
   it("costs nothing where a row's room is under it, so that month does not move", () => {

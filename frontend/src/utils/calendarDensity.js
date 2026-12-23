@@ -110,8 +110,8 @@ function weekPriority(weeks) {
  *   ribbons reach, whether it holds today, its day row with no list and no
  *   count's line (`head`: top padding, header, rule), that plus the list's gap
  *   and the bottom padding (`chrome`), and how far a holiday's name reaches under
- *   the header (`hang`): any row or count has that room, an empty week only
- *   when its share of the spare height is enough
+ *   the header (`hang`): any row or count has that room; an empty week gets it
+ *   from what rows and ribbons leave, or its name is not drawn
  * @param {number} m.lane one lane's height (px)
  * @param {number} m.gap the gap between lanes (px)
  * @param {number} m.pad the band's padding, top and bottom together (px)
@@ -120,9 +120,10 @@ function weekPriority(weeks) {
  * @param {number} m.line the least a timed row is drawn at (px)
  * @param {number} [m.countLine] a count's own line under the day number (px); 0
  *   when it stands beside the number
- * @returns {{maxLanes: number|number[], basis: number[]|null}} the lanes a week
- *   may draw (Infinity: no cut), one number for all or, when some weeks fold, one
- *   per week; and, when the day rows are not uniform, each one's height
+ * @returns {{maxLanes: number|number[], basis: number[]|null, nameless?: boolean[]}}
+ *   the lanes a week may draw (Infinity: no cut), one number for all or, when some
+ *   weeks fold, one per week; when the day rows are not uniform, each one's height;
+ *   and, when some week has no room for a holiday's name, which ones
  */
 export function planMonthRows({
   height,
@@ -150,9 +151,8 @@ export function planMonthRows({
   // What a week's day row holds under its numbers with n lanes drawn: only its
   // counts; a row in the count's place, on a day that hides nothing else; or a
   // row in every day with timed events, with the count's line where it has one.
-  // At the least it holds what hangs under its header.
   const counts = (week, n) =>
-    Math.max(week.hang ?? 0, week.days.some(day => day.timed > 0 || day.lanes > n) ? countLine : 0);
+    week.days.some(day => day.timed > 0 || day.lanes > n) ? countLine : 0;
   const swapped = (week, n) => {
     if (!countLine) return Math.max(counts(week, n), hasRows(week) ? rowRoom : 0);
     const swaps = week.days.some(day => day.timed > 0 && !hides(day, n));
@@ -162,28 +162,6 @@ export function planMonthRows({
     countLine && week.days.some(day => day.timed > 0 && hides(day, n))
       ? countLine + rowRoom
       : swapped(week, n);
-
-  // A name needs room of its own only where the plan without it would cut it:
-  // the weeks share the height that is left over, and that often holds it.
-  if (weeks.some(week => week.hang > 0)) {
-    const plain = planMonthRows({
-      height,
-      weeks: weeks.map(week => ({ ...week, hang: 0 })),
-      lane,
-      gap,
-      pad,
-      listGap,
-      row,
-      line,
-      countLine,
-    });
-    if (!plain.basis) return plain;
-    const drawn = i => (Array.isArray(plain.maxLanes) ? plain.maxLanes[i] : plain.maxLanes);
-    const spare = height - sum(plain.basis) - sum(weeks.map((week, i) => band(week, drawn(i))));
-    const share = Math.max(0, spare / weeks.length);
-    if (weeks.every((week, i) => plain.basis[i] + share >= week.head + (week.hang ?? 0)))
-      return plain;
-  }
 
   const heads = sum(weeks.map(week => week.head));
   // The fewest lanes a week is cut to, unless the numbers and counts need more.
@@ -224,10 +202,18 @@ export function planMonthRows({
       .reverse()
       .filter(i => frees(weeks[i]) > 0)
       .sort((a, b) => current(a) - current(b) || frees(weeks[b]) - frees(weeks[a]));
+    const folded = [];
     for (const i of folds) {
       if (left >= 0) break;
       lanes[i] = 0;
       left += frees(weeks[i]);
+      folded.unshift(i);
+    }
+    // The last fold may free more than was missing: undo the ones it covers.
+    for (const i of folded) {
+      if (left < frees(weeks[i])) continue;
+      lanes[i] = n;
+      left -= frees(weeks[i]);
     }
   }
   const held = weeks.map((week, i) => counts(week, lanes[i]));
@@ -239,8 +225,25 @@ export function planMonthRows({
       left -= more;
     }
   }
+  // A holiday's name takes only what rows and ribbons leave. The weeks share that,
+  // and a share that holds every name needs no room of its own.
+  const lacks = i => (weeks[i].hang ?? 0) - held[i];
+  const cutsName = i => lacks(i) > Math.max(0, left) / weeks.length + TOLERANCE_PX;
+  if (order.some(cutsName)) {
+    for (const i of order) {
+      const more = lacks(i);
+      if (more <= 0 || left < more) continue;
+      held[i] += more;
+      left -= more;
+    }
+  }
   const basis = weeks.map((week, i) => week.head + held[i]);
-  return { maxLanes: lanes.includes(0) && n > 0 ? lanes.map(k => k && cap(k)) : cap(n), basis };
+  const nameless = weeks.map((_, i) => cutsName(i));
+  return {
+    maxLanes: lanes.includes(0) && n > 0 ? lanes.map(k => k && cap(k)) : cap(n),
+    basis,
+    nameless: nameless.includes(true) ? nameless : undefined,
+  };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
