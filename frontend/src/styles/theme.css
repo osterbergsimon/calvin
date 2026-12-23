@@ -361,6 +361,20 @@
   --row-tint: color-mix(in srgb, var(--focus) 16%, var(--bg-1));
 }
 
+/* What the browser draws itself (time pickers, selects, checkboxes, scrollbars)
+   follows Calvin's mode, not the device's. */
+:root {
+  color-scheme: light;
+}
+.dark {
+  color-scheme: dark;
+}
+/* An embedded page did not ask for it: a dark scheme here puts an opaque
+   sheet of paper behind a page with no background. WebComponentHost does the same. */
+iframe {
+  color-scheme: normal;
+}
+
 /* Apply theme variables globally */
 body {
   background-color: var(--bg-0);

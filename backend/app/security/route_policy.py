@@ -138,28 +138,28 @@ GUEST_ROUTES = frozenset(
 # guest back to the page (which explains) instead of showing raw JSON.
 SHARE_TARGET_ROUTE = ("POST", "/share/{token}/receive")
 
-# Config keys the dashboard itself writes (callers listed in the PR body).
-# A request without admin is accepted only when every key is in this set.
+# Config keys the dashboard itself writes. A request without admin is accepted
+# only when every key is in this set.
 CONFIG_DISPLAY_KEYS = frozenset(
     {
+        # Without admin only the active page, the active regions and the regions'
+        # view settings are saved (app.services.dashboard_screens).
         "dashboardScreens",
+        "dashboardScreensChange",  # the same state, only what changed
         "displaySettingsMigrated",  # one-time CLV-49 display migration flag
         "regionsLocked",
-        "showUI",
         "themeMode",
         "selectedTheme",
         "darkModeStart",
         "darkModeEnd",
         "typeTheme",
-        "lastSideViewMode",
     }
 )
 
 # Override keys a screen may write into its OWN layer without an admin session
 # (F2, settings-scope §7 item 9). Only purely presentational keys: a kiosk id is
-# not a secret, so the worst a caller on the LAN can do with this list is hide a
-# screen's controls - which any caller can already do to every screen through
-# the household ``showUI`` in CONFIG_DISPLAY_KEYS.
+# not a secret, so keep this list to what a viewer may change on any screen.
+# The household ``showUI`` needs admin.
 #
 # NEVER add a device-physical key here (``DEVICE_PHYSICAL_KEYS`` in
 # kiosk_registry: rotation, display schedule, timeout, output) or anything

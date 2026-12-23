@@ -1,5 +1,5 @@
 /**
- * useTheme: D1 config migration, theme_api 2 allowlist enforcement and the
+ * useTheme: loading never writes config, theme_api 2 allowlist enforcement and the
  * load-time fallback when the backend marks the selected theme unselectable.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -66,53 +66,6 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("D1: legacy Light/Dark theme migration", () => {
-  it("maps Light to Calvin with the mode unchanged", async () => {
-    config.selectedTheme = "light";
-    config.themeMode = "auto";
-    const { wrapper } = await mountTheme();
-
-    expect(lastSave().selectedTheme).toBeNull();
-    expect(lastSave().themeMode).toBe("auto");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    wrapper.unmount();
-  });
-
-  it("maps Dark to Calvin and sets the mode to dark", async () => {
-    config.selectedTheme = "dark";
-    config.themeMode = "auto";
-    const { theme, wrapper } = await mountTheme();
-
-    expect(lastSave().selectedTheme).toBeNull();
-    expect(lastSave().themeMode).toBe("dark");
-    expect(theme.themeMode.value).toBe("dark");
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    wrapper.unmount();
-  });
-
-  it("runs once: a second load does not save the migration again", async () => {
-    config.selectedTheme = "light";
-    const { theme, wrapper } = await mountTheme();
-    const savesAfterMount = config.updateConfig.mock.calls.length;
-
-    await theme.loadTheme();
-    await flush();
-
-    expect(config.updateConfig.mock.calls.length).toBe(savesAfterMount);
-    wrapper.unmount();
-  });
-
-  it("leaves a normal theme selection alone", async () => {
-    config.selectedTheme = "ocean";
-    themes.getTheme.mockResolvedValue({ id: "ocean", variables: { "bg-0": "#d9ecf3" } });
-    const { wrapper } = await mountTheme();
-
-    // Loading a selection is not a change: nothing is written back.
-    expect(config.updateConfig).not.toHaveBeenCalled();
-    wrapper.unmount();
-  });
-});
-
 describe("H2: loading never writes the household config", () => {
   it("does not POST a kiosk's dark merged config on load", async () => {
     config.themeMode = "dark";
@@ -124,6 +77,42 @@ describe("H2: loading never writes the household config", () => {
 
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(config.updateConfig).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it.each(["light", "dark", "calvin", "ocean", "None", "null", "", undefined])(
+    "saves nothing on load with %s stored as the theme",
+    async stored => {
+      config.selectedTheme = stored;
+      themes.getTheme.mockRejectedValue(new Error("not here"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const { theme, wrapper } = await mountTheme();
+      await theme.loadTheme();
+      await flush();
+
+      expect(config.updateConfig).not.toHaveBeenCalled();
+      expect(setPartial).not.toHaveBeenCalled();
+      wrapper.unmount();
+    }
+  );
+
+  // A theme named "Dark" before the id was reserved: it is a theme like any other.
+  it("shows an installed theme with the id dark, in the mode that is set", async () => {
+    config.selectedTheme = "dark";
+    config.themeMode = "light";
+    themes.getTheme.mockResolvedValue({
+      id: "dark",
+      selectable: true,
+      variables: { "bg-0": "#f2eef4" },
+      dark_mode: { "bg-0": "#120e15" },
+    });
+
+    const { theme, wrapper } = await mountTheme();
+
+    expect(theme.selectedThemeId.value).toBe("dark");
+    expect(document.documentElement.style.getPropertyValue("--bg-0")).toBe("#f2eef4");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
     wrapper.unmount();
   });
 

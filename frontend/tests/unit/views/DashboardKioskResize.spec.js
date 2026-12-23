@@ -1,10 +1,9 @@
 /**
  * DashboardKioskResize.spec.js
  *
- * Verifies that drag-to-resize (commitRegionSizes) writes the FULL global
- * catalog to /api/config even in kiosk mode, where effectiveDashboardScreens
- * is a filtered subset. The pre-fix code sourced from the filtered set, so a
- * kiosk resize would silently delete all screens not in availableScreens.
+ * Verifies that drag-to-resize (commitRegionSizes) sends only the new sizes of
+ * the page on screen. In kiosk mode effectiveDashboardScreens is a filtered
+ * subset, so sending pages from it would delete those this kiosk cannot see.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -129,7 +128,7 @@ describe("Dashboard commitRegionSizes — kiosk catalog preservation (dd9.4)", (
     expect(store.dashboardScreens.screens.length).toBe(2);
   });
 
-  it("resize writes the full 2-screen catalog — not the 1-screen filtered set", async () => {
+  it("resize sends no page catalog, neither the full nor the filtered one", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await flushPromises();
 
@@ -164,19 +163,15 @@ describe("Dashboard commitRegionSizes — kiosk catalog preservation (dd9.4)", (
     // Assert updateConfig was called
     expect(updateConfigSpy).toHaveBeenCalled();
 
-    // The payload must contain the FULL catalog — both screens — not just screen-a
+    // Only the sizes of the page on screen are sent, so a page this kiosk
+    // cannot see can't be dropped or overwritten.
     const payload = updateConfigSpy.mock.calls[0][0];
-    expect(payload.dashboardScreens).toBeDefined();
-    expect(payload.dashboardScreens.screens.length).toBe(2);
-
-    // screen-b must still be present (it was not visible to this kiosk but must
-    // not be dropped from the global config)
-    const ids = payload.dashboardScreens.screens.map(s => s.id);
-    expect(ids).toContain("screen-b");
-    expect(ids).toContain("screen-a");
+    expect(Object.keys(payload)).toEqual(["dashboardScreensChange"]);
+    expect(Object.keys(payload.dashboardScreensChange)).toEqual(["regionSizes"]);
+    expect(payload.dashboardScreensChange.regionSizes.screenId).toBe("screen-a");
   });
 
-  it("screen-a regions have updated sizes in the payload after resize", async () => {
+  it("the payload holds the new size of both regions", async () => {
     // Complementary: confirm the resize values were actually applied to screen-a.
     const wrapper = mount(Dashboard, { global: { stubs } });
     await flushPromises();
@@ -199,13 +194,8 @@ describe("Dashboard commitRegionSizes — kiosk catalog preservation (dd9.4)", (
 
     expect(updateConfigSpy).toHaveBeenCalled();
     const payload = updateConfigSpy.mock.calls[0][0];
-    const screenA = payload.dashboardScreens.screens.find(s => s.id === "screen-a");
-    // Both r1 and r2 must have numeric sizes (resize was applied)
-    expect(typeof screenA.layout.regions[0].size).toBe("number");
-    expect(typeof screenA.layout.regions[1].size).toBe("number");
-    // Sizes must sum to 100
-    const total = screenA.layout.regions.reduce((acc, r) => acc + r.size, 0);
-    expect(Math.round(total)).toBe(100);
+    const { sizes } = payload.dashboardScreensChange.regionSizes;
+    expect(sizes).toEqual({ r1: 40, r2: 60 });
   });
 });
 
@@ -455,15 +445,10 @@ describe("Dashboard nested drag-resize", () => {
 
     expect(updateConfigSpy).toHaveBeenCalled();
     const payload = updateConfigSpy.mock.calls[0][0];
-    const screen = payload.dashboardScreens.screens.find(s => s.id === "screen-nested");
-    const r1 = screen.layout.regions[0];
-    // Top-level r1 size must be unchanged (100).
-    expect(r1.size).toBe(100);
-    // Sub-region sizes must be updated.
-    const subA = r1.split.regions.find(s => s.id === "r1-a");
-    const subB = r1.split.regions.find(s => s.id === "r1-b");
-    expect(typeof subA.size).toBe("number");
-    expect(typeof subB.size).toBe("number");
-    expect(Math.round(subA.size + subB.size)).toBe(100);
+    // Only the sub-regions are sent: the top-level r1 keeps its size.
+    expect(payload.dashboardScreensChange.regionSizes).toEqual({
+      screenId: "screen-nested",
+      sizes: { "r1-a": 40, "r1-b": 60 },
+    });
   });
 });

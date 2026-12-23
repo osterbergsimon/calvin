@@ -163,6 +163,15 @@ describe("PhotoSlideshow pause", () => {
     expect(chip(full).exists()).toBe(true);
   });
 
+  it("names the paused fullscreen button for what a press does", async () => {
+    const w = await render();
+    store.togglePaused();
+    await w.setProps({ isFullscreen: true });
+    await flushPromises();
+
+    expect(w.find(".fs-pause").attributes("aria-label")).toBe("Play slideshow");
+  });
+
   it("tabs through the fullscreen buttons in the order they are drawn", async () => {
     const w = await render({ isFullscreen: true });
     const order = w.findAll(".photo-slideshow > button").map(b => b.attributes("data-action"));

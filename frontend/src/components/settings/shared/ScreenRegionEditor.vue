@@ -452,6 +452,7 @@ import RegionNode from "./regions/RegionNode.vue";
 import ClockBarEditor from "./ClockBarEditor.vue";
 import { logError } from "@/utils/logger";
 import {
+  MAX_PAGES,
   MAX_TOP_REGIONS,
   addTopRegion,
   canSplitAtPath,
@@ -1090,7 +1091,18 @@ const addPageFromScope = async screen => {
   await saveScopePage(screen.id, pagesBefore);
 };
 
+// The server refuses more pages too; say why before anything is sent.
+const pagesAreFull = () => {
+  if (screens.value.screens.length < MAX_PAGES) return false;
+  selectedRegionId.value = null; // the page's own panel shows the reason
+  addedNotice.value = null;
+  shownOnError.value = `You can have up to ${MAX_PAGES} pages. Delete pages until there are fewer than ${MAX_PAGES} to add another.`;
+  if (isPhone.value) sheetOpen.value = true; // that panel is in the sheet
+  return true;
+};
+
 const addScreen = async () => {
+  if (pagesAreFull()) return;
   const screen = createDashboardScreenFromPreset("split_two", {
     name: `Page ${screens.value.screens.length + 1}`,
   });
@@ -1098,6 +1110,7 @@ const addScreen = async () => {
 };
 
 const duplicateScreen = async () => {
+  if (pagesAreFull()) return;
   const copy = JSON.parse(JSON.stringify(activeScreen.value));
   copy.id = `screen-${Math.random().toString(36).slice(2, 8)}`;
   copy.name = `${activeScreen.value.name} copy`;

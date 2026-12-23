@@ -46,6 +46,14 @@ shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on whi
 calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
 set them. Native checkboxes, radios and the file input are the browser's own.
 
+What the browser draws itself (time pickers, selects, checkboxes, radios, sliders, file inputs, scrollbars)
+follows Calvin's mode, not the device: `color-scheme` is `light` on `:root` and `dark` on `.dark` in
+`theme.css`. Embedded content opts out with `color-scheme: normal`, on every `iframe` and on
+`WebComponentHost`: a dark scheme puts an opaque white sheet behind a transparent page and flips half of a
+field that sets only its ink or only its background. Gallery: `/ui-gallery.html?section=native-controls`;
+checked in Chromium and WebKit by `native-controls-scheme.spec.js`. One limit: WebKit on Linux still draws an
+empty checkbox or radio white in dark mode (calvin-aw09).
+
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
 select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
 fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
@@ -485,6 +493,22 @@ whose press also began outside (on the overlay or the scrim). A press that begin
 wherever the click lands: on a touch screen the keyboard can open, or the layout change, between the two, and
 the dialog moves from under the finger.
 
+The full-size rules (header inset and hairline, no body padding) reach only that dialog's own header and
+body (`>`), so a confirm opened inside the pages editor looks like any other confirm.
+
+### Status lines
+
+A line that reports something that happened uses
+[StatusRegion](frontend/src/components/ui/StatusRegion.vue): the `role="status"` element is always in the
+page and only its content comes and goes, because a screen reader often skips a region that arrives with its
+text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anything else wraps itself in
+`StatusRegion` (`DefaultEditNote`). Never put `v-if` on the region for the sake of the message. Row dividers
+are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
+
+A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its
+accessible name (unless its label already says the state, as on the slideshow's pause button:
+`active-suffix=""`), and the on-screen keyboard's Shift is `aria-pressed`.
+
 ### Admin sign-in
 
 Gallery `/ui-gallery.html?section=auth&state=dialog|dialog-setup|dialog-wrong|dialog-network|dialog-limit|lock|lock-setup|lock-signed-out|lock-ok`,
@@ -651,6 +675,9 @@ photo that fills the region never paints over the header or the fullscreen butto
    outlines that take no width, and a preview of a narrow screen applies the phone rule. What it leaves out
    is named directly above it, never left as an empty chip.
 5. **One bold move per surface.** The clock bar's data is the event; chrome stays quiet.
+
+- 2026-12-23 — CLV-634 (calvin-mki7): status lines share `StatusRegion`. Rule: the region stays mounted,
+  its text comes and goes.
 
 ## Quality floor, added
 
@@ -999,6 +1026,9 @@ specs mock every API route.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.
 - 2026-12-22 — CLV-594 (calvin-b898) review: a chip's text starts 3px in on every side in narrow week
   columns, endcap sides included, and the narrow spacing applies only to columns up to 4.5rem.
+- 2026-12-23 — CLV-635: `color-scheme` follows Calvin's mode, so time pickers, selects and checkboxes are dark on
+  a dark screen; iframes and web components keep `normal`. Rule: never give embedded content a scheme it did not
+  ask for.
 - 2026-12-23 — CLV-636 (calvin-7at6.2): changing Shows offers Undo in a note, not a confirm; old settings are
   remembered until the editor closes (owner). Rule: what an editor remembers about a region is dropped as soon as
   its id could mean another region.

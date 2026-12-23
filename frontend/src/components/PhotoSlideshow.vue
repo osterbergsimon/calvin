@@ -11,6 +11,7 @@
       :label="pauseControl.label"
       :title="pauseControl.title"
       :active="imagesStore.paused"
+      active-suffix=""
       @click="imagesStore.togglePaused()"
     />
     <IconButton
@@ -48,6 +49,7 @@
             :label="pauseControl.label"
             :title="pauseControl.title"
             :active="imagesStore.paused"
+            active-suffix=""
             @click="imagesStore.togglePaused()"
           />
           <IconButton

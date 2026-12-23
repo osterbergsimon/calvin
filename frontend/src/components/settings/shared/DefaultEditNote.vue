@@ -1,6 +1,11 @@
 <!-- frontend/src/components/settings/shared/DefaultEditNote.vue -->
 <template>
-  <p v-if="visible" class="default-note" data-test="default-override-note" role="status">
+  <StatusRegion
+    as="p"
+    :show="visible"
+    class="default-note"
+    :data-test="visible ? 'default-override-note' : undefined"
+  >
     <span class="default-note__text">{{ sentence }}</span>
     <button
       type="button"
@@ -18,11 +23,12 @@
     >
       ×
     </button>
-  </p>
+  </StatusRegion>
 </template>
 
 <script setup>
 import { computed } from "vue";
+import StatusRegion from "@/components/ui/StatusRegion.vue";
 import { SCREEN_SETTING_LABELS, joinNames } from "@/utils/screenOverrides";
 
 // Under the Default row that was just changed: which screens will not pick the

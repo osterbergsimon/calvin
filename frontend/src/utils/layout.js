@@ -7,6 +7,8 @@ import { CARD_SIZE_KEYS } from "../styles/cardSizeScale.js";
 const DASHBOARD_REGION_KINDS = ["calendar", "photos", "service"];
 export const MAX_TOP_REGIONS = 8;
 export const MAX_SPLIT_DEPTH = 3;
+// The server's limit too: MAX_PAGES in backend/app/schemas/dashboard_screens.py.
+export const MAX_PAGES = 50;
 
 const DASHBOARD_LAYOUT_PRESETS = {
   single: {
@@ -38,6 +40,8 @@ const DASHBOARD_LAYOUT_PRESETS = {
     ],
   },
 };
+
+export const DASHBOARD_PRESET_IDS = Object.keys(DASHBOARD_LAYOUT_PRESETS);
 
 const DEFAULT_DASHBOARD_SCREEN_ID = "screen-home";
 
@@ -680,18 +684,6 @@ export function resizePairAtPath(layout, containerPath, firstIndex, firstSize) {
   return updateContainerAtPath(layout, containerPath, regs =>
     resizeAdjacentRegions(regs, firstIndex, firstSize)
   );
-}
-
-export function applyDragSizesById(layout, sizeById) {
-  if (!sizeById) return layout;
-  const walk = regions =>
-    regions.map(region => {
-      const next = { ...region };
-      if (sizeById[region.id] != null) next.size = sizeById[region.id];
-      if (region.split) next.split = { ...region.split, regions: walk(region.split.regions) };
-      return next;
-    });
-  return { ...layout, regions: walk(layout.regions) };
 }
 
 export function getActiveDashboardScreen(screensConfig, activeScreenId = null) {
