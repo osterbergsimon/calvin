@@ -14,7 +14,7 @@ on, and you can turn it off at any time.
    - **Folder in Local photos**: where the photos land. Calvin creates the
      folder if it doesn't exist (default `Guests`).
    - **Link works for**: until you revoke it, or 1 day, 1 week or 30 days.
-   - **Photo limit**: how many photos the link takes in total (default 500).
+   - **Photo limit**: how many photos the link can hold at once (default 500).
      Each link also stops at 2 GB of photos; the API takes `max_mb` to change
      that.
    - **Guests see all photos** (on by default): everyone using the link sees
@@ -53,7 +53,8 @@ folder of your own as a link's folder only if you want its photos on show.
 
 ## When a link's folder is missing
 
-The link's row in Settings says whether the folder or only its hidden
+A guest is told their photos weren't added, and to tell the person who sent
+them the link. The link's row in Settings says whether the folder or only its hidden
 `.calvin-share` file is missing. Until that is solved, links to the folder take
 no photos and you can't create a new link to it. Ways out:
 
@@ -64,7 +65,9 @@ no photos and you can't create a new link to it. Ways out:
 - **The folder is gone for good**, for example because you deleted it: revoke
   every link to it, then create a new one.
 
-Then tap **Check again** on the row. Two exceptions:
+Then tap **Check again** on the row. It answers that the folder is found, that
+it still takes no photos, or that it couldn't check (for example because the
+drive is slow to answer, or Local photos is off). Two exceptions:
 
 - A folder with no recorded photos left (none were ever sent, guests removed
   them all, or the links that sent them were revoked) is created again.

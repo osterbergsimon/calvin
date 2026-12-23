@@ -241,7 +241,7 @@ describe("ShareLinksSection", () => {
 
     it("goes away with Check again once the folder is back", async () => {
       const item = link({ folderProblem: PROBLEM });
-      await mountSection([item]);
+      await mountSection([item], ["Guests"]);
       item.folderProblem = null;
       await get("share-link-check-folder").trigger("click");
       await flushPromises();
@@ -267,6 +267,119 @@ describe("ShareLinksSection", () => {
       expect(get("share-link-form").text()).not.toContain("You already have a link");
       // The existing links' rows catch up too.
       expect(problems()).toHaveLength(1);
+    });
+
+    const check = () => get("share-link-check-folder");
+    const answer = () => find("share-link-check-answer");
+    const live = () => get("share-links-live").text();
+    const press = async () => {
+      await check().trigger("click");
+      await flushPromises();
+    };
+
+    it("is inside the card of the link it is about", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      expect(rows()[0].find("[data-test='share-link-folder-problem']").exists()).toBe(true);
+    });
+
+    it("says it is checking, and ignores more presses until the answer", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      let finish;
+      api.get.mockClear();
+      api.get.mockImplementation(() => new Promise(resolve => (finish = resolve)));
+      check().element.focus();
+      await press();
+      await press();
+      expect(check().text()).toBe("Checking…");
+      expect(check().attributes("aria-disabled")).toBe("true");
+      // Not `disabled`: that would drop focus to the page.
+      expect(check().attributes("disabled")).toBeUndefined();
+      expect(api.get).toHaveBeenCalledTimes(1);
+
+      finish({ data: { links: [link({ folderProblem: PROBLEM })] } });
+      await flushPromises();
+      expect(check().text()).toBe("Check again");
+      expect(check().attributes("aria-disabled")).toBeUndefined();
+      expect(document.activeElement).toBe(check().element);
+    });
+
+    it("answers beside the button and aloud when the folder is still missing", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      await press();
+      expect(answer().text()).toBe("Guests still takes no photos.");
+      expect(live()).toBe("Guests still takes no photos.");
+    });
+
+    it("says it couldn't check, and keeps the warning, when the request fails", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      api.get.mockRejectedValue({ response: { status: 503 } });
+      await press();
+      expect(answer().text()).toBe("Couldn't check. Try again.");
+      expect(live()).toBe("Couldn't check. Try again.");
+      expect(problems()[0].text()).toContain(PROBLEM);
+    });
+
+    it("says the folder is found, and keeps focus on that link's row", async () => {
+      const item = link({ id: "l2", folderProblem: PROBLEM });
+      await mountSection([link({ folder: "Party" }), item], ["Guests"]);
+      item.folderProblem = null;
+      check().element.focus();
+      await press();
+      expect(problems()).toHaveLength(0);
+      expect(rows()[1].text()).toContain("Found Guests. Its links take photos again.");
+      expect(live()).toBe("Found Guests. Its links take photos again.");
+      expect(document.activeElement).toBe(rows()[1].get("[data-test='share-link-show']").element);
+    });
+
+    // The server reports no problem both when it gave up looking and with Local photos off.
+    it.each([
+      ["the server took 3 seconds, so it may have given up", ["Guests"], 3000],
+      ["Local photos is off, so no folder is listed", [], 20],
+    ])("does not answer Found when %s", async (_, folders, elapsed) => {
+      const item = link({ folderProblem: PROBLEM });
+      await mountSection([item], folders);
+      item.folderProblem = null;
+      const clock = vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(elapsed);
+      await press();
+      clock.mockRestore();
+      expect(live()).toBe("Couldn't check. Try again.");
+      expect(problems()[0].text()).toContain(PROBLEM);
+      expect(wrapper.text()).not.toContain("Found Guests");
+    });
+
+    it("says why the photos can't be removed before revoking", async () => {
+      await mountSection([link({ folderProblem: PROBLEM, uploadCount: 2 })]);
+      await get("share-link-revoke").trigger("click");
+      await flushPromises();
+      expect(document.body.textContent).toContain(
+        "The link stops working right away. Calvin can't reach its photos now, so it can't " +
+          "remove them. If the folder comes back, delete them in Manage photos."
+      );
+      expect(document.body.textContent).not.toContain("unless you remove them");
+    });
+
+    it("moves to the folder field and scrolls to the refusal of a new link", async () => {
+      await mountSection();
+      await get("share-links-create").trigger("click");
+      await wrapper.get("#share-link-name").setValue("Later");
+      const scrolled = [];
+      Element.prototype.scrollIntoView = function () {
+        scrolled.push(this);
+      };
+      api.post.mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { detail: { code: "photo_folder_missing", message: PROBLEM } },
+        },
+      });
+      await get("share-link-form").trigger("submit");
+      await flushPromises();
+      delete Element.prototype.scrollIntoView;
+      const field = wrapper.get("#share-link-folder").element;
+      expect(document.activeElement).toBe(field);
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0].contains(field)).toBe(true);
+      expect(scrolled[0].textContent).toContain(PROBLEM);
     });
 
     it("checks the other links again after a revoke", async () => {

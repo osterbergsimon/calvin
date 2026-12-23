@@ -1127,6 +1127,12 @@ def test_local_photos_off_shows_the_recorded_counts(admin, guest):
     assert _usage(admin, link["id"])[0] == 2
 
 
+GUEST_FOLDER_MISSING = (
+    "Calvin can't find its photo folder right now. "
+    "Tell the person who sent you the link, then try again later."
+)
+
+
 @pytest.mark.parametrize("max_photos", [2, 3])
 def test_unmounted_drive_takes_no_photos_and_keeps_the_counts(
     admin, guest, image_dir, drive, max_photos
@@ -1141,6 +1147,7 @@ def test_unmounted_drive_takes_no_photos_and_keeps_the_counts(
     refused = _upload(guest, token, ("c.jpg", _photo()))
     assert refused.status_code == 503
     assert refused.json()["detail"]["code"] == "photo_folder_missing"
+    assert refused.json()["detail"]["message"] == GUEST_FOLDER_MISSING
     assert not (image_dir / "Guests").exists()
     location = _share(guest, token).headers["location"]
     assert "error=photo_folder_missing" in location
@@ -1182,7 +1189,9 @@ def test_drive_unmounted_during_an_upload_refuses_the_photo(
         return prepare(*args)
 
     monkeypatch.setattr(share, "prepare_guest_image", unmount_while_decoding)
-    assert _upload(guest, token, ("b.jpg", _photo())).status_code == 400
+    refused = _upload(guest, token, ("b.jpg", _photo()))
+    assert refused.status_code == 400
+    assert refused.json()["detail"]["message"] == GUEST_FOLDER_MISSING
     assert not (image_dir / "Guests").exists()
     assert len(_recorded(link["id"])) == 1
 
@@ -1239,7 +1248,8 @@ def test_a_link_to_a_missing_folder_is_not_created_and_says_why(admin, guest, im
     assert refused.status_code == 409
     detail = refused.json()["detail"]
     assert detail["code"] == "photo_folder_missing"
-    assert detail["message"] == _listed(admin, link["id"])["folderProblem"]
+    problem = _listed(admin, link["id"])["folderProblem"]
+    assert detail["message"] == f"{problem} Or choose another folder."
     assert len(admin.get("/api/share/links").json()["links"]) == 1
     assert _create(admin, "Party", "Party").status_code == 201
 

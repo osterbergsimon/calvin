@@ -380,6 +380,17 @@ line otherwise, and a long page name or several pages joined by commas would run
 320. Other link buttons keep their nowrap; at 800 and 1280 the text fits on one line as before. The rows of
 "Where … show" (`WhereItShows`) wrap the same way, since they carry the page names too.
 
+### Share links
+
+[ShareLinksSection](frontend/src/components/settings/tabs/content/ShareLinksSection.vue), gallery
+`/ui-gallery.html?section=share-links` (`&theme=ocean`): a healthy link, a missing folder, a missing
+`.calvin-share` file, checked and still missing, checking, long names. A link whose folder can't be found
+carries a `warn` `InlineNote` inside its card with the server's words and Check again. The button says
+"Checking…" and is `aria-disabled` (never `disabled`, which drops focus) while it waits; the answer (still
+takes no photos, couldn't check, or found, in `ok`) shows where the button is and in the section's live
+region. When the warning goes away with focus on it, focus moves to Show QR on the same row. A refused new
+link focuses the refusing field and scrolls it, with its error, into view.
+
 ### Dialog
 
 [Dialog](frontend/src/components/ui/Dialog.vue) closes on Escape, its close button, and a click outside
@@ -789,5 +800,6 @@ specs mock every API route.
 - 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
   neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
   longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
-- 2026-12-22 — CLV-626 (calvin-hx4a): a share link whose folder can't be found says so in a `warn` `InlineNote` under its
-  row, with the ways out and Check again. The server words it once, for the row and for a refused new link's Folder field.
+- 2026-12-22 — CLV-626 (calvin-hx4a): a share link whose folder can't be found says so in a `warn` `InlineNote` inside its
+  card, with the ways out and Check again. The server words it for the row and for a refused new link's Folder field.
+  Rule: a button that asks again always answers, and never answers "found" on a reply that may not have looked.

@@ -227,7 +227,10 @@ function readShareResult() {
   if (error === "share_link_invalid" || error === "invalid") return "invalid";
   if (error === "too_large") errors.value = ["Too many photos at once. Share fewer at a time."];
   else if (error === "photo_folder_missing")
-    errors.value = ["Calvin can't find its photo folder right now. Ask the owner to check it."];
+    errors.value = [
+      "Your photos weren't added. Calvin can't find its photo folder right now. " +
+        "Tell the person who sent you the link, then try again later.",
+    ];
   else if (error) errors.value = ["Those photos couldn't be added. Try Add photos instead."];
   const addedCount = Number(added) || 0;
   const failedCount = Number(failed) || 0;
@@ -298,6 +301,12 @@ async function onPicked(event) {
     } catch (err) {
       if (err?.response?.status === 404) {
         state.value = "invalid";
+        break;
+      }
+      if (err?.response?.data?.detail?.code === "photo_folder_missing") {
+        // Every other photo would get the same answer: say it once and stop.
+        const lead = added ? "The rest weren't added." : "Your photos weren't added.";
+        errors.value.push(`${lead} ${messageOf(err)}`);
         break;
       }
       errors.value.push(`${file.name}: ${messageOf(err)}`);
