@@ -146,6 +146,11 @@ describe("Add a screen: the one-time install code", () => {
     expect(line.text()).toContain("server key fingerprint");
     expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
     expect(line.text()).not.toContain(`${KEY.fingerprint}.`);
+    const guide = wrapper.get('[data-test="add-kiosk-guide"]');
+    expect(guide.text()).toBe("kiosk install guide");
+    expect(guide.attributes("href")).toBe(
+      "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/"
+    );
     // On a phone it breaks in the middle: two lines of four groups.
     expect(wrapper.findAll(".add-kiosk__key-part").map(part => part.text())).toEqual([
       "0123-4567-89ab-cdef-",

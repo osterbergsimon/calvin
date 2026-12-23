@@ -1,21 +1,24 @@
 import {
-  canUpdate,
   displayStackLabel,
   hasUpdateError,
   isUpdateBlocked,
   isUpdateRefused,
   isVersionBehind,
   needsNewServerKey,
+  offersUpdate,
   shortVersion,
+  trustsOtherServer,
+  wasUpdateRefused,
 } from "@/utils/kioskSoftware";
 
 export function showUpdateButton(k, availableVersion) {
-  return canUpdate(k, availableVersion);
+  return offersUpdate(k, availableVersion);
 }
 
 export function softwareTone(k) {
   if (isUpdateBlocked(k)) return "warn";
   if (hasUpdateError(k)) return "err";
+  if (trustsOtherServer(k)) return "warn";
   return "neutral";
 }
 
@@ -28,14 +31,17 @@ export function softwareLine(k, availableVersion, { stack = true } = {}) {
   const lead = stack ? `${displayStackLabel(k)} · ` : "";
   const tone = softwareTone(k);
   if (k.agentUpdateRequested) return `${lead}Updating to ${shortVersion(availableVersion)}…`;
-  if (tone === "warn") {
+  if (isUpdateBlocked(k)) {
     return `${lead}Kiosk software ${shortVersion(k.agentVersion)} · update needs a newer OS`;
   }
-  if (isUpdateRefused(k)) {
+  if (isUpdateRefused(k) || wasUpdateRefused(k)) {
     return `${lead}Kiosk software ${shortVersion(k.agentVersion)} · update refused, kept this version`;
   }
   if (tone === "err") {
     return `${lead}Kiosk software ${shortVersion(k.agentVersion)} · last update failed, kept this version`;
+  }
+  if (trustsOtherServer(k)) {
+    return `${lead}Kiosk software ${shortVersion(k.agentVersion)} · trusts another server's key`;
   }
   if (availableVersion == null) {
     return `${lead}Kiosk software ${shortVersion(k.agentVersion)}`;

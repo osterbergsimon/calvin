@@ -358,9 +358,16 @@ describe("ScreensSettings — why an update failed", () => {
     expect(seen.line).toBe("cog · Kiosk software a1b2c3d · update refused, kept this version");
     expect(seen.problem.classes()).toContain("inline-note--err");
     expect(seen.problem.text()).toContain("This screen trusts another Calvin server's key");
-    // The condition stays, and the command is the one that works.
-    expect(seen.problem.text()).toContain("If you reinstalled or moved this server");
-    expect(seen.problem.text()).toContain("sudo bash -s -- --replace-key");
+    expect(seen.problem.text().replace(/\s+/g, " ")).toBe(
+      "This screen trusts another Calvin server's key, so it refused the update. Nothing was changed. " +
+        "If you reinstalled or moved this server, or changed its key, copy the command from Add a screen, " +
+        'replace "sudo bash" at its end with sudo bash -s -- --replace-key and run it on this screen. ' +
+        "If you didn't, don't replace the key: find out why it changed first."
+    );
+    // The command stands on its own line, in the data font.
+    const command = seen.problem.get('[data-test="screen-software-command"]');
+    expect(command.text()).toBe("sudo bash -s -- --replace-key");
+    expect(command.classes()).toContain("software-command");
     expect(seen.button.exists()).toBe(false);
     // Nor through Update all, and the summary does not call it up to date.
     expect(seen.updateAllShown).toBe(false);
@@ -388,12 +395,38 @@ describe("ScreensSettings — why an update failed", () => {
   it.each([
     ["rolled back to previous version", "didn't start properly"],
     ["updater self-check failed", "couldn't check the new version"],
-  ])("says a version the screen skips is not tried again: %s", async (message, text) => {
-    const seen = await open({ agentUpdateMessage: message });
+  ])("does not offer the version a screen skips: %s", async (message, text) => {
+    const seen = await open({ agentUpdateMessage: message, agentFailedVersion: AVAILABLE });
     expect(seen.problem.text()).toContain(text);
     expect(seen.problem.text()).toContain("It won't try this version again");
-    // The next version can be installed from here, so the button stays.
+    expect(seen.button.exists()).toBe(false);
+    expect(seen.updateAllShown).toBe(false);
+    expect(seen.all).toBe(
+      "No kiosk can be updated right now. 1 skips this version because it failed there: open it to see why."
+    );
+  });
+
+  it("offers the next version to a screen that skipped the last one", async () => {
+    const seen = await open({
+      agentUpdateMessage: "rolled back to previous version",
+      agentFailedVersion: "0000aaaa1111bbbb",
+    });
+    expect(seen.problem.text()).toContain(
+      "There is a newer version now, so you can update it again."
+    );
+    expect(seen.problem.text()).not.toContain("It won't try");
     expect(seen.button.text()).toBe("Update");
+    expect(seen.all).toBe("1 kiosk can be updated to e4f5a6b.");
+  });
+
+  it("keeps Update, with a caution, for an older agent that does not name the version", async () => {
+    const seen = await open({ agentUpdateMessage: "rolled back to previous version" });
+    expect(seen.problem.text()).toContain(
+      "Update works only once this server has a newer version than the one that failed."
+    );
+    expect(seen.button.text()).toBe("Update");
+    expect(seen.updateAllShown).toBe(false);
+    expect(seen.all).toContain("1 skips this version because it failed there");
   });
 
   it("asks for a server that signs its updates", async () => {
@@ -405,16 +438,92 @@ describe("ScreensSettings — why an update failed", () => {
     expect(seen.button.text()).toBe("Try again");
   });
 
-  it("quotes a reason it has no words for", async () => {
-    const seen = await open({ agentUpdateMessage: "download failed: rc.xml" });
-    expect(seen.problem.text()).toContain("download failed: rc.xml");
+  it.each([
+    [
+      "Update refused: its signature does not match the key the server names. Nothing was changed.",
+      "The update from this server was damaged or changed on the way, so the screen refused it. Nothing was changed. Try again; if it keeps happening, restart the Calvin server.",
+    ],
+    [
+      "Update refused: the server's answer could not be read.",
+      "The screen couldn't read this server's answer, so it refused the update. Nothing was changed. Try again; if it keeps happening, restart the Calvin server.",
+    ],
+    [
+      "Update refused: the signature check could not run on this screen.",
+      "The screen couldn't check the update, so it refused it. Nothing was changed. Try again; if it keeps happening, restart the screen.",
+    ],
+    [
+      "Update refused: the signature check gave no answer.",
+      "The screen couldn't check the update, so it refused it. Nothing was changed. Try again; if it keeps happening, restart the screen.",
+    ],
+  ])("gives a refusal plain words and a next step: %s", async (message, text) => {
+    const seen = await open({ agentUpdateMessage: message, serverKey: "current" });
+    expect(seen.problem.text()).toBe(text);
+    expect(seen.line).toBe("cog · Kiosk software a1b2c3d · update refused, kept this version");
+    expect(seen.button.text()).toBe("Try again");
+  });
+
+  it.each([
+    ["download failed: rc.xml", "couldn't download all of the new version"],
+    ["checksum mismatch: rc.xml", "didn't arrive as this server listed it"],
+    ["py_compile failed", "didn't pass the screen's check"],
+    ["syntax check failed: update-kiosk.sh", "didn't pass the screen's check"],
+    ["not a bundle file: extra.sh", "something this screen doesn't accept"],
+    ["mode 0777 not allowed for rc.xml", "something this screen doesn't accept"],
+  ])("has its own words for what the updater reports: %s", async (message, text) => {
+    const seen = await open({ agentUpdateMessage: message, agentFailedVersion: AVAILABLE });
+    expect(seen.problem.text()).toContain(text);
+    expect(seen.problem.text()).toContain("It won't try this version again");
+    expect(seen.problem.text()).not.toContain(message);
+  });
+
+  it.each([
+    "Lorem ipsum 4711",
+    "Update refused: Lorem ipsum 4711",
+    "download failed: Lorem ipsum 4711",
+    "rolled back Lorem ipsum 4711",
+    "this screen trusts Lorem ipsum 4711",
+  ])("never shows the reported text itself: %s", async message => {
+    for (const agentFailedVersion of [undefined, "none", AVAILABLE]) {
+      const seen = await open({ agentUpdateMessage: message, agentFailedVersion });
+      expect(seen.problem.exists()).toBe(true);
+      expect(`${seen.line} ${seen.all} ${seen.problem.text()}`).not.toMatch(/lorem|4711/i);
+    }
+  });
+
+  it("has a neutral sentence for a reason it does not know, or none", async () => {
+    for (const agentUpdateMessage of ["Lorem ipsum 4711", null]) {
+      const seen = await open({ agentUpdateMessage, agentFailedVersion: "none" });
+      expect(seen.problem.text()).toBe(
+        "The last update didn't work. The screen's own log says why."
+      );
+      expect(seen.button.text()).toBe("Try again");
+    }
   });
 
   it("shows no reason beside an update that is running or worked", async () => {
     for (const over of [{ agentUpdateRequested: true }, { agentUpdateStatus: "success" }]) {
       const seen = await open({ agentUpdateMessage: REFUSED, serverKey: "other", ...over });
-      expect(seen.problem.exists()).toBe(false);
+      // A finished update leaves the other key to tell about, never a refusal.
+      if (seen.problem.exists()) expect(seen.problem.text()).not.toContain("refused");
     }
+  });
+
+  it("names a refused screen beside one that can be updated", async () => {
+    const { wrapper } = mountWith({
+      kiosks: [
+        kiosk(),
+        kiosk({
+          id: "hallway",
+          agentUpdateStatus: "error",
+          agentUpdateMessage: REFUSED,
+          serverKey: "other",
+        }),
+      ],
+    });
+    await flushPromises();
+    expect(summary(wrapper).text().replace(/\s+/g, " ")).toBe(
+      "1 kiosk can be updated to e4f5a6b. 1 refused this server's update: open it to see why."
+    );
   });
 });
 
@@ -439,5 +548,27 @@ describe("ScreensSettings — a server key being changed", () => {
     });
     await flushPromises();
     expect(summary(wrapper).text()).toBe("All kiosks are up to date (e4f5a6b).");
+  });
+
+  it.each([
+    ["the same version", AVAILABLE],
+    ["an older version", OLD],
+  ])("says when a screen on %s trusts another key", async (_name, agentVersion) => {
+    const { wrapper } = mountWith({ kiosks: [kiosk({ agentVersion, serverKey: "other" })] });
+    await flushPromises();
+    const line = wrapper.find('[data-test="kiosk-version-line"]');
+    expect(line.text()).toContain("trusts another server's key");
+    expect(line.text()).not.toContain("up to date");
+    expect(line.classes()).toContain("inline-note--warn");
+    expect(summary(wrapper).text()).toContain(
+      "1 trusts another server's key: open it to see what to do."
+    );
+    expect(updateAll(wrapper).exists()).toBe(false);
+    await openFirst(wrapper);
+    const problem = wrapper.get('[data-test="screen-software-problem"]');
+    expect(problem.classes()).toContain("inline-note--warn");
+    expect(problem.text()).toContain("so it will refuse this server's updates");
+    expect(problem.text()).toContain("sudo bash -s -- --replace-key");
+    expect(wrapper.find('[data-test="kiosk-update-btn"]').exists()).toBe(false);
   });
 });

@@ -51,7 +51,14 @@
           >
           If the Pi shows a different one, press Ctrl+C there and check the address in the command.
           The same one doesn't prove the download came from this server. The SSH and SD card ways in
-          the kiosk install guide do check that.
+          the
+          <ExternalLink
+            class="add-kiosk__guide"
+            data-test="add-kiosk-guide"
+            :href="INSTALL_GUIDE_URL"
+            >kiosk install guide</ExternalLink
+          >
+          do check that.
         </InlineNote>
         <InlineNote
           v-else-if="keyFailed"
@@ -105,6 +112,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
+import ExternalLink from "@/components/ui/ExternalLink.vue";
 import InlineNote from "@/components/ui/InlineNote.vue";
 import TextField from "@/components/ui/TextField.vue";
 import PhoneSetupCard from "@/components/ui/PhoneSetupCard.vue";
@@ -120,6 +128,8 @@ const props = defineProps({
   timeFormat: { type: String, default: "24h" },
   timezone: { type: String, default: null },
 });
+
+const INSTALL_GUIDE_URL = "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/";
 
 const store = useKiosksStore();
 const serverUrl = ref("");
@@ -344,6 +354,12 @@ onUnmounted(clearExpiryTimer);
 
 .add-kiosk__key-part {
   display: inline-block;
+}
+
+.add-kiosk__guide {
+  /* Inside a sentence: it wraps with the text, at the text's size. */
+  display: inline;
+  font-size: inherit;
 }
 
 .add-kiosk__cmd--waiting {
