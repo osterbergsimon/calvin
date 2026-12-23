@@ -107,9 +107,8 @@
             'show-week-numbers': showWeekNumbers && !isAgenda && viewMode !== 'day',
           }"
         >
-          <!-- MONTH VIEW: the day-cell rows are uniform height (flex:1); each
-               week's spanning ribbons ride a compact strip that sits in the
-               seam between weeks, so events never shrink the day rows. -->
+          <!-- MONTH VIEW: each week is a row of day cells, and its spanning
+               ribbons ride a compact strip in the seam above it. -->
           <template v-if="isMonthView">
             <div class="calendar-weekdays month-weekdays">
               <div v-if="showWeekNumbers" class="week-spine-head">wk</div>
@@ -118,7 +117,7 @@
               </div>
             </div>
             <div class="calendar-weeks">
-              <template v-for="wk in monthWeeks" :key="wk.key">
+              <template v-for="(wk, weekIndex) in monthWeeks" :key="wk.key">
                 <!-- Ribbon strip: a compact band in the seam above this week -->
                 <div
                   v-if="wk.laneCount > 0"
@@ -139,8 +138,17 @@
                   />
                 </div>
 
-                <!-- Uniform-height day-cell row -->
-                <div class="week-days" :class="{ 'has-spine': showWeekNumbers }">
+                <!-- Day-cell row: every week's is the same height while each can
+                     hold an event row, else as tall as what it holds (planMonthRows) -->
+                <div
+                  class="week-days"
+                  :class="{
+                    'has-spine': showWeekNumbers,
+                    'is-tight': !!monthPlan.basis,
+                    'counts-under': countsUnder,
+                  }"
+                  :style="weekRowStyle(weekIndex)"
+                >
                   <div
                     v-if="showWeekNumbers"
                     class="week-spine"
@@ -159,6 +167,7 @@
                       weekend: isWeekend(day.date) || !!holidayName(day),
                       'red-day': !!holidayName(day),
                       'last-col': day.col === 6,
+                      'has-timed': day.timedCount > 0,
                     }"
                   >
                     <div class="day-header" :title="holidayName(day) || undefined">
@@ -168,6 +177,7 @@
                       <MonthMoreCount
                         v-if="day.hiddenCount > 0"
                         :count="day.hiddenCount"
+                        :all-day="day.hiddenAllDay"
                         :date="day.date"
                         :data-day-more="day.date.getTime()"
                         @open="openDay(day.date)"
@@ -302,7 +312,16 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, onActivated, nextTick } from "vue";
+import {
+  ref,
+  shallowRef,
+  computed,
+  watch,
+  onMounted,
+  onUnmounted,
+  onActivated,
+  nextTick,
+} from "vue";
 import { useRoute } from "vue-router";
 import { useCalendarStore } from "../stores/calendar";
 import { useConfigStore } from "../stores/config";
@@ -319,7 +338,13 @@ import HolidayName from "./HolidayName.vue";
 import MonthMoreCount from "./MonthMoreCount.vue";
 import { useHolidaysStore } from "../stores/holidays";
 import { buildMonthWeeks } from "../composables/useMonthLayout";
-import { autoVisibleEventCount, DEFAULT_EVENT_ROW_HEIGHT } from "@/utils/calendarDensity";
+import {
+  DEFAULT_EVENT_ROW_HEIGHT,
+  planMonthRows,
+  settleMonthRows,
+  visibleTimedRows,
+  MIN_ROW_EMS,
+} from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
 import DashboardPanel from "./DashboardPanel.vue";
 import Button from "./ui/Button.vue";
@@ -403,17 +428,19 @@ const eventDensity = computed(() => {
   return Number.isFinite(value) ? value : "auto";
 });
 
-// Auto: the visible row count follows the day cell's measured height and the
-// rendered chip's height (at least one row). A ResizeObserver watches a day
-// cell so the count follows the actual region shape, not a fixed guess.
-const measuredCellHeight = ref(0);
-const measuredRowHeight = ref(DEFAULT_EVENT_ROW_HEIGHT);
+// The month's fit, measured on the rendered month (settleMonthRows): what the
+// weeks are planned from (`plan`) and each day's list in day order (`lists`: its
+// height and what a "+N more" on its own line takes from it), which that day's
+// rows follow (calvin-dvj6). Null until the month has been measured; `lists` is
+// null while a fit is looking at the month with no day's rows cut.
+const monthFit = shallowRef(null);
+// What the last fit was made for and measured: nothing to do while it holds.
+let fittedTo = "";
+let fitRun = 0;
 let densityObserver = null;
-const autoVisibleCount = computed(() =>
-  autoVisibleEventCount(measuredCellHeight.value, measuredRowHeight.value)
-);
+let fitFrame = 0;
 const maxVisibleEvents = computed(() =>
-  eventDensity.value === "auto" ? autoVisibleCount.value : eventDensity.value
+  eventDensity.value === "auto" ? Infinity : eventDensity.value
 );
 const weekStartDay = computed(() => configStore.weekStartDay ?? 1);
 const weekendDays = computed(() => configStore.weekendDays || [0, 6]);
@@ -635,6 +662,8 @@ onUnmounted(() => {
     clearInterval(calendarAutoRefreshInterval);
   }
   densityObserver?.disconnect();
+  cancelAnimationFrame(fitFrame);
+  fitRun += 1;
   densityObserver = null;
   headerObserver?.disconnect();
   headerObserver = null;
@@ -792,32 +821,18 @@ const currentMonthYear = computed(() => {
   return formatDateRange(startDate, endDate);
 });
 
-// Helper function to normalize a date to calendar date (year, month, day only).
-// The grid is in local time; an all-day event's own dates are read by
-// utils/eventDays.js, never through this.
-const getCalendarDate = (date, useUTC = false) => {
+// A date's local calendar date (year, month, day), as a local midnight or as
+// components for direct comparison. The grid is in local time, so these read
+// local getters only; an all-day event's own dates are read by
+// utils/eventDays.js, never through these.
+const getCalendarDate = date => {
   const d = new Date(date);
-  if (useUTC) {
-    // Use UTC methods for all-day events (backend sends UTC dates)
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  } else {
-    // Use local time methods for timed events (to match calendar grid)
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  }
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
-// Helper function to get calendar date components (year, month, day) for direct comparison
-const getDateComponents = (date, useUTC = false) => {
+const getDateComponents = date => {
   const d = new Date(date);
-  if (useUTC) {
-    return {
-      year: d.getUTCFullYear(),
-      month: d.getUTCMonth(),
-      day: d.getUTCDate(),
-    };
-  } else {
-    return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate() };
-  }
+  return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate() };
 };
 
 // Helper function to compare two date components
@@ -832,12 +847,12 @@ const getEventsForDate = date => {
   if (!events.value || events.value.length === 0) return [];
 
   // Calendar grid date is in local time
-  const dateOnly = getCalendarDate(date, false); // false = use local time
+  const dateOnly = getCalendarDate(date);
   const dateEnd = new Date(dateOnly);
   dateEnd.setHours(23, 59, 59, 999);
 
   // Get grid date components (local time)
-  const gridDateComponents = getDateComponents(date, false);
+  const gridDateComponents = getDateComponents(date);
 
   return events.value
     .filter(event => {
@@ -851,8 +866,8 @@ const getEventsForDate = date => {
     .map(event => {
       // Add metadata about event position for styling
       const { first, last } = eventDayRange(event);
-      const eventStartComponents = getDateComponents(first, false);
-      const eventEndComponents = getDateComponents(last, false);
+      const eventStartComponents = getDateComponents(first);
+      const eventEndComponents = getDateComponents(last);
 
       // Check if event spans multiple calendar days
       const isMultiDay = compareDateComponents(eventStartComponents, eventEndComponents) !== 0;
@@ -1067,6 +1082,14 @@ const getWeekNumberForDay = dayIndex => {
 };
 
 // --- Month ribbon-band layout -------------------------------------------------
+// A lane's height, the band's top padding and the gap between lanes (and the
+// band's bottom padding): the `.mv-strip` geometry, read by the lane cap.
+const RIBBON_LANE_REM = 0.95;
+const RIBBON_STRIP_PAD_REM = 0.2;
+const RIBBON_LANE_GAP_PX = 2;
+// A tight week's top padding, today's edge included (`.week-days.is-tight`).
+const DAY_TIGHT_TOP_PX = 1;
+const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 // Turn the flat day window into week rows: spanning events become lane-assigned
 // ribbons, timed events stay a per-day list. Decorate each week/segment with the
 // week number, current-week flag, a representative date, and a stable focus key.
@@ -1092,8 +1115,8 @@ const monthEventSignature = event =>
     event._isMultiDay ? 1 : 0,
   ].join("\u0001");
 
-const monthWeekSignature = (days, maxTimed) =>
-  `${maxTimed}\u0002${days
+const monthWeekSignature = (wk, days) =>
+  `${wk.laneCount}\u0002${wk.days.map(day => `${day.timed.length}/${day.hiddenCount}`)}\u0002${days
     .map(day =>
       [
         localDateKey(day.date),
@@ -1127,17 +1150,81 @@ const buildMonthWeek = (wk, days) => {
   };
 };
 
+// The month with nothing cut, which says what each week has to draw.
+const uncutWeeks = computed(() => (isMonthView.value ? buildMonthWeeks(calendarDays.value) : []));
+
+// How many ribbon lanes a week may draw, and each week's height when the weeks
+// cannot all hold an event row (planMonthRows, calvin-0wme).
+const monthPlan = computed(() => {
+  const plan = monthFit.value?.plan;
+  const weeks = uncutWeeks.value;
+  if (plan?.weeks.length !== weeks.length) return { maxLanes: Infinity, basis: null };
+  const rem = rootFontSize();
+  return planMonthRows({
+    height: plan.height,
+    weeks: weeks.map((wk, i) => ({
+      lanes: wk.laneCount,
+      days: wk.days.map((day, col) => ({
+        timed: day.timedCount,
+        lanes: Math.max(
+          0,
+          ...wk.ribbons
+            .filter(seg => seg.startCol <= col && col < seg.startCol + seg.span)
+            .map(seg => seg.lane + 1)
+        ),
+      })),
+      current: wk.days.some(day => day.isToday),
+      ...plan.weeks[i],
+    })),
+    lane: RIBBON_LANE_REM * rem,
+    gap: RIBBON_LANE_GAP_PX,
+    pad: RIBBON_STRIP_PAD_REM * rem + RIBBON_LANE_GAP_PX,
+    listGap: plan.listGap,
+    row: plan.row || DEFAULT_EVENT_ROW_HEIGHT,
+    // Until a title has been measured its line is unknown: keep whole rows.
+    line: plan.minRow || plan.row || DEFAULT_EVENT_ROW_HEIGHT,
+    countLine: plan.countLine,
+  });
+});
+
+// In a tight week of narrow cells a row stands in the place of the "+N more" it
+// replaces, right under the number: the day has no gap over its list then.
+const countsUnder = computed(() => !!monthPlan.value.basis && monthFit.value.plan.countLine > 0);
+
+const weekRowStyle = weekIndex => {
+  const basis = monthPlan.value.basis?.[weekIndex];
+  return basis ? { flexBasis: `${basis}px` } : undefined;
+};
+
+const dayRowCap = ({ index, timed, hiddenRibbons }) => {
+  const fit = monthFit.value;
+  if (fit && !fit.lists) return Infinity;
+  const list = fit?.lists[index];
+  const { rowGap: gap = 0, row = 0, minRow = 0, countLine = 0, listGap = 0 } = fit?.plan ?? {};
+  return visibleTimedRows({
+    height: list?.height > 0 ? list.height + gap : 0,
+    countLine: countLine + (countsUnder.value ? listGap : 0),
+    timed,
+    hiddenRibbons,
+    row: (row || DEFAULT_EVENT_ROW_HEIGHT) + gap,
+    minRow: minRow ? minRow + gap : 0,
+    fixed: eventDensity.value === "auto" ? null : eventDensity.value,
+  });
+};
+
 let monthWeekCache = new Map();
 
 const monthWeeks = computed(() => {
   const days = calendarDays.value;
-  const maxTimed = maxVisibleEvents.value;
-  const weeks = buildMonthWeeks(days, { maxTimed });
+  const weeks = buildMonthWeeks(days, {
+    maxTimed: dayRowCap,
+    maxLanes: monthPlan.value.maxLanes,
+  });
   const nextCache = new Map();
   const result = weeks.map((wk, weekIndex) => {
     const weekDays = days.slice(weekIndex * 7, weekIndex * 7 + 7);
     const cacheKey = localDateKey(wk.days[0].date);
-    const signature = monthWeekSignature(weekDays, maxTimed);
+    const signature = monthWeekSignature(wk, weekDays);
     const cached = monthWeekCache.get(cacheKey);
     const week =
       cached && cached.signature === signature ? cached.week : buildMonthWeek(wk, weekDays);
@@ -1148,70 +1235,166 @@ const monthWeeks = computed(() => {
   return result;
 });
 
-// Watch the rendered day cells for the Auto row fit. `.mv-timed` fills what the
-// day header leaves (flex: 1 1 0), so its height is the room for rows, not the
-// rows' own height. Every row of the grid shares one height, so the smallest
-// cell sets the count: a cell whose header runs long (a "+N more" under the
-// number on a phone, a holiday's name under it) must still fit its rows. Every
-// day cell counts, holidays too (calvin-fi4p): left out, their taller header
-// let the last row overrun the list, and a month of nothing but holidays had no
-// cell to measure.
-const observeDensityCell = () => {
-  if (typeof ResizeObserver === "undefined") return;
-  const root = calendarView.value;
-  const cells = [...(root?.querySelectorAll?.(".calendar-weeks .calendar-day .mv-timed") ?? [])];
-  densityObserver?.disconnect();
-  densityObserver = null;
-  if (!cells.length) {
-    measuredCellHeight.value = 0;
-    return;
-  }
-  // The observer reports every cell on observe() and on each resize: keep the
-  // latest height per cell and size to the smallest.
-  const heights = new Map();
-  const measure = entries => {
-    for (const entry of entries) {
-      const h = entry.contentRect?.height;
-      if (h > 0) heights.set(entry.target ?? cells[0], h);
-      else heights.delete(entry.target ?? cells[0]);
-    }
-    if (!heights.size) return;
-    // The rows are spaced by the list's gap: n rows need n*row + (n-1)*gap.
-    const gap = parseFloat(getComputedStyle(cells[0]).rowGap) || 0;
-    measuredCellHeight.value = Math.min(...heights.values()) + gap;
-    // A chip squeezes itself into a short list (CalendarTimedEvent), so the
-    // tallest one is the row a roomy cell lays out.
-    const rowHeight = Math.max(
-      0,
-      ...[...root.querySelectorAll(".calendar-weeks .timed-event")].map(
-        chip => chip.offsetHeight || chip.getBoundingClientRect?.().height || 0
-      )
-    );
-    if (rowHeight > 0) measuredRowHeight.value = rowHeight + gap;
+// What a day cell spends besides its list, and apart from that the line a "+N
+// more" has of its own in a narrow cell: it is there only while the day hides
+// something, so it is the plan's to give, never a cost of the week.
+const measureDayCell = (list, listGap, rem) => {
+  const cell = list.parentElement;
+  const header = cell?.querySelector(".day-header");
+  if (!header) return null;
+  const style = getComputedStyle(cell);
+  const more = header.querySelector(".month-more-count");
+  const number = header.querySelector(".day-number");
+  const wrapped = more && number && more.offsetTop >= number.offsetTop + number.offsetHeight / 2;
+  // The cell's own paddings, not the ones in use: a tight week gives them up,
+  // and the plan must read the same before and after.
+  const pad = side => (parseFloat(style.getPropertyValue(`--day-pad-${side}`)) || 0) * rem;
+  const edge = parseFloat(style.borderBottomWidth) || 0;
+  const countLine = wrapped ? layoutHeight(more) : 0;
+  // The last 1px is the week's rule, under the cell.
+  const line = header.getBoundingClientRect().height - countLine + 1;
+  return {
+    head: DAY_TIGHT_TOP_PX + line + edge,
+    chrome: pad("top") + line + listGap + Math.max(edge, pad("bottom")),
+    countLine,
   };
-  densityObserver = new ResizeObserver(measure);
-  for (const el of cells) densityObserver.observe(el);
+};
+
+const monthLists = () => [
+  ...(calendarView.value?.querySelectorAll?.(".calendar-weeks .calendar-day .mv-timed") ?? []),
+];
+// The laid-out height, which a transform on a parent does not scale.
+const layoutHeight = el => parseFloat(getComputedStyle(el).height) || 0;
+
+// Measure the month as it is on the page now. `.mv-timed` fills what the day
+// header leaves (flex: 1 1 0), so its height is the room for rows, not the rows'
+// own height, and each day's rows follow its own list: a holiday's name or a
+// "+N more" under the number costs that day only.
+const readMonth = () => {
+  const box = calendarView.value?.querySelector?.(".calendar-weeks");
+  const lists = monthLists();
+  const height = box ? layoutHeight(box) : 0;
+  if (!lists.length || !(height > 0)) return null;
+  const rem = rootFontSize();
+  // A day in a tight week may have given its gap up: take one that has it.
+  const listGap = Math.max(
+    ...lists.map(list => parseFloat(getComputedStyle(list.parentElement).rowGap) || 0)
+  );
+  const cells = lists.map(list => measureDayCell(list, listGap, rem));
+  const title = box.querySelector(".timed-title");
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    const week = cells.slice(i, i + 7).filter(Boolean);
+    weeks.push({
+      head: Math.max(0, ...week.map(cell => cell.head)),
+      chrome: Math.max(0, ...week.map(cell => cell.chrome)),
+    });
+  }
+  return {
+    plan: {
+      height,
+      width: parseFloat(getComputedStyle(box).width) || 0,
+      listGap,
+      rowGap: parseFloat(getComputedStyle(lists[0]).rowGap) || 0,
+      // The least a timed row is drawn at: one line of its title.
+      minRow: title ? parseFloat(getComputedStyle(title).fontSize) * MIN_ROW_EMS || 0 : 0,
+      // A chip in a short list gives up its min-height and shrinks to the list
+      // (CalendarTimedEvent): only a whole one says how tall a row is.
+      row: Math.max(
+        0,
+        ...[...box.querySelectorAll(".timed-event")]
+          .filter(chip => getComputedStyle(chip).minHeight !== "0px")
+          .map(chip => chip.offsetHeight || chip.getBoundingClientRect().height)
+      ),
+      countLine: Math.max(0, ...cells.map(cell => cell?.countLine ?? 0)),
+      weeks,
+    },
+    // Each list as it is with no count's line above it. 0 means "not measured"
+    // to the row count; a list squeezed to nothing is.
+    lists: lists.map((list, i) => {
+      const { countLine = 0 } = cells[i] ?? {};
+      const count = countLine && countLine + (countsUnder.value ? listGap : 0);
+      return { height: layoutHeight(list) + count || 0.01 };
+    }),
+  };
+};
+
+// What the month has to draw, as far as its fit goes.
+const monthShape = () => [
+  eventDensity.value,
+  uncutWeeks.value.map(wk => [
+    localDateKey(wk.days[0].date),
+    wk.ribbons.map(seg => [seg.lane, seg.startCol, seg.span]),
+    wk.days.map(day => [day.timed.length, day.isToday]),
+  ]),
+];
+
+// Fit the month if its events or its sizes are not the ones it was fitted to.
+// The whole fit runs in microtasks, so the browser paints only its result, and
+// a resize the fit itself causes finds nothing left to do.
+const fitMonth = async () => {
+  const run = ++fitRun;
+  const current = () => run === fitRun && isMonthView.value;
+  await nextTick();
+  if (!current()) return;
+  const shape = monthShape();
+  const before = readMonth();
+  if (!before || JSON.stringify([shape, before]) === fittedTo) return;
+  fittedTo = "";
+  // A "+N more" is not there while nothing is cut: give it its focus back.
+  const focusedCount = calendarView.value?.contains(document.activeElement)
+    ? document.activeElement.dataset?.dayMore
+    : undefined;
+  const seen = await settleMonthRows({
+    show: async fit => {
+      monthFit.value = fit;
+      await nextTick();
+      return current();
+    },
+    read: readMonth,
+  });
+  if (seen && current()) fittedTo = JSON.stringify([shape, seen]);
+  if (focusedCount && document.activeElement === document.body) {
+    calendarView.value
+      ?.querySelector(`[data-day-more="${focusedCount}"]`)
+      ?.focus({ preventScroll: true });
+  }
+};
+
+// Look at the month again whenever a day's list or the whole changes size. The
+// sizes are read then, not taken from the delivery, and a frame later: a fit
+// resizes what is observed, and doing that inside the delivery is what raises
+// the "ResizeObserver loop" error (calvin-r0fx).
+const observeMonth = () => {
+  if (typeof ResizeObserver === "undefined" || !calendarView.value || !isMonthView.value) return;
+  densityObserver?.disconnect();
+  densityObserver = new ResizeObserver(() => {
+    cancelAnimationFrame(fitFrame);
+    fitFrame = requestAnimationFrame(fitMonth);
+  });
+  for (const el of monthLists()) densityObserver.observe(el);
+  const box = calendarView.value?.querySelector?.(".calendar-weeks");
+  if (box) densityObserver.observe(box);
 };
 
 watch(
-  [isMonthView, monthWeeks, eventDensity, holidayDays],
+  [isMonthView, uncutWeeks, eventDensity, holidayDays],
   async () => {
     if (!isMonthView.value) {
       densityObserver?.disconnect();
       densityObserver = null;
       return;
     }
-    await nextTick();
-    observeDensityCell();
+    await fitMonth();
+    observeMonth();
   },
   { flush: "post", immediate: true }
 );
 
 // The strip is a 7-column grid (day columns line up via a left pad for the
 // spine); ribbons place themselves by column span and ride one row per lane.
-const RIBBON_LANE_HEIGHT = "0.95rem";
 const stripStyle = wk => ({
-  gridTemplateRows: `repeat(${wk.laneCount}, ${RIBBON_LANE_HEIGHT})`,
+  gridTemplateRows: `repeat(${wk.laneCount}, ${RIBBON_LANE_REM}rem)`,
 });
 
 // Focus model for month view. Ribbons and timed rows aren't per-(day,index)
@@ -1316,8 +1499,8 @@ const isEventSelected = (event, dayDate) => {
 
   // Only highlight on the selected day (critical for multi-day events)
   // This ensures a multi-day event is only highlighted on the day that was clicked
-  const selectedDateComponents = getDateComponents(currentSelectedDate, false);
-  const dayDateComponents = getDateComponents(dayDate, false);
+  const selectedDateComponents = getDateComponents(currentSelectedDate);
+  const dayDateComponents = getDateComponents(dayDate);
   return compareDateComponents(selectedDateComponents, dayDateComponents) === 0;
 };
 
@@ -2248,8 +2431,9 @@ onActivated(() => {
   overflow: hidden;
 }
 
-/* Day-cell row: flex:1 so every week's day area is the same height — ribbon
-   strips never steal from it. */
+/* Day-cell row: flex:1, so the day rows share one height. When the weeks cannot
+   all hold an event row the plan gives each its own flex-basis (planMonthRows),
+   and what is left over is shared. */
 .week-days {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 1fr;
@@ -2271,7 +2455,10 @@ onActivated(() => {
   border: 0 !important;
   border-right: 1px solid var(--line-soft) !important;
   border-radius: 0;
-  padding: 0.2rem 0.3rem 0.3rem;
+  /* Properties of their own: the row plan reads them (planMonthRows). */
+  --day-pad-top: 0.2rem;
+  --day-pad-bottom: 0.3rem;
+  padding: var(--day-pad-top) 0.3rem var(--day-pad-bottom);
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2280,10 +2467,19 @@ onActivated(() => {
 .calendar-weeks .calendar-day.last-col {
   border-right: 0 !important;
 }
+/* Today's edge comes out of its padding (a plain cell has only the 1px divider
+   on its right), so its header and list are as large as its neighbours': 1px
+   less made its "+N more" alone wrap and halved its list (calvin-dvj6). */
 .calendar-weeks .calendar-day.today {
   border: 1px solid var(--today-edge) !important;
+  padding: calc(var(--day-pad-top) - 1px) 0.3rem calc(var(--day-pad-bottom) - 1px)
+    calc(0.3rem - 1px);
   border-radius: var(--radius-control);
   background: var(--today-tint) !important;
+}
+/* The last column has no divider to stand in for the edge's right side. */
+.calendar-weeks .calendar-day.today.last-col {
+  padding-right: calc(0.3rem - 1px);
 }
 /* The header measures the cell for HolidayName, which drops to its own line
    when the cell is narrow. */
@@ -2305,15 +2501,30 @@ onActivated(() => {
    their padding and border), and the week spine when shown. */
 @container week-days (width < calc(7 * (100px + 0.6rem + 1px))) {
   .calendar-weeks .week-days:not(.has-spine) > .calendar-day.red-day {
-    padding-bottom: 0;
+    --day-pad-bottom: 0rem;
   }
 }
 @container week-days (width < calc(7 * (100px + 0.6rem + 1px) + 1.6rem)) {
   .calendar-weeks .week-days.has-spine > .calendar-day.red-day {
-    padding-bottom: 0;
+    --day-pad-bottom: 0rem;
   }
 }
-.calendar-weeks .calendar-day:has(.timed-event, .event-overflow-indicator) {
+/* A tight week keeps 1px above the number, whose line has leading of its own,
+   and nothing under the list. Today's edge is that 1px. */
+.calendar-weeks .week-days.is-tight > .calendar-day {
+  padding-top: 1px;
+  padding-bottom: 0;
+}
+.calendar-weeks .week-days.is-tight > .calendar-day.today {
+  padding-top: 0;
+}
+/* A row in the place of a "+N more" under the number (countsUnder). */
+.calendar-weeks .week-days.counts-under > .calendar-day:not(:has(.month-more-count)) {
+  gap: 0;
+}
+/* Timed events, drawn or in its "+N more": the list needs the room. A day whose
+   count holds only folded ribbons has no use for it (calvin-6yyl). */
+.calendar-weeks .calendar-day.has-timed {
   --holiday-lines: 1;
 }
 .calendar-weeks .calendar-day .day-number {
