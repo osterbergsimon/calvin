@@ -3,7 +3,8 @@ import { revealInView } from "@/utils/revealInView";
 
 // A scroll container 140..448 on screen (800x480 settings pane), and parts at
 // given positions that move with its scrollTop.
-function stage(spots, { top = 140, bottom = 448 } = {}) {
+// `zoom` is the pane's: rects are in screen pixels, scrollTop in the pane's own.
+function stage(spots, { top = 140, bottom = 448, zoom = 1 } = {}) {
   const box = document.createElement("div");
   box.style.overflowY = "auto";
   Object.defineProperty(box, "scrollHeight", { value: 2000 });
@@ -20,7 +21,7 @@ function stage(spots, { top = 140, bottom = 448 } = {}) {
   const parts = spots.map(([y, height]) => {
     const el = document.createElement("div");
     el.getBoundingClientRect = () => {
-      const at = y - (scroll - 500);
+      const at = y - (scroll - 500) * zoom;
       return { top: at, bottom: at + height, height, width: 400 };
     };
     box.appendChild(el);
@@ -84,5 +85,25 @@ describe("revealInView", () => {
     expect(rect(1).top).toBe(140);
     expect(rect(2).bottom).toBeLessThanOrEqual(264);
     vi.restoreAllMocks();
+  });
+
+  it("moves as little as it can, or to the middle when asked", () => {
+    const least = stage([[460, 40]]);
+    revealInView(least.parts);
+    expect(least.rect(0).bottom).toBe(440);
+
+    const middle = stage([[460, 40]]);
+    revealInView(middle.parts, { centre: true });
+    expect((middle.rect(0).top + middle.rect(0).bottom) / 2).toBe((140 + 448) / 2);
+  });
+
+  // Settings UI size zooms the pane: extra-large 1.3, extra-small 0.7.
+  it.each([
+    ["extra-large", 1.3],
+    ["extra-small", 0.7],
+  ])("lands where it aims in a pane zoomed %s", (_, zoom) => {
+    const { parts, rect } = stage([[800, 40]], { zoom });
+    revealInView(parts);
+    expect(rect(0).bottom).toBeCloseTo(440);
   });
 });

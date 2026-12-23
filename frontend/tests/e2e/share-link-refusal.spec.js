@@ -60,8 +60,9 @@ const CASES = [
   },
 ];
 
-async function openForm(page, size, refusal) {
+async function openForm(page, size, refusal, config) {
   await installApiMock(page, {
+    config,
     overrides: refusal
       ? [
           [
@@ -99,6 +100,34 @@ async function expectInView(page, locator, what) {
     .toBe("in view");
 }
 
+/**
+ * Said once: focus arriving on a field reads its description, so the unseen
+ * region stays empty; beside Create the message is an alert of its own.
+ */
+async function expectSaidOnce(page, target, refused) {
+  await expect(page.locator("[data-test='share-link-announce']")).toHaveText("");
+  if (refused.at.startsWith("#")) {
+    await expect(target).toHaveAccessibleDescription(refused.says);
+  } else {
+    const alert = page.locator("[data-test='share-link-form'] [role='alert']");
+    await expect(alert).toHaveText(refused.says);
+  }
+}
+
+/** Press Create with it only just in view, as far from the field as it gets. */
+async function refuseWith(page, refused) {
+  await page.locator("#share-link-name").fill(refused.fill.name);
+  if (refused.fill.folder !== undefined) {
+    await page.locator("#share-link-folder").fill(refused.fill.folder);
+  }
+  const create = page.locator("[data-test='share-link-submit']");
+  await create.evaluate(el => {
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "end" });
+  });
+  await create.click();
+}
+
 for (const size of SIZES) {
   test.describe(`new share link at ${size.name}`, () => {
     test.use({ viewport: size.viewport, hasTouch: size.hasTouch });
@@ -131,19 +160,9 @@ for (const size of SIZES) {
     });
 
     for (const refused of CASES) {
-      // Pressed with Create only just in view, as far from the field as it gets.
       test(`${refused.name}: the message is in view, focused and said`, async ({ page }) => {
         await openForm(page, size, refused.refusal);
-        await page.locator("#share-link-name").fill(refused.fill.name);
-        if (refused.fill.folder !== undefined) {
-          await page.locator("#share-link-folder").fill(refused.fill.folder);
-        }
-        const create = page.locator("[data-test='share-link-submit']");
-        await create.evaluate(el => {
-          el.focus({ preventScroll: true });
-          el.scrollIntoView({ block: "end" });
-        });
-        await create.click();
+        await refuseWith(page, refused);
 
         const target = page.locator(refused.at);
         await expect(target).toBeFocused();
@@ -152,12 +171,7 @@ for (const size of SIZES) {
           .locator("[data-test='share-link-form'] .inline-note")
           .filter({ hasText: refused.says });
         await expectInView(page, message, "the message");
-        const spoken = page
-          .locator(
-            "[data-test='share-link-announce'], [data-test='share-link-form'] [role='alert']"
-          )
-          .filter({ hasText: refused.says });
-        await expect(spoken).toHaveCount(1);
+        await expectSaidOnce(page, target, refused);
       });
     }
 
@@ -174,3 +188,24 @@ for (const size of SIZES) {
     });
   });
 }
+
+// Settings UI size zooms the pane, which counts its scroll in its own pixels.
+// Extra-large leaves too little room for the long refusal, so it takes a short one.
+test.describe("new share link at 800x480 with a Settings UI size", () => {
+  const size = SIZES[1];
+  test.use({ viewport: size.viewport, hasTouch: size.hasTouch });
+
+  for (const [uiSize, refused] of [
+    ["extra-large", CASES[1]],
+    ["extra-compact", CASES[2]],
+  ]) {
+    test(`${uiSize}: ${refused.name} is in view`, async ({ page }) => {
+      await openForm(page, size, refused.refusal, { uiSize });
+      await refuseWith(page, refused);
+      const field = page.locator(refused.at);
+      await expect(field).toBeFocused();
+      await expectInView(page, field, "the field");
+      await expectInView(page, page.locator(`${refused.at}-error`), "the message");
+    });
+  }
+});

@@ -228,6 +228,7 @@ describe("ShareLinksSection", () => {
 
   describe("when a link's folder is missing", () => {
     const PROBLEM = "Calvin can't find the folder Guests in Local photos. Connect its drive.";
+    const UNSURE = "Couldn't check the folder Guests. Try again.";
     const problems = () => wrapper.findAll("[data-test='share-link-folder-problem']");
 
     it("says so under each link it stops, and only there", async () => {
@@ -315,8 +316,8 @@ describe("ShareLinksSection", () => {
       await mountSection([link({ folderProblem: PROBLEM })]);
       api.get.mockRejectedValue({ response: { status: 503 } });
       await press();
-      expect(answer().text()).toBe("Couldn't check. Try again.");
-      expect(live()).toBe("Couldn't check. Try again.");
+      expect(answer().text()).toBe(UNSURE);
+      expect(live()).toBe(UNSURE);
       expect(problems()[0].text()).toContain(PROBLEM);
     });
 
@@ -339,7 +340,7 @@ describe("ShareLinksSection", () => {
       item.folderProblem = null;
       item.folderChecked = false;
       await press();
-      expect(live()).toBe("Couldn't check. Try again.");
+      expect(live()).toBe(UNSURE);
       expect(problems()[0].text()).toContain(PROBLEM);
       expect(wrapper.text()).not.toContain("Found Guests");
     });
@@ -371,7 +372,7 @@ describe("ShareLinksSection", () => {
       fail({ response: { status: 503 } });
       await flushPromises();
       expect(find("share-link-folder-found").exists()).toBe(false);
-      expect(live()).toBe("Couldn't check. Try again.");
+      expect(live()).toBe(UNSURE);
     });
 
     // calvin-m9vu m3
@@ -428,6 +429,51 @@ describe("ShareLinksSection", () => {
       await flushPromises();
       expect(problems()).toHaveLength(0);
       expect(document.activeElement).toBe(rename);
+    });
+
+    const unlooked = over => link({ folderProblem: null, folderChecked: false, ...over });
+
+    it("keeps the warning when a rename reply did not look", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      api.patch.mockResolvedValueOnce({ data: { link: unlooked({ name: "Nana" }) } });
+      await get("share-link-rename").trigger("click");
+      await get("share-link-rename-form").trigger("submit");
+      await flushPromises();
+      expect(rows()[0].text()).toContain("Nana");
+      expect(problems()[0].text()).toContain(PROBLEM);
+      expect(check().exists()).toBe(true);
+    });
+
+    it("keeps the warning when a see-all reply did not look", async () => {
+      await mountSection([link({ folderProblem: PROBLEM })]);
+      api.patch.mockResolvedValueOnce({ data: { link: unlooked({ guestsSeeAll: false }) } });
+      await get("share-link-row-see-all").trigger("click");
+      await flushPromises();
+      expect(problems()[0].text()).toContain(PROBLEM);
+    });
+
+    it("drops a held warning once a new link to that folder is accepted", async () => {
+      const item = link({ folderProblem: PROBLEM });
+      await mountSection([item], ["Guests"]);
+      Object.assign(item, { folderProblem: null, folderChecked: false });
+      await press();
+      expect(problems()).toHaveLength(1);
+      api.post.mockResolvedValueOnce({ data: { link: link({ id: "l2", name: "Later" }) } });
+      await get("share-links-create").trigger("click");
+      await wrapper.get("#share-link-name").setValue("Later");
+      await get("share-link-form").trigger("submit");
+      await flushPromises();
+      expect(rows()).toHaveLength(2);
+      expect(problems()).toHaveLength(0);
+    });
+
+    it("says nothing about a folder whose links are all gone", async () => {
+      const links = [link({ folderProblem: PROBLEM })];
+      await mountSection(links, ["Guests"]);
+      links.splice(0, 1);
+      await press();
+      expect(rows()).toHaveLength(0);
+      expect(live()).toBe("");
     });
 
     it("says why the photos can't be removed before revoking", async () => {
@@ -579,8 +625,84 @@ describe("ShareLinksSection", () => {
       expect(document.activeElement).toBe(input(id));
       expect(scrolled).toContain(input(id));
       expect(scrolled.some(el => el.textContent.includes(message))).toBe(true);
-      expect(live()).toBe(message);
+      // Focus arriving on the field reads its description: saying it too doubles it.
+      const described = input(id).getAttribute("aria-describedby");
+      expect(document.getElementById(described).textContent).toContain(message);
+      expect(live()).toBe("");
     };
+    /** Submit with focus on `from`, and hold the answer until `refuse` is called. */
+    const slowCreate = async (from = "submit") => {
+      let fail;
+      api.post.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+      await get("share-links-create").trigger("click");
+      await wrapper.get("#share-link-name").setValue("Later");
+      const start = from === "submit" ? get("share-link-submit").element : input(from);
+      start.focus();
+      await get("share-link-form").trigger("submit");
+      return async (status = 409) => {
+        fail({ response: { status } });
+        await flushPromises();
+      };
+    };
+    const TAKEN = "You already have a link called Later.";
+
+    it("leaves focus on another field of the form, and says the refusal", async () => {
+      await mountSection();
+      const refuse = await slowCreate("name");
+      input("folder").focus();
+      await refuse();
+      expect(document.activeElement).toBe(input("folder"));
+      expect(live()).toBe(TAKEN);
+    });
+
+    it("says the refusal of the field that already has focus", async () => {
+      await mountSection();
+      const refuse = await slowCreate("name");
+      await refuse();
+      expect(document.activeElement).toBe(input("name"));
+      expect(live()).toBe(TAKEN);
+    });
+
+    it("moves on from the field the form was sent from", async () => {
+      await mountSection();
+      const refuse = await slowCreate("folder");
+      await refuse();
+      atField("name", TAKEN);
+    });
+
+    it("does nothing when the section is gone before the refusal", async () => {
+      await mountSection();
+      const errors = vi.fn();
+      wrapper.vm.$.appContext.config.errorHandler = errors;
+      const refuse = await slowCreate();
+      const rejected = vi.fn();
+      process.on("unhandledRejection", rejected);
+      wrapper.unmount();
+      wrapper = null;
+      await refuse();
+      await new Promise(resolve => setTimeout(resolve));
+      process.off("unhandledRejection", rejected);
+      expect(rejected).not.toHaveBeenCalled();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it.each(["folder", "name"])("stops saying a refusal once %s is changed", async id => {
+      await mountSection();
+      const refuse = await slowCreate("name");
+      await refuse();
+      expect(live()).toBe(TAKEN);
+      await wrapper.get(`#share-link-${id}`).setValue("Else");
+      expect(live()).toBe("");
+    });
+
+    it("stops saying a refusal when the form is closed", async () => {
+      await mountSection();
+      const refuse = await slowCreate("name");
+      await refuse();
+      await get("share-link-cancel").trigger("click");
+      await get("share-links-create").trigger("click");
+      expect(live()).toBe("");
+    });
 
     it.each([
       ["no name", { name: " " }, "name", "Give the link a name."],
@@ -612,6 +734,10 @@ describe("ShareLinksSection", () => {
     it("says it again when the same refusal repeats", async () => {
       await mountSection();
       await openAndSubmit({ name: " " });
+      // Focus is on Name by now, so from here the region is what says it.
+      await get("share-link-form").trigger("submit");
+      await flushPromises();
+      expect(live()).toBe("Give the link a name.");
       const seen = [];
       const observer = new MutationObserver(() => seen.push(live()));
       observer.observe(get("share-link-announce").element, {

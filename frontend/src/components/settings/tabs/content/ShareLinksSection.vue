@@ -308,10 +308,30 @@ const refusalMessage = ref("");
 // Check again, by folder: one answer covers every link to it.
 const checking = ref({});
 const checkAnswers = ref({});
-// The warning as it was when Check again was pressed, shown until a check finds the folder.
-const heldProblems = ref({});
+// What is wrong with each folder, as the last reply that looked said it.
+const folderProblems = ref({});
 
-const problemOf = item => item.folderProblem || heldProblems.value[item.folder] || "";
+const problemOf = item => folderProblems.value[item.folder] || "";
+
+// Every reply for a link ends up here, whichever request brought it: a list, a
+// create or a change. One that did not look (folderChecked false, no problem)
+// says nothing about the folder, so what is known stays.
+watch(
+  () => store.links,
+  (links, before) => {
+    const replied = links.filter(l => !before?.includes(l));
+    for (const item of replied) {
+      if (item.folderChecked && !item.folderProblem) delete folderProblems.value[item.folder];
+    }
+    for (const item of replied) {
+      if (!item.folderProblem) continue;
+      folderProblems.value[item.folder] = item.folderProblem;
+      // A found folder that has a problem again is no longer found.
+      if (checkAnswers.value[item.folder]?.found) delete checkAnswers.value[item.folder];
+    }
+  },
+  { immediate: true }
+);
 const revokeMessage = computed(() => {
   const item = revoking.value;
   return item && problemOf(item) && item.uploadCount
@@ -327,8 +347,8 @@ const folderHint = computed(() => {
     : "Photos land here. Calvin creates the folder.";
 });
 
-watch(name, () => (nameError.value = ""));
-watch(folder, () => (folderError.value = ""));
+watch(name, () => (nameError.value = refusalMessage.value = ""));
+watch(folder, () => (folderError.value = refusalMessage.value = ""));
 
 const photoCount = count => `${count} photo${count === 1 ? "" : "s"}`;
 
@@ -362,22 +382,10 @@ const linkMeta = item => {
 
 const urlFor = item => shareUrl(serverUrl.value || window.location.origin, item.path);
 
-/**
- * Read the links again. A server that did not look reports no problem at all,
- * so the warnings shown now stay until a reply that did look.
- */
-async function refreshLinks() {
-  for (const item of store.links) {
-    if (problemOf(item)) heldProblems.value[item.folder] = problemOf(item);
-  }
-  await store.fetchLinks();
-  if (!store.loadFailed && store.links.every(l => l.folderChecked)) heldProblems.value = {};
-}
-
 async function load() {
   checkAnswers.value = {};
   try {
-    await refreshLinks();
+    await store.fetchLinks();
   } catch (err) {
     logError("[ShareLinksSection]", "load failed", err?.response?.status);
   }
@@ -385,11 +393,13 @@ async function load() {
 
 /** What Calvin can say about a folder now: the answer and whether it is good. */
 async function lookForFolder(folderName) {
-  const unknown = { found: false, text: "Couldn't check. Try again." };
+  const unknown = { found: false, text: `Couldn't check the folder ${folderName}. Try again.` };
   try {
-    await refreshLinks();
+    await store.fetchLinks();
     if (store.loadFailed) return unknown;
     const links = store.links.filter(l => l.folder === folderName);
+    // Every link to it was revoked meanwhile: there is nothing to say about.
+    if (!links.length) return { found: false, text: "" };
     if (links.some(l => l.folderProblem)) {
       return { found: false, text: `The folder ${folderName} still takes no photos.` };
     }
@@ -428,34 +438,27 @@ async function checkFolder(item, event) {
   }
 }
 
-// A found folder that has a problem again is no longer found.
-watch(
-  () => store.links,
-  links => {
-    for (const item of links) {
-      if (item.folderProblem && checkAnswers.value[item.folder]?.found) {
-        delete checkAnswers.value[item.folder];
-      }
-    }
-  }
-);
-
 /**
  * Every refused create ends here: the message at what is at fault ("name",
- * "folder", or neither: beside Create), in view, focused and said.
+ * "folder", or neither: beside Create), in view, focused and said. `from` had
+ * focus when the form was sent.
  */
-async function refuse(at, message) {
+async function refuse(at, message, from) {
   const [error, field] = { name: [nameError, nameField], folder: [folderError, folderField] }[
     at
   ] ?? [createError];
   error.value = message;
   refusalMessage.value = ""; // so the same refusal is read again
   await nextTick();
-  // The message beside Create is an alert of its own.
-  if (field) refusalMessage.value = message;
-  // Taking focus from another field would send the owner's typing into this one.
+  if (!formEl.value) return; // the section was left while the create waited
   const active = document.activeElement;
-  if (active !== document.body && !formEl.value?.contains(active)) return;
+  const input = field?.value.$el.querySelector("input");
+  // Taking focus from where the owner has moved to would send their typing here.
+  const move = [from, createButton.value.$el, document.body].includes(active);
+  // Focus arriving on a field reads its message, so the region says it only when
+  // focus stays where it is. The message beside Create is an alert of its own.
+  if (field && (!move || active === input)) refusalMessage.value = message;
+  if (!move) return;
   if (field) {
     field.value.focus();
     const root = field.value.$el;
@@ -489,16 +492,18 @@ function closeForm() {
   maxPhotos.value = DEFAULT_PHOTO_LIMIT;
   guestsSeeAll.value = true;
   createError.value = "";
+  refusalMessage.value = "";
 }
 
 async function submit() {
   if (creating.value) return;
+  const from = document.activeElement;
   createError.value = "";
   refusalMessage.value = "";
   const trimmed = name.value.trim();
-  if (!trimmed) return refuse("name", "Give the link a name.");
+  if (!trimmed) return refuse("name", "Give the link a name.", from);
   const folderName = folder.value.trim();
-  if (!folderName) return refuse("folder", "Choose a folder.");
+  if (!folderName) return refuse("folder", "Choose a folder.", from);
   let refusal = null;
   creating.value = true;
   try {
@@ -534,7 +539,7 @@ async function submit() {
   // After `creating` is over: a disabled Create can't take focus.
   if (refusal) {
     await nextTick();
-    await refuse(...refusal);
+    await refuse(...refusal, from);
   }
 }
 
