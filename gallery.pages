@@ -116,3 +116,7 @@ field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
 # Settings' share links: healthy, folder missing, marker file missing, checked and still missing, checking, long names (calvin-hx4a).
 share-links /ui-gallery.html?section=share-links
 share-links-ocean /ui-gallery.html?section=share-links&theme=ocean
+# The real week view with timed, all-day and holiday text in Swedish and English (calvin-b898); ?size=wall is 800x480.
+week-chips /ui-gallery.html?section=week-chips
+week-chips-wall /ui-gallery.html?section=week-chips&size=wall
+week-chips-focus /ui-gallery.html?section=week-chips&focus=1

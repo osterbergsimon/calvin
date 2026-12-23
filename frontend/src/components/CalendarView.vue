@@ -501,7 +501,12 @@ const windowLength = computed(() => {
 // The agenda strip lays out `days` columns in one row; the count is dynamic, so
 // feed it to the (!important) grid rule via a custom property.
 const rollingColumnStyle = computed(() =>
-  isAgenda.value ? { "--rolling-cols": `repeat(${rollingDays.value}, minmax(0, 1fr))` } : null
+  isAgenda.value
+    ? {
+        "--rolling-cols": `repeat(${rollingDays.value}, minmax(0, 1fr))`,
+        "--rolling-days": rollingDays.value,
+      }
+    : null
 );
 
 // The one view list: the header selector and the keyboard/cycle path share it.
@@ -1524,9 +1529,9 @@ const revealFocusedChip = (dayIndex, eventIndex) => {
   else if (pastTop > 0) list.scrollTop -= Math.ceil(pastTop);
 };
 
-// With effects full a chip eases every property, so long titles can rewrap
-// mid-transition: the list shrinks, the browser clamps its scroll offset, and
-// nothing restores it. Correct again once the chips have settled (CLV-519).
+// A safeguard (CLV-519): correct again when a chip's transition ends. With
+// effects full a chip still eases on focus, though not its border width or
+// padding; nothing known there still moves its top or bottom enough to need it.
 const revealAfterTransition = () => {
   if (focusedDayIndex.value === null || focusedEventIndex.value === null) return;
   revealFocusedChip(focusedDayIndex.value, focusedEventIndex.value);
@@ -2745,6 +2750,79 @@ onActivated(() => {
 
   .day-events {
     gap: 0.1rem;
+  }
+}
+
+/* Phone week view with narrow columns (seven days on a portrait phone): the
+   gap, the cell padding and the chip padding go to the text, so common words
+   stay whole (calvin-b898); a wider word still breaks.
+   Two limits decide this, and they differ slightly:
+   - Chips go narrow when a day cell's content box (inside border and padding)
+     is 4.5rem or less; the day cells query themselves.
+   - The gap and the cells' side padding, which a cell cannot query for itself,
+     go when the strip is at most days x (4.5rem + 2px of borders). That sum
+     leaves out the gap and padding, so just above it (5 days on a 390px phone)
+     chips are narrow while the gap and padding stay.
+   Above the second limit the gap and side padding take the phone rule's
+   width-based (vw) values, which on short portrait phones replace the portrait
+   rules' height-based ones. A phone on its side matches the phone rule too and
+   keeps its spacing where columns are wider than both limits.
+   Follow-up: calvin-zv6c. */
+@media (--bp-phone) {
+  .calendar-grid.agenda-view {
+    container: week-strip / inline-size;
+  }
+
+  .calendar-grid.agenda-view .calendar-weekdays,
+  .calendar-grid.agenda-view .calendar-days {
+    /* 0 while narrow, past any real gap or padding as soon as columns are wider. */
+    --wide-only: max(0px, (100cqi - var(--rolling-days) * (4.5rem + 2px)) * 1000);
+    column-gap: min(clamp(0.1rem, 0.5vw, 0.25rem), var(--wide-only));
+  }
+
+  .calendar-grid.agenda-view .calendar-day {
+    container: agenda-day / inline-size;
+    padding-inline: min(clamp(0.1rem, 0.75vw, 0.35rem), var(--wide-only));
+  }
+
+  @container agenda-day (max-width: 4.5rem) {
+    .calendar-grid.agenda-view .day-header {
+      padding-inline: 3px;
+    }
+
+    /* A chip's text starts 3px in on every side (2px border + 1px, or 1px
+       endcap border + 2px), so a ring and its band never touch it. */
+    .calendar-grid.agenda-view :deep(.event-item) {
+      --chip-pad-inline: 1px;
+      --chip-pad-cap: 2px;
+    }
+
+    /* The arrow shares only the first line with a continued title. */
+    .calendar-grid.agenda-view :deep(.event-continuation) {
+      display: block;
+    }
+
+    /* Atomic, so the line may break after the arrow. */
+    .calendar-grid.agenda-view :deep(.continuation-arrow) {
+      display: inline-block;
+      margin-inline-end: 2px;
+    }
+
+    .calendar-grid.agenda-view :deep(.event-item:focus),
+    .calendar-grid.agenda-view :deep(.event-item.focused) {
+      box-shadow: inset 0 0 0 1px var(--on-event, var(--on-event-ink));
+    }
+
+    .calendar-grid.agenda-view :deep(.event-item.selected) {
+      box-shadow: inset 0 0 0 1px var(--select-ring);
+    }
+
+    .calendar-grid.agenda-view :deep(.event-item:focus.selected),
+    .calendar-grid.agenda-view :deep(.event-item.focused.selected) {
+      box-shadow:
+        inset 0 0 0 1px var(--on-event, var(--on-event-ink)),
+        inset 0 0 0 2px var(--select-ring);
+    }
   }
 }
 </style>
