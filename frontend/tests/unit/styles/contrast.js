@@ -44,6 +44,13 @@ export const mix = (a, b, share) => a.map((v, i) => Math.round(v * share + b[i] 
 export const over = (fg, alpha, bg) =>
   fg.map((v, i) => Math.round(v * alpha + bg[i] * (1 - alpha)));
 
+/** The surface behind today's cell. */
+export const todayTint = vars =>
+  vars["today-tint"]
+    ? parse(vars["today-tint"])
+    : // theme.css derives it for a palette that sets none (todayTokens.spec.js).
+      mix(parse(vars.focus), parse(vars["bg-1"]), 0.12);
+
 /** Percentage of a `--name: <number>%` custom property in theme.css. */
 export const percentage = name => {
   const match = THEME_CSS.match(new RegExp(`${name}:\\s*([0-9.]+)%`));

@@ -4,7 +4,6 @@
       v-model="open"
       label="More controls"
       haspopup="menu"
-      role="menu"
       initial-focus="button"
       @close="open = false"
     >

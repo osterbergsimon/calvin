@@ -150,7 +150,7 @@ defineExpose({ focus, select });
   font: var(--weight-body) 1rem var(--font-ui);
   color: var(--ink);
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   transition:
     border-color var(--dur-fast) var(--ease),
@@ -158,11 +158,11 @@ defineExpose({ focus, select });
 }
 
 .text-field__input:hover:not(:disabled) {
-  border-color: var(--focus-edge);
+  border-color: var(--field-border-hover);
 }
 
 .text-field__input:focus {
-  border-color: var(--focus);
+  border-color: var(--field-border-focus);
 }
 
 .text-field__input:focus-visible {
@@ -175,7 +175,11 @@ defineExpose({ focus, select });
   cursor: not-allowed;
 }
 
-.text-field__input--invalid {
+/* An error keeps its border under the pointer and while focused; the ring or
+   halo is still the focus mark. */
+.text-field__input--invalid,
+.text-field__input--invalid:hover:not(:disabled),
+.text-field__input--invalid:focus {
   border-color: var(--err);
 }
 

@@ -174,7 +174,8 @@ const handleFocus = () => emit("focus", props.ribbon);
   font-family: var(--font-data);
   font-size: var(--fs-3xs);
   letter-spacing: 0.02em;
-  color: var(--ink-2);
+  /* Full ink: --ink-2 is under 4.5:1 on an event's tint. */
+  color: var(--ink);
 }
 
 .ribbon-chevron {

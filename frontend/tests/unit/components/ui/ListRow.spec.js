@@ -63,7 +63,23 @@ describe("ListRow", () => {
 
     const disabled = mount(ListRow, { props: { name: "Disabled", disabled: true } });
     expect(disabled.classes()).toContain("list-row--disabled");
-    expect(disabled.attributes("aria-disabled")).toBe("true");
+  });
+
+  it("does not announce a disabled row's working controls as disabled", () => {
+    const w = mount(ListRow, {
+      props: { name: "Family", disabled: true },
+      slots: { actions: '<button type="button">Edit</button>' },
+    });
+    expect(w.find("[aria-disabled]").exists()).toBe(false);
+  });
+
+  it("fades a disabled row's lead and name, not the row, its second line or its actions", () => {
+    expect(STYLE).not.toMatch(/\.list-row--disabled\s*\{/);
+    expect(STYLE).not.toMatch(/\.list-row--disabled[^{]*__(body|meta|actions)/);
+    expect(STYLE).toMatch(/\.list-row--disabled \.list-row__lead\s*\{\s*opacity:\s*0\.5/);
+    expect(STYLE).toMatch(
+      /\.list-row--disabled \.list-row__name\s*\{[^}]*var\(--off-dim\), transparent/
+    );
   });
 
   it("uses the card radius, label type and a single action group", () => {

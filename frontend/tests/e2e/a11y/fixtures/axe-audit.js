@@ -6,9 +6,10 @@
  * report and printed) rather than failing the build, so the baseline can be
  * tracked without blocking unrelated PRs.
  *
- * Colour contrast is deliberately excluded: the theme contrast contract is
- * tested separately (PR #197), and duplicating it here would report every
- * intentional theme pairing twice.
+ * Colour contrast is off by default: the theme contrast specs (PR #197) measure
+ * the token pairs. A caller turns it on with `colorContrast` where only the
+ * browser can tell what is drawn: the UI gallery, the plugin-compat section and
+ * ink on a runtime colour.
  */
 
 import AxeBuilder from "@axe-core/playwright";
@@ -17,7 +18,7 @@ import { expect, test as base } from "@playwright/test";
 /** WCAG rules only — best-practice rules are advisory and mostly moderate. */
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-/** Owned by the theme contrast suite; not audited here. */
+/** Left to the theme contrast suite unless a caller asks for them. */
 export const AXE_EXCLUDE_RULES = ["color-contrast"];
 
 const IMPACTS = ["critical", "serious", "moderate", "minor"];
@@ -32,9 +33,9 @@ const collapse = nodes =>
 /**
  * Run axe and split the results by impact.
  *
- * Set `colorContrast` for a region whose ink sits on a runtime colour (the
- * calendar chip's event fill), where the theme token suite cannot measure the
- * pair and axe has to.
+ * Set `colorContrast` where the theme token suite cannot measure the pair and
+ * axe has to: faded or tinted text as composited, or ink on a runtime colour
+ * (the calendar chip's event fill).
  *
  * @param {import('@playwright/test').Page} page
  * @param {{ include?: string[], exclude?: string[], colorContrast?: boolean }} [options]
