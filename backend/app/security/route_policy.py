@@ -10,6 +10,7 @@ import ipaddress
 from fastapi import HTTPException, Request, Response
 from loguru import logger
 
+from app.middleware.admin_no_store import ADMIN_ANSWER_STATE
 from app.security.admin_auth import (
     COOKIE_NAME,
     SessionKind,
@@ -213,19 +214,26 @@ def request_api_key(request: Request) -> dict | None:
     return getattr(request.state, "api_key", None)
 
 
+def _mark_admin(request: Request, admin: bool) -> bool:
+    """Pass ``admin`` through; when true the answer is sent ``no-store`` (calvin-47jr)."""
+    if admin:
+        setattr(request.state, ADMIN_ANSWER_STATE, True)
+    return admin
+
+
 def is_admin_session(request: Request) -> bool:
     """True when the request carries a valid admin session cookie (keys never count)."""
     if request_api_key(request) is not None:
         return False
-    return get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME))
+    return _mark_admin(request, get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME)))
 
 
 def is_admin(request: Request) -> bool:
     """True for an admin session, or for an API key of ``admin`` scope or above."""
     key = request_api_key(request)
     if key is not None:
-        return key_rank(key) >= SCOPE_RANK["admin"]
-    return get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME))
+        return _mark_admin(request, key_rank(key) >= SCOPE_RANK["admin"])
+    return is_admin_session(request)
 
 
 def key_rank(key: dict) -> int:
@@ -375,7 +383,6 @@ def check_route_policy(request: Request, method: str, path: str) -> bool:
     key = _authenticate_bearer(request)
     if key is not None:
         request.state.api_key = key
-        rank = key_rank(key)
         route_id = (method, path)
         if route_id in permission_routes(key):
             return False
@@ -385,13 +392,13 @@ def check_route_policy(request: Request, method: str, path: str) -> bool:
         if route_id in PUBLIC_WRITES:
             pass
         elif route_id in HOST_ROUTES:
-            if rank < SCOPE_RANK["host"]:
+            if not is_admin(request) or key_rank(key) < SCOPE_RANK["host"]:
                 raise _insufficient_scope("host")
         elif method in UNSAFE_METHODS:
-            if rank < SCOPE_RANK["admin"]:
+            if not is_admin(request):
                 raise _insufficient_scope("admin")
         elif method in ("GET", "HEAD") and path in ADMIN_READS:
-            if rank < SCOPE_RANK["admin"]:
+            if not is_admin(request):
                 raise _insufficient_scope("admin")
         return False
     if method in UNSAFE_METHODS:
