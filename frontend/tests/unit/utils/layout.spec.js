@@ -1584,3 +1584,34 @@ describe("describeLeafPositions", () => {
     expect(positions({ regions: [leaf("a", 100)] })).toEqual({ a: "" });
   });
 });
+
+// A region's view belongs to its kind (calvin-7at6.2).
+describe("setRegionContentAtPath and the view", () => {
+  const layout = {
+    regions: [
+      {
+        id: "region-1",
+        kind: "calendar",
+        instanceIds: ["family"],
+        size: 100,
+        view: { mode: "week" },
+      },
+    ],
+  };
+  const set = content => setRegionContentAtPath(layout, [0], content).regions[0];
+
+  it("keeps the view when the kind stays", () => {
+    expect(set({ kind: "calendar", instanceIds: [] }).view).toEqual({ mode: "week" });
+  });
+
+  it("drops another kind's view for the new kind's defaults", () => {
+    expect(set({ kind: "photos", instanceIds: [] })).not.toHaveProperty("view");
+    expect(set({ kind: "service", instanceIds: ["recipes"] }).view).toEqual({});
+  });
+
+  it("takes the view it is given for the new kind", () => {
+    expect(set({ kind: "photos", instanceIds: [], view: { fit: "fill" } }).view).toEqual({
+      fit: "fill",
+    });
+  });
+});
