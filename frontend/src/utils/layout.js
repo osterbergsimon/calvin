@@ -493,12 +493,15 @@ export function splitRegionAtPath(layout, path) {
       direction: null,
       regions: [
         {
+          // Everything the region carries besides its slot stays with the first
+          // child, a setting added later included (calvin-1x19).
+          ...target,
           id: firstId,
-          kind: target.kind,
           serviceId:
             target.kind === "service" ? target.instanceIds?.[0] || target.serviceId || null : null,
           instanceIds: normalizeRegionInstanceIds(target, target.kind),
           size: 50,
+          split: null,
         },
         {
           id: secondId,
@@ -515,15 +518,21 @@ export function splitRegionAtPath(layout, path) {
 export function unsplitRegionAtPath(layout, path) {
   const node = getNodeAtPath(layout, path);
   if (!node?.split) return layout;
-  const first = node.split.regions[0];
-  return updateNodeAtPath(layout, path, target => ({
-    id: target.id,
-    kind: first.kind,
-    serviceId: first.kind === "service" ? first.instanceIds?.[0] || first.serviceId || null : null,
-    instanceIds: normalizeRegionInstanceIds(first, first.kind),
-    size: target.size,
-    split: null,
-  }));
+  return updateNodeAtPath(layout, path, target => {
+    // The first leaf in tree order survives, content and settings together: a
+    // sub-region that is itself split shows nothing of its own.
+    let first = target;
+    while (first.split) first = first.split.regions[0];
+    return {
+      ...first,
+      id: target.id,
+      serviceId:
+        first.kind === "service" ? first.instanceIds?.[0] || first.serviceId || null : null,
+      instanceIds: normalizeRegionInstanceIds(first, first.kind),
+      size: target.size,
+      split: null,
+    };
+  });
 }
 
 export function addSubRegionAtPath(layout, path) {

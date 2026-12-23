@@ -1318,3 +1318,106 @@ describe("region ids are unique on a page (calvin-nr3e)", () => {
     });
   });
 });
+
+describe("Split and Unsplit keep a region's settings (calvin-1x19)", () => {
+  // Every setting a region carries besides its slot (id, size, split).
+  const SETTINGS = {
+    calendar: {
+      kind: "calendar",
+      serviceId: null,
+      instanceIds: ["cal-1", "cal-2"],
+      view: {
+        mode: "week",
+        rolling: true,
+        weeks: 6,
+        days: 5,
+        extraWeeks: 2,
+        weekNumbers: true,
+        maxVisibleEvents: 4,
+      },
+    },
+    photos: { kind: "photos", serviceId: null, instanceIds: ["img-1"], view: { fit: "fill" } },
+    service: {
+      kind: "service",
+      serviceId: "svc-1",
+      instanceIds: ["svc-1"],
+      view: { linkAction: "embed", cardSize: "large" },
+    },
+  };
+  const pageWith = settings =>
+    normalizeDashboardScreen({
+      id: "screen-1",
+      layout: {
+        preset: "split_two",
+        regions: [
+          { id: "region-1", size: 70, ...settings },
+          { id: "region-2", kind: "photos", size: 30 },
+        ],
+      },
+    }).layout;
+  const settingsOf = ({ kind, serviceId, instanceIds, view }) => ({
+    kind,
+    serviceId,
+    instanceIds,
+    view,
+  });
+  const reload = layout => normalizeDashboardScreen({ id: "screen-1", layout }).layout;
+
+  describe.each(Object.entries(SETTINGS))("a %s region", (_kind, settings) => {
+    it("keeps every setting on the first child of a split", () => {
+      const l = reload(splitRegionAtPath(pageWith(settings), [0]));
+      expect(settingsOf(getNodeAtPath(l, [0, 0]))).toEqual(settings);
+    });
+
+    it("keeps every setting of the first sub-region on unsplit", () => {
+      const l = reload(unsplitRegionAtPath(splitRegionAtPath(pageWith(settings), [0]), [0]));
+      expect(settingsOf(getNodeAtPath(l, [0]))).toEqual(settings);
+      expect(getNodeAtPath(l, [0])).toMatchObject({ id: "region-1", size: 70, split: null });
+    });
+  });
+
+  it("starts the second child of a split with defaults", () => {
+    const l = reload(splitRegionAtPath(pageWith(SETTINGS.photos), [0]));
+    expect(settingsOf(getNodeAtPath(l, [0, 1]))).toEqual({
+      kind: "calendar",
+      serviceId: null,
+      instanceIds: [],
+      view: DEFAULT_CALENDAR_VIEW,
+    });
+  });
+
+  it("takes the first leaf, content and settings together, when the first sub-region is split", () => {
+    let l = splitRegionAtPath(pageWith(SETTINGS.calendar), [0]);
+    l = splitRegionAtPath(l, [0, 0]);
+    // The container between them shows something else than its first leaf.
+    l = updateNodeAtPath(l, [0, 0], node => ({ ...node, ...SETTINGS.service }));
+    const out = reload(unsplitRegionAtPath(l, [0]));
+    expect(settingsOf(getNodeAtPath(out, [0]))).toEqual(SETTINGS.calendar);
+    expect(getNodeAtPath(out, [0]).split).toBeNull();
+  });
+
+  it("carries a setting it does not know about, through both", () => {
+    const l = updateNodeAtPath(pageWith(SETTINGS.calendar), [0], node => ({
+      ...node,
+      addedLater: "kept",
+      view: { ...node.view, addedLaterView: 3 },
+    }));
+    const split = splitRegionAtPath(l, [0]);
+    for (const node of [
+      getNodeAtPath(split, [0, 0]),
+      getNodeAtPath(unsplitRegionAtPath(split, [0]), [0]),
+    ]) {
+      expect(node.addedLater).toBe("kept");
+      expect(node.view.addedLaterView).toBe(3);
+    }
+    expect(getNodeAtPath(split, [0, 1])).not.toHaveProperty("addedLater");
+  });
+
+  it("does not mutate the input or share a view with it", () => {
+    const l = splitRegionAtPath(pageWith(SETTINGS.calendar), [0]);
+    const before = JSON.parse(JSON.stringify(l));
+    const out = unsplitRegionAtPath(l, [0]);
+    getNodeAtPath(out, [0]).view.weeks = 1;
+    expect(l).toEqual(before);
+  });
+});
