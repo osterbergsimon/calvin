@@ -480,7 +480,7 @@ found takes the `ok` tone. A list reply says whether the server looked (`folderC
 removes no warning. When the warning goes away with focus on it, focus moves to Show QR on the same row.
 
 Every refused new link ends the same way: a field at fault takes focus, with its message under it, and the
-message is said in a hidden live region; a failure of no field shows as an `err` note beside Create (an
+message is said by an `unseen` `StatusRegion`; a failure of no field shows as an `err` note beside Create (an
 alert, tied to the button) and focus returns to Create. Either is scrolled into view above the keyboard
 ([revealInView](frontend/src/utils/revealInView.js); the keyboard uses it too, so a field in error keeps its
 message in view). Focus is left alone when the owner has moved to another field.
@@ -501,7 +501,8 @@ A line that reports something that happened uses
 [StatusRegion](frontend/src/components/ui/StatusRegion.vue): the `role="status"` element is always in the
 page and only its content comes and goes, because a screen reader often skips a region that arrives with its
 text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anything else wraps itself in
-`StatusRegion` (`DefaultEditNote`). Never put `v-if` on the region for the sake of the message. Row dividers
+`StatusRegion` (`DefaultEditNote`). `unseen` keeps one said but not drawn, for words already on the page (a
+refused share link's field message). Never put `v-if` on the region for the sake of the message. Row dividers
 are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
 
 A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its

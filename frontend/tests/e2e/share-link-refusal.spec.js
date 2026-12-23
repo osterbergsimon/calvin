@@ -89,8 +89,9 @@ async function expectInView(page, locator, what) {
           const keyboard =
             parseFloat(document.documentElement.style.getPropertyValue("--osk-height")) || 0;
           const bottom = Math.min(pane.bottom, window.innerHeight - keyboard);
-          if (box.top < Math.max(pane.top, 0) - 0.5) return `above by ${pane.top - box.top}px`;
-          if (box.bottom > bottom + 0.5) return `below by ${box.bottom - bottom}px`;
+          // Under a pixel is rounding: WebKit's line boxes are fractions, scrolling isn't.
+          if (box.top < Math.max(pane.top, 0) - 1) return `above by ${pane.top - box.top}px`;
+          if (box.bottom > bottom + 1) return `below by ${box.bottom - bottom}px`;
           return "in view";
         }),
       { message: what }

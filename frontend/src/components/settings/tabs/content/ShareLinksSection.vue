@@ -17,9 +17,9 @@
 
     <SettingRow v-if="formOpen" label="New share link" stacked>
       <form ref="formEl" data-test="share-link-form" novalidate @submit.prevent="submit">
-        <p class="share-announce" aria-live="polite" data-test="share-link-announce">
+        <StatusRegion as="p" show unseen data-test="share-link-announce">
           {{ refusalMessage }}
-        </p>
+        </StatusRegion>
         <TextField
           ref="nameField"
           v-model="name"
@@ -246,6 +246,7 @@ import ListRow from "@/components/ui/ListRow.vue";
 import PhoneSetupCard from "@/components/ui/PhoneSetupCard.vue";
 import SelectPill from "@/components/ui/SelectPill.vue";
 import SettingGroup from "@/components/ui/SettingGroup.vue";
+import StatusRegion from "@/components/ui/StatusRegion.vue";
 import Tag from "@/components/ui/Tag.vue";
 import TextField from "@/components/ui/TextField.vue";
 import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
@@ -613,15 +614,3 @@ async function revoke() {
   }
 }
 </script>
-
-<style scoped>
-.share-announce {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-</style>
