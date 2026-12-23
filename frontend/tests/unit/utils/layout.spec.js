@@ -14,6 +14,7 @@ import {
   computeClockBarModeUpdate,
   computeClockBarPositionUpdate,
   createDashboardLayoutFromPreset,
+  describeLeafPositions,
   cycleActiveDashboardRegion,
   cycleDashboardScreen,
   getActiveDashboardRegion,
@@ -31,6 +32,7 @@ import {
   isClockBarBetweenPosition,
   normalizeClockBarPosition,
   normalizeDashboardLayout,
+  normalizeDashboardScreen,
   normalizeDashboardScreens,
   normalizeScreenClockBar,
   removeRegionAtPath,
@@ -42,6 +44,7 @@ import {
   setRegionView,
   setSplitDirectionAtPath,
   splitRegionAtPath,
+  swapLeavesAtPaths,
   unsplitRegionAtPath,
   updateNodeAtPath,
 } from "@/utils/layout";
@@ -1192,5 +1195,392 @@ describe("path addressing", () => {
       expect(node.serviceId).toBe("svc-1");
       expect(node.instanceIds).toEqual(["svc-1"]);
     });
+  });
+});
+
+const allIds = layout => {
+  const walk = regions =>
+    (regions || []).flatMap(region => [region.id, ...walk(region.split?.regions)]);
+  return walk(layout.regions);
+};
+const expectUniqueIds = layout => expect(allIds(layout)).toEqual([...new Set(allIds(layout))]);
+
+describe("region ids are unique on a page (calvin-nr3e)", () => {
+  const splitById = (layout, id) => splitRegionAtPath(layout, getPathById(layout, id));
+
+  it("splitting a plain region still gives -a and -b", () => {
+    const l = splitRegionAtPath(createDashboardLayoutFromPreset("single"), [0]);
+    expect(allIds(l)).toEqual(["region-1", "region-1-a", "region-1-b"]);
+  });
+
+  it("split, split again, remove the sibling, add a sub-region, split the new cell", () => {
+    let l = splitRegionAtPath(createDashboardLayoutFromPreset("split_two"), [0]);
+    l = splitById(l, "region-1-a");
+    // region-1-a's subtree takes over region-1, which frees the name region-1-a.
+    l = removeRegionAtPath(l, getPathById(l, "region-1-b"));
+    l = addSubRegionAtPath(l, [0]);
+    const added = getNodeAtPath(l, [0]).split.regions[2].id;
+    l = splitById(l, added);
+    expectUniqueIds(l);
+  });
+
+  it("Add column skips an id that another split holds", () => {
+    const leaf = id => ({ id, kind: "calendar", size: 50 });
+    const l = addSubRegionAtPath(
+      {
+        regions: [
+          {
+            id: "region-1",
+            kind: "calendar",
+            size: 50,
+            split: { regions: [leaf("region-1-a"), leaf("region-1-b")] },
+          },
+          {
+            id: "region-2",
+            kind: "calendar",
+            size: 50,
+            split: { regions: [leaf("region-1-c"), leaf("region-2-b")] },
+          },
+        ],
+      },
+      [0]
+    );
+    expect(getNodeAtPath(l, [0]).split.regions[2].id).toBe("region-1-d");
+    expectUniqueIds(l);
+  });
+
+  it("never reuses an id that a deeper region holds when splitting", () => {
+    const l = splitRegionAtPath(
+      {
+        regions: [
+          { id: "region-1", kind: "calendar", size: 50 },
+          { id: "region-1-a", kind: "photos", size: 50 },
+        ],
+      },
+      [0]
+    );
+    expect(allIds(l)).toEqual(["region-1", "region-1-b", "region-1-c", "region-1-a"]);
+  });
+
+  it("addTopRegion skips an id that sits inside a split", () => {
+    const l = addTopRegion({
+      regions: [
+        {
+          id: "region-1",
+          kind: "calendar",
+          size: 100,
+          split: {
+            regions: [
+              { id: "region-2", kind: "calendar", size: 50 },
+              { id: "region-1-b", kind: "photos", size: 50 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(l.regions[1].id).toBe("region-3");
+    expectUniqueIds(l);
+  });
+
+  describe("repair of saved duplicates", () => {
+    const calendar = (id, weeks) => ({ id, kind: "calendar", size: 50, view: { weeks } });
+    const split = (id, regions) => ({
+      id,
+      kind: "calendar",
+      size: 50,
+      split: { regions },
+    });
+    const screen = (regions, activeRegionId) => ({
+      id: "screen-1",
+      layout: { preset: "split_two", regions },
+      activeRegionId,
+    });
+    const weeksById = layout =>
+      getLeafRegions(layout).map(leaf => [leaf.id, leaf.view?.weeks ?? null]);
+
+    it("keeps the first id in tree order and renames the rest, settings in place", () => {
+      const saved = screen(
+        [
+          split("region-1", [calendar("region-1-a", 2), calendar("region-1-b", 3)]),
+          split("region-2", [calendar("region-1-a", 5), calendar("region-2", 6)]),
+        ],
+        "region-1-a"
+      );
+      const out = normalizeDashboardScreen(saved);
+      expectUniqueIds(out.layout);
+      expect(weeksById(out.layout)).toEqual([
+        ["region-1-a", 2],
+        ["region-1-b", 3],
+        ["region-2-a", 5],
+        ["region-2-b", 6],
+      ]);
+      expect(out.activeRegionId).toBe("region-1-a");
+    });
+
+    it("gives the same result every time, and normalising twice equals once", () => {
+      // Three regions, so the repair counts from region-4, which a later region holds.
+      const saved = screen(
+        [calendar("region-1", 2), calendar("region-1", 3), calendar("region-4", 4)],
+        "region-4"
+      );
+      const once = normalizeDashboardScreen(saved);
+      expect(allIds(once.layout)).toEqual(["region-1", "region-5", "region-4"]);
+      expect(once.activeRegionId).toBe("region-4");
+      expect(normalizeDashboardScreen(JSON.parse(JSON.stringify(saved)))).toEqual(once);
+      expect(normalizeDashboardScreen(once)).toEqual(once);
+    });
+
+    it("renames the children of a repeated split id from that split's new id", () => {
+      const twice = () => split("region-1", [calendar("region-1-a", 2), calendar("region-1-b", 3)]);
+      const out = normalizeDashboardScreen(screen([twice(), twice()], "region-1-b"));
+      expect(allIds(out.layout)).toEqual([
+        "region-1",
+        "region-1-a",
+        "region-1-b",
+        "region-3",
+        "region-3-a",
+        "region-3-b",
+      ]);
+    });
+
+    it("keeps the active region when a split holds its id earlier in the tree", () => {
+      const out = normalizeDashboardScreen(
+        screen(
+          [
+            split("region-2", [calendar("region-1-a", 2), calendar("region-1-b", 3)]),
+            calendar("region-2", 6),
+          ],
+          "region-2"
+        )
+      );
+      expectUniqueIds(out.layout);
+      const active = getLeafRegions(out.layout).find(leaf => leaf.id === out.activeRegionId);
+      expect(active.view.weeks).toBe(6);
+    });
+  });
+});
+
+describe("Split and Unsplit keep a region's settings (calvin-1x19)", () => {
+  // Every setting a region carries besides its slot (id, size, split).
+  const SETTINGS = {
+    calendar: {
+      kind: "calendar",
+      serviceId: null,
+      instanceIds: ["cal-1", "cal-2"],
+      view: {
+        mode: "week",
+        rolling: true,
+        weeks: 6,
+        days: 5,
+        extraWeeks: 2,
+        weekNumbers: true,
+        maxVisibleEvents: 4,
+      },
+    },
+    photos: { kind: "photos", serviceId: null, instanceIds: ["img-1"], view: { fit: "fill" } },
+    service: {
+      kind: "service",
+      serviceId: "svc-1",
+      instanceIds: ["svc-1"],
+      view: { linkAction: "embed", cardSize: "large" },
+    },
+  };
+  const pageWith = settings =>
+    normalizeDashboardScreen({
+      id: "screen-1",
+      layout: {
+        preset: "split_two",
+        regions: [
+          { id: "region-1", size: 70, ...settings },
+          { id: "region-2", kind: "photos", size: 30 },
+        ],
+      },
+    }).layout;
+  const settingsOf = ({ kind, serviceId, instanceIds, view }) => ({
+    kind,
+    serviceId,
+    instanceIds,
+    view,
+  });
+  const reload = layout => normalizeDashboardScreen({ id: "screen-1", layout }).layout;
+
+  describe.each(Object.entries(SETTINGS))("a %s region", (_kind, settings) => {
+    it("keeps every setting on the first child of a split", () => {
+      const l = reload(splitRegionAtPath(pageWith(settings), [0]));
+      expect(settingsOf(getNodeAtPath(l, [0, 0]))).toEqual(settings);
+    });
+
+    it("keeps every setting of the first sub-region on unsplit", () => {
+      const l = reload(unsplitRegionAtPath(splitRegionAtPath(pageWith(settings), [0]), [0]));
+      expect(settingsOf(getNodeAtPath(l, [0]))).toEqual(settings);
+      expect(getNodeAtPath(l, [0])).toMatchObject({ id: "region-1", size: 70, split: null });
+    });
+  });
+
+  it("starts the second child of a split with defaults", () => {
+    const l = reload(splitRegionAtPath(pageWith(SETTINGS.photos), [0]));
+    expect(settingsOf(getNodeAtPath(l, [0, 1]))).toEqual({
+      kind: "calendar",
+      serviceId: null,
+      instanceIds: [],
+      view: DEFAULT_CALENDAR_VIEW,
+    });
+  });
+
+  it("takes the first leaf, content and settings together, when the first sub-region is split", () => {
+    let l = splitRegionAtPath(pageWith(SETTINGS.calendar), [0]);
+    l = splitRegionAtPath(l, [0, 0]);
+    // The container between them shows something else than its first leaf.
+    l = updateNodeAtPath(l, [0, 0], node => ({ ...node, ...SETTINGS.service }));
+    const out = reload(unsplitRegionAtPath(l, [0]));
+    expect(settingsOf(getNodeAtPath(out, [0]))).toEqual(SETTINGS.calendar);
+    expect(getNodeAtPath(out, [0]).split).toBeNull();
+  });
+
+  it("carries a setting it does not know about, through both", () => {
+    const l = updateNodeAtPath(pageWith(SETTINGS.calendar), [0], node => ({
+      ...node,
+      addedLater: "kept",
+      view: { ...node.view, addedLaterView: 3 },
+    }));
+    const split = splitRegionAtPath(l, [0]);
+    for (const node of [
+      getNodeAtPath(split, [0, 0]),
+      getNodeAtPath(unsplitRegionAtPath(split, [0]), [0]),
+    ]) {
+      expect(node.addedLater).toBe("kept");
+      expect(node.view.addedLaterView).toBe(3);
+    }
+    expect(getNodeAtPath(split, [0, 1])).not.toHaveProperty("addedLater");
+  });
+
+  it("does not mutate the input or share a view with it", () => {
+    const l = splitRegionAtPath(pageWith(SETTINGS.calendar), [0]);
+    const before = JSON.parse(JSON.stringify(l));
+    const out = unsplitRegionAtPath(l, [0]);
+    getNodeAtPath(out, [0]).view.weeks = 1;
+    expect(l).toEqual(before);
+  });
+});
+
+describe("swapLeavesAtPaths", () => {
+  const calendar = {
+    id: "region-1",
+    kind: "calendar",
+    size: 70,
+    instanceIds: ["family"],
+    view: { mode: "week", weekNumbers: true },
+    split: null,
+  };
+  const photos = {
+    id: "region-2",
+    kind: "photos",
+    size: 30,
+    instanceIds: [],
+    view: { fit: "fill" },
+    split: null,
+  };
+  const two = () => ({ direction: "row", regions: structuredClone([calendar, photos]) });
+  const nested = () => ({
+    direction: "row",
+    regions: [
+      {
+        id: "region-1",
+        kind: "calendar",
+        size: 60,
+        split: {
+          direction: "column",
+          regions: [
+            { id: "region-1-a", kind: "calendar", size: 25, split: null },
+            { id: "region-1-b", kind: "photos", size: 75, split: null },
+          ],
+        },
+      },
+      { id: "region-2", kind: "service", size: 40, instanceIds: ["mealie"], split: null },
+    ],
+  });
+
+  it("moves the content and keeps each slot's size", () => {
+    const out = swapLeavesAtPaths(two(), [0], [1]);
+    expect(out.regions).toEqual([
+      { ...photos, size: 70 },
+      { ...calendar, size: 30 },
+    ]);
+    expect(out.direction).toBe("row");
+  });
+
+  it("swaps a sub-region with a top region and leaves the split tree alone", () => {
+    const out = swapLeavesAtPaths(nested(), [0, 1], [1]);
+    const sub = out.regions[0].split;
+    expect(sub.direction).toBe("column");
+    expect(sub.regions.map(r => [r.id, r.size])).toEqual([
+      ["region-1-a", 25],
+      ["region-2", 75],
+    ]);
+    expect(out.regions[0].size).toBe(60);
+    expect(out.regions[1]).toEqual({ id: "region-1-b", kind: "photos", size: 40, split: null });
+    expect(sub.regions[1].instanceIds).toEqual(["mealie"]);
+  });
+
+  it("twice gives the start back, without touching the input", () => {
+    const start = nested();
+    const once = swapLeavesAtPaths(start, [0, 0], [1]);
+    expect(start).toEqual(nested());
+    expect(once).not.toEqual(start);
+    expect(swapLeavesAtPaths(once, [0, 0], [1])).toEqual(start);
+  });
+
+  it.each([
+    ["equal paths", [1], [1]],
+    ["a split", [0], [1]],
+    ["an unknown path", [0, 0], [7]],
+    ["no path", null, [1]],
+  ])("returns the same object for %s", (_name, a, b) => {
+    const start = nested();
+    expect(swapLeavesAtPaths(start, a, b)).toBe(start);
+  });
+});
+
+describe("describeLeafPositions", () => {
+  const leaf = (id, size) => ({ id, kind: "calendar", size, split: null });
+  const positions = (layout, orientation = "landscape") =>
+    Object.fromEntries(describeLeafPositions(layout, orientation));
+
+  it("names a 70/30 row by the edges, not the centres", () => {
+    expect(positions({ regions: [leaf("a", 70), leaf("b", 30)] })).toEqual({
+      a: "left",
+      b: "right",
+    });
+  });
+
+  it("stacks on a portrait display", () => {
+    expect(positions({ regions: [leaf("a", 70), leaf("b", 30)] }, "portrait")).toEqual({
+      a: "top",
+      b: "bottom",
+    });
+  });
+
+  it("calls the middle of three columns the centre, and of three rows the middle", () => {
+    const three = [leaf("a", 33), leaf("b", 34), leaf("c", 33)];
+    expect(positions({ regions: three }).b).toBe("centre");
+    expect(positions({ regions: three, direction: "column" }).b).toBe("middle");
+  });
+
+  it("puts the vertical word first and ignores the clock bar", () => {
+    const column = {
+      id: "s",
+      kind: "calendar",
+      size: 50,
+      split: { regions: [leaf("a", 50), leaf("b", 50)] },
+    };
+    expect(positions({ regions: [column, leaf("c", 50)] })).toEqual({
+      a: "top left",
+      b: "bottom left",
+      c: "right",
+    });
+  });
+
+  it("says nothing for the only region", () => {
+    expect(positions({ regions: [leaf("a", 100)] })).toEqual({ a: "" });
   });
 });

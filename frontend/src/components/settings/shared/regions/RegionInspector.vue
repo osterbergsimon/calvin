@@ -191,6 +191,28 @@
         </InlineNote>
       </div>
       <div class="ins-actions">
+        <Popover
+          v-if="canSwap"
+          v-model="swapOpen"
+          label="Swap with"
+          haspopup="menu"
+          initial-focus="[role=menuitem]"
+        >
+          <template #trigger="{ attrs }">
+            <span ref="swapAnchor" class="ins-swap">
+              <Button v-bind="attrs" size="sm">Swap with…</Button>
+            </span>
+          </template>
+          <Menu
+            :items="swapItems"
+            label="Swap with"
+            :autofocus="false"
+            mark-active
+            @select="chooseSwap"
+            @active="id => $emit('swap-highlight', id)"
+            @close="swapOpen = false"
+          />
+        </Popover>
         <Button v-if="splittable || region.split" size="sm" @click="$emit('toggle-split')">
           {{ region.split ? "Unsplit" : "Split region" }}
         </Button>
@@ -208,7 +230,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { mdiCalendarBlankOutline, mdiChevronLeft, mdiImageOutline, mdiPlus, mdiWeb } from "@mdi/js";
 import Button from "@/components/ui/Button.vue";
@@ -235,6 +257,8 @@ const props = defineProps({
   context: { type: Object, default: null },
   // The phone sheet bar already names the selection, so it hides this heading.
   hideHeading: { type: Boolean, default: false },
+  // The page's other leaf regions: [{ id, label, icon }].
+  swapTargets: { type: Array, default: () => [] },
 });
 const emit = defineEmits([
   "patch-view",
@@ -247,6 +271,8 @@ const emit = defineEmits([
   "add-sub",
   "remove",
   "deselect",
+  "swap-with",
+  "swap-highlight",
 ]);
 
 const router = useRouter();
@@ -324,6 +350,43 @@ const onPickerClose = () => {
 // clearing the filter keeps the next open showing every component.
 watch(pickerOpen, open => {
   if (!open) search.value = "";
+});
+
+const swapOpen = ref(false);
+const canSwap = computed(() => !props.region.split && props.swapTargets.length > 0);
+const swapItems = computed(() =>
+  props.swapTargets.map(({ id, label, icon }) => ({ key: id, label, icon }))
+);
+const chooseSwap = id => {
+  swapOpen.value = false;
+  emit("swap-with", id);
+};
+// The menu goes when a change elsewhere takes away what it offered.
+watch(canSwap, can => {
+  if (!can) swapOpen.value = false;
+});
+// A swap into or out of a split adds or removes the group above Arrange, and
+// focus comes back with preventScroll: keep the button in the rail's view.
+const swapAnchor = ref(null);
+watch(
+  () => `${props.context?.isSub}:${props.context?.canAddSub}`,
+  async () => {
+    await nextTick();
+    const button = swapAnchor.value?.querySelector("button");
+    if (button && button === document.activeElement) button.scrollIntoView({ block: "nearest" });
+  },
+  { flush: "post" }
+);
+// The preview marks the region in hand only while the menu is open.
+watch(swapOpen, open => {
+  if (!open) emit("swap-highlight", null);
+});
+watch(
+  () => props.region.id,
+  () => (swapOpen.value = false)
+);
+onBeforeUnmount(() => {
+  if (swapOpen.value) emit("swap-highlight", null);
 });
 
 const kindIcon = computed(() =>
@@ -494,6 +557,13 @@ const photoFitModel = computed(() => props.region.view?.fit || "smart");
   flex-wrap: wrap;
   gap: var(--gap-2);
   padding: var(--panel-pad-y) var(--panel-pad-x);
+}
+.ins-swap {
+  display: inline-flex;
+}
+/* Scrolled back into view after a swap, the button keeps room for its ring. */
+.ins-swap :deep(button) {
+  scroll-margin-block: var(--gap-2);
 }
 .ins-actions--back {
   padding-top: 0;

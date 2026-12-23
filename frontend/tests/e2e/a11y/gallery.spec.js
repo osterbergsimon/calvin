@@ -3,11 +3,15 @@
  *
  * The gallery is the reference every builder copies from, so every block state
  * it renders — including the open dialog — must pass the same axe gate as the
- * app screens.
+ * app screens. Colour contrast is on for all of it (calvin-ibd0): the theme
+ * token specs measure pairs, and only a browser composites a faded or tinted
+ * one as it is drawn.
  */
 import { expect } from "@playwright/test";
 import { expectAccessible, test } from "./fixtures/axe-audit.js";
 import { PHONE, THEMES, VIEWPORTS } from "./fixtures/viewports.js";
+
+const AUDIT = { colorContrast: true };
 
 for (const viewport of VIEWPORTS) {
   for (const theme of THEMES) {
@@ -21,18 +25,23 @@ for (const viewport of VIEWPORTS) {
         await page.goto(`/ui-gallery.html?theme=${theme}`);
         await expect(page.locator('[data-test="ui-gallery"]')).toBeVisible();
 
-        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery`);
+        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery`, AUDIT);
 
         // The new floating blocks in their open states: menu, explainer and
         // the compact ColourField picker.
         await page.locator('[data-test="gallery-menu-trigger"]').click();
         await expect(page.getByRole("menu")).toBeVisible();
-        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery menu`);
+        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery menu`, AUDIT);
         await page.keyboard.press("Escape");
 
         await page.locator('[data-test="gallery-popover-trigger"]').click();
         await expect(page.getByRole("dialog")).toBeVisible();
-        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery popover`);
+        await expectAccessible(
+          page,
+          testInfo,
+          `${viewport.name}/${theme}: ui gallery popover`,
+          AUDIT
+        );
         await page.keyboard.press("Escape");
 
         await page.locator('[data-test="gallery-colour-field"] .colour-field__trigger').click();
@@ -40,18 +49,29 @@ for (const viewport of VIEWPORTS) {
         await expectAccessible(
           page,
           testInfo,
-          `${viewport.name}/${theme}: ui gallery colour field`
+          `${viewport.name}/${theme}: ui gallery colour field`,
+          AUDIT
         );
         await page.keyboard.press("Escape");
 
         await page.locator('[data-test="open-dialog"]').click();
         await expect(page.getByRole("dialog")).toBeVisible();
-        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery dialog`);
+        await expectAccessible(
+          page,
+          testInfo,
+          `${viewport.name}/${theme}: ui gallery dialog`,
+          AUDIT
+        );
 
         await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
         await page.locator('[data-test="open-confirm"]').click();
         await expect(page.getByRole("dialog")).toBeVisible();
-        await expectAccessible(page, testInfo, `${viewport.name}/${theme}: ui gallery confirm`);
+        await expectAccessible(
+          page,
+          testInfo,
+          `${viewport.name}/${theme}: ui gallery confirm`,
+          AUDIT
+        );
 
         expect(consoleErrors).toEqual([]);
       });
@@ -60,11 +80,9 @@ for (const viewport of VIEWPORTS) {
 }
 
 /**
- * Colour contrast is normally owned by the theme token suite. The calendar chip
- * is the exception: its text is painted on the event's own runtime colour (and
- * until CLV-530 dimmed itself with opacity), so the token suite cannot measure
- * the pair and axe has to. Audit the chip section at the phone size and the
- * 800×480 wall kiosk, in both themes.
+ * The calendar chip's text is painted on the event's own runtime colour (and
+ * until CLV-530 dimmed itself with opacity). Audit its section at the phone size
+ * and the 800×480 wall kiosk too, and hovered, which the pass above never does.
  */
 const CHIP_CONTRAST_VIEWPORTS = [
   { name: "phone", size: PHONE },

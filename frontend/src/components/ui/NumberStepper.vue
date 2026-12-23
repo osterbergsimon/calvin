@@ -46,7 +46,7 @@ const bump = delta => {
   align-items: center;
   gap: var(--space-3xs);
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-field);
   padding: 0.125rem; /* 2px */
 }

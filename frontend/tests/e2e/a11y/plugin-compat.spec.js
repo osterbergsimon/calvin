@@ -24,6 +24,7 @@ for (const viewport of VIEWPORTS) {
 
         await expectAccessible(page, testInfo, `${viewport.name}/${theme}: plugin compat`, {
           include: ['[data-test="plugin-compat-gallery"]'],
+          colorContrast: true,
         });
 
         const link = page

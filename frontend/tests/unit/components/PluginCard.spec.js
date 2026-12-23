@@ -5,6 +5,8 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
 import PluginCard from "@/components/settings/specialized/PluginCard.vue";
 
@@ -211,5 +213,21 @@ describe("PluginCard and the required Calvin version (calvin-nzhd.1)", () => {
     );
     expect(w.find("details").text()).toContain("RuntimeError: broken");
     expect(w.findComponent({ name: "ToggleSwitch" }).exists()).toBe(false);
+  });
+});
+
+describe("PluginCard turned off", () => {
+  it("dims the row's text through ListRow, never the card with its switch", () => {
+    const w = mountCard(service({ enabled: false }));
+    expect(w.find(".list-row").classes()).toContain("list-row--disabled");
+    const style = readFileSync(
+      resolve(__dirname, "../../../src/components/settings/specialized/PluginCard.vue"),
+      "utf-8"
+    );
+    expect(style).not.toMatch(/\.pc-card--off\s*\{[^}]*opacity/);
+  });
+
+  it("leaves a turned-on card's row alone", () => {
+    expect(mountCard(service()).find(".list-row--disabled").exists()).toBe(false);
   });
 });

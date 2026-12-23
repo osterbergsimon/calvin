@@ -3,7 +3,6 @@
     class="list-row"
     :class="{ 'list-row--selected': selected, 'list-row--disabled': disabled }"
     :aria-current="selected ? 'true' : undefined"
-    :aria-disabled="disabled ? 'true' : undefined"
   >
     <div v-if="lead || $slots.lead" class="list-row__lead">
       <slot name="lead">
@@ -85,13 +84,26 @@ const metaLines = computed(() =>
   background: color-mix(in srgb, var(--ink) 4%, var(--bg-2));
 }
 
+/* 10%: the second line and its status tones stay 4.5:1 on the tint. */
 .list-row--selected {
-  background: color-mix(in srgb, var(--focus) 16%, var(--bg-2));
+  background: color-mix(in srgb, var(--focus) 10%, var(--bg-2));
   border-color: var(--focus);
 }
 
-.list-row--disabled {
+/* A pointer must not swap the tint for the plain hover wash. */
+.list-row--selected:hover {
+  background: color-mix(in srgb, var(--focus) 10%, var(--bg-2));
+}
+
+/* Off, not unusable: the lead and the name are dimmed. Everything that
+   informs (the second line, a note) and everything that acts (links, the switch
+   that turns it back on) keeps full strength. */
+.list-row--disabled .list-row__lead {
   opacity: 0.5;
+}
+
+.list-row--disabled .list-row__name {
+  color: color-mix(in srgb, var(--ink) var(--off-dim), transparent);
 }
 
 .list-row__lead {
