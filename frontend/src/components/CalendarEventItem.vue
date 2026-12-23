@@ -24,7 +24,7 @@
     </span>
     <span v-else class="event-continuation">
       <span class="continuation-arrow">←</span>
-      <span class="continuation-text">{{ truncatedTitle }}</span>
+      <span class="continuation-text">{{ event.title }}</span>
     </span>
   </div>
 </template>
@@ -62,8 +62,7 @@ const props = defineProps({
 
 const emit = defineEmits(["click", "focus"]);
 
-const { getEventColor, getEventInk, getEventTitle, getEventDisplayText, truncateEventTitle } =
-  useEventHelpers();
+const { getEventColor, getEventInk, getEventTitle, getEventDisplayText } = useEventHelpers();
 
 const eventItemRef = ref(null);
 
@@ -80,7 +79,6 @@ const eventColor = computed(() => getEventColor(props.event));
 const eventInk = computed(() => getEventInk?.(props.event) || "var(--on-event-ink)");
 const eventTitle = computed(() => getEventTitle(props.event));
 const displayText = computed(() => getEventDisplayText(props.event));
-const truncatedTitle = computed(() => truncateEventTitle(props.event.title, 15));
 
 // Show full text for start events or single-day events
 const showFullText = computed(() => props.event._isStart || !props.event._isMultiDay);
@@ -97,8 +95,9 @@ const handleFocus = () => {
 
 <style scoped>
 .event-item {
-  font-size: var(--fs-2xs);
-  --chip-pad-inline: 0.5rem;
+  /* The week strip sets these two in its narrower steps (weekStripLayout). */
+  font-size: var(--week-chip-fs, var(--fs-2xs));
+  --chip-pad-inline: var(--week-space, 0.5rem);
   padding: 0.25rem var(--chip-pad-inline);
   border-radius: var(--radius-inset);
   color: var(--on-event, var(--on-event-ink));

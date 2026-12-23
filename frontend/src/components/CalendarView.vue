@@ -104,6 +104,8 @@
           :class="{
             'agenda-view': isAgenda,
             'day-view': viewMode === 'day',
+            [`week-${weekStrip.spacing}`]: isAgenda && weekStrip.spacing !== 'wide',
+            'week-dense': isAgenda && weekStrip.dense,
             'show-week-numbers': showWeekNumbers && !isAgenda && viewMode !== 'day',
           }"
         >
@@ -346,6 +348,7 @@ import {
   MIN_ROW_EMS,
 } from "@/utils/calendarDensity";
 import { addMonths } from "@/utils/dateMath";
+import { weekStripLayout } from "@/utils/weekStrip";
 import DashboardPanel from "./DashboardPanel.vue";
 import Button from "./ui/Button.vue";
 import IconButton from "./ui/IconButton.vue";
@@ -498,15 +501,11 @@ const windowLength = computed(() => {
   return rollingWeeks.value * 7;
 });
 
-// The agenda strip lays out `days` columns in one row; the count is dynamic, so
-// feed it to the (!important) grid rule via a custom property.
+// The agenda strip lays out `days` columns in one row, or rows of seven where a
+// column would hold no word; the count is dynamic, so feed it to the
+// (!important) grid rule via a custom property.
 const rollingColumnStyle = computed(() =>
-  isAgenda.value
-    ? {
-        "--rolling-cols": `repeat(${rollingDays.value}, minmax(0, 1fr))`,
-        "--rolling-days": rollingDays.value,
-      }
-    : null
+  isAgenda.value ? { "--rolling-cols": `repeat(${weekStrip.value.columns}, minmax(0, 1fr))` } : null
 );
 
 // The one view list: the header selector and the keyboard/cycle path share it.
@@ -710,6 +709,15 @@ const headerWidth = ref(typeof window !== "undefined" ? window.innerWidth : 0);
 let headerObserver = null;
 let headerWidthFrame = null;
 const isNarrowHeader = computed(() => isPhoneWidth(headerWidth.value));
+// The header's content is as wide as the week strip (both 0.5rem in; a phone's
+// strip a few pixels wider), so the strip needs no measuring of its own.
+const weekStrip = computed(() =>
+  weekStripLayout({
+    width: headerWidth.value,
+    days: rollingDays.value,
+    rem: isAgenda.value ? rootFontSize() : undefined,
+  })
+);
 // One synchronous read at mount, before the first paint: waiting for the
 // observer's frame painted a header without its selector, which then jumped
 // (calvin-4cwc). Content width, to match the observer's contentRect. Nothing is
@@ -770,9 +778,14 @@ const weekdayHeaders = computed(() => {
     return [{ key: "day", label: getCurrentWeekdayName() }];
   }
   if (isAgenda.value) {
-    return calendarDays.value.map(d => ({
+    const { columns } = weekStrip.value;
+    // Over rows of seven a header stands for a weekday, not a date.
+    const wrapped = columns < calendarDays.value.length;
+    return calendarDays.value.slice(0, columns).map(d => ({
       key: d.date.toISOString(),
-      label: `${weekDayNames[d.date.getDay()]} ${d.date.getDate()}`,
+      label: wrapped
+        ? weekDayNames[d.date.getDay()]
+        : `${weekDayNames[d.date.getDay()]} ${d.date.getDate()}`,
     }));
   }
   return weekDays.value.map(name => ({ key: name, label: name }));
@@ -1256,10 +1269,15 @@ const measureDayCell = (list, listGap, rem) => {
   const pad = side => (parseFloat(style.getPropertyValue(`--day-pad-${side}`)) || 0) * rem;
   const edge = parseFloat(style.borderBottomWidth) || 0;
   const countLine = wrapped ? layoutHeight(more) : 0;
+  const box = header.getBoundingClientRect();
   // The last 1px is the week's rule, under the cell.
-  const line = header.getBoundingClientRect().height - countLine + 1;
+  const line = box.height - countLine + 1;
+  // A holiday's name under the number reaches a little below the header, into
+  // the gap; a tight week with no list has nothing there but the cell's edge.
+  const name = header.querySelector(".holiday-name")?.getBoundingClientRect();
+  const hang = name?.height > 0 ? Math.max(0, name.bottom - box.bottom) : 0;
   return {
-    head: DAY_TIGHT_TOP_PX + line + edge,
+    head: DAY_TIGHT_TOP_PX + line + hang + edge,
     chrome: pad("top") + line + listGap + Math.max(edge, pad("bottom")),
     countLine,
   };
@@ -2117,7 +2135,7 @@ onActivated(() => {
   /* Explicitly set 7 columns with explicit fractions for consistent calculation on RPI */
   grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 1fr !important;
   /* Use integer pixel gap to prevent fractional rounding issues on RPI */
-  gap: 0.5rem;
+  gap: 0.5rem var(--week-space, 0.5rem);
   margin-bottom: 0.5rem;
   width: 100%;
   max-width: 100%;
@@ -2145,7 +2163,7 @@ onActivated(() => {
   /* Use explicit fractions to force consistent column width calculation on RPI */
   grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 1fr !important;
   /* Use integer pixel gap to prevent fractional rounding issues on RPI */
-  gap: 0.5rem;
+  gap: 0.5rem var(--week-space, 0.5rem);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -2188,10 +2206,26 @@ onActivated(() => {
   min-height: 0;
 }
 
+/* The full-width 800x480 wall's columns: the gap, the cells and the chips
+   (CalendarEventItem) read this one step; a phone keeps its own values. */
+.calendar-grid.week-snug {
+  --week-space: 0.25rem;
+}
+
+/* The type a phone's narrow strip has: a common word keeps its last letter. */
+.calendar-grid.week-dense {
+  --week-chip-fs: var(--text-dense);
+}
+
+/* "Wed 23" in a half-width region; :where, so a phone keeps its own size. */
+:where(.calendar-grid.week-dense) .weekday {
+  font-size: var(--text-caption);
+}
+
 .calendar-day {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  padding: 0.5rem;
+  padding: 0.5rem var(--week-space, 0.5rem);
   min-height: 0;
   min-width: 0;
   max-width: 100%; /* Prevent cell from expanding beyond grid column */
@@ -2753,76 +2787,58 @@ onActivated(() => {
   }
 }
 
-/* Phone week view with narrow columns (seven days on a portrait phone): the
-   gap, the cell padding and the chip padding go to the text, so common words
-   stay whole (calvin-b898); a wider word still breaks.
-   Two limits decide this, and they differ slightly:
-   - Chips go narrow when a day cell's content box (inside border and padding)
-     is 4.5rem or less; the day cells query themselves.
-   - The gap and the cells' side padding, which a cell cannot query for itself,
-     go when the strip is at most days x (4.5rem + 2px of borders). That sum
-     leaves out the gap and padding, so just above it (5 days on a 390px phone)
-     chips are narrow while the gap and padding stay.
-   Above the second limit the gap and side padding take the phone rule's
-   width-based (vw) values, which on short portrait phones replace the portrait
-   rules' height-based ones. A phone on its side matches the phone rule too and
-   keeps its spacing where columns are wider than both limits.
-   Follow-up: calvin-zv6c. */
-@media (--bp-phone) {
-  .calendar-grid.agenda-view {
-    container: week-strip / inline-size;
-  }
+/* The week strip's narrow columns (weekStripLayout): a phone, or a region of any
+   screen. The gap, the cell padding and the chip padding all go to the text, so
+   common words stay whole (calvin-b898, calvin-96bx); a wider word still breaks.
+   After the responsive rules above, which it overrides. */
+.calendar-grid.week-narrow .calendar-weekdays,
+.calendar-grid.week-narrow .calendar-days {
+  column-gap: 0;
+}
 
-  .calendar-grid.agenda-view .calendar-weekdays,
-  .calendar-grid.agenda-view .calendar-days {
-    /* 0 while narrow, past any real gap or padding as soon as columns are wider. */
-    --wide-only: max(0px, (100cqi - var(--rolling-days) * (4.5rem + 2px)) * 1000);
-    column-gap: min(clamp(0.1rem, 0.5vw, 0.25rem), var(--wide-only));
-  }
+.calendar-grid.week-narrow .weekday {
+  padding-inline: 2px;
+}
 
-  .calendar-grid.agenda-view .calendar-day {
-    container: agenda-day / inline-size;
-    padding-inline: min(clamp(0.1rem, 0.75vw, 0.35rem), var(--wide-only));
-  }
+.calendar-grid.week-narrow .calendar-day {
+  padding-inline: 0;
+}
 
-  @container agenda-day (max-width: 4.5rem) {
-    .calendar-grid.agenda-view .day-header {
-      padding-inline: 3px;
-    }
+.calendar-grid.week-narrow .day-header {
+  padding-inline: 3px;
+}
 
-    /* A chip's text starts 3px in on every side (2px border + 1px, or 1px
-       endcap border + 2px), so a ring and its band never touch it. */
-    .calendar-grid.agenda-view :deep(.event-item) {
-      --chip-pad-inline: 1px;
-      --chip-pad-cap: 2px;
-    }
+/* A chip's text starts 3px in on every side (2px border + 1px, or 1px
+   endcap border + 2px), so a ring and its band never touch it. */
+.calendar-grid.week-narrow :deep(.event-item) {
+  --chip-pad-inline: 1px;
+  --chip-pad-cap: 2px;
+}
 
-    /* The arrow shares only the first line with a continued title. */
-    .calendar-grid.agenda-view :deep(.event-continuation) {
-      display: block;
-    }
+/* The arrow shares only the first line with a continued title. */
+.calendar-grid.week-narrow :deep(.event-continuation) {
+  display: block;
+}
 
-    /* Atomic, so the line may break after the arrow. */
-    .calendar-grid.agenda-view :deep(.continuation-arrow) {
-      display: inline-block;
-      margin-inline-end: 2px;
-    }
+/* Atomic, so the line may break after the arrow. */
+.calendar-grid.week-narrow :deep(.continuation-arrow) {
+  display: inline-block;
+  margin-inline-end: 2px;
+}
 
-    .calendar-grid.agenda-view :deep(.event-item:focus),
-    .calendar-grid.agenda-view :deep(.event-item.focused) {
-      box-shadow: inset 0 0 0 1px var(--on-event, var(--on-event-ink));
-    }
+.calendar-grid.week-narrow :deep(.event-item:focus),
+.calendar-grid.week-narrow :deep(.event-item.focused) {
+  box-shadow: inset 0 0 0 1px var(--on-event, var(--on-event-ink));
+}
 
-    .calendar-grid.agenda-view :deep(.event-item.selected) {
-      box-shadow: inset 0 0 0 1px var(--select-ring);
-    }
+.calendar-grid.week-narrow :deep(.event-item.selected) {
+  box-shadow: inset 0 0 0 1px var(--select-ring);
+}
 
-    .calendar-grid.agenda-view :deep(.event-item:focus.selected),
-    .calendar-grid.agenda-view :deep(.event-item.focused.selected) {
-      box-shadow:
-        inset 0 0 0 1px var(--on-event, var(--on-event-ink)),
-        inset 0 0 0 2px var(--select-ring);
-    }
-  }
+.calendar-grid.week-narrow :deep(.event-item:focus.selected),
+.calendar-grid.week-narrow :deep(.event-item.focused.selected) {
+  box-shadow:
+    inset 0 0 0 1px var(--on-event, var(--on-event-ink)),
+    inset 0 0 0 2px var(--select-ring);
 }
 </style>

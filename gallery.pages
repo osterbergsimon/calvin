@@ -64,6 +64,10 @@ month-all-day-many-panel /ui-gallery.html?section=month-all-day&state=many&size=
 month-all-day-family /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14
 month-all-day-family-panel /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14&size=panel
 month-all-day-six-panel /ui-gallery.html?section=month-all-day&state=six&today=2026-08-12&size=panel
+# A half-width region of the 800x480 wall (calvin-tcml): the family month, and a December with Sweden's holidays.
+month-all-day-family-half /ui-gallery.html?section=month-all-day&state=family&today=2026-10-14&size=half
+month-all-day-december-half /ui-gallery.html?section=month-all-day&state=december&today=2026-12-16&size=half
+month-all-day-december-panel /ui-gallery.html?section=month-all-day&state=december&today=2026-12-16&size=panel
 # "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
 place-source /ui-gallery.html?section=place-source
 place-source-replace /ui-gallery.html?section=place-source&state=replace
@@ -119,4 +123,6 @@ share-links-ocean /ui-gallery.html?section=share-links&theme=ocean
 # The real week view with timed, all-day and holiday text in Swedish and English (calvin-b898); ?size=wall is 800x480.
 week-chips /ui-gallery.html?section=week-chips
 week-chips-wall /ui-gallery.html?section=week-chips&size=wall
+week-chips-half /ui-gallery.html?section=week-chips&size=half
+week-chips-half-14 /ui-gallery.html?section=week-chips&size=half&days=14
 week-chips-focus /ui-gallery.html?section=week-chips&focus=1

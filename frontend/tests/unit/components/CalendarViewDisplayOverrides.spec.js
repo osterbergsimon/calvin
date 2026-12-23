@@ -8,6 +8,7 @@ vi.mock("vue-router", () => ({
 import CalendarView from "@/components/CalendarView.vue";
 import { useConfigStore } from "@/stores/config";
 import { useCalendarStore } from "@/stores/calendar";
+import { useHolidaysStore } from "@/stores/holidays";
 
 function mountCalendar(view) {
   useCalendarStore().setCurrentDate(new Date(2026, 6, 15));
@@ -192,6 +193,8 @@ describe("CalendarView month rows converge (CLV-597)", () => {
   const GAP = 2.4;
   let observers;
   let box;
+  // How far a holiday's name reaches under its header; null: it is not shown.
+  let nameHang = null;
   let reads;
   let realStyle;
 
@@ -277,6 +280,10 @@ describe("CalendarView month rows converge (CLV-597)", () => {
       );
     });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.classList.contains("holiday-name")) {
+        const shown = nameHang !== null;
+        return { height: shown ? 11 : 0, top: 0, bottom: shown ? HEADER + nameHang : 0 };
+      }
       const height = heightOf(this);
       return { height, width: 500, top: 0, left: 0, right: 500, bottom: height };
     });
@@ -355,6 +362,28 @@ describe("CalendarView month rows converge (CLV-597)", () => {
     await flushPromises();
     await frame();
     expect(drawn(w)).toEqual(RIGHT);
+  });
+
+  it("gives a tight week the part of a holiday's name that hangs under its header (calvin-tcml)", async () => {
+    // Wednesday 8 July is a holiday, in a week with no timed event.
+    useConfigStore().holidaysCountry = "SE";
+    useHolidaysStore().fetchRange = vi.fn().mockResolvedValue({ "2026-07-08": ["A holiday"] });
+    const basisWith = async hang => {
+      nameHang = hang;
+      const w = mountCalendar({ mode: "month", rolling: false });
+      await flushPromises();
+      await settle();
+      const weeks = w.findAll(".week-days");
+      const holiday = weeks.findIndex(week => week.find(".holiday-name").exists());
+      expect(weeks[holiday].classes()).toContain("is-tight");
+      const basis = parseFloat(weeks[holiday].element.style.flexBasis);
+      w.unmount();
+      return basis;
+    };
+    const hidden = await basisWith(null);
+    expect(await basisWith(-1)).toBeCloseTo(hidden, 5);
+    expect(await basisWith(2.4)).toBeCloseTo(hidden + 2.4, 5);
+    nameHang = null;
   });
 
   it("gives the same month after a roomy size and a low one", async () => {

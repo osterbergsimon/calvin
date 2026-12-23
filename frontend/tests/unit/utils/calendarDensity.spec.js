@@ -154,9 +154,11 @@ describe("planMonthRows: a month's height, week by week (calvin-0wme)", () => {
     expect(plan(257, weeks)).toEqual({ maxLanes: Infinity, basis: [19, 19, 35, 19, 19, 19] });
   });
 
-  it("folds the bands only when the day numbers would not fit beside them", () => {
+  it("folds bands only when the day numbers would not fit beside them, and only as many", () => {
     const weeks = [0, 1, 2, 3, 4].map(() => week(1));
-    expect(plan(150, weeks).maxLanes).toBe(0);
+    // 5 * 19 leaves 55 of 150: two bands of 20.
+    expect(plan(150, weeks).maxLanes).toEqual([Infinity, Infinity, 0, 0, 0]);
+    expect(plan(95, weeks).maxLanes).toEqual([0, 0, 0, 0, 0]);
     expect(plan(195, weeks).maxLanes).toBe(Infinity);
   });
 
@@ -228,6 +230,69 @@ describe("planMonthRows: a count on a line of its own (calvin-rger)", () => {
         [0, 1, 2, 3, 4].map(() => week([1, 1]))
       )
     ).toEqual({ maxLanes: Infinity, basis: null });
+  });
+});
+
+describe("planMonthRows: folding ribbons for the counts' lines (calvin-tcml)", () => {
+  // The half-width region of the 800x480 wall: 239.6px for the weeks, a band of
+  // one lane 20px, a count's line 15px. A week with an event and a ribbon is 54.
+  const geometry = { lane: 15, gap: 2, pad: 5, listGap: 2, row: 24, line: 14, countLine: 15 };
+  const HALF = 239.6;
+  const week = (timed, lanes, current = false) => ({
+    lanes: Math.max(0, ...lanes),
+    days: timed.map((n, i) => ({ timed: n, lanes: lanes[i] ?? 0 })),
+    current,
+    head: 19,
+    chrome: 26,
+  });
+  const plan = (weeks, height = HALF) => planMonthRows({ ...geometry, height, weeks });
+  const family = now => [0, 1, 2, 3, 4].map(i => week([1, 0], [0, 1], i === now));
+  const folded = ({ maxLanes }) =>
+    Array.isArray(maxLanes) ? maxLanes.flatMap((n, i) => (n === 0 ? [i] : [])) : maxLanes;
+
+  it("folds only as many weeks as the height needs, the weeks gone by first", () => {
+    // 5 * 54 = 270 is 30.4 too much: two bands of 20.
+    const fit = plan(family(2));
+    expect(folded(fit)).toEqual([0, 1]);
+    // Each week still holds its count's line, or the row in its place.
+    expect(fit.basis).toEqual([34, 34, 34, 34, 34]);
+  });
+
+  it("folds the current week last", () => {
+    expect(folded(plan(family(0)))).toEqual([3, 4]);
+    expect(folded(plan(family(4)))).toEqual([0, 1]);
+    // 5 * 19 + 5 * 15 = 170 and one band: only the current week keeps its own.
+    expect(folded(plan(family(3), 190))).toEqual([0, 1, 2, 4]);
+    expect(folded(plan(family(3), 189))).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("folds nothing while the counts fit beside one lane each", () => {
+    expect(plan(family(2), 270).maxLanes).toBe(Infinity);
+  });
+
+  it("folds the week that gives the most, so the fewest weeks lose their ribbon", () => {
+    // A week with only an all-day event trades its band for a count: 5px, not 20.
+    const weeks = [
+      week([0], [1]),
+      week([0], [1]),
+      week([1, 0], [0, 1]),
+      week([1, 0], [0, 1], true),
+      week([1, 0], [0, 1]),
+    ];
+    // 95 + 45 + 100 = 240.
+    expect(folded(plan(weeks))).toEqual([2]);
+  });
+
+  it("does not fold a week whose count would be taller than its band", () => {
+    const tall = [0, 1].map(i => week([0], [1], i === 0));
+    const fit = planMonthRows({ ...geometry, countLine: 25, height: 60, weeks: tall });
+    expect(folded(fit)).toBe(Infinity);
+  });
+
+  it("caps the weeks that keep a ribbon at one lane", () => {
+    const weeks = family(2);
+    weeks[4] = week([1, 0], [0, 3]);
+    expect(plan(weeks).maxLanes).toEqual([0, 0, 1, 1, 1]);
   });
 });
 

@@ -2,12 +2,13 @@
      chips, all-day chips and holiday names in Swedish and English, to check
      that words break only between words (calvin-b898). It fills the window, so
      the screenshot width is the screen width; `?size=wall` is the 800x480 wall
-     panel. `?focus=1` puts keyboard focus on the first chip. Fixed data, no
+     panel, `?size=half` a half-width region of it (388x399); shoot both 800
+     wide. `&days=14` shows more days. `?focus=1` puts keyboard focus on the first chip. Fixed data, no
      network. -->
 <template>
   <div
     class="week-chips-gallery"
-    :class="{ dark: preset.dark, 'is-wall': wall }"
+    :class="{ dark: preset.dark, 'is-wall': size === 'wall', 'is-half': size === 'half' }"
     :style="preset.vars"
     data-theme="calvin"
     :data-mode="preset.dark ? 'dark' : 'light'"
@@ -34,8 +35,8 @@ const preset = galleryTheme(
     params.get("theme") ??
     (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 );
-const wall = params.get("size") === "wall";
-const VIEW = { mode: "week", rolling: false, days: 7 };
+const size = params.get("size");
+const VIEW = { mode: "week", rolling: false, days: Number(params.get("days")) || 7 };
 
 // Week 52 of 2026: Monday 21 to Sunday 27 December.
 const day = offset => new Date(2026, 11, 21 + offset);
@@ -132,6 +133,11 @@ onMounted(() => {
 .is-wall .week-chips-gallery__frame {
   max-width: 800px;
   height: 480px;
+}
+
+.is-half .week-chips-gallery__frame {
+  max-width: 388px;
+  height: 399px;
 }
 
 .week-chips-gallery__frame > :deep(*) {

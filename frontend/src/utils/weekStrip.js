@@ -1,0 +1,51 @@
+/**
+ * How a week strip is spaced, from its width and its number of days: one
+ * decision for the gap between the days, the day cells' side padding and the
+ * chips' (calvin-zv6c), on a phone, a wall and a region of either (calvin-96bx).
+ *
+ * Each step gives more of the column to the text, and is taken when the one
+ * before it no longer holds the words it should. Widths in rem are of text, at
+ * the chip's 0.75rem.
+ */
+
+/** A day's gap, two cell paddings and two chip paddings, each in rem. */
+const SPACE = { wide: 0.5, snug: 0.25 };
+const SPACES_PER_DAY = 5;
+/** The cell's 1px and the chip's 2px border, on both sides. */
+const BORDERS_PX = 6;
+/** A narrow column: those borders and 1px on each side of the text. */
+const NARROW_PX = 8;
+
+/** "Föräldraledig", "appointment": the long words of an ordinary week. */
+const LONG_WORD_REM = 4.6;
+/** "Swimming": under this the chip takes the phone's `--text-dense`. */
+const COMMON_WORD_REM = 3.6;
+/** "School" at `--text-dense`: under this a column holds no word at all. */
+const LEAST_WORD_REM = 1.875;
+
+const DAYS_PER_ROW = 7;
+
+/**
+ * @param {object} s
+ * @param {number} s.width the strip's width inside the calendar's padding (px)
+ * @param {number} s.days the days it shows
+ * @param {number} [s.rem] the root font size (px)
+ * @returns {{columns: number, spacing: "wide"|"snug"|"narrow", dense: boolean}}
+ *   the days in a row (all, or seven when that leaves no column a word), the
+ *   spacing step, and whether the chips take the phone's smaller type
+ */
+export function weekStripLayout({ width, days, rem = 16 }) {
+  if (!(width > 0)) return { columns: days, spacing: "wide", dense: false };
+  const holds = (columns, word, lost) => width / columns - lost >= word * rem;
+  const columns =
+    days > DAYS_PER_ROW && !holds(days, LEAST_WORD_REM, NARROW_PX) ? DAYS_PER_ROW : days;
+  const spacing =
+    ["wide", "snug"].find(step =>
+      holds(columns, LONG_WORD_REM, SPACES_PER_DAY * SPACE[step] * rem + BORDERS_PX)
+    ) ?? "narrow";
+  return {
+    columns,
+    spacing,
+    dense: spacing === "narrow" && !holds(columns, COMMON_WORD_REM, NARROW_PX),
+  };
+}
