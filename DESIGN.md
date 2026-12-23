@@ -491,7 +491,7 @@ did not leaves it. When the warning goes away with focus on it, focus moves to S
 Every refused new link ends the same way: a field at fault takes focus, with its message under it, which focus
 reads as the field's description; a failure of no field shows as an `err` note beside Create (an alert, tied to
 the button) and focus returns to Create. Either is scrolled into view above the keyboard
-([revealInView](frontend/src/utils/revealInView.js), in a zoomed pane too; the keyboard uses it, so a field in
+([revealInView](frontend/src/utils/revealInView.js), the keyboard uses it, so a field in
 error keeps its message in view). Focus moves only from where it was when the form was sent, from Create or from
 the page body. Where it stays put (the owner went elsewhere, or is on that field already), an `unseen`
 `StatusRegion` says a field's message instead.

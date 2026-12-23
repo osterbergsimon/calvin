@@ -3,8 +3,7 @@ import { revealInView } from "@/utils/revealInView";
 
 // A scroll container 140..448 on screen (800x480 settings pane), and parts at
 // given positions that move with its scrollTop.
-// `zoom` is the pane's: rects are in screen pixels, scrollTop in the pane's own.
-function stage(spots, { top = 140, bottom = 448, zoom = 1 } = {}) {
+function stage(spots, { top = 140, bottom = 448 } = {}) {
   const box = document.createElement("div");
   box.style.overflowY = "auto";
   Object.defineProperty(box, "scrollHeight", { value: 2000 });
@@ -21,7 +20,7 @@ function stage(spots, { top = 140, bottom = 448, zoom = 1 } = {}) {
   const parts = spots.map(([y, height]) => {
     const el = document.createElement("div");
     el.getBoundingClientRect = () => {
-      const at = y - (scroll - 500) * zoom;
+      const at = y - (scroll - 500);
       return { top: at, bottom: at + height, height, width: 400 };
     };
     box.appendChild(el);
@@ -95,15 +94,5 @@ describe("revealInView", () => {
     const middle = stage([[460, 40]]);
     revealInView(middle.parts, { centre: true });
     expect((middle.rect(0).top + middle.rect(0).bottom) / 2).toBe((140 + 448) / 2);
-  });
-
-  // Settings UI size zooms the pane: extra-large 1.3, extra-small 0.7.
-  it.each([
-    ["extra-large", 1.3],
-    ["extra-small", 0.7],
-  ])("lands where it aims in a pane zoomed %s", (_, zoom) => {
-    const { parts, rect } = stage([[800, 40]], { zoom });
-    revealInView(parts);
-    expect(rect(0).bottom).toBeCloseTo(440);
   });
 });

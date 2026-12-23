@@ -61,22 +61,5 @@ export function revealInView(parts, { centre = false, margin = 8 } = {}) {
   if (box.height > high - low) delta = box.top - low;
   else if (centre) delta = (box.top + box.bottom) / 2 - (low + high) / 2;
   else delta = box.bottom > high ? box.bottom - high : box.top - low;
-  scrollBy(container, shown[0], delta);
-}
-
-/**
- * Move `el` up by `delta` screen pixels. A zoomed pane (Settings UI size)
- * counts scrollTop in its own pixels, so see how far the first step went and
- * make up the difference at that rate. Measured, since engines differ on what
- * a rect under `zoom` is.
- */
-function scrollBy(container, el, delta) {
-  const start = { at: el.getBoundingClientRect().top, scroll: container.scrollTop };
   container.scrollTop += delta;
-  const scrolled = container.scrollTop - start.scroll;
-  if (!scrolled) return;
-  const rate = (start.at - el.getBoundingClientRect().top) / scrolled;
-  const rest = rate > 0 ? (delta - (start.at - el.getBoundingClientRect().top)) / rate : 0;
-  // Under a pixel is scrollTop's own rounding.
-  if (Math.abs(rest) >= 1) container.scrollTop += rest;
 }

@@ -189,8 +189,8 @@ for (const size of SIZES) {
   });
 }
 
-// Settings UI size zooms the pane, which counts its scroll in its own pixels.
-// Extra-large leaves too little room for the long refusal, so it takes a short one.
+// Settings UI size zooms the pane. Extra-large leaves too little room for the
+// long refusal, so it takes a short one.
 test.describe("new share link at 800x480 with a Settings UI size", () => {
   const size = SIZES[1];
   test.use({ viewport: size.viewport, hasTouch: size.hasTouch });
