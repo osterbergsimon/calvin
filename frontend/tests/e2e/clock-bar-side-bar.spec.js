@@ -145,15 +145,17 @@ test.describe("a side bar too short for its tiles", () => {
   test("new values while it is scrolled leave it where it was", async ({ page }) => {
     await page.setViewportSize(WALL);
     await openDashboard(page, { mode: "vertical", position: "left", tiles: MANY });
-    await page.locator(VIEW).hover();
-    await page.mouse.wheel(0, 120);
-    await expect.poll(async () => (await listState(page)).top).toBeGreaterThan(20);
+    // By key, onto a row: WebKit snaps a synthetic wheel only at the next layout.
+    await page.locator(VIEW).focus();
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("ArrowDown");
+    await expect.poll(async () => (await listState(page)).top).toBeGreaterThan(60);
     await page.waitForTimeout(300);
     const { top } = await listState(page);
     await page.evaluate(() => {
-      document.querySelector(".status__cell-value").firstChild.data = "Buss 0 · 8 min";
+      document.querySelectorAll(".status__cell-part")[1].firstChild.data = "8 min";
     });
     await page.waitForTimeout(200);
+    await expect(page.locator(".status__cell-value").first()).toHaveText("Buss 0 · 8 min");
     expect(Math.abs((await listState(page)).top - top)).toBeLessThanOrEqual(1);
   });
 });

@@ -121,19 +121,27 @@ for (const size of SIZES) {
   }
 }
 
-test("a first tile whose data comes late is in view, the list still at its start", async ({
-  page,
-}) => {
-  let answer;
-  const late = { id: "late", items: [row("Late", "now")], after: new Promise(r => (answer = r)) };
-  await page.setViewportSize(WALL);
-  await openDashboard(page, { mode: "vertical", position: "left", tiles: [late, ...MANY] });
-  expectWholeAtRest(await measure(page));
-  answer();
-  await expect(page.locator(".status__cell").first()).toContainText("Late");
-  await page.waitForTimeout(300);
-  expectWholeAtRest(await measure(page));
-});
+for (const [when, scrolls] of [
+  ["never scrolled", []],
+  ["scrolled and back", [400, -800]],
+]) {
+  test(`a first tile whose data comes late is in view, the list ${when}`, async ({ page }) => {
+    let answer;
+    const late = { id: "late", items: [row("Late", "now")], after: new Promise(r => (answer = r)) };
+    await page.setViewportSize(WALL);
+    await openDashboard(page, { mode: "vertical", position: "left", tiles: [late, ...MANY] });
+    if (scrolls.length) await page.locator(VIEW).hover();
+    for (const distance of scrolls) {
+      await page.mouse.wheel(0, distance);
+      await page.waitForTimeout(400);
+    }
+    expectWholeAtRest(await measure(page));
+    answer();
+    await expect(page.locator(".status__cell").first()).toContainText("Late");
+    await page.waitForTimeout(300);
+    expectWholeAtRest(await measure(page));
+  });
+}
 
 test("a height gives the same list whether the bar grew or shrank to it", async ({ page }) => {
   test.slow();
