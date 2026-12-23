@@ -139,7 +139,7 @@ test.describe("region view options reach the widget", () => {
     await page.getByRole("option", { name: "X-Large" }).click();
 
     await expect.poll(() => cardWidth(page)).toBeGreaterThan(before + 40);
-    const saved = api.configPosts.at(-1)?.dashboardScreens?.screens?.[0]?.layout?.regions?.[0];
+    const saved = api.configPosts.at(-1)?.dashboardScreensChange?.regionView;
     expect(saved?.view?.cardSize).toBe("xlarge");
   });
 
@@ -151,7 +151,7 @@ test.describe("region view options reach the widget", () => {
     await page.getByRole("dialog").getByText("Off", { exact: true }).click();
 
     await expect(page.locator(".card-grid__item--clickable")).toHaveCount(0);
-    const saved = api.configPosts.at(-1)?.dashboardScreens?.screens?.[0]?.layout?.regions?.[0];
+    const saved = api.configPosts.at(-1)?.dashboardScreensChange?.regionView;
     expect(saved?.view?.linkAction).toBe("off");
   });
 
@@ -179,7 +179,7 @@ test.describe("link behavior reaches a tapped Mealie item", () => {
 
   // [option shown in the menu, view.linkAction it saves, overlay a tap opens]
   const CHOICES = [
-    ["Default", undefined, "handoff"],
+    ["Default", null, "handoff"],
     ["QR", "handoff", "handoff"],
     ["In-app", "embed", "embed"],
     ["Off", "off", "none"],
@@ -195,11 +195,7 @@ test.describe("link behavior reaches a tapped Mealie item", () => {
       await page.locator(".region-view-options__trigger").click();
       await page.getByRole("dialog").getByText(label, { exact: true }).click();
       await expect
-        .poll(
-          () =>
-            api.configPosts.at(-1)?.dashboardScreens?.screens?.[0]?.layout?.regions?.[0]?.view
-              ?.linkAction
-        )
+        .poll(() => api.configPosts.at(-1)?.dashboardScreensChange?.regionView?.view?.linkAction)
         .toBe(saved);
 
       await page.keyboard.press("Escape");
