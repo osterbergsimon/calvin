@@ -328,7 +328,7 @@ onUnmounted(removeListeners);
   height: var(--pill-height, var(--control-height));
   padding: 0 1rem; /* 16px */
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--pill-radius, var(--radius-field));
   font-family: var(--font-ui);
   font-size: var(--pill-font, var(--fs-control-lg));
@@ -384,7 +384,7 @@ onUnmounted(removeListeners);
   height: var(--control-height);
   padding: 0 0.75rem; /* 12px */
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--pill-radius, var(--radius-field));
   font-family: var(--font-ui);
   font-size: var(--fs-control-lg);

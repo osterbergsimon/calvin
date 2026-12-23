@@ -3,7 +3,6 @@
     class="list-row"
     :class="{ 'list-row--selected': selected, 'list-row--disabled': disabled }"
     :aria-current="selected ? 'true' : undefined"
-    :aria-disabled="disabled ? 'true' : undefined"
   >
     <div v-if="lead || $slots.lead" class="list-row__lead">
       <slot name="lead">
@@ -90,8 +89,33 @@ const metaLines = computed(() =>
   border-color: var(--focus);
 }
 
+/* Off, not unusable: the lead and the body's text are dimmed, while links in the
+   body and the actions (the switch that turns it back on) keep full strength.
+   Status tones keep theirs too, so a warning stays readable. */
 .list-row--disabled {
+  --row-off-ink: color-mix(in srgb, var(--ink) var(--list-row-dim, 50%), transparent);
+  --row-off-ink-2: color-mix(in srgb, var(--ink-2) var(--list-row-dim, 50%), transparent);
+  --row-off-ink-3: color-mix(in srgb, var(--ink-3) var(--list-row-dim, 50%), transparent);
+  --row-on-ink: var(--ink);
+  --row-on-ink-2: var(--ink-2);
+  --row-on-ink-3: var(--ink-3);
+}
+
+.list-row--disabled .list-row__lead {
   opacity: 0.5;
+}
+
+.list-row--disabled .list-row__body {
+  --ink: var(--row-off-ink);
+  --ink-2: var(--row-off-ink-2);
+  --ink-3: var(--row-off-ink-3);
+  color: var(--ink);
+}
+
+.list-row--disabled .list-row__body :deep(:is(a, button, input, select, textarea, summary)) {
+  --ink: var(--row-on-ink);
+  --ink-2: var(--row-on-ink-2);
+  --ink-3: var(--row-on-ink-3);
 }
 
 .list-row__lead {
