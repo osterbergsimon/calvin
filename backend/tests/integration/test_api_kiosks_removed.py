@@ -104,3 +104,17 @@ def test_kiosk_removed_is_never_a_display_key():
     from app.security.route_policy import CONFIG_DISPLAY_KEYS
 
     assert "kioskRemoved" not in CONFIG_DISPLAY_KEYS
+
+
+@pytest.mark.integration
+def test_removing_unused_screens_keeps_the_paired_ones_on_the_list(test_client: TestClient):
+    cap = kiosk_registry.REMOVED_KIOSK_CAP
+    for kiosk_id, unpair in (("stolen", False), ("stolen-unpaired", True)):
+        _run(kiosk_registry.set_credential(kiosk_id, "a" * 64))
+        if unpair:
+            _run(kiosk_registry.clear_credential(kiosk_id))
+        assert test_client.delete(f"/api/kiosks/{kiosk_id}").status_code == 200
+    for n in range(cap):
+        _run(kiosk_registry.set_overrides(f"plain-{n}", {}))
+        assert test_client.delete(f"/api/kiosks/plain-{n}").status_code == 200
+    assert _removed()[-2:] == ["stolen", "stolen-unpaired"]

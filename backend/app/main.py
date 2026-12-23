@@ -224,6 +224,7 @@ DEFAULT_KEYBOARD_MAPPINGS = {
     "KEY_5": "screen_prev",
     "KEY_6": "screen_next",
     "KEY_7": "mode_settings",
+    "KEY_SPACE": "photos_toggle_pause",
 }
 
 
@@ -591,6 +592,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from app.middleware.admin_no_store import no_store_headers  # noqa: E402
 from app.middleware.security_headers import SecurityHeadersMiddleware  # noqa: E402
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -719,7 +721,7 @@ async def general_exception_handler(request: Request, exc: Exception):
         status_code=500,
         content={"detail": "Internal server error", "type": type(exc).__name__},
         # ServerErrorMiddleware answers this outside every middleware.
-        headers=HARDENING_HEADERS,
+        headers={**HARDENING_HEADERS, **no_store_headers(request.scope)},
     )
 
 

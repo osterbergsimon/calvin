@@ -151,6 +151,7 @@ async def delete_kiosk(kiosk_id: str):
     so remove only screens that have been decommissioned.
     """
     _valid_id_or_400(kiosk_id)
+    once_paired = await kiosk_registry.was_paired(kiosk_id)
     try:
         removed = await kiosk_registry.remove_kiosk(kiosk_id)
     except display_check.RunActiveError:
@@ -166,7 +167,7 @@ async def delete_kiosk(kiosk_id: str):
     # A removed screen's pending pairings die with its row, and its id is
     # remembered so an older backup restores it unpaired (calvin-0xns).
     pairing_store.drop_kiosk(kiosk_id)
-    await kiosk_registry.note_kiosk_removed(kiosk_id)
+    await kiosk_registry.note_kiosk_removed(kiosk_id, once_paired=once_paired)
     return {"id": kiosk_id, "removed": True}
 
 
@@ -855,6 +856,7 @@ async def get_kiosk_config(
                 peer_ip=direct_peer_ip(request),
                 agent_features=kfeat,
                 authenticated=principal == kiosk_id,
+                connection=request.client.host if request.client else None,
             )
     except Exception as exc:
         logger.warning(f"Failed to record kiosk {kiosk_id!r}: {exc}")

@@ -233,7 +233,7 @@ export function usePhotoFrameMode() {
 
     // Enter fullscreen photos mode, scoped to this screen's chosen sources
     // (an empty list means all sources).
-    modeStore.enterFullscreen(modeStore.MODES.PHOTOS, { sourceIds });
+    modeStore.enterFullscreen(modeStore.MODES.PHOTOS, { sourceIds, photoFrame: true });
     isPhotoFrameActive.value = true;
     armWakeListeners();
     router.push("/");

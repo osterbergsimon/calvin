@@ -132,9 +132,8 @@ function checkDensity(cells) {
 for (const [label, viewport] of [
   ["1280x800", { width: 1280, height: 800 }],
   ["800x480 (the wall)", KIOSK],
-  // A wall a little narrower than 800 (a scrollbar, another font): the day
-  // number and its "+N more" no longer share a line, the header is 12px
-  // taller and the list has room for 16px of rows.
+  // A wall a little narrower than 800 (a scrollbar, another font): the count
+  // stays on the number's line and drops its word.
   ["760x480 (a narrower wall)", { width: 760, height: 480 }],
   ["390x844", PHONE],
 ]) {
@@ -220,7 +219,7 @@ test.describe("a month that is all holidays", () => {
   });
 });
 
-// calvin-fi4p m2: the gallery's fixed 66x58 cells give a list of about 14.5px,
+// calvin-fi4p m2: the gallery's fixed 66x46 cells give a list of about 14.5px,
 // today included, whatever the font, so these fail before the fix on any machine, which
 // the 760/800 viewports above only do where the header happens to wrap.
 test.describe("the gallery's narrow wall cells", () => {
