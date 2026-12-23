@@ -174,4 +174,20 @@ describe("PhotoSlideshow pause", () => {
     wrappers = [];
     expect(store.slideshowShown).toBe(false);
   });
+
+  it("does not count without a photo to show, so Space stays with the page", async () => {
+    store.images = [];
+    store.currentImage = null;
+    await render();
+    expect(store.slideshowShown).toBe(false);
+
+    store.images = PHOTOS;
+    store.currentImage = PHOTOS[0];
+    await flushPromises();
+    expect(store.slideshowShown).toBe(true);
+
+    store.loading = true;
+    await flushPromises();
+    expect(store.slideshowShown).toBe(false);
+  });
 });

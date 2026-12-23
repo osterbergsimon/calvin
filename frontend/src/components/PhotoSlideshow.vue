@@ -489,10 +489,11 @@ watch(
   }
 );
 
-// `autoRotate` is false while the region's screen is hidden.
+// `autoRotate` is false while the region's screen is hidden. A slideshow with no
+// photo on screen ("No photos yet", loading) has nothing to pause.
 let releaseSlideshow = null;
 watch(
-  () => props.autoRotate,
+  () => props.autoRotate && !imagesStore.loading && !!currentImage.value,
   shown => {
     releaseSlideshow?.();
     releaseSlideshow = shown ? imagesStore.registerSlideshow() : null;
