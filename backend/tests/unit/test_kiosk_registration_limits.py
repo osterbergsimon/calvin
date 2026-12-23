@@ -252,6 +252,9 @@ async def test_another_computer_does_not_report_for_a_live_screen(test_db, clock
         hostname="laptop",
         agent_version="v9",
         agent_status="error",
+        agent_message="rolled back",
+        server_key="ab" * 32,
+        failed_version="v8",
         viewport={"w": 1, "h": 1},
         peer_ip="192.0.2.77",
     )
@@ -274,6 +277,28 @@ async def test_an_update_request_ends_only_with_the_screens_own_report(test_db, 
         )
         return kr.agent_update_requested((await _row()).overrides)
 
+    assert await report("laptop", "192.0.2.77") is True
+    assert await report("wall-pi", "192.0.2.10") is False
+
+
+async def test_a_failed_update_ends_the_request_only_in_the_screens_own_report(test_db, clock):
+    await _wall()
+    await kr.request_agent_update("wall")
+
+    async def report(hostname: str, peer_ip: str) -> bool:
+        await kr.record_kiosk(
+            "wall",
+            hostname=hostname,
+            agent_version="v1",
+            agent_status="error",
+            agent_message="rolled back to previous version",
+            available_version="v2",
+            peer_ip=peer_ip,
+        )
+        return kr.agent_update_requested((await _row()).overrides)
+
+    # The screen's first poll after the request still carries its old report.
+    await kr.record_kiosk("wall", hostname="wall-pi", agent_version="v1", peer_ip="192.0.2.10")
     assert await report("laptop", "192.0.2.77") is True
     assert await report("wall-pi", "192.0.2.10") is False
 

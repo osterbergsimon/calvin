@@ -337,9 +337,12 @@ or says that a rotation is already open, and then the new key is in place.
 only good key.
 
 Do not finish while a screen still trusts the old key. A kiosk that missed the window
-says *trusts another server's key* in Settings and refuses updates until the install command is run on it with `--replace-key`
+says *trusts another server's key* in Settings and refuses updates until the install
+command is run on it with `--replace-key`
 ([KIOSK_INSTALL.md](KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
 The same applies after losing the key (a new data directory, or a restore without it).
+A kiosk that is not in the list, for example one that was never paired and has been off
+for more than 30 days, misses the change too.
 
 ### Python version floor (`min_python`)
 
