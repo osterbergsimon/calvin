@@ -24,7 +24,9 @@ import MonthAllDayGallery from "./MonthAllDayGallery.vue";
 import PlaceSourceGallery from "./PlaceSourceGallery.vue";
 import PhotoSlideshowGallery from "./PhotoSlideshowGallery.vue";
 import FieldBordersGallery from "./FieldBordersGallery.vue";
+import ShareLinksGallery from "./ShareLinksGallery.vue";
 import RegionSwapGallery from "./RegionSwapGallery.vue";
+import WeekChipsGallery from "./WeekChipsGallery.vue";
 
 // ListRowLink is a RouterLink: give the gallery a router that goes nowhere.
 const router = createRouter({
@@ -34,7 +36,7 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, holidays, auth, services-tab, month-busy, month-all-day, day-sheet, sources, osk-select, osk-popover, select-pill, place-source, theme-editor, theme-picker, photo-slideshow, field-borders and region-swap show those pieces
+// ?section=screens, holidays, auth, services-tab, month-busy, month-all-day, week-chips, day-sheet, sources, osk-select, osk-popover, select-pill, place-source, theme-editor, theme-picker, share-links, photo-slideshow, field-borders and region-swap show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
@@ -45,6 +47,7 @@ const sections = {
   "month-busy": MonthBusyGallery,
   "day-sheet": DayEventsGallery,
   "month-all-day": MonthAllDayGallery,
+  "week-chips": WeekChipsGallery,
   sources: SourcesGallery,
   "osk-select": OskSelectGallery,
   "osk-popover": OskPopoverGallery,
@@ -54,6 +57,7 @@ const sections = {
   "theme-picker": ThemePickerGallery,
   "photo-slideshow": PhotoSlideshowGallery,
   "field-borders": FieldBordersGallery,
+  "share-links": ShareLinksGallery,
   "region-swap": RegionSwapGallery,
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;

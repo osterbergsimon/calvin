@@ -34,12 +34,11 @@
         </Button>
       </form>
       <InlineNote
-        v-if="pairResult.text"
+        status
+        :show="Boolean(pairResult.text)"
         :tone="pairResult.tone"
         class="screens-pair-result"
         data-test="pair-result"
-        role="status"
-        aria-live="polite"
       >
         {{ pairResult.text }}
         <template v-if="pairResult.target" #action>
@@ -62,11 +61,11 @@
       />
     </SettingRow>
     <InlineNote
-      v-if="pairingModeError"
+      status
+      :show="Boolean(pairingModeError)"
       class="screens-saved"
       tone="err"
       data-test="pairing-mode-error"
-      role="status"
     >
       {{ pairingModeError }}
     </InlineNote>

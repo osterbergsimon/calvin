@@ -79,7 +79,7 @@ describe("SecuritySettings", () => {
     await wrapper.find("[data-test='origin-add']").trigger("click");
     await flushPromises();
     expect(wrapper.find("[data-test='origin-error']").exists()).toBe(true);
-    expect(wrapper.find("[data-test='origins-saved']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='origins-saved']").text()).toBe("");
     expect(wrapper.text()).not.toContain("b.lab\nRemove");
     expect(wrapper.findAll("[data-test='origin-remove']")).toHaveLength(1);
     expect(wrapper.find("#origin-input").element.value).toBe("b.lab");
