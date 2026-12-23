@@ -23,6 +23,7 @@
           :parent-direction="splitDir"
           :selected-id="selectedId"
           :highlight-id="highlightId"
+          :names="names"
           :layout-dir="layoutDir"
           :coarse="coarse"
           :narrow="narrow"
@@ -46,7 +47,7 @@
       <svg v-if="!narrow" class="sre-region-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path :d="icon" fill="currentColor" />
       </svg>
-      <span class="sre-region-name">{{ title }}</span>
+      <span class="sre-region-name" :class="{ 'is-app-name': appName }">{{ title }}</span>
       <span v-if="!narrow" class="sre-region-size">{{ region.size }}%</span>
     </div>
   </div>
@@ -62,6 +63,8 @@ const props = defineProps({
   path: { type: Array, default: () => [] },
   parentDirection: { type: String, default: "row" },
   selectedId: { type: String, default: null },
+  // Each leaf's name by region id: "Calendar", "Photos" or the app's own.
+  names: { type: Object, default: () => ({}) },
   // The leaf the Swap with… menu is pointing at.
   highlightId: { type: String, default: null },
   layoutDir: { type: String, required: true },
@@ -81,13 +84,9 @@ const icon = computed(() =>
       ? mdiImageOutline
       : mdiWeb
 );
-const title = computed(() =>
-  props.region.kind === "calendar"
-    ? "Calendar"
-    : props.region.kind === "photos"
-      ? "Photos"
-      : "Service"
-);
+const title = computed(() => props.names[props.region.id] ?? "");
+// Only an app's own name is cut; the short kind words may run into the padding.
+const appName = computed(() => props.region.kind === "service" && title.value !== "Service");
 const onResize = (firstIndex, event) =>
   emit("resize", {
     containerId: props.region.id,
@@ -172,6 +171,9 @@ const onResize = (firstIndex, event) =>
   padding: 0.3rem;
   text-align: center;
   pointer-events: none;
+  /* The cell's own size decides what fits in it (below). */
+  container-type: size;
+  min-width: 0;
 }
 /* Region tiles are theme surfaces in every mode, so they use the theme ink
    (not the fixed device-screen ink of the bezel). */
@@ -186,6 +188,13 @@ const onResize = (firstIndex, event) =>
   color: var(--ink);
   letter-spacing: 0.01em;
 }
+/* An app's own name can be long: one line, cut with an ellipsis. */
+.sre-region-name.is-app-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sre-region-size {
   position: absolute;
   right: 5px;
@@ -194,6 +203,19 @@ const onResize = (firstIndex, event) =>
   color: var(--ink-3);
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
+}
+/* The size sits in the corner under the name. A short, narrow cell (a split
+   cell on the 800x480 panel) has no room for both, so the name keeps it; a
+   short, wide one keeps the name clear of the corner instead. */
+@container (max-height: 5.5rem) and (max-width: 12rem) {
+  .sre-region-size {
+    display: none;
+  }
+}
+@container (max-height: 5.5rem) and (min-width: 12rem) {
+  .sre-region-name.is-app-name {
+    max-width: calc(100% - 7rem);
+  }
 }
 .sre-resizer {
   position: relative;

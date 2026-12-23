@@ -143,3 +143,42 @@ test("phone: Swap with… trades two regions and keeps the sheet open", async ({
   expect(api.unmatched).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test("phone: changing Shows keeps the settings, with Undo", async ({ page, consoleErrors }) => {
+  const api = await installApiMock(page);
+  await gotoSettings(page);
+  await expectSettingsReady(page);
+  await selectCategory(page, "Screens");
+  await page.locator('[data-test="screen-default-card"]').click();
+  await openSection(page, "default-pages");
+  await page.locator('[data-test="default-edit-pages-btn"]').click();
+
+  const editor = page.locator(".sre-root");
+  await editor.locator('[data-region-id="region-1"]').click();
+  const sheet = editor.locator(".sre-rail.is-open");
+  const shows = sheet.locator(".picker-trigger");
+  const saved = () => api.configPosts.at(-1)?.dashboardScreens.screens[0].layout.regions[0];
+  const change = async name => {
+    await shows.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+
+  await sheet.getByRole("switch", { name: "Week numbers" }).click();
+  await expect.poll(() => saved()?.view?.weekNumbers).toBe(true);
+  const original = saved();
+
+  await change("Photos");
+  const note = sheet.locator('[data-test="shows-undo"]');
+  await expect(note).toContainText("Calendar settings were reset.");
+  await expectPhoneLayout(page, "shows note", { scope: ".sre-rail.is-open" });
+  await note.getByRole("button", { name: "Undo" }).click();
+  await expect(shows).toBeFocused();
+  await expect(note).toHaveCount(0);
+  await expect.poll(saved).toEqual(original);
+
+  await change("Photos");
+  await change("Calendar");
+  await expect(note).toContainText("Calendar settings are back.");
+  await expect.poll(saved).toEqual(original);
+  expect(consoleErrors).toEqual([]);
+});

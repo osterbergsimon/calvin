@@ -55,11 +55,15 @@ month-all-day-detail /ui-gallery.html?section=month-all-day&state=detail
 # "Put it on a page" in the pages editor, two pages from one preset: choosing a region, and "Replace X?" for the page in view.
 place-source /ui-gallery.html?section=place-source
 place-source-replace /ui-gallery.html?section=place-source&state=replace
+# These set data-gallery-ready on <body> once still (--wait-for "body[data-gallery-ready]").
 # "Swap with…" in the region inspector: a region selected, the menu open, and just after a swap.
 region-swap /ui-gallery.html?section=region-swap
 region-swap-menu /ui-gallery.html?section=region-swap&state=menu
 region-swap-swapped /ui-gallery.html?section=region-swap&state=swapped
 region-swap-equal /ui-gallery.html?section=region-swap&state=equal
+# What changing Shows leaves behind: "settings were reset" and "settings are back", each with Undo.
+region-shows-reset /ui-gallery.html?section=region-swap&state=reset
+region-shows-back /ui-gallery.html?section=region-swap&state=back
 # The admin sign-in: the in-place dialog (signing in, no password yet, after a refused password, no answer, a 429) and the Settings lock screen (signing in, choosing a password, signed out on its own, password set but unconfirmed). No state sends a request.
 auth-dialog /ui-gallery.html?section=auth&state=dialog
 auth-dialog-setup /ui-gallery.html?section=auth&state=dialog-setup

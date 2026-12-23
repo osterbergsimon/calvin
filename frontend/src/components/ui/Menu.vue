@@ -15,7 +15,7 @@
         tabindex="-1"
         @click="choose(item)"
         @focus="hold(item)"
-        @pointerenter="!item.disabled && take(item.key)"
+        @pointerenter="!item.disabled && point(item.key)"
         @pointerleave="!item.disabled && take(focusedKey())"
       >
         <span class="menu__label" :class="{ 'menu__label--icon': item.icon }">
@@ -48,8 +48,8 @@ const props = defineProps({
   markActive: { type: Boolean, default: false },
 });
 
-// `active` names the item in hand: the one the pointer is on, else the one with
-// focus, else null.
+// `active` names the item in hand: the one last pointed at or focused. When the
+// pointer leaves, the focused one, else null.
 const emit = defineEmits(["select", "close", "active"]);
 
 const activeKey = ref(null);
@@ -73,6 +73,13 @@ const setItemRef = (el, key) => {
 function take(key) {
   inHand.value = key;
   emit("active", key);
+}
+
+// In a marking menu focus follows the pointer, so that one row carries focus,
+// mark and `active`, and Enter takes the row that looks taken.
+function point(key) {
+  take(key);
+  if (props.markActive) focusItem(key);
 }
 
 const focusedKey = () => [...itemEls].find(([, el]) => el === document.activeElement)?.[0] ?? null;
@@ -204,10 +211,12 @@ defineExpose({ focusFirst });
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
-/* A tap or click draws no focus ring, so the row in hand has its own mark. */
-.menu__item.menu__item--active {
+/* A tap or click draws no focus ring, so the row in hand has its own mark:
+   SelectPill's for the keyboard's row. As specific as the hover rule and after
+   it, so it holds under the pointer too. */
+.menu__item.menu__item--active:not(:disabled) {
   background: var(--row-tint);
-  box-shadow: inset 4px 0 0 var(--focus-ring);
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 
 .menu__item:focus-visible {

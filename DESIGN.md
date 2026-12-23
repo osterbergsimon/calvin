@@ -476,18 +476,33 @@ anything that finds a region names its page too. "Replace X?" names what the reg
 **Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
 the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
 filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
-its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
-else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
-`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one last pointed at or
+focused, so opening by tap, mouse or keyboard puts the first row in hand, and focus follows the pointer so that
+Enter takes that row. It wears SelectPill's keyboard-row mark, `--row-tint` and a 2px inset `--focus-ring` ring,
+over hover too (forced colours: the focus outline, or a dashed one without focus), and its region in the preview takes the
 clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
 `--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
 (`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
 closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
-of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
-`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+of a split changes what is above Arrange, so choosing one scrolls the button back into the rail's view (instant,
+`block: "nearest"`; by the choice, not by focus, which Safari does not give a tapped button). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
 page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
-in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
-(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
+in hand. No Undo: swapping the same two again puts everything back.
+
+**Shows keeps settings.** Picking what a region already shows does nothing; another app keeps the region's view.
+A change of kind starts from that kind's defaults and all sources, unless the region showed that kind while the
+editor was open: then its settings come back (an app is always the one picked). Under the Shows button an
+`InlineNote` (inside an always-present `role="status"`, its button level with the sentence) says **Calendar
+settings were reset.** or **Calendar settings are back.**, with a small **Undo** that puts the old content back and
+returns focus to the Shows button. The note goes with another selection or page, or any other edit to the region
+but a resize. What is remembered is per page and region, never saved, gone when the editor closes, and forgotten
+for a region that is removed, split, rebuilt by a preset or rewritten from elsewhere.
+
+**Preview faces** say Calendar, Photos or the app's own name, `Service` without one. An app's name is one line with
+an ellipsis; the kind words are never cut. A face shorter than 5.5rem hides the size under 12rem wide, and keeps an
+app's name clear of the corner above that. Gallery `?section=region-swap` (`&state=menu`, `&state=swapped`,
+`&state=equal`: four regions with the same name; `&state=reset`, `&state=back`: the Undo note; `&theme=ocean`,
+`&mode=dark`).
 
 ### card-grid
 
@@ -863,3 +878,8 @@ specs mock every API route.
 - 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
   `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
   is matched by a visible mark on the control that causes it, on touch too.
+- 2026-12-23 — CLV-636 (calvin-7at6.2): changing Shows offers Undo in a note, not a confirm; old settings are
+  remembered until the editor closes (owner). Rule: what an editor remembers about a region is dropped as soon as
+  its id could mean another region.
+- 2026-12-23 — CLV-636 (calvin-7at6.4, calvin-7at6.5): the Menu row in hand takes the keyboard row's ring, not the
+  chosen row's bar, and focus follows the pointer there, so one row carries focus, mark and preview.
