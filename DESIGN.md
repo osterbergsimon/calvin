@@ -535,7 +535,8 @@ it takes the `IconButton` active state while paused. A "Paused" chip sits bottom
 with its controls hidden still says so: `--on-scrim` on 80% `--scrim-solid` (at least 12:1 over any photo),
 `--radius-round`, outside the region's panel so that a dimmed region fades the photo but not the chip, in a
 polite live region, with no motion. It stands above the show-controls corner when that is shown bottom left.
-Fullscreen fills the dashboard's view cell, so no clock bar covers its buttons; Pause sits beside Close; the
+Fullscreen fills the dashboard's view cell, so no clock bar covers its buttons, and with the bar at the bottom
+it also covers the gap above the bar; Pause sits beside Close; the
 photo frame shows the chip only, since any tap or key wakes it. Pause is one in-memory flag for every
 slideshow on the screen: Previous and Next keep it, only Play or a reload ends it, and no timer advances a
 paused photo. The key is Space wherever the saved map leaves it free. The photo's stacking is isolated, so a

@@ -1,7 +1,8 @@
 /**
  * Where the pause controls of the photo slideshow (calvin-b9vq) end up on the
  * real dashboard: the fullscreen buttons clear of the clock bar, and the Paused
- * chip clear of the show-controls corner. Hit-tests and boxes, not visibility.
+ * chip clear of the show-controls corner. Also where the fullscreen photo ends
+ * beside the clock bar (calvin-aa1j). Hit-tests and boxes, not visibility.
  *
  * The API is mocked by installApiMock.
  */
@@ -73,6 +74,44 @@ for (const [name, config] of Object.entries(BARS)) {
       await expect.poll(() => hitAtCentre(button), action).toBe("button");
     }
   });
+}
+
+// calvin-aa1j: the gap above a bottom bar showed as a page-coloured strip.
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 800, height: 480 },
+  { width: 390, height: 844 },
+]) {
+  for (const scheme of ["light", "dark"]) {
+    for (const photoFrame of [false, true]) {
+      const view = photoFrame ? "photo frame" : "fullscreen photo";
+      test(`the ${view} meets a bottom bar at ${viewport.width}px, ${scheme}`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await open(page, { clockBarPosition: "bottom", themeMode: scheme });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.classList.contains("dark")))
+          .toBe(scheme === "dark");
+        const cell = page.locator(".dashboard-view-cell");
+        const before = await cell.boundingBox();
+        await page.evaluate(photoFrame => {
+          const app = document.querySelector("#app").__vue_app__;
+          app.config.globalProperties.$pinia._s
+            .get("mode")
+            .enterFullscreen("photos", { photoFrame });
+        }, photoFrame);
+        const photo = page.locator(".photo-slideshow.fullscreen");
+        await expect(photo.locator(".photo-image")).toBeVisible();
+        const bar = await page.locator(".clock-bar-horizontal.position-bottom").boundingBox();
+        await expect
+          .poll(async () => {
+            const box = await photo.boundingBox();
+            return Math.abs(box.y + box.height - bar.y);
+          })
+          .toBeLessThan(0.5);
+        expect(await cell.boundingBox(), "the screens keep their box").toEqual(before);
+      });
+    }
+  }
 }
 
 const overlap = (a, b) =>
