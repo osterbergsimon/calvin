@@ -97,14 +97,20 @@ The **Shows** picker stays where it is. When you pick something, what happens de
 | Different kind (calendar → photos) | Reset to the new option's (all sources) | **The new kind's defaults** (`viewForKind(null, kind)`) |
 
 - **Undo instead of confirm.** When the kind changes, the old content (`kind`, `serviceId`, `instanceIds`, `view`)
-  is parked in editor memory under that region's id. Under the Shows button an `InlineNote` says:
-  **Calendar settings were reset.** with an **Undo** `Button size="sm"` in the note's action slot.
+  is parked in editor memory, one per kind, under the page id and region id (region ids repeat across pages). Under
+  the Shows button an `InlineNote` says **Calendar settings were reset.** (or **… are back.** when the new kind was
+  remembered; an app goes by its own name, `Service` without one) with an **Undo** `Button size="sm"` in the note's
+  action slot.
   - Undo puts the parked content back exactly.
-  - The note goes away when another region is selected, or after the next edit to this region.
+  - The note goes away on another selection or page, or after another edit to this region; a resize keeps it.
+    Its space stays, empty, until another region or page is selected (or the region is split), so no control moves
+    under the finger that made the edit.
+- Picking what the region already shows does nothing, so it keeps its source filter.
 - **Switching back restores.** If you pick the parked kind again for that region during the same editor session, the
   region gets its parked settings back, not the defaults. Turning calendar → photos → calendar loses nothing.
 - Parked content is editor memory only. It is never saved, and closing the editor drops it, so the saved config only
-  ever holds the active kind's `view`.
+  ever holds the active kind's `view`. It is also dropped when the region is removed, split, rebuilt by a preset or
+  rewritten from elsewhere, since its id could then mean another region.
 - Fix the leak from §1: `setRegionContentAtPath` sets `view` from `viewForKind` when the kind changes, and keeps it
   as-is when the kind stays.
 
