@@ -45,12 +45,11 @@
       </Button>
     </SettingRow>
     <InlineNote
-      v-if="note.text"
+      status
+      :show="Boolean(note.text)"
       class="screens-saved"
       :tone="note.tone"
       data-test="unpair-result"
-      role="status"
-      aria-live="polite"
     >
       {{ note.text }}
     </InlineNote>

@@ -50,7 +50,7 @@
           </Button>
         </template>
       </ListRow>
-      <InlineNote v-if="pagesMsg" class="screens-saved" tone="err" role="status" aria-live="polite">
+      <InlineNote status :show="Boolean(pagesMsg)" class="screens-saved" tone="err">
         {{ pagesMsg }}
       </InlineNote>
     </SettingsSection>

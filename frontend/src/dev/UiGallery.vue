@@ -103,6 +103,21 @@
             <template #action><Button variant="link" size="sm">Choose content</Button></template>
           </InlineNote>
         </div>
+        <div class="ui-gallery__stack" data-test="gallery-status-lines">
+          <p class="ui-gallery__note">
+            Status lines: empty (takes no room), with a message, and the Default row's note.
+          </p>
+          <InlineNote status :show="false">Not drawn.</InlineNote>
+          <InlineNote status tone="ok">Saved.</InlineNote>
+          <DefaultEditNote
+            :note="{ key: 'orientation', names: ['Hallway'] }"
+            setting="orientation"
+          />
+          <div class="ui-gallery__row">
+            <IconButton label="View options" :icon="mdiDotsHorizontal" />
+            <IconButton label="View options" :icon="mdiDotsHorizontal" active />
+          </div>
+        </div>
       </section>
 
       <section class="ui-gallery__section" data-test="gallery-card">
@@ -976,6 +991,7 @@ import { useConfigStore } from "../stores/config";
 import FieldTable from "../components/ui/FieldTable.vue";
 import IconButton from "../components/ui/IconButton.vue";
 import InlineNote from "../components/ui/InlineNote.vue";
+import DefaultEditNote from "../components/settings/shared/DefaultEditNote.vue";
 import ListRow from "../components/ui/ListRow.vue";
 import ListRowLink from "../components/ui/ListRowLink.vue";
 import Menu from "../components/ui/Menu.vue";
@@ -1239,6 +1255,31 @@ const galleryRibbonStates = [
       {
         ribbon: galleryRibbon("single-day", { span: 1 }, { title: "Bins" }),
         focused: true,
+      },
+    ],
+  },
+  // The title wins (calvin-efyr): the "all day" tag shows only beside a whole title.
+  {
+    id: "single-day-long",
+    label: "One day, title too long for the tag",
+    ribbons: [
+      {
+        ribbon: galleryRibbon("single-day-long", { span: 1 }, { title: "Teacher training day" }),
+      },
+    ],
+  },
+  {
+    id: "single-day-long-focused-selected",
+    label: "One day, title too long for the tag, focused and selected",
+    ribbons: [
+      {
+        ribbon: galleryRibbon(
+          "single-day-long-focused-selected",
+          { span: 1 },
+          { title: "Teacher training day" }
+        ),
+        focused: true,
+        selected: true,
       },
     ],
   },
