@@ -52,9 +52,7 @@
           If the Pi shows a different one, press Ctrl+C there and check the address in the command.
           The same one doesn't prove the download came from this server. The SSH and SD card ways in
           the
-          <ExternalLink class="add-kiosk__guide" :href="GUIDE_URL"
-            >kiosk install guide</ExternalLink
-          >
+          <ExternalLink class="add-kiosk__guide" :href="GUIDE">kiosk install guide</ExternalLink>
           do check that.
         </InlineNote>
         <InlineNote
@@ -126,7 +124,7 @@ const props = defineProps({
   timezone: { type: String, default: null },
 });
 
-const GUIDE_URL = "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/";
+const GUIDE = "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/";
 
 const store = useKiosksStore();
 const serverUrl = ref("");
