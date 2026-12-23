@@ -334,8 +334,8 @@ If `kiosk-update-signing.key` in the data directory is damaged (empty, cut short
 readable by the server), the server does not make a new one by itself, because every
 kiosk would then refuse it. Until it is repaired, **Add a screen** says it couldn't get
 the server's key, the install command fails, and no kiosk can be updated; the kiosks
-keep working. The server log says `kiosk update signing key … is not 32 bytes` or
-similar at startup. Two ways out:
+keep working. The server log says `kiosk update signing key … is empty`,
+`… is not 32 bytes` or similar at startup. Two ways out:
 
 - **Restore the key** from a backup that includes it
   ([Backup and restore](../configuration/BACKUP_RESTORE.md#kiosk-signing-key)), or copy
@@ -730,6 +730,9 @@ unchanged.
   Update the server container.
 - **Install log:** `/var/log/calvin-setup.log`. For a baked card, run
   `journalctl -u calvin-kiosk-firstboot` (`ssh calvin-admin@<kiosk>` with the baked key).
+- **"The last update didn't work" in Settings:** press **Try again**; if it keeps
+  happening, restart the screen. The updater's own log is on the Pi:
+  `sudo journalctl -u calvin-kiosk-update -n 50`.
 - **Kiosk missing from Settings → Screens:** `systemctl status calvin-display-agent` on the Pi.
   If the screen shows the dashboard, look in the server log for `is not listed in
   Settings`: the list has reached a limit (see [Pairing a screen](#pairing-a-screen)).

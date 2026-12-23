@@ -252,10 +252,6 @@ Residuals:
 - **The server process holds the private key**, so code an admin installs (a plugin)
   can read it. Signing at release time, where the server holds no private key, would
   remove that; it is not planned yet.
-- **No anti-rollback.** A screen does not yet refuse an older version that this
-  server's current key signed: the bundle version is a content hash (a change marker, not
-  a counter), so a server rolled back to an older bundle is followed. Tracked as
-  calvin-g1iz.
 
 ### Manifest signing
 
@@ -309,7 +305,9 @@ kiosk has updated, the file can be deleted.
 2. In **Settings → Screens**, press **Update all**, or **Update** on each screen. This
    works even when no new version is out: a screen that still trusts the old key says
    *update to get this server's new key*. Wait until every screen says *up to date*. A
-   screen that is switched off moves when it is back on, so wait for it too.
+   screen that is switched off moves when it is back on, so wait for it too. A screen
+   that skips the version on offer has no **Update**: run the install command on it, or
+   wait for a newer version, before you finish.
 3. Delete the previous key:
 
    ```bash
