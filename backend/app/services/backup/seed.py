@@ -45,7 +45,13 @@ async def restore_on_start() -> str:
         logger.error(f"Restore on start: cannot read {path}: {exc}")
         return "failed"
     digest = hashlib.sha256(data).hexdigest()
-    if await config_service.get_value(SEED_MARKER_KEY) == digest:
+    try:
+        applied = await config_service.get_value_for_update(SEED_MARKER_KEY)
+    except Exception as exc:
+        # Restoring again would undo what was changed since; the next start tries again.
+        logger.error(f"Restore on start: cannot tell if {path.name} was applied, skipping: {exc}")
+        return "failed"
+    if applied == digest:
         logger.info(f"Restore on start: {path.name} was already applied, skipping")
         return "already-applied"
 

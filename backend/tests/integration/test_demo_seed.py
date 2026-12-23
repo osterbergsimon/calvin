@@ -242,6 +242,28 @@ async def test_seed_skips_pages_when_the_default_page_was_edited(demo_env):
     assert await config_service.get_value("displayName") is None
 
 
+async def test_seed_writes_no_pages_when_the_stored_ones_cannot_be_read(demo_env, monkeypatch):
+    from ormar import QuerySet
+
+    from app.services.config_service import config_service
+
+    data_dir, image_dir = demo_env
+    await config_service.set_value("dashboard_screens", USER_SCREENS)
+    real = QuerySet.get_or_none
+
+    async def failing(self, *args, **kwargs):
+        if kwargs.get("key") == "dashboard_screens":
+            raise RuntimeError("disk I/O error")
+        return await real(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(QuerySet, "get_or_none", failing)
+        with pytest.raises(RuntimeError, match="disk I/O error"):
+            await _seed(data_dir, image_dir)
+
+    assert await config_service.get_value("dashboard_screens") == USER_SCREENS
+
+
 async def test_backend_synthesized_default_is_recognized(demo_env):
     """Guard against the shipped default drifting away from the detection."""
     from app.api.routes.config import build_global_config

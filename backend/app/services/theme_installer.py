@@ -13,6 +13,7 @@ from loguru import logger
 
 from app.config import settings
 from app.services.theme_contract import (
+    RESERVED_THEME_IDS,
     check_theme,
     decorate_theme,
     install_error,
@@ -647,7 +648,7 @@ class ThemeInstaller:
             Theme manifest dictionary
 
         Raises:
-            ValueError: If theme path is invalid or theme is invalid
+            ValueError: If the path or the theme is invalid, or its id is reserved
         """
         # Security: prevent path traversal
         if not self._is_safe_path(theme_path, repo_path):
@@ -662,6 +663,16 @@ class ThemeInstaller:
         # upgrade a theme in place instead of always erroring (calvin-3eu).
         manifest = self._validate_theme_directory(theme_dir)
         install_id = theme_id or manifest["id"]
+        # Only here, not in install_theme: a restore must bring back a theme
+        # that got its id before it was reserved, and one already here updates.
+        if install_id in RESERVED_THEME_IDS and not (
+            (self.get_theme_path(install_id) / "theme.json").is_file()
+        ):
+            raise ValueError(
+                f"{manifest['name']} can't be added from a repository: its id, {install_id!r}, "
+                "is reserved by Calvin. Add it from a file instead, which gives it another id, "
+                "or ask its author to change the id."
+            )
         return self.install_theme(theme_dir, install_id, check_version=check_version, force=force)
 
 
