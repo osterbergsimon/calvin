@@ -47,9 +47,16 @@ export function galleryTheme(themeName, mode) {
     vars["--focus-edge"] = `color-mix(in srgb, ${focus} 75%, transparent)`;
   }
   if (ink && bg1) {
-    vars["--switch-track-off"] = `color-mix(in srgb, ${ink} 28%, ${bg1})`;
+    vars["--switch-track-off"] = `color-mix(in srgb, ${ink} ${dark ? 28 : 60}%, ${bg1})`;
     vars["--switch-knob"] = bg1;
     vars["--switch-knob-on"] = bg1;
+  }
+  if (ink && bg1 && focus && !dark) {
+    const ring = `color-mix(in srgb, ${focus} 75%, ${ink})`;
+    vars["--field-border"] = vars["--switch-track-off"];
+    vars["--field-border-hover"] = ring;
+    vars["--field-border-focus"] = ring;
+    vars["--field-halo"] = ring;
   }
   if (shadowHover) {
     vars["--switch-knob-shadow"] = `0 1px 2px ${shadowHover}`;

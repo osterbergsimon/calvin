@@ -6,14 +6,24 @@
         type="button"
         role="menuitem"
         class="menu__item"
-        :class="{ 'menu__item--danger': item.danger }"
+        :class="{
+          'menu__item--danger': item.danger,
+          'menu__item--active': markActive && item.key === inHand,
+        }"
         :data-test="item.testId || undefined"
         :disabled="item.disabled"
         tabindex="-1"
         @click="choose(item)"
-        @focus="activeKey = item.key"
+        @focus="hold(item)"
+        @pointerenter="!item.disabled && take(item.key)"
+        @pointerleave="!item.disabled && take(focusedKey())"
       >
-        <span class="menu__label">{{ item.label }}</span>
+        <span class="menu__label" :class="{ 'menu__label--icon': item.icon }">
+          <svg v-if="item.icon" class="menu__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="item.icon" fill="currentColor" />
+          </svg>
+          {{ item.label }}
+        </span>
         <span v-if="item.meta" class="menu__meta">{{ item.meta }}</span>
       </button>
     </li>
@@ -28,17 +38,22 @@ import { computed, nextTick, onMounted, ref } from "vue";
 // so "Remove" is never the first thing a thumb lands on. Arrow keys, Home and
 // End move focus; Escape and Tab close the owning popover.
 const props = defineProps({
-  // [{ key, label, meta?, danger?, disabled?, testId? }]
+  // [{ key, label, meta?, icon? (an mdi path), danger?, disabled?, testId? }]
   items: { type: Array, default: () => [] },
   label: { type: String, default: "" },
   // A picker puts a search field above the list; it owns focus first, so the
   // menu must not steal it on mount (the field can call focusFirst()).
   autofocus: { type: Boolean, default: true },
+  // Tint the row in hand, for a menu whose `active` changes something elsewhere.
+  markActive: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["select", "close"]);
+// `active` names the item in hand: the one the pointer is on, else the one with
+// focus, else null.
+const emit = defineEmits(["select", "close", "active"]);
 
 const activeKey = ref(null);
+const inHand = ref(null);
 const itemEls = new Map();
 
 // Stable partition: danger items last, everything else in authored order.
@@ -53,6 +68,19 @@ const setItemRef = (el, key) => {
   if (el) itemEls.set(key, el);
   else itemEls.delete(key);
 };
+
+// The row's mark and the `active` event are one state.
+function take(key) {
+  inHand.value = key;
+  emit("active", key);
+}
+
+const focusedKey = () => [...itemEls].find(([, el]) => el === document.activeElement)?.[0] ?? null;
+
+function hold(item) {
+  activeKey.value = item.key;
+  take(item.key);
+}
 
 function focusItem(key) {
   const el = itemEls.get(key);
@@ -146,6 +174,23 @@ defineExpose({ focusFirst });
   display: block;
 }
 
+.menu__label--icon {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-2);
+  /* A host and path with no spaces breaks instead of widening the panel. */
+  overflow-wrap: anywhere;
+}
+
+.menu__icon {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  /* Sits on the first line's middle. */
+  margin-top: 0.15em;
+  color: var(--ink-2);
+}
+
 .menu__meta {
   display: block;
   font-size: var(--text-caption);
@@ -157,6 +202,12 @@ defineExpose({ focusFirst });
 .menu__item:hover:not(:disabled),
 .menu__item:focus-visible {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* A tap or click draws no focus ring, so the row in hand has its own mark. */
+.menu__item.menu__item--active {
+  background: var(--row-tint);
+  box-shadow: inset 4px 0 0 var(--focus-ring);
 }
 
 .menu__item:focus-visible {
@@ -176,5 +227,13 @@ defineExpose({ focusFirst });
 .menu__item--danger:hover:not(:disabled),
 .menu__item--danger:focus-visible {
   background: color-mix(in srgb, var(--err) 10%, transparent);
+}
+
+/* Forced colours drops the tint and the bar. */
+@media (forced-colors: active) {
+  .menu__item--active:not(:focus-visible) {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
 }
 </style>

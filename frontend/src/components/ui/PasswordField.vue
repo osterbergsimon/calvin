@@ -104,7 +104,7 @@ defineExpose({ focus, select });
   padding: 0 4.75rem 0 0.875rem;
   background: var(--bg-2);
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   /* 1rem, not --fs-control: iOS zooms on inputs under 16px. */
   font: 1rem var(--font-ui);
@@ -113,17 +113,21 @@ defineExpose({ focus, select });
     box-shadow var(--dur);
 }
 .password-field__input:hover:not(:disabled) {
-  border-color: var(--focus-edge);
+  border-color: var(--field-border-hover);
 }
 .password-field__input:focus {
   outline: none;
-  border-color: var(--focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 20%, transparent);
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 2px var(--field-halo, color-mix(in srgb, var(--focus) 20%, transparent));
 }
 .password-field__input:disabled {
   opacity: 0.55;
 }
-.password-field__input--invalid {
+/* An error keeps its border under the pointer and while focused; the ring or
+   halo is still the focus mark. */
+.password-field__input--invalid,
+.password-field__input--invalid:hover:not(:disabled),
+.password-field__input--invalid:focus {
   border-color: var(--err);
 }
 .password-field__toggle {

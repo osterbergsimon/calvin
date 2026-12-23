@@ -1,7 +1,6 @@
 <template>
-  <!-- A card that did not load is not dimmed: its note must stay readable. -->
-  <div class="pc-card" :class="{ 'pc-card--off': !plugin.enabled && !isTheme && !didNotLoad }">
-    <ListRow :name="plugin.name || plugin.id" class="pc-row">
+  <div class="pc-card" :class="{ 'pc-card--off': isOff }">
+    <ListRow :name="plugin.name || plugin.id" :disabled="isOff" class="pc-row">
       <template #meta>
         <span class="pc-meta-line">
           <Tag class="pc-badge">{{ kindLabel }}</Tag>
@@ -277,6 +276,8 @@ const offReason = computed(() => {
 
 const isTheme = computed(() => props.plugin.type === "theme");
 const isBackground = computed(() => props.plugin.type === "backend");
+// A card that did not load is not dimmed: its note must stay readable.
+const isOff = computed(() => !props.plugin.enabled && !isTheme.value && !didNotLoad.value);
 const sourceCount = computed(() => props.instances.length);
 const canAddSource = computed(() => ["calendar", "image", "service"].includes(props.plugin.type));
 
@@ -325,10 +326,6 @@ const handleCustomAction = action => emit("custom-action", props.plugin.id, acti
   gap: var(--gap-stack);
 }
 
-.pc-card--off {
-  opacity: 0.72;
-}
-
 .pc-meta-line {
   display: flex;
   flex-wrap: wrap;
@@ -346,7 +343,7 @@ const handleCustomAction = action => emit("custom-action", props.plugin.id, acti
   flex-shrink: 0;
   font-family: var(--font-data);
   font-size: var(--text-caption);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .pc-note {

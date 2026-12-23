@@ -19,7 +19,12 @@ from starlette.types import Receive, Scope, Send
 
 from app.mcp_server.tools import register_tools
 from app.security.api_keys import is_limited
-from app.security.route_policy import _authenticate_bearer, bearer_secret, limited_key_message
+from app.security.route_policy import (
+    _authenticate_bearer,
+    bearer_secret,
+    is_admin,
+    limited_key_message,
+)
 
 _INSTRUCTIONS = (
     "Calvin is a self-hosted dashboard (calendars, photos, web services) shown on kiosks. "
@@ -113,6 +118,9 @@ class McpGateway:
         if server is None:
             return _error(503, "mcp_unavailable", "The MCP server is not running.")
         scope.setdefault("state", {})["api_key"] = key
+        # Not a gate (each tool checks its own scope): it marks an admin key's
+        # answer no-store before the transport starts it.
+        is_admin(request)
         await server.session_manager.handle_request(scope, receive, send)
         return None
 
