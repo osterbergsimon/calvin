@@ -146,7 +146,7 @@ describe("Add a screen: the one-time install code", () => {
     expect(line.text()).toContain("server key fingerprint");
     expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
     expect(line.text()).not.toContain(`${KEY.fingerprint}.`);
-    const guide = wrapper.get('[data-test="add-kiosk-guide"]');
+    const guide = line.get(".add-kiosk__guide");
     expect(guide.text()).toBe("kiosk install guide");
     expect(guide.attributes("href")).toBe(
       "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/"
