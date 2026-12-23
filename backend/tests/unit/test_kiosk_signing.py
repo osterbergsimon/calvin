@@ -208,3 +208,129 @@ def test_rotate_as_root_gives_both_keys_the_old_keys_owner(tmp_path, monkeypatch
     monkeypatch.setattr(kiosk_signing.os, "fchown", lambda fd, u, g: calls.append((u, g)))
     kiosk_signing.rotate(path)
     assert calls == [owner, owner]
+
+
+def test_keys_work_on_a_system_without_unix_owners(tmp_path, monkeypatch):
+    """Windows has no os.geteuid and cannot open a folder to flush it."""
+    path = tmp_path / "k.key"
+    real_open = kiosk_signing.os.open
+
+    def no_folders(target, flags, *args, **kwargs):
+        if kiosk_signing.Path(target).is_dir():
+            raise PermissionError(13, "Permission denied")
+        return real_open(target, flags, *args, **kwargs)
+
+    monkeypatch.delattr(kiosk_signing.os, "geteuid")
+    monkeypatch.delattr(kiosk_signing.os, "fchown")
+    monkeypatch.setattr(kiosk_signing.os, "open", no_folders)
+    before = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(path))
+    after = kiosk_signing.rotate(path)
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(path)]
+    assert keys == [after, before]
+
+
+def _no_links(*_args, **_kwargs):
+    raise PermissionError(1, "Operation not permitted")
+
+
+def test_keys_work_in_a_folder_without_hard_links(tmp_path, monkeypatch):
+    path = tmp_path / "keys" / "k.key"
+    monkeypatch.setattr(kiosk_signing.os, "link", _no_links)
+    before = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(path))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    after = kiosk_signing.rotate(path)
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(path)]
+    assert keys == [after, before]
+    names = {p.name for p in path.parent.iterdir()}
+    assert names == {"k.key", "k.previous.key"}
+
+
+def test_without_hard_links_a_key_made_meanwhile_is_kept(tmp_path, monkeypatch):
+    path = tmp_path / "k.key"
+    other = "ab" * 32
+
+    def link(_src, dst):
+        kiosk_signing.Path(dst).write_text(other)
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(kiosk_signing.os, "link", link)
+    kiosk_signing.load_or_create_update_key(path)
+    assert path.read_text() == other
+
+
+def test_without_hard_links_a_failed_write_leaves_no_key_file(tmp_path, monkeypatch):
+    path = tmp_path / "keys" / "k.key"
+    real_write = kiosk_signing.os.write
+    calls = []
+
+    def second_write_fails(fd, data):
+        calls.append(fd)
+        return _disk_full() if len(calls) == 2 else real_write(fd, data)
+
+    with monkeypatch.context() as m:
+        m.setattr(kiosk_signing.os, "link", _no_links)
+        m.setattr(kiosk_signing.os, "write", second_write_fails)
+        with pytest.raises(OSError, match="No space"):
+            kiosk_signing.load_or_create_update_key(path)
+    assert len(calls) == 2
+    assert list(path.parent.iterdir()) == []
+
+
+@pytest.mark.parametrize("step", ["rotate", "finish_rotation"])
+def test_rotation_clears_temporary_key_files(tmp_path, step):
+    path = tmp_path / "kiosk-update-signing.key"
+    kiosk_signing.load_or_create_update_key(path)
+    if step == "finish_rotation":
+        kiosk_signing.rotate(path)
+    for name in (
+        ".kiosk-update-signing.key.ab12_xyz",
+        ".kiosk-update-signing.previous.key.cd34_xyz",
+    ):
+        (tmp_path / name).write_text("00" * 32)
+    keep = tmp_path / ".kiosk-update-signing.key.notes"
+    keep.write_text("mine")
+    getattr(kiosk_signing, step)(path)
+    left = {p.name for p in tmp_path.iterdir() if p.name.startswith(".")}
+    assert left == {keep.name}
+
+
+def test_git_ignores_the_key_files_and_their_temporary_names():
+    import subprocess
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[3]
+    names = [
+        "backend/data/kiosk-update-signing.key",
+        "backend/data/kiosk-update-signing.previous.key",
+        "backend/data/.kiosk-update-signing.key.ab12_xyz",
+        "backend/data/.kiosk-update-signing.previous.key.ab12_xyz",
+    ]
+    done = subprocess.run(
+        ["git", "check-ignore", "--no-index", *names], cwd=repo, capture_output=True, text=True
+    )
+    if done.returncode == 128:
+        pytest.skip("not a git checkout")
+    assert done.stdout.split() == names
+
+
+def test_rotate_succeeds_when_only_the_last_flush_fails(tmp_path, monkeypatch, capsys):
+    from app.config import settings
+
+    path = tmp_path / "k.key"
+    before = kiosk_signing.public_key_hex(kiosk_signing.load_or_create_update_key(path))
+    monkeypatch.setattr(settings, "kiosk_update_key_path", path)
+    real_replace, real_fsync = kiosk_signing.os.replace, kiosk_signing.os.fsync
+    replaced = []
+
+    def replace(src, dst):
+        real_replace(src, dst)
+        replaced.append(dst)
+
+    monkeypatch.setattr(kiosk_signing.os, "replace", replace)
+    monkeypatch.setattr(
+        kiosk_signing.os, "fsync", lambda fd: _disk_full() if replaced else real_fsync(fd)
+    )
+    assert kiosk_signing._main(["rotate"]) == 0
+    keys = [kiosk_signing.public_key_hex(k) for k in kiosk_signing.load_update_keys(path)]
+    assert keys[1] == before
+    assert kiosk_signing.fingerprint(keys[0]) in capsys.readouterr().out

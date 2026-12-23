@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -50,34 +51,53 @@ def _read_hex_key(path: Path, what: str) -> bytes:
 
 
 def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY)
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except PermissionError:  # Windows cannot open a folder; nothing to flush there
+        return
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
 
 
-def _write_temp_key(path: Path, key: bytes, owner_like: Path) -> Path:
-    """Write ``key`` (hex, 0600) and flush it to disk beside ``path``; returns the temp file.
+def _remove_temp_keys(path: Path) -> None:
+    """Remove what an interrupted :func:`_write_temp_key` for ``path`` left behind."""
+    temp_name = re.compile(re.escape(f".{path.name}.") + r"[a-z0-9_]{8}")  # mkstemp's names
+    for entry in path.parent.iterdir():
+        if temp_name.fullmatch(entry.name):
+            try:
+                entry.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning(f"Could not remove the temporary key file {entry}: {exc}")
+
+
+def _write_key(fd: int, target: Path, key: bytes, owner_like: Path) -> None:
+    """Write ``key`` (hex) to ``fd`` and flush it; removes ``target`` if that fails.
 
     Run as root (``docker exec``), the file gets the owner of ``owner_like``, so the
     server can still read it when it runs as another user.
     """
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    tmp = Path(name)
     try:
         with os.fdopen(fd, "wb", buffering=0) as handle:
             data = key.hex().encode()
             if os.write(handle.fileno(), data) != len(data):
-                raise OSError(f"could not write all of {tmp}")
-            if os.geteuid() == 0:
+                raise OSError(f"could not write all of {target}")
+            if hasattr(os, "geteuid") and os.geteuid() == 0:  # neither exists on Windows
                 owner = owner_like.stat()
                 os.fchown(handle.fileno(), owner.st_uid, owner.st_gid)
             os.fsync(handle.fileno())
     except BaseException:
-        tmp.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
         raise
-    return tmp
+
+
+def _write_temp_key(path: Path, key: bytes, owner_like: Path) -> Path:
+    """Write ``key`` (0600) to a temporary file beside ``path``; returns that file."""
+    _remove_temp_keys(path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    _write_key(fd, Path(name), key, owner_like)
+    return Path(name)
 
 
 def _create_hex_key(
@@ -85,15 +105,24 @@ def _create_hex_key(
 ) -> bytes | None:
     """Create a 32-byte key file (random unless given). None if it already exists.
 
-    The file appears whole or not at all: it is linked into place once written.
+    The file appears whole or not at all: it is linked into place once written. In a
+    folder without hard links it is written in place instead, and removed if that fails.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         return None
     key = key or secrets.token_bytes(32)
-    tmp = _write_temp_key(path, key, owner_like or path.parent)
+    owner_like = owner_like or path.parent
+    tmp = _write_temp_key(path, key, owner_like)
+    # Neither way replaces a key made meanwhile, as a rename would.
     try:
-        os.link(tmp, path)  # unlike a rename, never replaces a key made meanwhile
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            raise
+        except OSError:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            _write_key(fd, path, key, owner_like)
     except FileExistsError:
         return None
     finally:
@@ -215,6 +244,7 @@ def rotate(path: Path) -> str:
     """
     path = Path(path)
     previous = previous_key_path(path)
+    _remove_temp_keys(previous)
     load_or_create_update_key(path)  # validates the current key (creates on a new server)
     current = _read_hex_key(path, "kiosk update signing key")
     if (
@@ -232,7 +262,10 @@ def rotate(path: Path) -> str:
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    _fsync_dir(path.parent)
+    try:
+        _fsync_dir(path.parent)
+    except OSError as exc:  # the new key is in place, so the rotation has started
+        logger.warning(f"Could not flush {path.parent} to disk: {exc}")
     return public_key_hex(Ed25519PrivateKey.from_private_bytes(seed))
 
 
@@ -253,6 +286,8 @@ def finish_rotation(path: Path) -> bool:
             f"The current key cannot be used ({exc}), so the previous key was kept."
         ) from exc
     previous.unlink()
+    for key_file in (path, previous):
+        _remove_temp_keys(key_file)
     return True
 
 

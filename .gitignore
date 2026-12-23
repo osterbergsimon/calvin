@@ -108,6 +108,7 @@ backend/data/themes/*
 # Auto-generated kiosk manifest signing secret — never commit
 backend/data/kiosk-signing.key
 backend/data/kiosk-update-signing*.key
+backend/data/.kiosk-update-signing*
 backend/data/setup-code.txt
 
 # Documentation
