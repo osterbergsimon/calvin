@@ -1039,7 +1039,7 @@ specs mock every API route.
   chosen row's bar, and focus follows the pointer there, so one row carries focus, mark and preview.
 - 2026-12-23 — CLV-639 (calvin-tcml): a month too low for a ribbon line in every week folds as few weeks' ribbons as
   the height needs, the current week last; before, the first missing pixel folded them all. A holiday's name is
-  whole or not there: none in a cell under 3rem, and a tight week gets room for the part under the header where
+  never sliced by the cell's edge (a long one still ends in "…"): none in a cell under 3rem, and a tight week gets room for the part under the header where
   the spare height would not hold it, so a month that showed it whole does not move.
 - 2026-12-23 — CLV-639 (calvin-96bx, calvin-zv6c, calvin-p8jt): the week strip's spacing follows its own columns, not
   the phone rule, and one decision drives gap, cell and chip padding; a continued title is no longer cut at 15
