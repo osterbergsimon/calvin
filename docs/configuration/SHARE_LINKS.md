@@ -14,7 +14,7 @@ on, and you can turn it off at any time.
    - **Folder in Local photos**: where the photos land. Calvin creates the
      folder if it doesn't exist (default `Guests`).
    - **Link works for**: until you revoke it, or 1 day, 1 week or 30 days.
-   - **Photo limit**: how many photos the link takes in total (default 500).
+   - **Photo limit**: how many photos the link can hold at once (default 500).
      Each link also stops at 2 GB of photos; the API takes `max_mb` to change
      that.
    - **Guests see all photos** (on by default): everyone using the link sees
@@ -27,13 +27,52 @@ show the QR code again at any time with **Show QR**, and **Rename** a link
 without changing its address.
 
 The list shows each link's folder, when it was created and last used, whether
-guests see all photos, and how many photos came in through it. The switch on
-each link changes **Guests see all photos** at any time.
+guests see all photos, and how many of the photos sent through it are still
+there. The switch on each link changes **Guests see all photos** at any time.
+
+A photo counts against the link's limits while its file is still in the link's
+folder as Calvin wrote it. **Delete photos in Manage photos and the link has
+room again.** Four cases differ:
+
+- **Local photos is off:** Calvin shows every photo the link took in,
+  including deleted ones.
+- **The link's folder, or the hidden `.calvin-share` file in it, is missing**,
+  for example because its drive isn't mounted: every photo keeps counting, and
+  links to that folder take no new photos. See
+  [When a link's folder is missing](#when-a-links-folder-is-missing).
+- **You changed a file outside Calvin** (edited, renamed or moved it, or copied
+  it back without its original time): it no longer counts, even if it is still
+  in the folder. An edit that keeps the file in place can take a minute to show.
+- **The photo drive is slow to answer**: after 3 seconds Calvin uses the number
+  of photos the link took in, including deleted ones, until it can count again.
 
 Only folders made for share links are part of Local photos: Calvin marks them
 with a hidden `.calvin-share` file. Other subfolders you keep in the photos
 folder (an archive, backups) stay out of the slideshow, as before. Pick a
 folder of your own as a link's folder only if you want its photos on show.
+
+## When a link's folder is missing
+
+A guest is told their photos weren't added, and to tell the person who sent
+them the link. The link's row in Settings says whether the folder or only its hidden
+`.calvin-share` file is missing. Until that is solved, links to the folder take
+no photos and you can't create a new link to it. Ways out:
+
+- **Its drive isn't connected:** connect it.
+- **You moved the folder:** put it back, with its hidden `.calvin-share` file.
+- **Only `.calvin-share` is missing** (some copy tools skip hidden files): if
+  the photos are in the folder, add an empty file with that name to it.
+- **The folder is gone for good**, for example because you deleted it: revoke
+  every link to it, then create a new one.
+
+Then tap **Check again** on the row. It answers that the folder is found, that
+it still takes no photos, or that it couldn't check (for example because the
+drive is slow to answer, or Local photos is off). Two exceptions:
+
+- A folder with no recorded photos left (none were ever sent, guests removed
+  them all, or the links that sent them were revoked) is created again.
+- If the disk under the drive holds an older copy of the same share folder,
+  Calvin uses that copy and can't tell the drive is missing.
 
 ## What the guest sees
 
@@ -176,6 +215,8 @@ from the internet (a reverse proxy, a tunnel or port forwarding) and set
   route policy repeats the token check for an app without them.
 - The service worker (`frontend/public/sw.js`) leaves `/share/*` and
   `/api/guest/*` alone, so no share-link page or token URL is cached.
+- What counts against a link's limits: `backend/app/services/share_link_usage.py`.
+  Upload records are never removed because a file is missing.
 - Photo checks: `backend/app/services/guest_image.py`
 - Guest page: `frontend/src/views/GuestShare.vue`; admin list:
   `ShareLinksSection.vue` in Settings › Content.

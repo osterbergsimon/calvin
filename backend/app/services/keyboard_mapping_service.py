@@ -91,6 +91,7 @@ class KeyboardMappingService:
             "images_prev",
             "photos_enter_fullscreen",
             "photos_exit_fullscreen",
+            "photos_toggle_pause",
             "web_service_next",
             "web_service_prev",
             "web_service_close",
