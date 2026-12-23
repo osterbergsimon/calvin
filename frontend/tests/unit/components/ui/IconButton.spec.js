@@ -48,6 +48,15 @@ describe("IconButton", () => {
     expect(w.attributes("aria-label")).toBe("View options");
   });
 
+  // A pause button is lit while paused; its label already says what a press does.
+  it("stays lit and adds nothing when the active words are empty", () => {
+    const w = mount(IconButton, {
+      props: { label: "Play slideshow", active: true, activeSuffix: "" },
+    });
+    expect(w.classes()).toContain("icon-btn--active");
+    expect(w.attributes("aria-label")).toBe("Play slideshow");
+  });
+
   it("forwards native click", async () => {
     const onClick = vi.fn();
     const w = mount(IconButton, { props: { label: "x" }, attrs: { onClick } });

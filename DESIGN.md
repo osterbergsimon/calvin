@@ -498,7 +498,8 @@ text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anyt
 are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
 
 A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its
-accessible name, and the on-screen keyboard's Shift is `aria-pressed`.
+accessible name (unless its label already says the state, as on the slideshow's pause button:
+`active-suffix=""`), and the on-screen keyboard's Shift is `aria-pressed`.
 
 ### Admin sign-in
 
