@@ -19,13 +19,7 @@
         Remove screen
       </Button>
     </SettingRow>
-    <InlineNote
-      v-if="note.text"
-      class="screens-saved"
-      :tone="note.tone"
-      role="status"
-      aria-live="polite"
-    >
+    <InlineNote status :show="Boolean(note.text)" class="screens-saved" :tone="note.tone">
       {{ note.text }}
     </InlineNote>
   </SettingsSection>

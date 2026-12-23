@@ -1,5 +1,10 @@
 <template>
-  <p class="inline-note" :class="`inline-note--${toneClass}`">
+  <component
+    :is="status ? StatusRegion : 'p'"
+    v-bind="status ? { as: 'p', show } : {}"
+    class="inline-note"
+    :class="`inline-note--${toneClass}`"
+  >
     <span v-if="toneIcon" class="inline-note__icon" aria-hidden="true">
       <svg class="inline-note__glyph" viewBox="0 0 24 24">
         <path :d="toneIcon" fill="currentColor" />
@@ -11,12 +16,13 @@
       <span class="inline-note__text"><slot /></span>
       <span v-if="$slots.action" class="inline-note__action"><slot name="action" /></span>
     </span>
-  </p>
+  </component>
 </template>
 
 <script setup>
 import { computed } from "vue";
 import { mdiAlert, mdiCheck, mdiCloseCircle } from "@mdi/js";
+import StatusRegion from "./StatusRegion.vue";
 
 // The one-line note under a row: a hint, a warning or an error. Settings blocks
 // use it instead of styling their own paragraph (docs/design/frontend-doctrine.md
@@ -26,6 +32,10 @@ import { mdiAlert, mdiCheck, mdiCloseCircle } from "@mdi/js";
 // the text (the themes audit's D2 rule). The word still says what the state is,
 // and the icon is aria-hidden so a screen reader hears the sentence once.
 const props = defineProps({
+  // A note that reports something that happened. It is a status line: render it
+  // always and say with `show` whether there is a message.
+  status: { type: Boolean, default: false },
+  show: { type: Boolean, default: true },
   tone: {
     type: String,
     default: "neutral",

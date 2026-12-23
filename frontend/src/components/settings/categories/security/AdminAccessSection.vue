@@ -19,10 +19,10 @@
 
     <SettingRow label="Admin password" :stacked="isPhone">
       <template #description>
-        <InlineNote v-if="changed" tone="ok" role="status">
+        <InlineNote status :show="changed" tone="ok">
           Password changed. Other devices were signed out.
         </InlineNote>
-        <InlineNote v-else>Changing it signs out every other device.</InlineNote>
+        <InlineNote v-if="!changed">Changing it signs out every other device.</InlineNote>
       </template>
       <Button v-if="!formOpen" data-test="admin-change-password" @click="openForm">
         Change password

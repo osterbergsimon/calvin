@@ -9,7 +9,7 @@
       { 'icon-btn--active': active },
     ]"
     :disabled="disabled"
-    :aria-label="label"
+    :aria-label="active && activeSuffix ? `${label} ${activeSuffix}` : label"
   >
     <svg v-if="icon" class="icon-btn__glyph" viewBox="0 0 24 24" aria-hidden="true">
       <path :d="icon" fill="currentColor" />
@@ -39,6 +39,9 @@ defineProps({
     validator: v => ["square", "circle"].includes(v),
   },
   active: { type: Boolean, default: false },
+  // Added to the accessible name while active; empty adds nothing, for a button
+  // whose label already says its state.
+  activeSuffix: { type: String, default: "(changed)" },
   disabled: { type: Boolean, default: false },
   // An @mdi/js path drawn at the button's font size (1em), so the glyph follows
   // every size variant, including the region-chrome scale. Omit it and use the

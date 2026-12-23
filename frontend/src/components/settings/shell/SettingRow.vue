@@ -45,6 +45,7 @@ defineProps({
   padding: var(--panel-pad-y) var(--panel-pad-x);
 }
 .setting-row + .setting-row,
+.setting-row + .status-region--empty + .setting-row,
 .where-shows + .setting-row {
   border-top: 1px solid var(--line-soft);
 }
