@@ -43,7 +43,14 @@
                height, which re-laid out every screen.) -->
           <div class="dashboard-view-cell">
             <!-- Fullscreen Mode (Calendar, Photos or Web Services) -->
-            <div v-if="modeStore.isFullscreen" class="mode-content fullscreen-mode">
+            <div
+              v-if="modeStore.isFullscreen"
+              :class="[
+                'mode-content',
+                'fullscreen-mode',
+                { 'fullscreen-mode--over-bar-gap': photosOverBarGap },
+              ]"
+            >
               <!-- Fullscreen Calendar -->
               <CalendarView
                 v-if="modeStore.fullscreenMode === modeStore.MODES.CALENDAR"
@@ -385,6 +392,12 @@ const showHorizontalBarTop = computed(
 
 const showHorizontalBarBottom = computed(
   () => clockBarActive.value && isHorizontalMode.value && clockBarPosition.value === "bottom"
+);
+
+// A bottom bar sits one flex gap below the view cell, which would show as a
+// strip under a fullscreen photo (and the photo frame).
+const photosOverBarGap = computed(
+  () => showHorizontalBarBottom.value && modeStore.fullscreenMode === modeStore.MODES.PHOTOS
 );
 
 // Between-bar orientation follows the layout direction (perpendicular to the
@@ -732,6 +745,12 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   z-index: var(--z-raised);
+}
+
+/* Reaches down over `.dashboard-main`'s gap to the bottom clock bar. Only the
+   overlay grows: the cell, and the screens in it, keep their size. */
+.fullscreen-mode--over-bar-gap {
+  bottom: calc(-1 * var(--gap-4));
 }
 
 /* Holds the dashboard view(s). With the screen stack off it holds one view and

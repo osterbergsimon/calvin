@@ -484,13 +484,13 @@ onBeforeUnmount(() => {
 
 /* The full sheet's content owns the scrolling (the editor's stage and rail),
    so its body is a flex column with no inset of its own. */
-.dialog--full .dialog__header {
+.dialog--full > .dialog__header {
   align-items: center;
   padding: var(--gap-4) var(--gap-5);
   border-bottom: 1px solid var(--line);
 }
 
-.dialog--full .dialog__body {
+.dialog--full > .dialog__body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

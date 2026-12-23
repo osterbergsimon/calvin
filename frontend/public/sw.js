@@ -17,6 +17,8 @@
  * - Share links (calvin-mwqo): /share/* and /api/guest/* are never handled
  *   either. Their URLs carry the link's token, and a share-link page is not
  *   the dashboard shell, so neither may land in (or be served from) a cache.
+ * - No answer marked Cache-Control: no-store is ever stored. The server marks
+ *   every answer given with admin rights (backend/app/middleware/admin_no_store.py).
  *
  * BUILD_ID is replaced at build time (vite.config.js) with a hash of the
  * build's asset names, so each deploy gets its own caches and the previous
@@ -26,9 +28,13 @@
 const BUILD_ID = "__CALVIN_BUILD_ID__";
 
 const CACHE_PREFIX = "calvin-";
-const SHELL_CACHE = `${CACHE_PREFIX}shell-${BUILD_ID}`;
-const ASSET_CACHE = `${CACHE_PREFIX}assets-${BUILD_ID}`;
-const API_CACHE = `${CACHE_PREFIX}api-${BUILD_ID}`;
+// Bump when what may be stored changes: a build whose assets are unchanged keeps
+// its BUILD_ID, and the caches written under the old rule must still go.
+const CACHE_VERSION = "v2";
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${CACHE_VERSION}-${BUILD_ID}`;
+const ASSET_CACHE = `${CACHE_PREFIX}assets-${CACHE_VERSION}-${BUILD_ID}`;
+// The page deletes every "calvin-api-*" cache at sign-out (src/utils/apiCache.js).
+const API_CACHE = `${CACHE_PREFIX}api-${CACHE_VERSION}-${BUILD_ID}`;
 const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE, API_CACHE];
 
 // Every SPA route serves the same index.html, so one cached copy covers all.
@@ -70,6 +76,11 @@ function strategyFor(request) {
   return "static";
 }
 
+/** The server marks every answer given with admin rights no-store. */
+function mayStore(response) {
+  return !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get("cache-control") || "");
+}
+
 function offlineResponse() {
   return new Response("Calvin can't reach its server.", {
     status: 503,
@@ -82,7 +93,7 @@ async function networkFirstNavigation(request) {
   try {
     const response = await fetch(request);
     if (response.ok) {
-      await cache.put(APP_SHELL_URL, response.clone());
+      if (mayStore(response)) await cache.put(APP_SHELL_URL, response.clone());
       return response;
     }
     if (response.status >= 500) {
@@ -99,7 +110,7 @@ async function cacheFirstAsset(request) {
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
+  if (response.ok && mayStore(response)) {
     await cache.put(request, response.clone());
   }
   return response;
@@ -109,7 +120,7 @@ async function networkFirstStatic(request) {
   const cache = await caches.open(SHELL_CACHE);
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    if (response.ok && mayStore(response)) {
       await cache.put(request, response.clone());
     }
     return response;
@@ -142,7 +153,7 @@ async function networkFirstApi(request) {
   const cache = await caches.open(API_CACHE);
   try {
     const response = await fetch(request);
-    if (response.status === 200) {
+    if (response.status === 200 && mayStore(response)) {
       await cache.put(request, response.clone());
       await trimCache(cache, API_CACHE_MAX_ENTRIES);
     }

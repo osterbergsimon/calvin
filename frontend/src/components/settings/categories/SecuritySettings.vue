@@ -30,7 +30,7 @@
           </InlineNote>
           <InlineNote v-if="!origins.length">No sites allowed.</InlineNote>
           <InlineNote v-if="error" tone="err" data-test="origin-error">{{ error }}</InlineNote>
-          <InlineNote v-if="savedNote" role="status" data-test="origins-saved">
+          <InlineNote status :show="Boolean(savedNote)" data-test="origins-saved">
             {{ savedNote }}
           </InlineNote>
         </template>

@@ -65,7 +65,8 @@ def _class_schema(type_id: str, attr: str) -> dict[str, Any]:
 def _kiosk_document(row: KioskDB) -> dict[str, Any]:
     """A kiosk row for the backup: overrides plus a paired screen's fingerprint.
 
-    Only the SHA-256 hash and when it was approved, never the secret; pending
+    Only the SHA-256 hash and when it was approved, never the secret. A screen
+    that was paired once carries only the time, which pairs nothing. Pending
     pairings and install codes live in memory and are never exported.
     """
     document: dict[str, Any] = {
@@ -73,13 +74,15 @@ def _kiosk_document(row: KioskDB) -> dict[str, Any]:
         "hostname": row.hostname,
         "overrides": row.overrides or {},
     }
+    paired_at = (
+        as_utc(row.paired_at).isoformat(timespec="seconds").replace("+00:00", "Z")
+        if row.paired_at is not None
+        else None
+    )
     if row.credential_hash:
-        paired_at = (
-            as_utc(row.paired_at).isoformat(timespec="seconds").replace("+00:00", "Z")
-            if row.paired_at is not None
-            else None
-        )
         document["pairing"] = {"credentialHash": row.credential_hash, "pairedAt": paired_at}
+    elif row.paired_at is not None:
+        document["pairing"] = {"pairedAt": paired_at}
     return document
 
 

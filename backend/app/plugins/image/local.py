@@ -181,9 +181,7 @@ class LocalImagePlugin(ImagePlugin):
                         file_size = file_stat.st_size
 
                         # Generate image ID from file path hash
-                        image_id = hashlib.md5(
-                            str(file_path).encode(), usedforsecurity=False
-                        ).hexdigest()
+                        image_id = self.image_id_for(file_path)
 
                         # Generate thumbnail if it doesn't exist
                         thumbnail_path = self._get_thumbnail_path(image_id)
@@ -336,7 +334,7 @@ class LocalImagePlugin(ImagePlugin):
             await self.scan_images()
 
             # Return the new image
-            image_id = hashlib.md5(str(file_path).encode(), usedforsecurity=False).hexdigest()
+            image_id = self.image_id_for(file_path)
             return await self.get_image(image_id)
         except InvalidFolder:
             logger.warning("Refused upload into invalid folder {!r}", folder)
@@ -376,6 +374,11 @@ class LocalImagePlugin(ImagePlugin):
         except Exception:
             logger.exception("Error deleting image {}", image_id)
             return False
+
+    @staticmethod
+    def image_id_for(file_path: Path) -> str:
+        """The id of the image at ``file_path`` (it changes when the image dir moves)."""
+        return hashlib.md5(str(file_path).encode(), usedforsecurity=False).hexdigest()
 
     def _get_thumbnail_path(self, image_id: str) -> Path:
         """Get thumbnail path for an image ID."""

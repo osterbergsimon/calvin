@@ -81,10 +81,10 @@ async def test_a_config_poll_heartbeat_does_not_overwrite_the_run(test_db, monke
 
     monkeypatch.setattr(KioskDB, "update", slow_full_update)
     await asyncio.gather(
-        kiosk_registry.record_kiosk(KIOSK, hostname="renamed-pi"),
+        kiosk_registry.record_kiosk(KIOSK, hostname="pi", agent_version="v2"),
         display_check.stop_run(KIOSK),
     )
     stored = await display_check.get_run(KIOSK)
     assert stored["id"] == run["id"]
     assert stored["action"] == "stop"
-    assert (await KioskDB.objects.get(id=KIOSK)).hostname == "renamed-pi"
+    assert (await KioskDB.objects.get(id=KIOSK)).agent_version == "v2"

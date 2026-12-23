@@ -18,6 +18,7 @@ import { ref, computed, watch } from "vue";
 import { mdiCalendarBlankOutline, mdiImageOutline, mdiWeb, mdiViewDashboardOutline } from "@mdi/js";
 import { useConfigStore } from "../stores/config";
 import { useModeStore } from "../stores/mode";
+import { useImagesStore } from "@/stores/images";
 
 /**
  * Input-echo HUD.
@@ -30,6 +31,7 @@ import { useModeStore } from "../stores/mode";
 
 const configStore = useConfigStore();
 const modeStore = useModeStore();
+const imagesStore = useImagesStore();
 
 const visible = ref(false);
 const notificationType = ref("keyboard"); // 'keyboard' | 'mode'
@@ -192,7 +194,11 @@ const show = (type, iconValue, messageValue, duration = null) => {
 const showKeyboardFeedback = (key, actionName) => {
   const keyLabel = keyLabels[key] || key.replace("KEY_", "");
   // No action name at all: a neutral label, never "Unknown".
-  const actionLabel = actionLabels[actionName] || actionName || "Button pressed";
+  let actionLabel = actionLabels[actionName] || actionName || "Button pressed";
+  // A toggle is called after it has run, so it can say what happened.
+  if (actionName === "photos_toggle_pause") {
+    actionLabel = imagesStore.paused ? "Photos paused" : "Photos playing";
+  }
   show("keyboard", keyLabel, actionLabel);
 };
 

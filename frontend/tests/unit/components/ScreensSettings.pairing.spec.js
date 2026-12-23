@@ -359,7 +359,7 @@ describe("Pair a screen", () => {
 
     // The next keystroke clears it.
     await input(wrapper).setValue("K7Q4");
-    expect(wrapper.find("[data-test='pair-result']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='pair-result']").text()).toBe("");
     expect(input(wrapper).attributes("aria-invalid")).toBe("false");
   });
 
@@ -418,7 +418,7 @@ describe("Pair a screen", () => {
     expect(document.activeElement).toBe(input(wrapper).element);
 
     await input(wrapper).setValue("K7Q4ND2");
-    expect(wrapper.find("[data-test='pair-result']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='pair-result']").text()).toBe("");
   });
 
   it("turns Retry-After into minutes and dims Pair until the wait ends", async () => {
@@ -439,9 +439,9 @@ describe("Pair a screen", () => {
 
     // Typing does not clear the cooldown line.
     await input(wrapper).setValue("K7Q4ND2");
-    expect(wrapper.find("[data-test='pair-result']").exists()).toBe(true);
+    expect(wrapper.find("[data-test='pair-result']").text()).not.toBe("");
     await vi.advanceTimersByTimeAsync(90000);
-    expect(wrapper.find("[data-test='pair-result']").exists()).toBe(false);
+    expect(wrapper.find("[data-test='pair-result']").text()).toBe("");
     expect(button.attributes("aria-disabled")).toBeUndefined();
     vi.useRealTimers();
   });
