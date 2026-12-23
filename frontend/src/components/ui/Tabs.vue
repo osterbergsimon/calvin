@@ -192,13 +192,18 @@ const onKey = event => {
   cursor: not-allowed;
 }
 
-/* Not on the previewed screen: still selectable, just quieter (CLV-47). */
-.tabs__tab.is-dimmed {
-  opacity: 0.5;
-}
-
 .tabs__label {
   display: inline-block;
+}
+
+/* Not on the previewed screen: still selectable, just quieter (CLV-47). Only
+   the name fades; the meta, which says why, keeps full strength. */
+.tabs__tab.is-dimmed {
+  font-weight: var(--weight-body);
+}
+
+.tabs__tab.is-dimmed .tabs__label {
+  color: color-mix(in srgb, var(--ink) var(--off-dim), transparent);
 }
 
 .tabs__meta {

@@ -84,8 +84,9 @@ const metaLines = computed(() =>
   background: color-mix(in srgb, var(--ink) 4%, var(--bg-2));
 }
 
+/* 10%: the second line and its status tones stay 4.5:1 on the tint. */
 .list-row--selected {
-  background: color-mix(in srgb, var(--focus) 16%, var(--bg-2));
+  background: color-mix(in srgb, var(--focus) 10%, var(--bg-2));
   border-color: var(--focus);
 }
 

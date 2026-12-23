@@ -47,19 +47,26 @@ calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All 
 set them. Native checkboxes, radios and the file input are the browser's own.
 
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
-select, number, chip and plugin fields do not change. Focus: text, password, plugin and settings search
+select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
 fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
 select, colour and chip controls and the stepper's buttons draw a `--focus-ring` outline. In light themes
 all three tokens are `--focus-ring`. A text or password field in error keeps `--err` at rest, hovered and
 focused. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`, which holds only
 these states; checked by `fieldBorder.spec.js`.
 
-A row that is off (`ListRow` `disabled`) dims its lead and its body text (50%; an off plugin card's text
-72%), never the links in the body or the actions, and is not `aria-disabled`: the switch that turns it back
-on stays at full strength. Status-toned lines keep their colour. A drag grip in the lead dims with it.
+A row that is off (`ListRow` `disabled`) fades its lead (50%) and draws its name at `--off-dim` (70% `--ink`
+over the row), and is not `aria-disabled`: the second line, notes, links and the switch that turns it back on
+keep full strength, because they carry information or act. A dimmed tab (`Tabs`, not on the previewed screen)
+draws its name the same way at the body weight; its meta stays full. A drag grip in the lead fades with it.
 
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
-theme contrast spec pins AA in every theme and mode.
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. As a mark
+(a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and `--bg-2`. In every built-in theme and
+mode the theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins: a component rule's text colour on
+the background that rule sets, or on the three surfaces when it sets none; the focus ring; `--ink` and `--ink-2`
+on today's tint; and those marks. `--ink-3` does not reach 4.5:1 on the tint, so text on a highlighted card takes
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows and dimmed tabs, composited as the browser draws
+them, and `a11y/gallery.spec.js` runs axe's colour-contrast over the whole UI gallery (Calvin, light and dark,
+390 and 1280).
 
 Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
 `#5d6b75` / `#9aa7b0`.
@@ -72,6 +79,9 @@ the pair clears 4.5:1 on any fill, custom and saved colours included.
 "Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
 the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
 theme may set either, and a transparent tint leaves the edge alone.
+
+A selected `ListRow` takes 10% of `--focus` over `--bg-2` and a `--focus` border; 10% keeps its second line and
+status tones at 4.5:1.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
 declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
@@ -815,3 +825,7 @@ specs mock every API route.
 - 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
   3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
   focus. A gallery holds a state only as the component draws it.
+- 2026-12-23 — CLV-632 (calvin-ycu0, calvin-ljml, calvin-ibd0): off means a faded lead and a 70% name, never faded
+  information (new token `--off-dim`, replacing the row's 50% and the plugin card's 72%); a selected `ListRow`
+  tint is 10%, was 16%; Calvin light `--ok` and `--warn`, and Ocean light `--ink-2`, `--warn` and `--warn-ink`,
+  moved the least that passes. Rule: dim a name, not what it says, and measure a faded colour composited.
