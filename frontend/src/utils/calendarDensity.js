@@ -110,7 +110,8 @@ function weekPriority(weeks) {
  *   ribbons reach, whether it holds today, its day row with no list and no
  *   count's line (`head`: top padding, header, rule), that plus the list's gap
  *   and the bottom padding (`chrome`), and how far a holiday's name reaches under
- *   the header (`hang`): any row or count has that room, an empty week has not
+ *   the header (`hang`): any row or count has that room, an empty week only
+ *   when its share of the spare height is enough
  * @param {number} m.lane one lane's height (px)
  * @param {number} m.gap the gap between lanes (px)
  * @param {number} m.pad the band's padding, top and bottom together (px)
@@ -161,6 +162,28 @@ export function planMonthRows({
     countLine && week.days.some(day => day.timed > 0 && hides(day, n))
       ? countLine + rowRoom
       : swapped(week, n);
+
+  // A name needs room of its own only where the plan without it would cut it:
+  // the weeks share the height that is left over, and that often holds it.
+  if (weeks.some(week => week.hang > 0)) {
+    const plain = planMonthRows({
+      height,
+      weeks: weeks.map(week => ({ ...week, hang: 0 })),
+      lane,
+      gap,
+      pad,
+      listGap,
+      row,
+      line,
+      countLine,
+    });
+    if (!plain.basis) return plain;
+    const drawn = i => (Array.isArray(plain.maxLanes) ? plain.maxLanes[i] : plain.maxLanes);
+    const spare = height - sum(plain.basis) - sum(weeks.map((week, i) => band(week, drawn(i))));
+    const share = Math.max(0, spare / weeks.length);
+    if (weeks.every((week, i) => plain.basis[i] + share >= week.head + (week.hang ?? 0)))
+      return plain;
+  }
 
   const heads = sum(weeks.map(week => week.head));
   // The fewest lanes a week is cut to, unless the numbers and counts need more.

@@ -312,7 +312,15 @@ describe("planMonthRows: a holiday's name under its header (calvin-tcml)", () =>
 
   it("keeps room for it in a week that holds nothing else", () => {
     const weeks = [week(0, { hang: 2.4 }), week(1), week(1), week(1), week(0)];
-    expect(plan(weeks)).toEqual([21.4, 35, 35, 35, 19]);
+    // 243 of 250: a share of the rest is 1.4px, which would cut the name.
+    expect(plan(weeks, { height: 250 })).toEqual([21.4, 35, 35, 35, 19]);
+  });
+
+  it("reserves nothing where its share of the spare height holds it", () => {
+    const month = hang => [week(0, { hang }), week(1), week(1), week(1), week(0)];
+    // 243 of 257: 2.8px each.
+    expect(plan(month(2.4))).toEqual(plan(month(0)));
+    expect(plan(month(2.4))).toEqual([19, 35, 35, 35, 19]);
   });
 
   it("costs nothing where a row's room is under it, so that month does not move", () => {
