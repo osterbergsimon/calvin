@@ -326,11 +326,6 @@ const handleCustomAction = action => emit("custom-action", props.plugin.id, acti
   gap: var(--gap-stack);
 }
 
-/* An off card is dimmed less than other off rows: its summary is what it says. */
-.pc-card--off {
-  --list-row-dim: 72%;
-}
-
 .pc-meta-line {
   display: flex;
   flex-wrap: wrap;
@@ -348,7 +343,7 @@ const handleCustomAction = action => emit("custom-action", props.plugin.id, acti
   flex-shrink: 0;
   font-family: var(--font-data);
   font-size: var(--text-caption);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .pc-note {

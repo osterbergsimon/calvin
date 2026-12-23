@@ -553,9 +553,11 @@ for (const viewport of VIEWPORTS) {
         // calvin-dugi.1: so is the theme shape block (corner presets, text
         // scale); cornerPresets.spec.js, themeShape.spec.js and the a11y
         // gallery audit cover it.
+        // CLV-632: so are the dimmed tab cases; Tabs.spec.js, dimmedText.spec.js
+        // and the a11y gallery audit cover them.
         await page.addStyleTag({
           content:
-            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"], [data-test="gallery-month-events"], [data-test="gallery-theme-shape"] { display: none !important; }',
+            '[data-test="gallery-progress-bar"], [data-test="gallery-field-table"], [data-test="gallery-event-detail-panel"], [data-test="gallery-chip-selected-states"], [data-test="gallery-month-events"], [data-test="gallery-theme-shape"], [data-test="gallery-tabs-dimmed"] { display: none !important; }',
         });
         await expect(page).toHaveScreenshot(`ui-gallery-${viewport.name}-${theme}.png`, {
           fullPage: true,

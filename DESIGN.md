@@ -47,19 +47,34 @@ calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All 
 set them. Native checkboxes, radios and the file input are the browser's own.
 
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
-select, number, chip and plugin fields do not change. Focus: text, password, plugin and settings search
+select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
 fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
 select, colour and chip controls and the stepper's buttons draw a `--focus-ring` outline. In light themes
 all three tokens are `--focus-ring`. A text or password field in error keeps `--err` at rest, hovered and
 focused. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`, which holds only
 these states; checked by `fieldBorder.spec.js`.
 
-A row that is off (`ListRow` `disabled`) dims its lead and its body text (50%; an off plugin card's text
-72%), never the links in the body or the actions, and is not `aria-disabled`: the switch that turns it back
-on stays at full strength. Status-toned lines keep their colour. A drag grip in the lead dims with it.
+A row that is off (`ListRow` `disabled`) fades its lead (50%) and draws its name at `--off-dim` (70% `--ink`
+over the row), and is not `aria-disabled`: the second line, notes, links and the switch that turns it back on
+keep full strength, because they carry information or act. A drag grip in the lead fades with it.
 
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
-theme contrast spec pins AA in every theme and mode.
+A dimmed tab (`Tabs`, not on the previewed screen) does not rely on fading: an eye-off glyph stands before its
+name at every width, with the hidden words "(not on the previewed screen)". Unselected, it draws the name and
+glyph in `--ink-3`, weaker than an ordinary tab's `--ink-2` in every built-in palette, at the body weight; its
+meta is as on any tab. Hover takes the name to `--ink`, and a selected dimmed tab looks selected (`--ink`,
+title weight) with the glyph.
+
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. In every
+built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and
+`--bg-2`. The theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins, in each of those palettes:
+the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
+surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
+tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
+rolling day, composited as the browser draws
+them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
+page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
+1280.
 
 Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
 `#5d6b75` / `#9aa7b0`.
@@ -72,6 +87,9 @@ the pair clears 4.5:1 on any fill, custom and saved colours included.
 "Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
 the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
 theme may set either, and a transparent tint leaves the edge alone.
+
+A selected `ListRow` takes 10% of `--focus` over `--bg-2` and a `--focus` border; 10% keeps its second line and
+status tones at 4.5:1.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
 declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
@@ -202,7 +220,7 @@ a clock bar gets no weights: it is a statusbar layout.
   whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
   plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day (narrow); timed rows: default, focused,
+  long title, light event colour, one day (narrow), the day count in full `--ink` because `--ink-2` is under 4.5:1 on an event tint; timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
   dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
@@ -454,6 +472,22 @@ Hover and focus are the shared blocks' own, shown in the main UI gallery.
 selected tab, and "Put it on a page" fills a region of that page only. Region ids repeat from page to page, so
 anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
 `/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
+
+**Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
+the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
+filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
+else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
+`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
+`--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
+(`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
+closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
+of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
+`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
+in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
+(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
 
 ### card-grid
 
@@ -832,3 +866,17 @@ specs mock every API route.
 - 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
   3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
   focus. A gallery holds a state only as the component draws it.
+- 2026-12-23 — CLV-632 (calvin-ycu0, calvin-ljml, calvin-ibd0): off means a faded lead and a 70% name, never faded
+  information (new token `--off-dim`, replacing the row's 50% and the plugin card's 72%); a selected `ListRow`
+  tint is 10%, was 16%; Calvin light `--ok` and `--warn`, and Ocean light `--ink-2`, `--warn` and `--warn-ink`,
+  moved the least that passes. Rule: dim a name, not what it says, and measure a faded colour composited.
+- 2026-12-23 — CLV-632 review: a dimmed tab takes a glyph and `--ink-3` instead of a 70% name, which was no
+  step down from an ordinary tab's `--ink-2`; the "+N more" button under week and rolling days lost its 0.8
+  opacity (3.6:1 at worst); a selected `ListRow` keeps its tint under a pointer. Rule: a state shown by
+  quieter ink must be quieter than its neighbours, and needs a mark besides.
+- 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
+  item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
+  comes from the edges a region touches, never its centre.
+- 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
+  `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
+  is matched by a visible mark on the control that causes it, on touch too.
