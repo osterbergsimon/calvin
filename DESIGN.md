@@ -51,7 +51,8 @@ follows Calvin's mode, not the device: `color-scheme` is `light` on `:root` and 
 `theme.css`. Embedded content opts out with `color-scheme: normal`, on every `iframe` and on
 `WebComponentHost`: a dark scheme puts an opaque white sheet behind a transparent page and flips half of a
 field that sets only its ink or only its background. Gallery: `/ui-gallery.html?section=native-controls`;
-checked in Chromium and WebKit by `native-controls-scheme.spec.js`.
+checked in Chromium and WebKit by `native-controls-scheme.spec.js`. One limit: WebKit on Linux still draws an
+empty checkbox or radio white in dark mode (calvin-aw09).
 
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
 select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search

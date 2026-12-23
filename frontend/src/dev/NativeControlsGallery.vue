@@ -6,6 +6,22 @@
   <div class="native-gallery" data-test="native-controls-gallery">
     <h1 class="native-gallery__title">What the browser draws</h1>
     <div class="native-gallery__grid">
+      <!-- The embeds first: a phone's full-page shot leaves frames below the fold blank. -->
+      <section class="native-gallery__card">
+        <h2 class="native-gallery__label">Embedded pages keep their own background</h2>
+        <div
+          v-for="kind in ['transparent', 'painted']"
+          :key="kind"
+          class="native-gallery__frame"
+          :data-test="`embed-${kind}`"
+        >
+          <IframeRenderer :schema="{ url: embedUrl(kind), title: `${kind} page` }" />
+        </div>
+      </section>
+      <section class="native-gallery__card">
+        <h2 class="native-gallery__label">A web component keeps its own look</h2>
+        <WebComponentHost :schema="TILE" :data="null" plugin-id="gallery" plugin-name="Gallery" />
+      </section>
       <section class="native-gallery__card">
         <h2 class="native-gallery__label">Calvin's own controls</h2>
         <TextField input-id="native-time" type="time" label="Screen on" model-value="06:30" />
@@ -30,21 +46,6 @@
         <div class="native-gallery__scroll" tabindex="0" role="group" aria-label="A long list">
           <p v-for="n in 12" :key="n">Line {{ n }}</p>
         </div>
-      </section>
-      <section class="native-gallery__card">
-        <h2 class="native-gallery__label">Embedded pages keep their own background</h2>
-        <div
-          v-for="kind in ['transparent', 'painted']"
-          :key="kind"
-          class="native-gallery__frame"
-          :data-test="`embed-${kind}`"
-        >
-          <IframeRenderer :schema="{ url: embedUrl(kind), title: `${kind} page` }" />
-        </div>
-      </section>
-      <section class="native-gallery__card">
-        <h2 class="native-gallery__label">A web component keeps its own look</h2>
-        <WebComponentHost :schema="TILE" :data="null" plugin-id="gallery" plugin-name="Gallery" />
       </section>
     </div>
   </div>

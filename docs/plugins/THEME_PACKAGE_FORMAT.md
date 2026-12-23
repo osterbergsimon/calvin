@@ -176,8 +176,9 @@ is parsed only then, with at most one file. Its answers:
 - `422 theme_refused`: the contract refused it; `errors` lists why and `theme`
   carries its name and palettes, so the editor can open it to be fixed;
 - `409 theme_exists`: the id is taken or reserved. The answer names `suggested_id` and
-  `suggested_name` ("Plum 2") and `can_replace` (only over an installed theme,
-  never a built-in one or a plugin). Send the file again with `on_clash=add`
+  `suggested_name` ("Plum 2"), `can_replace` (only over an installed theme,
+  never a built-in one or a plugin) and `reserved` (Calvin keeps the id and no
+  theme is installed under it). Send the file again with `on_clash=add`
   ("Add Plum 2") or `on_clash=replace` ("Replace my Plum"). A replacement
   is unpacked and checked beside the installed theme and swapped in only when
   complete, so a file that fails to unpack (a corrupt preview, say) leaves the
@@ -192,8 +193,14 @@ screen showing a theme re-reads it when its version changes.
 Light and dark are modes, not themes. A stored choice of the theme `light` or
 `dark` becomes Calvin (`dark` also sets the mode to dark) at startup and after a
 restore, in the layer it stands in: the household's config or one screen's own.
-A choice of an installed theme that has the id is left alone. Loading a page
-never writes the config.
+A screen with its own theme that followed the household's mode keeps that mode
+when the household turns dark. Nothing is changed for an installed theme that has
+the id, while the database or the backup being restored lists one whose files are
+missing, or when the themes folder can't be read. Loading a page never writes the
+config.
+
+Deleting a theme clears every choice of it, the household's and each screen's, and
+leaves the mode alone.
 
 ## Applying
 
