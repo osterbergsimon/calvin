@@ -46,6 +46,14 @@ shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on whi
 calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
 set them. Native checkboxes, radios and the file input are the browser's own.
 
+What the browser draws itself (time pickers, selects, checkboxes, radios, sliders, file inputs, scrollbars)
+follows Calvin's mode, not the device: `color-scheme` is `light` on `:root` and `dark` on `.dark` in
+`theme.css`. Embedded content opts out with `color-scheme: normal`, on every `iframe` and on
+`WebComponentHost`: a dark scheme puts an opaque white sheet behind a transparent page and flips half of a
+field that sets only its ink or only its background. Gallery: `/ui-gallery.html?section=native-controls`;
+checked in Chromium and WebKit by `native-controls-scheme.spec.js`. One limit: WebKit on Linux still draws an
+empty checkbox or radio white in dark mode (calvin-aw09).
+
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
 select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
 fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
@@ -997,3 +1005,6 @@ specs mock every API route.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.
 - 2026-12-22 — CLV-594 (calvin-b898) review: a chip's text starts 3px in on every side in narrow week
   columns, endcap sides included, and the narrow spacing applies only to columns up to 4.5rem.
+- 2026-12-23 — CLV-635: `color-scheme` follows Calvin's mode, so time pickers, selects and checkboxes are dark on
+  a dark screen; iframes and web components keep `normal`. Rule: never give embedded content a scheme it did not
+  ask for.

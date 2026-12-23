@@ -13,6 +13,7 @@
       :error="state === 'error' ? 'Couldn\'t save the theme. Try again.' : ''"
     />
     <ThemeFileDialog v-else-if="state === 'file'" :problem="CLASH" />
+    <ThemeFileDialog v-else-if="state === 'file-reserved'" :problem="RESERVED" />
     <KeepLookBar v-else-if="state === 'keep'" />
     <template v-else>
       <h1>Theme editor parts</h1>
@@ -69,6 +70,14 @@ const CLASH = {
   name: "Plum",
   suggested_name: "Plum 2",
   can_replace: true,
+};
+const RESERVED = {
+  code: "theme_exists",
+  message: "Calvin keeps this theme's id for itself. It can be added as Evening 2.",
+  name: "Evening",
+  suggested_name: "Evening 2",
+  can_replace: false,
+  reserved: true,
 };
 
 // A still picture: the clock is stopped where it starts.

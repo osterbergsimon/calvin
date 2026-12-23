@@ -97,5 +97,8 @@ onBeforeUnmount(() => {
 .web-component-host {
   width: 100%;
   height: 100%;
+  /* Inherited into the shadow root, where theme.css cannot reach its fields and
+     frames. A plugin that is ready for dark controls sets it on its element. */
+  color-scheme: normal;
 }
 </style>
