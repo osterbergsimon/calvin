@@ -102,6 +102,8 @@
             This screen has no content yet.
             <template #action><Button variant="link" size="sm">Choose content</Button></template>
           </InlineNote>
+        </div>
+        <div class="ui-gallery__stack" data-test="gallery-status-lines">
           <p class="ui-gallery__note">
             Status lines: empty (takes no room), with a message, and the Default row's note.
           </p>
@@ -111,10 +113,10 @@
             :note="{ key: 'orientation', names: ['Hallway'] }"
             setting="orientation"
           />
-        </div>
-        <div class="ui-gallery__row">
-          <IconButton label="View options" :icon="mdiDotsHorizontal" />
-          <IconButton label="View options" :icon="mdiDotsHorizontal" active />
+          <div class="ui-gallery__row">
+            <IconButton label="View options" :icon="mdiDotsHorizontal" />
+            <IconButton label="View options" :icon="mdiDotsHorizontal" active />
+          </div>
         </div>
       </section>
 
