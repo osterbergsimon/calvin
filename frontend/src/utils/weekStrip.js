@@ -18,7 +18,7 @@ const NARROW_PX = 8;
 
 /** "Föräldraledig", "appointment": the long words of an ordinary week. */
 const LONG_WORD_REM = 4.6;
-/** "Swimming": under this the chip takes the phone's `--text-dense`. */
+/** "Football", in most fonts "Swimming": under this the chip takes the phone's `--text-dense`. */
 const COMMON_WORD_REM = 3.6;
 /** "School" at `--text-dense`: under this a column holds no word at all. */
 const LEAST_WORD_REM = 1.875;

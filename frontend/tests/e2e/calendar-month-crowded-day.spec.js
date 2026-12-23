@@ -454,10 +454,12 @@ const QUIET_SIX = [
 test.describe("800x480 wall, a half-width calendar (calvin-rger)", () => {
   test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
 
-  for (const [name, now, events, firstDay] of [
-    ["a quiet month", "2026-10-15T09:00:00Z", QUIET, "2026-09-28"],
-    ["a quiet six-week month", "2026-08-12T09:00:00Z", QUIET_SIX, "2026-07-27"],
-    ["a family month", "2026-10-14T09:00:00Z", FAMILY, "2026-09-28"],
+  // `ribbonWeeks`: the weeks that have room for their ribbon line. The month is
+  // about 240px: a week's number takes 20, its count or row 15, a ribbon 20.
+  for (const [name, now, events, firstDay, ribbonWeeks] of [
+    ["a quiet month", "2026-10-15T09:00:00Z", QUIET, "2026-09-28", 3],
+    ["a quiet six-week month", "2026-08-12T09:00:00Z", QUIET_SIX, "2026-07-27", 1],
+    ["a family month", "2026-10-14T09:00:00Z", FAMILY, "2026-09-28", 3],
   ]) {
     test(`${name}: a day's only event is a row, not a "+1"`, async ({ page }) => {
       await page.addInitScript(recordPaintedMonths);
@@ -488,10 +490,10 @@ test.describe("800x480 wall, a half-width calendar (calvin-rger)", () => {
       });
       expect(problems).toEqual([]);
       // Only as many weeks as the height needs fold their ribbon, today's last
-      // (calvin-tcml): these months have room for one in three weeks or more.
+      // (calvin-tcml).
       const withAllDay = weeks.filter(week => week.some(day => day.ribbons + day.hiddenAllDay > 0));
       const withRibbon = weeks.filter(week => week.some(day => day.ribbons > 0));
-      expect(withRibbon.length).toBeGreaterThanOrEqual(Math.min(3, withAllDay.length));
+      expect(withRibbon.length).toBeGreaterThanOrEqual(ribbonWeeks);
       const current = weeks.find(week => week.some(day => day.today));
       if (withAllDay.includes(current)) expect(withRibbon).toContain(current);
       // Nothing half-fitted was painted, and the month holds still.

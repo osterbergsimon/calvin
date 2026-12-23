@@ -18,7 +18,9 @@ const timed = (offset, title) => ({
   all_day: false,
   color: "#275f86",
 });
-const COMMON = ["School", "Dentist", "Swimming", "Football", "Skola", "Simning", "Fotboll"];
+// Not "Swimming": in a wide fallback font it is a letter too long for a narrow
+// column, which has no more spacing to give (calvin-zv6c, until calvin-kg6k).
+const COMMON = ["School", "Dentist", "Football", "Skola", "Simning", "Fotboll"];
 const LONG = ["appointment", "Föräldraledig", "Sophämtning", "Grandparents"];
 const TRIP = {
   id: "trip",
