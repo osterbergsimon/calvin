@@ -143,6 +143,9 @@ const onResize = (firstIndex, event) =>
   bottom: 8px;
   color: var(--ink);
 }
+.sre-region.is-swap-target .sre-region-name.is-app-name {
+  padding-inline: 4px;
+}
 /* A tiny cell has no room inside: the inset dashes would cross the name. */
 .sre-region.is-swap-target.is-narrow {
   outline: none;
@@ -166,6 +169,8 @@ const onResize = (firstIndex, event) =>
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* A word wider than its cell keeps its start, not its middle. */
+  align-items: safe center;
   justify-content: center;
   gap: 0.2rem;
   padding: 0.3rem;

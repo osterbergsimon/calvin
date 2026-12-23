@@ -2,6 +2,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createPinia, setActivePinia } from "pinia";
 
 vi.mock("@/composables", async () => {
@@ -425,5 +427,21 @@ describe("Pages & regions: an app's name on the preview", () => {
     ]);
     // Only an app's own name is cut to fit; the kind words are never shortened.
     expect(wrapper.findAll(".is-app-name").map(n => n.text())).toEqual(["Recipes", "Recipes"]);
+  });
+});
+
+// jsdom lays nothing out, so the two rules that keep a name readable are read from the source.
+describe("Pages & regions: a name in a small preview cell", () => {
+  const source = readFileSync(
+    resolve(__dirname, "../../../../src/components/settings/shared/regions/RegionNode.vue"),
+    "utf-8"
+  );
+
+  it("keeps the start of a word too wide for its cell", () => {
+    expect(source).toMatch(/\.sre-region-face\s*{[^}]*align-items:\s*safe center/);
+  });
+
+  it("keeps an app's name clear of the swap target's dashes", () => {
+    expect(source).toMatch(/is-swap-target[^{]*\.is-app-name\s*{[^}]*padding-inline/);
   });
 });
