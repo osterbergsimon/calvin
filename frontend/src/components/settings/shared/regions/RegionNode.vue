@@ -23,6 +23,7 @@
           :parent-direction="splitDir"
           :selected-id="selectedId"
           :highlight-id="highlightId"
+          :names="names"
           :layout-dir="layoutDir"
           :coarse="coarse"
           :narrow="narrow"
@@ -46,7 +47,7 @@
       <svg v-if="!narrow" class="sre-region-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path :d="icon" fill="currentColor" />
       </svg>
-      <span class="sre-region-name">{{ title }}</span>
+      <span class="sre-region-name" :class="{ 'is-app-name': appName }">{{ title }}</span>
       <span v-if="!narrow" class="sre-region-size">{{ region.size }}%</span>
     </div>
   </div>
@@ -62,6 +63,8 @@ const props = defineProps({
   path: { type: Array, default: () => [] },
   parentDirection: { type: String, default: "row" },
   selectedId: { type: String, default: null },
+  // Each leaf's name by region id: "Calendar", "Photos" or the app's own.
+  names: { type: Object, default: () => ({}) },
   // The leaf the Swap with… menu is pointing at.
   highlightId: { type: String, default: null },
   layoutDir: { type: String, required: true },
@@ -81,13 +84,9 @@ const icon = computed(() =>
       ? mdiImageOutline
       : mdiWeb
 );
-const title = computed(() =>
-  props.region.kind === "calendar"
-    ? "Calendar"
-    : props.region.kind === "photos"
-      ? "Photos"
-      : "Service"
-);
+const title = computed(() => props.names[props.region.id] ?? "");
+// An app's own name is one line, cut in a wide enough cell; kind words never are.
+const appName = computed(() => props.region.kind === "service" && title.value !== "Service");
 const onResize = (firstIndex, event) =>
   emit("resize", {
     containerId: props.region.id,
@@ -144,6 +143,9 @@ const onResize = (firstIndex, event) =>
   bottom: 8px;
   color: var(--ink);
 }
+.sre-region.is-swap-target .sre-region-name.is-app-name {
+  padding-inline: 4px;
+}
 /* A tiny cell has no room inside: the inset dashes would cross the name. */
 .sre-region.is-swap-target.is-narrow {
   outline: none;
@@ -167,11 +169,16 @@ const onResize = (firstIndex, event) =>
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* A word wider than its cell keeps its start, not its middle. */
+  align-items: safe center;
   justify-content: center;
   gap: 0.2rem;
   padding: 0.3rem;
   text-align: center;
   pointer-events: none;
+  /* The cell's own size decides what fits in it (below). */
+  container-type: size;
+  min-width: 0;
 }
 /* Region tiles are theme surfaces in every mode, so they use the theme ink
    (not the fixed device-screen ink of the bezel). */
@@ -181,10 +188,31 @@ const onResize = (firstIndex, event) =>
   color: var(--ink-2);
 }
 .sre-region-name {
+  /* The name is what says which region this is: it never shrinks away. */
+  flex-shrink: 0;
   font-size: var(--text-caption);
   font-weight: var(--weight-title);
   color: var(--ink);
   letter-spacing: 0.01em;
+}
+/* An app's own name can be long: one line. In a wide enough cell it is cut
+   with an ellipsis; a narrower one clips it at the cell's edge like any other
+   word, which shows more of it than an ellipsis inside the padding would. */
+.sre-region-name.is-app-name {
+  white-space: nowrap;
+}
+@container (min-width: 5rem) {
+  .sre-region-name.is-app-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+/* No room for both: the name says more than the icon. */
+@container (max-height: 2.5rem) {
+  .sre-region-icon {
+    display: none;
+  }
 }
 .sre-region-size {
   position: absolute;
@@ -194,6 +222,19 @@ const onResize = (firstIndex, event) =>
   color: var(--ink-3);
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
+}
+/* The size sits in the corner under the name. A short, narrow cell (a split
+   cell on the 800x480 panel) has no room for both, so the name keeps it; a
+   short, wide one keeps the name clear of the corner instead. */
+@container (max-height: 5.5rem) and (max-width: 12rem) {
+  .sre-region-size {
+    display: none;
+  }
+}
+@container (max-height: 5.5rem) and (min-width: 12rem) {
+  .sre-region:not(.is-narrow) .sre-region-name.is-app-name {
+    max-width: calc(100% - 7rem);
+  }
 }
 .sre-resizer {
   position: relative;
