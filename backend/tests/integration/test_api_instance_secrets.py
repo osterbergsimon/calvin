@@ -431,7 +431,7 @@ def test_config_answers_leave_out_plugin_type_settings(test_client, common_secre
 
     for response in (
         test_client.get("/api/config"),
-        test_client.post("/api/config", json={"showUI": True}),
+        test_client.post("/api/config", json={"regionsLocked": True}),
         test_client.get("/api/kiosks/kitchen/config", params={"khost": "kitchen"}),
     ):
         assert response.status_code == 200, response.url

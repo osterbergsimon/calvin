@@ -13,6 +13,7 @@ theme-editor-faint /ui-gallery.html?section=theme-editor&state=faint
 theme-editor-parts /ui-gallery.html?section=theme-editor&state=parts
 theme-editor-keep /ui-gallery.html?section=theme-editor&state=keep
 theme-editor-file /ui-gallery.html?section=theme-editor&state=file
+theme-editor-file-reserved /ui-gallery.html?section=theme-editor&state=file-reserved
 theme-editor-elsewhere /ui-gallery.html?section=theme-editor&state=elsewhere
 # Public holidays: the name mark and its settings rows.
 holidays /ui-gallery.html?section=holidays
@@ -123,3 +124,5 @@ share-links-failed /ui-gallery.html?section=share-links&state=failed
 week-chips /ui-gallery.html?section=week-chips
 week-chips-wall /ui-gallery.html?section=week-chips&size=wall
 week-chips-focus /ui-gallery.html?section=week-chips&focus=1
+# What the browser draws (time, select, checkbox, radio, slider, file, scrollbar), embedded pages and a web component (calvin-8p3e).
+native-controls /ui-gallery.html?section=native-controls

@@ -157,7 +157,8 @@ def test_read_key_display_power_matches_anonymous(client, monkeypatch):
 def test_read_key_config_write_only_for_display_keys(client):
     secret = _make_key(client, "read")
     headers = _bearer(secret)
-    assert client.post("/api/config", json={"showUI": True}, headers=headers).status_code == 200
+    saved = client.post("/api/config", json={"themeMode": "dark"}, headers=headers)
+    assert saved.status_code == 200
     # The one-time CLV-49 display migration is a display-state write: the
     # dashboard may persist it without an admin session.
     assert (
