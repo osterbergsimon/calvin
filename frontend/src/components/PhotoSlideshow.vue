@@ -1,5 +1,18 @@
 <template>
   <div class="photo-slideshow" :class="{ fullscreen: isFullscreen }">
+    <!-- Not in the photo frame: there any tap or key wakes the dashboard. -->
+    <IconButton
+      v-if="isFullscreen && !isPhotoFrame"
+      class="fs-pause"
+      size="lg"
+      shape="circle"
+      data-action="pause"
+      :icon="pauseControl.icon"
+      :label="pauseControl.label"
+      :title="pauseControl.title"
+      :active="imagesStore.paused"
+      @click="imagesStore.togglePaused()"
+    />
     <IconButton
       v-if="isFullscreen"
       class="fs-close"
@@ -27,6 +40,15 @@
             label="Previous photo"
             title="Previous"
             @click="handleAction('images_prev')"
+          />
+          <IconButton
+            size="custom"
+            :icon="pauseControl.icon"
+            data-action="pause"
+            :label="pauseControl.label"
+            :title="pauseControl.title"
+            :active="imagesStore.paused"
+            @click="imagesStore.togglePaused()"
           />
           <IconButton
             size="custom"
@@ -110,13 +132,36 @@
         </div>
       </div>
     </DashboardPanel>
+    <!-- Outside the panel: a dimmed panel fades and washes all it holds.
+         Always in the page, so filling it is announced. -->
+    <div role="status">
+      <span
+        v-if="imagesStore.paused && currentImage"
+        class="photo-paused"
+        :style="{ bottom: chipBottom }"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="mdiPause" fill="currentColor" />
+        </svg>
+        Paused
+      </span>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { mdiChevronLeft, mdiChevronRight, mdiClose, mdiFullscreen } from "@mdi/js";
+import {
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiClose,
+  mdiFullscreen,
+  mdiPause,
+  mdiPlay,
+} from "@mdi/js";
+import { useConfigStore } from "../stores/config";
 import { useImagesStore } from "../stores/images";
+import { useModeStore } from "../stores/mode";
 import { useProgressStore } from "../stores/progress";
 import DashboardPanel from "./DashboardPanel.vue";
 import RegionHeaderControls from "./dashboard/RegionHeaderControls.vue";
@@ -130,6 +175,7 @@ import {
   variantWidthForRegion,
   withImageWidth,
 } from "@/utils/imageVariants";
+import { HOT_CORNER_DEFAULTS, normalizeHotCornerPosition } from "@/utils/hotCorner";
 import { normalizePhotoFit, resolveImageAspect, resolvePhotoFit } from "@/utils/photoFit";
 import { useEffectsAttribute } from "@/composables/useEffectsAttribute";
 
@@ -184,6 +230,25 @@ const showControls = computed(() => props.controlsVisible ?? props.focused);
 
 const imagesStore = useImagesStore();
 const progressStore = useProgressStore();
+const modeStore = useModeStore();
+
+const isPhotoFrame = computed(() => !!modeStore.fullscreenContext?.photoFrame);
+// The name says what a press does.
+const pauseControl = computed(() =>
+  imagesStore.paused
+    ? { icon: mdiPlay, label: "Play slideshow", title: "Play" }
+    : { icon: mdiPause, label: "Pause slideshow", title: "Pause" }
+);
+
+// With the controls hidden, the show-controls corner may sit bottom left, where
+// the chip is: the chip then stands above it.
+const configStore = useConfigStore();
+const chipBottom = computed(() => {
+  if (configStore.shouldShowUI) return null;
+  if (normalizeHotCornerPosition(configStore.hotCornerPosition) !== "bottom-left") return null;
+  const size = Number(configStore.hotCornerSize) || HOT_CORNER_DEFAULTS.size;
+  return `${size}px`;
+});
 
 // Full restores the original blurred-photo backdrop; Standard uses the small
 // upscaled copy (the effects attribute is applied before mount in App.vue).
@@ -352,7 +417,12 @@ const advanceToNext = async generation => {
     // A stop, unmount or source change happened while we were decoding: the
     // new chain owns rotation now, so this tick must not advance.
     if (generation !== undefined && generation !== rotationGeneration) return;
-    await imagesStore.nextImage(props.sourceIds);
+    await imagesStore.nextImage(
+      props.sourceIds,
+      generation === undefined
+        ? undefined
+        : { shouldApply: () => generation === rotationGeneration }
+    );
   } finally {
     rotationPending = false;
   }
@@ -384,7 +454,7 @@ const onImageError = () => {
 let rotationGeneration = 0;
 
 const scheduleNextRotation = generation => {
-  if (!props.autoRotate || sourceImages.value.length <= 1) return;
+  if (!props.autoRotate || imagesStore.paused || sourceImages.value.length <= 1) return;
   rotationTimer = setTimeout(() => runRotation(generation), props.rotationInterval);
 };
 
@@ -408,6 +478,29 @@ const stopAutoRotation = () => {
     rotationTimer = null;
   }
 };
+
+// Pausing drops the running timer and any tick in flight; playing again
+// starts a full interval.
+watch(
+  () => imagesStore.paused,
+  paused => {
+    if (paused) stopAutoRotation();
+    else if (props.autoRotate) startAutoRotation();
+  }
+);
+
+// `autoRotate` is false while the region's screen is hidden. A slideshow with no
+// photo on screen ("No photos yet", loading) has nothing to pause.
+let releaseSlideshow = null;
+watch(
+  () => props.autoRotate && !imagesStore.loading && !!currentImage.value,
+  shown => {
+    releaseSlideshow?.();
+    releaseSlideshow = shown ? imagesStore.registerSlideshow() : null;
+  },
+  { immediate: true }
+);
+onUnmounted(() => releaseSlideshow?.());
 
 // Escape leaves fullscreen, like the calendar and web-page viewers.
 const handleKeydown = event => {
@@ -526,17 +619,47 @@ watch(sourceKey, async () => {
   z-index: var(--z-raised);
 }
 
+/* Beside the close button. */
+.fs-pause {
+  position: absolute;
+  top: var(--gap-4);
+  right: calc(var(--gap-4) + var(--control-height) + var(--gap-3));
+  z-index: var(--z-raised);
+}
+
+/* At least 12:1 over any photo, in a dimmed region too: the chip is outside the
+   panel. The transparent border is its edge in forced colours. */
+.photo-paused {
+  position: absolute;
+  left: var(--gap-3);
+  bottom: var(--gap-3);
+  z-index: var(--z-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-1);
+  padding: var(--gap-1) var(--gap-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--scrim-solid) 80%, transparent);
+  color: var(--on-scrim);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.photo-paused svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* Fills the dashboard's view cell, not the window: the clock bars sit outside
+   that cell and paint above it, so a fixed view would put its buttons under one. */
 .photo-slideshow.fullscreen {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: var(--pairing-strip-h, 0px);
-  z-index: var(--z-dialog);
   border-radius: 0;
 }
 
 .slideshow-content {
+  isolation: isolate; /* the raised photo stays under the header and buttons */
   flex: 1;
   display: flex;
   align-items: center;

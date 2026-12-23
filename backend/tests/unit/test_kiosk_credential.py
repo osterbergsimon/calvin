@@ -38,7 +38,9 @@ async def test_set_get_clear_round_trip(test_db):
     assert await clear_credential(KIOSK) is True
     assert await get_credential_hash(KIOSK) is None
     row = await KioskDB.objects.get(id=KIOSK)
-    assert row.credential_hash is None and row.paired_at is None
+    assert row.credential_hash is None
+    assert row.paired_at is not None  # it was paired once
+    assert (await list_kiosks())[0]["pairedAt"] is None
 
     assert await clear_credential(KIOSK) is False  # nothing left to clear
 

@@ -68,10 +68,11 @@ Arrange
   It's hidden when the page has only one leaf.
 - Each item gives the kind, the source summary when it's filtered, and where the region sits:
   **Photos · right**, **Calendar · Family · top left**.
-  - The position comes from the leaf's centre in the preview: left/centre/right × top/middle/bottom. Drop the axis
-    the split doesn't use, so a plain row says only **left / centre / right**.
-  - If two items still read the same, add the size: **Service · right · 25%**.
-- Each item has the kind icon (`ListRow`/`Menu` icon slot), and items are ≥ `--touch-target` tall.
+  - The position comes from the edges the leaf touches, not its centre (a 70/30 row would call the left region
+    centre): top/middle/bottom before left/centre/right. An axis the leaf spans is left out, so a plain row says
+    only **left / centre / right**.
+  - If two items still read the same, number them: **Service · centre (1 of 2)**.
+- Each item has the kind icon (`Menu` item `icon`), and items are ≥ `--touch-target` tall.
 - While an item has focus or hover, its region in the preview gets the drop-target highlight (§5). Then a keyboard
   user sees which region they're about to pick.
 - Choosing an item swaps the regions, keeps the moved content selected, closes the menu, returns focus to
@@ -83,8 +84,8 @@ one step, and it also covers nested regions.
 ### 3.3 After a swap
 
 - A visually hidden `role="status"` in the editor announces **Swapped Calendar and Photos.**
-- Nothing to confirm: a swap only rearranges, and doing it again undoes it. The editor's normal Save / Cancel still
-  applies.
+- Nothing to confirm, and no Undo button: a swap only rearranges, and doing it again undoes it. The editor saves
+  each change as it is made.
 
 ## 4. Shows: change a region in place
 
