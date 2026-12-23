@@ -42,4 +42,48 @@ describe("KeyboardTab", () => {
     });
     expect(store.mappings.KEY_1).toBe("generic_next");
   });
+
+  const spaceBinding = w => w.findComponent(KeyBindingBoard).props("mappings").KEY_SPACE;
+  const clearSpace = async w => {
+    w.findComponent(KeyBindingBoard).vm.$emit("clear", "KEY_SPACE");
+    await flushPromises();
+  };
+
+  it("shows Space as Pause / Play while the saved map leaves it free", async () => {
+    const w = mount(KeyboardTab);
+    await flushPromises();
+    expect(spaceBinding(w)).toBe("photos_toggle_pause");
+    expect(w.text()).toContain("Pause / Play");
+  });
+
+  it.each([
+    ["implicit", {}],
+    ["saved", { KEY_SPACE: "photos_toggle_pause" }],
+  ])("Clear turns the %s Space pause off, also after a reload", async (_, mappings) => {
+    api.get.mockResolvedValue({ data: { mappings } });
+    const w = mount(KeyboardTab);
+    await flushPromises();
+
+    await clearSpace(w);
+
+    expect(api.put).toHaveBeenCalledWith("/keyboard/mappings/KEY_SPACE", { action: "none" });
+    expect(api.delete).not.toHaveBeenCalled();
+
+    api.get.mockResolvedValue({ data: { mappings: { KEY_SPACE: "none" } } });
+    const reloaded = mount(KeyboardTab);
+    await flushPromises();
+    expect(spaceBinding(reloaded)).toBe("none");
+  });
+
+  it("Clear removes a Space binding to any other action", async () => {
+    api.get.mockResolvedValue({ data: { mappings: { KEY_SPACE: "images_next" } } });
+    api.delete.mockResolvedValue({ data: {} });
+    const w = mount(KeyboardTab);
+    await flushPromises();
+
+    await clearSpace(w);
+
+    expect(api.delete).toHaveBeenCalledWith("/keyboard/mappings/KEY_SPACE");
+    expect(spaceBinding(w)).toBe("photos_toggle_pause");
+  });
 });

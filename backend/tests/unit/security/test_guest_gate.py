@@ -105,6 +105,14 @@ def test_body_without_a_length_is_refused(token):
     assert reached == []
 
 
+def test_share_target_without_a_length_redirects_to_the_page(token):
+    headers = {"transfer-encoding": "chunked"}
+    status, headers_out, reached = _call(_scope(f"/share/{token}/receive", headers=headers))
+    assert status == 303
+    assert headers_out["location"] == f"/share/{token}/?error=length_required"
+    assert reached == []
+
+
 def test_valid_token_within_the_cap_reaches_the_app_with_its_link(token):
     status, _, reached = _call(
         _scope(f"/api/guest/{token}/uploads", headers={"content-length": "100"})

@@ -225,6 +225,40 @@ describe("GuestShare", () => {
     expect(get("guest-errors").text()).toContain("Too many photos at once");
   });
 
+  it("sends the guest to the owner when the photo folder is missing", async () => {
+    respond();
+    await mountPage("?error=photo_folder_missing");
+    expect(get("guest-errors").text()).toBe(
+      "Your photos weren't added. Calvin can't find its photo folder right now. " +
+        "Tell the person who sent you the link, then try again later."
+    );
+  });
+
+  const MISSING =
+    "Calvin can't find its photo folder right now. " +
+    "Tell the person who sent you the link, then try again later.";
+  const folderMissing = {
+    response: { status: 503, data: { detail: { code: "photo_folder_missing", message: MISSING } } },
+  };
+
+  it.each([
+    [0, `Your photos weren't added. ${MISSING}`],
+    [2, `The rest weren't added. ${MISSING}`],
+  ])("stops at the first missing-folder answer, after %i photos went in", async (sent, line) => {
+    respond();
+    await mountPage();
+    for (let i = 0; i < sent; i += 1) {
+      api.post.mockResolvedValueOnce({ data: { uploaded: [upload(`ok${i}`)], failed: [] } });
+    }
+    api.post.mockRejectedValue(folderMissing);
+    await pick(["a", "b", "c", "d", "e", "f"].map(n => photo(`${n}.jpg`)));
+    await flushPromises();
+    expect(api.post).toHaveBeenCalledTimes(sent + 1);
+    expect(wrapper.findAll("[data-test='guest-errors']").map(e => e.text())).toEqual([line]);
+    if (sent) expect(get("guest-status").text()).toBe("2 photos added.");
+    expect(find("guest-progress").exists()).toBe(false);
+  });
+
   it("uses the shared EmptyState for a dead link and Card for the photos", async () => {
     respond({ info: Object.assign(new Error("404"), { response: { status: 404 } }) });
     await mountPage();

@@ -543,7 +543,7 @@ async def test_in_flight_slot_is_released_after_errors(test_client, register, mo
 async def test_extra_top_level_keys_get_a_small_422_and_plugin_not_called(test_client, register):
     plugin = await register()
     body = {"params": {"device": "d1", "on": True}}
-    body.update({f"{i:04d}-" + "x" * 5000: 1 for i in range(2000)})
+    body.update({f"{i:04d}-" + "x" * 400: 1 for i in range(2000)})
     response = _post(test_client, body=body)
     assert response.status_code == 422
     assert len(response.content) < 2000

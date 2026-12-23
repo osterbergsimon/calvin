@@ -455,7 +455,7 @@ async function runScan() {
 .form-input {
   width: 100%;
   padding: 0.75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-inset);
   background: var(--bg-2);
   color: var(--ink);
@@ -470,8 +470,8 @@ input.form-input {
 
 .form-input:focus {
   outline: none;
-  border-color: var(--focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent);
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 2px var(--field-halo, color-mix(in srgb, var(--focus) 22%, transparent));
 }
 
 .form-input::placeholder {

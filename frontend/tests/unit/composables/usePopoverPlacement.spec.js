@@ -15,6 +15,77 @@ function setViewport(w, h) {
 afterEach(() => setViewport(origW, origH));
 
 describe("usePopoverPlacement", () => {
+  it("topInset keeps an upward panel below a bar along the top (calvin-qecq)", () => {
+    setViewport(1280, 800);
+    const t = trigger({ top: 614, bottom: 660 });
+    const plain = usePopoverPlacement({ margin: 12 });
+    plain.place(t);
+    expect(plain.openUp.value).toBe(true);
+    expect(plain.popoverStyle.value.maxHeight).toBe("602px");
+    const clear = usePopoverPlacement({ margin: 12, topInset: () => 48 });
+    clear.place(t);
+    expect(clear.openUp.value).toBe(true);
+    // 48px less room: the panel now ends below the bar, not at the screen edge.
+    expect(clear.popoverStyle.value.maxHeight).toBe("554px");
+  });
+
+  // calvin-gbca: where the panel's box is on the screen, at its full max height.
+  const boxOf = style => {
+    const height = Number.parseFloat(style.maxHeight);
+    const top =
+      "top" in style
+        ? Number.parseFloat(style.top)
+        : window.innerHeight - Number.parseFloat(style.bottom) - height;
+    return { top, bottom: top + height, height };
+  };
+
+  describe.each([320, 360, 375, 390, 414, 480])("on a %ipx high screen", height => {
+    it.each([0, 48])("never passes the screen's edge, %ipx bar along the top", bar => {
+      setViewport(800, height);
+      // From scrolled out above the screen to scrolled out below it.
+      for (let top = -200; top <= height + 200; top += 1) {
+        const { popoverStyle, place } = usePopoverPlacement({ margin: 12, topInset: bar });
+        place(trigger({ top, bottom: top + 44 }));
+        const box = boxOf(popoverStyle.value);
+        const at = `trigger at ${top}: panel ${JSON.stringify(box)}`;
+        expect(box.top, at).toBeGreaterThanOrEqual(0);
+        expect(box.bottom, at).toBeLessThanOrEqual(height);
+        expect(box.height, at).toBeGreaterThanOrEqual(160);
+      }
+    });
+  });
+
+  it("covers its trigger when neither side has 160px, and stays on a 256px screen", () => {
+    setViewport(320, 256);
+    const { popoverStyle, openUp, place } = usePopoverPlacement({ margin: 12, topInset: 48 });
+    place(trigger({ top: 119, bottom: 163 }));
+    expect(openUp.value).toBe(true);
+    expect(boxOf(popoverStyle.value)).toEqual({ top: 90, bottom: 250, height: 160 });
+  });
+
+  it("opens up over the bar when only the space behind the bar makes 160px", () => {
+    setViewport(800, 375);
+    const { popoverStyle, openUp, place } = usePopoverPlacement({ margin: 12, topInset: 48 });
+    place(trigger({ top: 190, bottom: 234 }));
+    expect(openUp.value).toBe(true);
+    expect(boxOf(popoverStyle.value)).toEqual({ top: 24, bottom: 184, height: 160 });
+  });
+
+  it("a panel that fits beside its trigger stays there, whatever the room", () => {
+    setViewport(800, 320);
+    const { popoverStyle, openUp, place } = usePopoverPlacement({ margin: 12 });
+    // 148px from the gap to the screen's edge: a 100px menu fits below its trigger.
+    place(trigger({ top: 122, bottom: 166 }), {
+      offsetWidth: 146,
+      offsetHeight: 100,
+      clientHeight: 98,
+      scrollHeight: 98,
+    });
+    expect(openUp.value).toBe(false);
+    expect(popoverStyle.value.top).toBe("172px");
+    expect(popoverStyle.value.maxHeight).toBe("148px");
+  });
+
   it("clamps to the left margin when a wide panel would overflow the left edge", () => {
     setViewport(1280, 800);
     const { popoverStyle, place } = usePopoverPlacement({ margin: 12 });

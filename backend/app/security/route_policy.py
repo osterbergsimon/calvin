@@ -10,6 +10,7 @@ import ipaddress
 from fastapi import HTTPException, Request, Response
 from loguru import logger
 
+from app.middleware.admin_no_store import ADMIN_ANSWER_STATE
 from app.security.admin_auth import (
     COOKIE_NAME,
     SessionKind,
@@ -213,19 +214,26 @@ def request_api_key(request: Request) -> dict | None:
     return getattr(request.state, "api_key", None)
 
 
+def _mark_admin(request: Request, admin: bool) -> bool:
+    """Pass ``admin`` through; when true the answer is sent ``no-store`` (calvin-47jr)."""
+    if admin:
+        setattr(request.state, ADMIN_ANSWER_STATE, True)
+    return admin
+
+
 def is_admin_session(request: Request) -> bool:
     """True when the request carries a valid admin session cookie (keys never count)."""
     if request_api_key(request) is not None:
         return False
-    return get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME))
+    return _mark_admin(request, get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME)))
 
 
 def is_admin(request: Request) -> bool:
     """True for an admin session, or for an API key of ``admin`` scope or above."""
     key = request_api_key(request)
     if key is not None:
-        return key_rank(key) >= SCOPE_RANK["admin"]
-    return get_admin_store().verify_cookie(request.cookies.get(COOKIE_NAME))
+        return _mark_admin(request, key_rank(key) >= SCOPE_RANK["admin"])
+    return is_admin_session(request)
 
 
 def key_rank(key: dict) -> int:
@@ -361,50 +369,59 @@ def renew_admin_cookie(request: Request, response: Response) -> None:
         set_session_cookie(response, renewed, session.kind)
 
 
-async def enforce_route_policy(request: Request, response: Response) -> None:
-    """FastAPI app-level dependency implementing the three route tiers.
+def check_route_policy(request: Request, method: str, path: str) -> bool:
+    """Apply the three route tiers to the route ``(method, path)``, or raise.
 
-    A bearer key replaces the cookie entirely: when the header is present the
+    True when it was the admin session cookie that let the request through. A
+    bearer key replaces the cookie entirely: when the header is present the
     cookie is ignored, so the weaker credential can't be topped up by the stronger.
     Guest routes take neither: only their share token counts.
     """
-    route = request.scope.get("route")
-    path = getattr(route, "path_format", None) or request.url.path
-    method = request.method.upper()
     if (method, path) in GUEST_ROUTES:
         _authenticate_guest(request, (method, path))
-        return
+        return False
     key = _authenticate_bearer(request)
     if key is not None:
         request.state.api_key = key
-        rank = key_rank(key)
         route_id = (method, path)
         if route_id in permission_routes(key):
-            return
+            return False
         # A valid key never gets less than an anonymous caller: viewer writes
         # stay open to every scope (host-acting ones still hit
         # ``require_host_control`` in the handler).
         if route_id in PUBLIC_WRITES:
             pass
         elif route_id in HOST_ROUTES:
-            if rank < SCOPE_RANK["host"]:
+            if not is_admin(request) or key_rank(key) < SCOPE_RANK["host"]:
                 raise _insufficient_scope("host")
         elif method in UNSAFE_METHODS:
-            if rank < SCOPE_RANK["admin"]:
+            if not is_admin(request):
                 raise _insufficient_scope("admin")
         elif method in ("GET", "HEAD") and path in ADMIN_READS:
-            if rank < SCOPE_RANK["admin"]:
+            if not is_admin(request):
                 raise _insufficient_scope("admin")
-        return
+        return False
     if method in UNSAFE_METHODS:
         if (method, path) in PUBLIC_WRITES:
-            return
+            return False
         if is_admin(request):
-            renew_admin_cookie(request, response)
-            return
+            return True
         raise admin_error(get_admin_store().is_configured())
     if method in ("GET", "HEAD") and path in ADMIN_READS:
         if is_admin(request):
-            renew_admin_cookie(request, response)
-            return
+            return True
         raise admin_error(get_admin_store().is_configured())
+    return False
+
+
+async def enforce_route_policy(request: Request, response: Response) -> None:
+    """FastAPI app-level dependency applying :func:`check_route_policy`.
+
+    :class:`~app.security.body_gate.BodyGateMiddleware` already did this for the
+    unsafe methods, before the body was read. It is repeated here so that an app
+    without the middleware is covered too, and to renew the session cookie.
+    """
+    route = request.scope.get("route")
+    path = getattr(route, "path_format", None) or request.url.path
+    if check_route_policy(request, request.method.upper(), path):
+        renew_admin_cookie(request, response)
