@@ -16,8 +16,11 @@
           :disabled="item.disabled"
           @click="select(i)"
         >
-          <span class="tabs__label">{{ item.label }}</span
-          >{{ " "
+          <svg v-if="item.dimmed" class="tabs__off-glyph" viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="mdiEyeOffOutline" fill="currentColor" /></svg
+          ><span class="tabs__label">{{ item.label }}</span
+          >{{ item.dimmed ? " " : ""
+          }}<span v-if="item.dimmed" class="tabs__sr">(not on the previewed screen)</span>{{ " "
           }}<span
             v-if="item.meta && !hideMeta"
             class="tabs__meta"
@@ -36,6 +39,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from "vue";
+import { mdiEyeOffOutline } from "@mdi/js";
 
 // Navigation between views of the same thing (docs/design/frontend-doctrine.md
 // §3): the pages editor's pages and the plugins catalog's kinds. Choosing a
@@ -192,13 +196,34 @@ const onKey = event => {
   cursor: not-allowed;
 }
 
-/* Not on the previewed screen: still selectable, just quieter (CLV-47). */
-.tabs__tab.is-dimmed {
-  opacity: 0.5;
-}
-
 .tabs__label {
   display: inline-block;
+}
+
+/* `dimmed`, not on the previewed screen: still selectable (CLV-47). The eye-off
+   glyph says so at every width; the name is also quieter than an ordinary tab's,
+   unless the tab is selected or under a pointer. */
+.tabs__tab.is-dimmed:not(.is-active) {
+  font-weight: var(--weight-body);
+}
+
+.tabs__tab.is-dimmed:not(.is-active):not(:hover) {
+  color: var(--ink-3);
+}
+
+.tabs__off-glyph {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+}
+
+.tabs__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .tabs__meta {

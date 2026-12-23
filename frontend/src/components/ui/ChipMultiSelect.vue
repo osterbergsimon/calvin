@@ -51,7 +51,7 @@ const toggle = v => {
   font-weight: var(--weight-strong);
   color: var(--ink-2);
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-field);
   padding: 0 14px;
   min-width: var(--touch-target);

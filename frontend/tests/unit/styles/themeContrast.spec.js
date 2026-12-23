@@ -27,7 +27,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { palettes, parse, contrast, mix as mixRgb, THEME_CSS } from "./contrast";
+import { palettes, parse, contrast, mix as mixRgb, todayTint, THEME_CSS } from "./contrast";
+import { sfc } from "./sfc";
 
 const SRC = resolve(__dirname, "../../../src");
 const SURFACES = ["bg-0", "bg-1", "bg-2"];
@@ -272,4 +273,35 @@ describe("theme contrast: focus ring", () => {
       expect(failures, "focus ring contrast failures").toEqual([]);
     });
   }
+});
+
+/**
+ * Pairs the rules above cannot see: text on today's tint, whose background is
+ * set by another rule, and the status colours drawn as marks (the connection
+ * glyph, the top bar's dots).
+ */
+describe("theme contrast: today's tint and status marks", () => {
+  for (const { id, mode, vars } of palettes()) {
+    it(`${id} ${mode}: ink and ink-2 read on today's tint`, () => {
+      for (const key of ["ink", "ink-2"]) {
+        expect(contrast(parse(vars[key]), todayTint(vars)), key).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it(`${id} ${mode}: ok, warn and err show as marks on every surface`, () => {
+      for (const tone of ["ok", "warn", "err"]) {
+        for (const surface of SURFACES) {
+          const ratio = contrast(parse(vars[tone]), parse(vars[surface]));
+          expect(ratio, `${tone} on ${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+  }
+
+  // --ink-3 does not reach 4.5:1 on the tint, so text on a highlighted card
+  // must not use it.
+  it("card-grid writes today's 'nothing planned' line in --ink-2", () => {
+    const grid = sfc("plugins/renderers/CardGrid.vue");
+    expect(grid.colour(".card-grid__card--today .card-grid__none")).toBe("var(--ink-2)");
+  });
 });
