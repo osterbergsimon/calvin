@@ -29,7 +29,13 @@ from starlette.datastructures import FormData, UploadFile
 from app.api.routes.plugins.themes import BUILTIN_THEMES, _register_theme_in_db
 from app.models.db_models import PluginTypeDB
 from app.services import custom_themes
-from app.services.theme_contract import ThemeCheck, check_theme, install_error, log_ignored_keys
+from app.services.theme_contract import (
+    RESERVED_THEME_IDS,
+    ThemeCheck,
+    check_theme,
+    install_error,
+    log_ignored_keys,
+)
 from app.services.theme_installer import PREVIEW_FILES, REQUIRED_THEME_FIELDS, theme_installer
 from app.services.validation import (
     validate_manifest_required_fields,
@@ -48,9 +54,6 @@ MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 MAX_UNPACKED_BYTES = 4 * 1024 * 1024
 MAX_MEMBERS = 8
 _ALLOWED_MEMBERS = frozenset(("theme.json", *PREVIEW_FILES))
-
-# GET /api/plugins/{id} refuses these as a frontend bug, so no theme may use them.
-_RESERVED_IDS = frozenset(("none", "null", "undefined"))
 
 # Ids are chosen and files written under one lock, so two saves of "Plum" at
 # once cannot both become plum.
@@ -85,8 +88,8 @@ def _refused(manifest: dict[str, Any], errors: list[str], **extra: Any) -> HTTPE
 
 
 async def _taken_ids() -> set[str]:
-    """Ids a new theme may not use: built-in and installed themes, and plugins."""
-    taken = set(BUILTIN_THEMES) | _RESERVED_IDS
+    """Ids a new theme may not use: reserved, built-in and installed ones, and plugins."""
+    taken = set(BUILTIN_THEMES) | RESERVED_THEME_IDS
     if theme_installer.themes_dir.exists():
         taken.update(entry.name for entry in theme_installer.themes_dir.iterdir())
     taken.update(await PluginTypeDB.objects.values_list("type_id", flatten=True))

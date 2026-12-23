@@ -549,6 +549,7 @@ async def lifespan(app: FastAPI):
             migrate_global_screen_controls,
             migrate_strip_screen_now,
         )
+        from app.services.legacy_mode_themes import migrate_legacy_mode_themes
 
         await _run_startup_copy(migrate_global_room_name)
         await _run_startup_copy(migrate_global_screen_controls)
@@ -558,6 +559,7 @@ async def lifespan(app: FastAPI):
         # idempotent and read only, so a normal start is the retry (calvin-25g9).
         await migrate_drop_invalid_modes()
         await clear_mode_mismatched_commands(await config_service.get_config())
+        await migrate_legacy_mode_themes()
         logger.info("Per-screen migrations checked")
         await _start_schedulers()
         logger.info("Schedulers started")

@@ -51,10 +51,6 @@ const THEME_VARIABLE_KEYS = [
 // defence, so a stale or hand-edited theme.json can never write a var()/url().
 const THEME_COLOUR_VALUE = /^(#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\))$/i;
 
-// D1: a theme is a palette family; light/dark is the mode. These two ids were
-// themes in 0.1.0 and are migrated away on load, once.
-const LEGACY_MODE_THEMES = { light: null, dark: "dark" };
-
 // Where an explicit change goes. The household value is the default; a
 // per-screen Look row can pass { kioskId } so the same save writes that
 // screen's overrides instead (settings-scope §7 item 5, rows come in item 6).
@@ -140,8 +136,6 @@ export function useTheme() {
   const darkModeEnd = ref(6); // 6 AM (06:00) - when to switch to light mode
   let timeCheckInterval = null;
   let systemThemeWatcher = null;
-  // Run the D1 migration at most once per app instance.
-  let legacyThemeMigrated = false;
 
   // Check if current time is within dark mode hours
   const isDarkTime = () => {
@@ -292,24 +286,8 @@ export function useTheme() {
     await saveTheme({ selectedTheme: themeId });
   };
 
-  // D1 migration: a config saved by 0.1.0 may point at the retired Light or
-  // Dark theme. Map it to Calvin default once; Dark also sets the mode so the
-  // screen looks the same as before. Follow device / On a schedule keep working
-  // because the theme no longer overrides the mode.
-  const migrateLegacyTheme = async () => {
-    if (legacyThemeMigrated) return;
-    const legacy = normalizeThemeId(configStore.selectedTheme);
-    if (!(legacy in LEGACY_MODE_THEMES)) return;
-
-    legacyThemeMigrated = true;
-    selectedThemeId.value = null;
-    themesStore.setSelectedTheme(null);
-    const mode = LEGACY_MODE_THEMES[legacy];
-    if (mode) themeMode.value = mode;
-    await saveTheme();
-  };
-
-  // Load theme from config
+  // Load theme from config. Reads only: the server moves the retired Light and
+  // Dark themes (backend legacy_mode_themes.py), so a stored id is a theme's.
   const loadTheme = async () => {
     await configStore.fetchConfig();
 
@@ -329,7 +307,6 @@ export function useTheme() {
       darkModeEnd.value = configStore.darkModeEnd;
     }
 
-    await migrateLegacyTheme();
     await updateTheme();
     startTimeCheck();
   };
@@ -357,8 +334,8 @@ export function useTheme() {
   };
 
   // Apply changes locally. Watching the refs (rather than saving in them) keeps
-  // a config poll, a boot load or a legacy migration from writing the household
-  // config: only the setters above and saveTheme() persist anything (H2).
+  // a config poll or a boot load from writing the household config: only the
+  // setters above and saveTheme() persist anything (H2).
   watch(themeMode, async newMode => {
     await updateTheme();
     if (newMode === "time") {
