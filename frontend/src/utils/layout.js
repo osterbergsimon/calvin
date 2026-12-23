@@ -215,11 +215,12 @@ export function normalizeDashboardScreens(screensConfig) {
 }
 
 export function normalizeDashboardScreen(screen) {
-  const layout = normalizeDashboardLayout(screen?.layout);
+  const { layout, activeRegionId: savedActiveId } = repairDuplicateRegionIds(
+    normalizeDashboardLayout(screen?.layout),
+    screen?.activeRegionId
+  );
   const leafIds = getLeafRegions(layout).map(leaf => leaf.id);
-  const activeRegionId = leafIds.includes(screen?.activeRegionId)
-    ? screen.activeRegionId
-    : leafIds[0] || "region-1";
+  const activeRegionId = leafIds.includes(savedActiveId) ? savedActiveId : leafIds[0] || "region-1";
   const clockBar = normalizeScreenClockBar(screen?.clockBar, layout.regions.length);
 
   return {
@@ -482,13 +483,17 @@ export function splitRegionAtPath(layout, path) {
   const node = getNodeAtPath(layout, path);
   if (!node || node.split) return layout;
   const secondaryKind = node.kind === "calendar" ? "photos" : "calendar";
+  const used = regionIdSet(layout);
+  const firstId = nextSubId(used, node.id);
+  used.add(firstId);
+  const secondId = nextSubId(used, node.id);
   return updateNodeAtPath(layout, path, target => ({
     ...target,
     split: {
       direction: null,
       regions: [
         {
-          id: `${target.id}-a`,
+          id: firstId,
           kind: target.kind,
           serviceId:
             target.kind === "service" ? target.instanceIds?.[0] || target.serviceId || null : null,
@@ -496,7 +501,7 @@ export function splitRegionAtPath(layout, path) {
           size: 50,
         },
         {
-          id: `${target.id}-b`,
+          id: secondId,
           kind: secondaryKind,
           serviceId: null,
           instanceIds: [],
@@ -535,7 +540,7 @@ export function addSubRegionAtPath(layout, path) {
       size: Math.max(10, Math.round(((Number(sub.size) || 0) / total) * remaining)),
     }));
     const newSub = {
-      id: nextSubId(target.id, subs),
+      id: nextSubId(regionIdSet(layout), target.id),
       kind: "service",
       serviceId: null,
       instanceIds: [],
@@ -861,7 +866,7 @@ export function addTopRegion(layout, opts = {}) {
     size: Math.max(10, Math.round(((Number(region.size) || 0) / denom) * remaining)),
   }));
   const newRegion = {
-    id: opts.id || nextRegionId(layout.regions),
+    id: opts.id || nextRegionId(regionIdSet(layout), layout.regions.length + 1),
     kind: opts.kind || "service",
     serviceId: null,
     instanceIds: normalizeRegionInstanceIds(opts, opts.kind || "service"),
@@ -874,9 +879,16 @@ export function addTopRegion(layout, opts = {}) {
   });
 }
 
-function nextRegionId(regions) {
-  const used = new Set(regions.map(region => region.id));
-  let counter = regions.length + 1;
+// Every id on the page, split containers included: an id is only free to use when
+// no region at any depth has it (calvin-nr3e).
+function regionIdSet(layout) {
+  const walk = regions =>
+    (regions || []).flatMap(region => [region.id, ...walk(region.split?.regions)]);
+  return new Set(walk(layout?.regions));
+}
+
+function nextRegionId(used, start) {
+  let counter = start;
   while (used.has(`region-${counter}`)) counter += 1;
   return `region-${counter}`;
 }
@@ -896,13 +908,43 @@ function normalizeRegionInstanceIds(region, kind) {
   return kind === "service" ? ids.slice(0, 1) : ids;
 }
 
-function nextSubId(parentId, subs) {
-  const used = new Set(subs.map(sub => sub.id));
+function nextSubId(used, parentId) {
   for (let i = 0; i < 26; i += 1) {
     const candidate = `${parentId}-${String.fromCharCode(97 + i)}`;
     if (!used.has(candidate)) return candidate;
   }
-  return `${parentId}-${subs.length + 1}`;
+  let counter = 1;
+  while (used.has(`${parentId}-${counter}`)) counter += 1;
+  return `${parentId}-${counter}`;
+}
+
+// Saved pages can hold the same id twice. The first region in tree order keeps
+// it and later ones get a new one, computed from the page alone so that every
+// screen agrees. Settings live on the region itself and stay where they are;
+// the saved active region follows the leaf it named.
+function repairDuplicateRegionIds(layout, activeRegionId) {
+  const used = regionIdSet(layout);
+  const seen = new Set();
+  let activeLeafId = null;
+  const walk = (regions, parentId) =>
+    regions.map(region => {
+      let { id } = region;
+      if (seen.has(id)) {
+        id = parentId ? nextSubId(used, parentId) : nextRegionId(used, layout.regions.length + 1);
+        used.add(id);
+      }
+      seen.add(id);
+      const split = region.split && {
+        ...region.split,
+        regions: walk(region.split.regions, id),
+      };
+      if (!split && region.id === activeRegionId) activeLeafId ??= id;
+      return { ...region, id, split };
+    });
+  return {
+    layout: { ...layout, regions: walk(layout.regions, null) },
+    activeRegionId: activeLeafId ?? activeRegionId,
+  };
 }
 
 function normalizeRegionSizes(layout) {
