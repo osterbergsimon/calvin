@@ -87,3 +87,5 @@ field-borders /ui-gallery.html?section=field-borders
 field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean
 field-borders-forest /ui-gallery.html?section=field-borders&theme=forest
 field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
+# What the browser draws (time, select, checkbox, radio, slider, file, scrollbar), embedded pages and a web component (calvin-8p3e).
+native-controls /ui-gallery.html?section=native-controls
