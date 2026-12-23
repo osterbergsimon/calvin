@@ -480,6 +480,22 @@ selected tab, and "Put it on a page" fills a region of that page only. Region id
 anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
 `/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
 
+**Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
+the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
+filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
+else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
+`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
+`--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
+(`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
+closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
+of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
+`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
+in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
+(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -848,6 +864,12 @@ specs mock every API route.
   step down from an ordinary tab's `--ink-2`; the "+N more" button under week and rolling days lost its 0.8
   opacity (3.6:1 at worst); a selected `ListRow` keeps its tint under a pointer. Rule: a state shown by
   quieter ink must be quieter than its neighbours, and needs a mark besides.
+- 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
+  item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
+  comes from the edges a region touches, never its centre.
+- 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
+  `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
+  is matched by a visible mark on the control that causes it, on touch too.
 - 2026-12-23 — CLV-635: `color-scheme` follows Calvin's mode, so time pickers, selects and checkboxes are dark on
   a dark screen; iframes and web components keep `normal`. Rule: never give embedded content a scheme it did not
   ask for.

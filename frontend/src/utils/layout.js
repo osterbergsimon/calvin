@@ -571,6 +571,58 @@ export function setSplitDirectionAtPath(layout, path, direction) {
   }));
 }
 
+// Two leaves trade places: everything moves (id included) except `size`, which
+// belongs to the slot. The same object comes back when there is nothing to swap.
+export function swapLeavesAtPaths(layout, pathA, pathB) {
+  const a = getNodeAtPath(layout, pathA);
+  const b = getNodeAtPath(layout, pathB);
+  if (!a || !b || a === b || a.split || b.split) return layout;
+  return updateNodeAtPath(
+    updateNodeAtPath(layout, pathA, () => ({ ...b, size: a.size })),
+    pathB,
+    () => ({ ...a, size: b.size })
+  );
+}
+
+// Where each leaf sits, in words: "left", "top right", "centre". Judged by the
+// edges it touches, since a 70/30 row's left region is centred at 35%. The clock
+// bar is not counted.
+export function describeLeafPositions(layout, displayOrientation) {
+  const positions = new Map();
+  const touches = (start, length, low, middle, high) => {
+    const atStart = start < 0.001;
+    const atEnd = start + length > 0.999;
+    if (atStart && atEnd) return "";
+    return atStart ? low : atEnd ? high : middle;
+  };
+  const walk = (regions, direction, box) => {
+    const total = regions.reduce((sum, region) => sum + (Number(region.size) || 0), 0) || 1;
+    let offset = 0;
+    for (const region of regions) {
+      const share = (Number(region.size) || 0) / total;
+      const own =
+        direction === "row"
+          ? { ...box, x: box.x + box.w * offset, w: box.w * share }
+          : { ...box, y: box.y + box.h * offset, h: box.h * share };
+      offset += share;
+      if (region.split) {
+        walk(region.split.regions, getSplitDirection(region.split, direction), own);
+        continue;
+      }
+      const vertical = touches(own.y, own.h, "top", "middle", "bottom");
+      const horizontal = touches(own.x, own.w, "left", "centre", "right");
+      positions.set(region.id, [vertical, horizontal].filter(Boolean).join(" "));
+    }
+  };
+  walk(layout?.regions || [], getLayoutDirection(layout, displayOrientation), {
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  });
+  return positions;
+}
+
 export function setRegionContentAtPath(layout, path, { kind, serviceId, instanceIds }) {
   const node = getNodeAtPath(layout, path);
   if (!node) return layout;
@@ -930,7 +982,9 @@ function nextSubId(used, parentId) {
 // Saved pages can hold the same id twice. The first region in tree order keeps
 // it and later ones get a new one, computed from the page alone so that every
 // screen agrees. Settings live on the region itself and stay where they are;
-// the saved active region follows the leaf it named.
+// the saved active region follows the leaf it named. A region saved without an id
+// (hand-edited pages only) has been given one by position before this runs, so it
+// can count as first and a later region that did save that id is the one renamed.
 function repairDuplicateRegionIds(layout, activeRegionId) {
   const used = regionIdSet(layout);
   const seen = new Set();
