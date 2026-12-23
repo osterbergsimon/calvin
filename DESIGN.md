@@ -59,14 +59,16 @@ over the row), and is not `aria-disabled`: the second line, notes, links and the
 keep full strength, because they carry information or act. A dimmed tab (`Tabs`, not on the previewed screen)
 draws its name the same way at the body weight; its meta stays full. A drag grip in the lead fades with it.
 
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. As a mark
-(a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and `--bg-2`. In every built-in theme and
-mode the theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins: a component rule's text colour on
-the background that rule sets, or on the three surfaces when it sets none; the focus ring; `--ink` and `--ink-2`
-on today's tint; and those marks. `--ink-3` does not reach 4.5:1 on the tint, so text on a highlighted card takes
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. In every
+built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and
+`--bg-2`. The theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins, in each of those palettes:
+the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
+surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
+tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
 `--ink-2`. `dimmedText.spec.js` pins faded and selected rows and dimmed tabs, composited as the browser draws
-them, and `a11y/gallery.spec.js` runs axe's colour-contrast over the whole UI gallery (Calvin, light and dark,
-390 and 1280).
+them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
+page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
+1280.
 
 Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
 `#5d6b75` / `#9aa7b0`.
@@ -212,7 +214,7 @@ a clock bar gets no weights: it is a statusbar layout.
   whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
   plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day (narrow); timed rows: default, focused,
+  long title, light event colour, one day (narrow), the day count in full `--ink` because `--ink-2` is under 4.5:1 on an event tint; timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
   dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
