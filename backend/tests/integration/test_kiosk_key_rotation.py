@@ -98,6 +98,7 @@ class Screen:
             "kstat": status,
             "kmsg": message or "",
             "kkey": self.agent.pinned_server_key(str(self.pin)) or "none",
+            "kfail": self.agent.last_failed_version(str(self.state_dir)) or "none",
         }
         cfg = self.client.get(f"/api/kiosks/{self.kiosk_id}/config?{urlencode(query)}").json()
         self.agent.maybe_update(
@@ -195,6 +196,33 @@ def test_a_refused_update_ends_the_request_and_says_why(screen):
     assert row["agentUpdateStatus"] == "error"
     assert "not signed by the Calvin server this screen trusts" in row["agentUpdateMessage"]
     assert "--replace-key" in row["agentUpdateMessage"]  # not cut off on the way
+
+
+@pytest.mark.integration
+def test_a_version_that_failed_is_named_until_an_update_works(screen):
+    version = kiosk_bundle.bundle_version()
+    screen.poll()
+    assert screen.row()["agentFailedVersion"] == "none"
+    # An older version with a file to replace; this screen's curl hands it the wrong one.
+    (screen.state_dir / "agent-version.json").write_text('{"version": "older"}')
+    unit = screen.root / "systemd" / "calvin-x.service"
+    good = unit.read_text()
+    unit.write_text("old")
+    screen.press_update()
+    screen.poll()
+    assert screen.runs == [1]
+    screen.poll()
+    row = screen.row()
+    assert row["agentFailedVersion"] == version
+    assert row["agentUpdateRequested"] is False
+    screen.press_update()
+    screen.poll()
+    assert screen.runs == [1]  # the agent skips it, so Settings does not offer it
+
+    unit.write_text(good)
+    assert screen.run_updater() == 0  # started on the screen itself
+    screen.poll()
+    assert screen.row()["agentFailedVersion"] == "none"
 
 
 @pytest.mark.integration

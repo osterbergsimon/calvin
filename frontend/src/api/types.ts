@@ -1304,6 +1304,8 @@ export interface paths {
      *     ``kkey`` is the server's public update key the screen has saved ("none"
      *     without one); ``agentSigningKey`` is the one this server signs with now, so
      *     the agent can tell that an update also has to move it to a new key.
+     *     ``kfail`` is the version that failed on the screen, which its agent skips
+     *     ("none" without one), so Settings does not offer that version again.
      *
      *     A screen's power mode (calvin-25g9) is projected as the agent obeys it:
      *     Schedule sends the command as ``screenNow`` (until its boundary), External
@@ -6005,6 +6007,7 @@ export interface operations {
         kwifi?: string | null;
         kfeat?: string | null;
         kkey?: string | null;
+        kfail?: string | null;
         vw?: number | null;
         vh?: number | null;
       };

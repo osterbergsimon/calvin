@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time as time_module
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, time, timedelta, timezone
 from types import SimpleNamespace
@@ -1423,6 +1424,38 @@ def test_last_failed_version_returns_none_on_success(tmp_path):
 
 def test_last_failed_version_returns_none_when_missing(tmp_path):
     assert agent.last_failed_version(str(tmp_path)) is None
+
+
+def test_config_url_reports_the_version_that_failed():
+    url = agent._config_url("http://s:8000", "k1", "pi", kfail="bad0000000000000")
+    assert "kfail=bad0000000000000" in url
+    assert "kfail" not in agent._config_url("http://s:8000", "k1", "pi")
+
+
+@pytest.mark.parametrize(
+    "state, reported",
+    [
+        ({"status": "error", "message": "rolled back", "version": "bad0"}, "bad0"),
+        ({"status": "error", "message": "manifest fetch failed"}, "none"),
+        ({"status": "success", "message": "ok", "version": "v1"}, "none"),
+    ],
+)
+def test_the_config_poll_names_the_version_the_screen_skips(tmp_path, monkeypatch, state, reported):
+    (tmp_path / "agent-update-state.json").write_text(json.dumps(state))
+    seen = []
+
+    def fake_request(url, **_kwargs):
+        seen.append(url)
+        return io.BytesIO(b"{}")
+
+    real = agent.last_failed_version
+    monkeypatch.setattr(agent, "last_failed_version", lambda: real(str(tmp_path)))
+    monkeypatch.setattr(agent, "_request", fake_request)
+    monkeypatch.setattr(agent, "touch_ready", lambda: None)
+    monkeypatch.setenv("CALVIN_KIOSK_ID", "k1")
+    agent.fetch_config("http://s:8000")
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(seen[0]).query)
+    assert query["kfail"] == [reported]
 
 
 # --- display stack detection (phase 1: opt-in Wayland) ------------------------

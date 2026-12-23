@@ -3112,6 +3112,7 @@ def _config_url(
     kwifi=None,
     kfeat=None,
     kkey=None,
+    kfail=None,
 ):
     """Effective-config URL: per-kiosk endpoint when a kiosk id is set, else global."""
     base = backend_url.rstrip("/")
@@ -3133,6 +3134,8 @@ def _config_url(
             params["kfeat"] = kfeat
         if kkey:
             params["kkey"] = kkey
+        if kfail:
+            params["kfail"] = kfail
         q = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
         return f"{base}/api/kiosks/{kiosk_id}/config" + (f"?{q}" if q else "")
     return base + "/api/config"
@@ -3156,6 +3159,8 @@ def fetch_config(backend_url, kstat=None, kmsg=None, timeout=HTTP_TIMEOUT, opene
         kwifi=wifi_power_save_state() or "none",
         kfeat=",".join(AGENT_FEATURES),
         kkey=pinned_server_key() or "none",
+        # The version maybe_update skips, so Settings does not offer it again.
+        kfail=last_failed_version() or "none",
     )
     with _request(url, timeout=timeout, opener=opener) as r:
         cfg = json.load(r)
