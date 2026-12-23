@@ -100,7 +100,6 @@ onMounted(() => {
 .photo-gallery__stage--full {
   position: fixed;
   inset: 0;
-  z-index: var(--z-dialog);
   width: auto;
   height: auto;
 }
