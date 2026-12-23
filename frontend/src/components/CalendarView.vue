@@ -1273,11 +1273,12 @@ const measureDayCell = (list, listGap, rem) => {
   // The last 1px is the week's rule, under the cell.
   const line = box.height - countLine + 1;
   // A holiday's name under the number reaches a little below the header, into
-  // the gap; a tight week with no list has nothing there but the cell's edge.
+  // the gap; a tight week that holds nothing has only the cell's edge there.
   const name = header.querySelector(".holiday-name")?.getBoundingClientRect();
   const hang = name?.height > 0 ? Math.max(0, name.bottom - box.bottom) : 0;
   return {
-    head: DAY_TIGHT_TOP_PX + line + hang + edge,
+    head: DAY_TIGHT_TOP_PX + line + edge,
+    hang,
     chrome: pad("top") + line + listGap + Math.max(edge, pad("bottom")),
     countLine,
   };
@@ -1311,6 +1312,7 @@ const readMonth = () => {
     weeks.push({
       head: Math.max(0, ...week.map(cell => cell.head)),
       chrome: Math.max(0, ...week.map(cell => cell.chrome)),
+      hang: Math.max(0, ...week.map(cell => cell.hang)),
     });
   }
   return {
@@ -2212,11 +2214,6 @@ onActivated(() => {
   --week-space: 0.25rem;
 }
 
-/* The type a phone's narrow strip has: a common word keeps its last letter. */
-.calendar-grid.week-dense {
-  --week-chip-fs: var(--text-dense);
-}
-
 /* "Wed 23" in a half-width region; :where, so a phone keeps its own size. */
 :where(.calendar-grid.week-dense) .weekday {
   font-size: var(--text-caption);
@@ -2813,6 +2810,16 @@ onActivated(() => {
 .calendar-grid.week-narrow :deep(.event-item) {
   --chip-pad-inline: 1px;
   --chip-pad-cap: 2px;
+}
+
+/* Narrower still: the type of a portrait phone's strip, on any screen, and no
+   holiday name, which would be cut ("Christ…"; the number stays red). */
+.calendar-grid.week-dense :deep(.event-item) {
+  font-size: var(--text-dense);
+}
+
+.calendar-grid.week-dense :deep(.holiday-name--week) {
+  display: none;
 }
 
 /* The arrow shares only the first line with a continued title. */

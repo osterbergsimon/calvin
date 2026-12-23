@@ -95,8 +95,8 @@ const handleFocus = () => {
 
 <style scoped>
 .event-item {
-  /* The week strip sets these two in its narrower steps (weekStripLayout). */
-  font-size: var(--week-chip-fs, var(--fs-2xs));
+  font-size: var(--fs-2xs);
+  /* The week strip's step, where it sets one (weekStripLayout). */
   --chip-pad-inline: var(--week-space, 0.5rem);
   padding: 0.25rem var(--chip-pad-inline);
   border-radius: var(--radius-inset);

@@ -296,6 +296,35 @@ describe("planMonthRows: folding ribbons for the counts' lines (calvin-tcml)", (
   });
 });
 
+describe("planMonthRows: a holiday's name under its header (calvin-tcml)", () => {
+  // `hang` is the part of the name below the header the plan measures.
+  const geometry = { lane: 15, gap: 2, pad: 5, listGap: 2, row: 24, line: 14 };
+  const week = (timed, { hang = 0, current = false } = {}) => ({
+    lanes: 1,
+    days: [{ timed, lanes: 1 }],
+    current,
+    head: 19,
+    chrome: 26,
+    hang,
+  });
+  const plan = (weeks, more = {}) =>
+    planMonthRows({ ...geometry, height: 257, weeks, ...more }).basis;
+
+  it("keeps room for it in a week that holds nothing else", () => {
+    const weeks = [week(0, { hang: 2.4 }), week(1), week(1), week(1), week(0)];
+    expect(plan(weeks)).toEqual([21.4, 35, 35, 35, 19]);
+  });
+
+  it("costs nothing where a row's room is under it, so that month does not move", () => {
+    const month = hang => [week(0), week(1), week(1, { hang }), week(1), week(0)];
+    expect(plan(month(2.4))).toEqual(plan(month(0)));
+    // Nor where a count has the line under the number.
+    const counted = [week(3, { hang: 2.4 }), week(0), week(0), week(0), week(0)];
+    const low = { height: 215, countLine: 15 };
+    expect(plan(counted, low)).toEqual([34, 19, 19, 19, 19]);
+  });
+});
+
 describe("settleMonthRows (CLV-597)", () => {
   // A page whose sizes follow from the fit on it. `layout(fit)` gives them.
   const page = layout => {
@@ -314,7 +343,7 @@ describe("settleMonthRows (CLV-597)", () => {
     minRow,
     listGap: 2,
     countLine,
-    weeks: [{ head: 18, chrome }],
+    weeks: [{ head: 18, chrome, hang: 0 }],
   });
 
   it("cuts a day by its list under the plan, never by the list before it", async () => {

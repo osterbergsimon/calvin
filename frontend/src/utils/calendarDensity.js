@@ -105,11 +105,12 @@ function weekPriority(weeks) {
  *
  * @param {object} m
  * @param {number} m.height the month's measured height for weeks (px)
- * @param {{lanes: number, days: {timed: number, lanes: number}[], current: boolean, head: number, chrome: number}[]} m.weeks
+ * @param {{lanes: number, days: {timed: number, lanes: number}[], current: boolean, head: number, chrome: number, hang?: number}[]} m.weeks
  *   each week's lane count (uncapped), each day's timed events and the lanes its
  *   ribbons reach, whether it holds today, its day row with no list and no
- *   count's line (`head`: top padding, header, rule), and that plus the list's
- *   gap and the bottom padding (`chrome`)
+ *   count's line (`head`: top padding, header, rule), that plus the list's gap
+ *   and the bottom padding (`chrome`), and how far a holiday's name reaches under
+ *   the header (`hang`): any row or count has that room, an empty week has not
  * @param {number} m.lane one lane's height (px)
  * @param {number} m.gap the gap between lanes (px)
  * @param {number} m.pad the band's padding, top and bottom together (px)
@@ -148,10 +149,11 @@ export function planMonthRows({
   // What a week's day row holds under its numbers with n lanes drawn: only its
   // counts; a row in the count's place, on a day that hides nothing else; or a
   // row in every day with timed events, with the count's line where it has one.
+  // At the least it holds what hangs under its header.
   const counts = (week, n) =>
-    week.days.some(day => day.timed > 0 || day.lanes > n) ? countLine : 0;
+    Math.max(week.hang ?? 0, week.days.some(day => day.timed > 0 || day.lanes > n) ? countLine : 0);
   const swapped = (week, n) => {
-    if (!countLine) return hasRows(week) ? rowRoom : 0;
+    if (!countLine) return Math.max(counts(week, n), hasRows(week) ? rowRoom : 0);
     const swaps = week.days.some(day => day.timed > 0 && !hides(day, n));
     return Math.max(counts(week, n), swaps ? line : 0);
   };
@@ -236,6 +238,7 @@ function growPlan(plan, seen) {
     weeks: seen.weeks.map((week, i) => ({
       head: most(week.head, plan.weeks[i]?.head),
       chrome: most(week.chrome, plan.weeks[i]?.chrome),
+      hang: most(week.hang ?? 0, plan.weeks[i]?.hang),
     })),
   };
 }

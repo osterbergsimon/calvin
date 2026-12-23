@@ -31,7 +31,7 @@ const TRIP = {
   color: "#8a3a2b",
 };
 
-async function openWeek(page, { size, titles, view = {} }) {
+async function openWeek(page, { size, titles, view = {}, url = `/?kiosk=${KIOSK_ID}` }) {
   const screens = structuredClone(sampleConfig.dashboardScreens);
   const { layout } = screens.screens[0];
   layout.regions[0].view = { mode: "week", rolling: false, days: 7, ...view };
@@ -39,10 +39,10 @@ async function openWeek(page, { size, titles, view = {} }) {
   else layout.regions[1].size = 100 - size;
   layout.regions[0].size = size;
   await page.clock.setFixedTime(new Date("2026-12-23T09:00:00Z"));
-  await installApiMock(page, { config: { dashboardScreens: screens } });
+  await installApiMock(page, { config: { dashboardScreens: screens, holidaysCountry: "SE" } });
   const events = [...titles.map((title, i) => timed(i % 7, title)), TRIP];
   await page.route("**/api/calendar/events**", route => route.fulfill({ json: { events } }));
-  await page.goto(`/?kiosk=${KIOSK_ID}`);
+  await page.goto(url);
   await expect(page.locator(".event-item").first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -86,6 +86,20 @@ test.describe("800x480 wall, the week in a region", () => {
     await openWeek(page, { size: 50, titles: COMMON });
     expect(await spacing(page)).toEqual({ gap: 0, cell: 0, chip: 2 });
     expect(await brokenWords(page, COMMON)).toEqual([]);
+  });
+
+  test("half width: a holiday is a red number, not a cut name", async ({ page }) => {
+    await openWeek(page, { size: 50, titles: COMMON });
+    await expect(page.locator(".calendar-day.red-day")).toHaveCount(3);
+    await expect(page.locator(".holiday-name:visible")).toHaveCount(0);
+  });
+
+  test("half of a portrait screen takes the same type", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 1280 });
+    await openWeek(page, { size: 50, titles: COMMON, url: "/" });
+    const chip = page.locator(".event-item").first();
+    // --text-dense: the portrait rule's 1.5vw is 12px here.
+    expect(await chip.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(9.6);
   });
 
   test("65%: common words stay whole", async ({ page }) => {

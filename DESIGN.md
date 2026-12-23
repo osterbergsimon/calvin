@@ -220,7 +220,7 @@ a clock bar gets no weights: it is a statusbar layout.
   begins. Two cases still cover the outer 1px of the text box: focused and selected together (ring, band and
   selection line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the border).
   Where even that leaves under 3.6rem ("Football", and "Swimming" in a narrow enough font), as in a half-width region of the wall, the chips take
-  `--text-dense`, as on a portrait phone; and where more than seven days would leave no room for "School",
+  `--text-dense` and no holiday name shows, as on a portrait phone; and where more than seven days would leave no room for "School",
   the strip wraps into rows of seven under one row of weekday names. Words break only between words; one
   wider than its column breaks across lines instead of ending in an ellipsis, because the column has height to spare
   and the whole title stays readable, on a continued day too. No automatic hyphens: it may split words that would
