@@ -320,7 +320,11 @@ test("a retry or a placeholder still counts as a row", async ({ page }) => {
   });
   // What PluginStatusbarItems draws when a tile's code did not load.
   await page.locator("[data-fit-tile='long']").evaluate(tile => {
-    tile.innerHTML = '<button style="min-height: 44px">↻</button>';
+    const retry = document.createElement("button");
+    retry.textContent = "↻";
+    retry.dataset.fitTile = "long";
+    retry.style.minHeight = "44px";
+    tile.replaceWith(retry);
   });
   await page.waitForTimeout(200);
   await expect(page.locator(".clock-bar-tiles__more")).toHaveText(

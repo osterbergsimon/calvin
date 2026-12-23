@@ -47,6 +47,8 @@ describe("PluginStatusbarItems when the renderer chunk fails", () => {
 
     const retry = wrapper.find("[data-test='statusbar-retry']");
     expect(retry.exists()).toBe(true);
+    // A side bar counts it as the tile's row (sideBarRows, calvin-hgfd).
+    expect(retry.attributes("data-fit-tile")).toBe("weather");
 
     wrapper.unmount();
   });
