@@ -175,7 +175,11 @@ defineExpose({ focus, select });
   cursor: not-allowed;
 }
 
-.text-field__input--invalid {
+/* An error keeps its border under the pointer and while focused; the ring or
+   halo is still the focus mark. */
+.text-field__input--invalid,
+.text-field__input--invalid:hover:not(:disabled),
+.text-field__input--invalid:focus {
   border-color: var(--err);
 }
 

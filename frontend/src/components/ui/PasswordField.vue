@@ -123,7 +123,11 @@ defineExpose({ focus, select });
 .password-field__input:disabled {
   opacity: 0.55;
 }
-.password-field__input--invalid {
+/* An error keeps its border under the pointer and while focused; the ring or
+   halo is still the focus mark. */
+.password-field__input--invalid,
+.password-field__input--invalid:hover:not(:disabled),
+.password-field__input--invalid:focus {
   border-color: var(--err);
 }
 .password-field__toggle {

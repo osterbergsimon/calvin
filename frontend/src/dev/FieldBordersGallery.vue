@@ -1,7 +1,7 @@
 <!-- Dev-only: /ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset][&mode=dark].
      Every field and switch in every state, on a card (--bg-1) and on the page
-     (--bg-0). Hover and focus are held still by handing the rest border that
-     state's token, and focus also by the ring a focused field draws.
+     (--bg-0). Hover and focus are held still with each control's own declarations
+     for that state; one button of the stepper and one chip stand for the group.
      Fixed data, no backend. -->
 <template>
   <div class="fields-gallery" data-test="field-borders-gallery">
@@ -30,13 +30,13 @@
             <PluginFieldRenderer
               plugin-id="gallery"
               :field-key="`${surface}-${state.id}-address`"
-              :schema="{ ui: { component: 'input', label: 'Plugin field' } }"
+              :schema="{ label: 'Plugin field', ui: { component: 'input' } }"
               value="192.168.0.0"
             />
             <PluginFieldRenderer
               plugin-id="gallery"
               :field-key="`${surface}-${state.id}-notes`"
-              :schema="{ ui: { component: 'textarea', label: 'Plugin text area' } }"
+              :schema="{ label: 'Plugin text area', ui: { component: 'textarea' } }"
               value=""
             />
             <SelectPill model-value="week" :options="VIEWS" aria-label="Select" />
@@ -136,15 +136,38 @@ onMounted(async () => {
   gap: var(--gap-stack);
   min-width: 0;
 }
-.state-hover {
-  --field-border: var(--field-border-hover);
+/* Each control holds only what it draws for that state: the same declarations as
+   its own rules (fieldBorder.spec.js compares them). Select, number, chip and
+   plugin fields have no hover change. */
+.state-hover :deep(.text-field__input),
+.state-hover :deep(.password-field__input),
+.state-hover :deep(.colour-field__trigger) {
+  border-color: var(--field-border-hover);
 }
-.state-focus {
-  --field-border: var(--field-border-focus);
-}
-.state-focus :deep(:is(input, textarea, .pill, .stepper, .colour-field__trigger, .chip)) {
+.state-focus :deep(.text-field__input) {
+  border-color: var(--field-border-focus);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+.state-focus :deep(.password-field__input) {
+  outline: none;
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 2px var(--field-halo, color-mix(in srgb, var(--focus) 20%, transparent));
+}
+.state-focus :deep(.form-input) {
+  outline: none;
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 2px var(--field-halo, color-mix(in srgb, var(--focus) 22%, transparent));
+}
+.state-focus :deep(.pill),
+.state-focus :deep(.colour-field__trigger),
+.state-focus :deep(.chip:first-of-type) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.state-focus :deep(.stepper__btn:first-of-type) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 .fields-gallery__switches {
   display: flex;

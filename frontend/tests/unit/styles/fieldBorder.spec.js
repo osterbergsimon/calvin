@@ -27,12 +27,13 @@ const LIGHT = [
   { id: "midnight", mode: "light", vars: MIDNIGHT },
 ];
 
-/** Every declaration of the blocks opened by exactly `selector`. */
+/** Every declaration of the blocks that `selector` opens, alone or in a selector list. */
 const declarations = (css, selector) => {
   const out = {};
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const [, found, body] of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (found.trim().replace(/\s+/g, " ") !== selector) continue;
+    const parts = found.split(",").map(part => part.trim().replace(/\s+/g, " "));
+    if (!parts.includes(selector)) continue;
     for (const declaration of body.split(";")) {
       const at = declaration.indexOf(":");
       if (at > 0)
@@ -44,6 +45,13 @@ const declarations = (css, selector) => {
   }
   return out;
 };
+
+describe("the declarations reader", () => {
+  it("sees a token set by a selector list", () => {
+    const css = ":root { --a: 1; } :root, .dark { --a: 2; }";
+    expect(declarations(css, ":root")["--a"]).toBe("2");
+  });
+});
 
 const light = declarations(THEME_CSS, ":root");
 const dark = declarations(THEME_CSS, ".dark");
@@ -157,4 +165,85 @@ describe("every field reads the token", () => {
       );
     }
   );
+});
+
+describe("a field in error", () => {
+  it.each([
+    ["components/ui/TextField.vue", ".text-field__input"],
+    ["components/ui/PasswordField.vue", ".password-field__input"],
+  ])("%s stays --err at rest, hovered and focused", (file, field) => {
+    const css = styles(file);
+    for (const state of ["", ":hover:not(:disabled)", ":focus"]) {
+      const selector = `${field}--invalid${state}`;
+      expect(declarations(css, selector)["border-color"], selector).toBe("var(--err)");
+    }
+    // The state rules tie on specificity, so the error one has to come later.
+    for (const state of [":hover:not(:disabled)", ":focus"]) {
+      expect(css.indexOf(`${field}--invalid${state}`)).toBeGreaterThan(
+        css.indexOf(`${field}${state} {`)
+      );
+    }
+  });
+});
+
+/** The forced-colours blocks restate some selectors; the gallery does not hold those. */
+const withoutMedia = css => css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+
+describe("the gallery holds only the states a control draws", () => {
+  const gallery = styles("dev/FieldBordersGallery.vue");
+  const HELD = {
+    hover: [
+      [
+        ".text-field__input",
+        "components/ui/TextField.vue",
+        ".text-field__input:hover:not(:disabled)",
+      ],
+      [
+        ".password-field__input",
+        "components/ui/PasswordField.vue",
+        ".password-field__input:hover:not(:disabled)",
+      ],
+      [".colour-field__trigger", "components/ui/ColourField.vue", ".colour-field__trigger:hover"],
+    ],
+    focus: [
+      [
+        ".text-field__input",
+        "components/ui/TextField.vue",
+        ".text-field__input:focus",
+        ".text-field__input:focus-visible",
+      ],
+      [".password-field__input", "components/ui/PasswordField.vue", ".password-field__input:focus"],
+      [".form-input", "components/PluginFieldRenderer.vue", ".form-input:focus"],
+      [".pill", "components/ui/SelectPill.vue", ".pill:focus-visible"],
+      [
+        ".colour-field__trigger",
+        "components/ui/ColourField.vue",
+        ".colour-field__trigger:focus-visible",
+      ],
+      [".chip:first-of-type", "components/ui/ChipMultiSelect.vue", ".chip:focus-visible"],
+      [
+        ".stepper__btn:first-of-type",
+        "components/ui/NumberStepper.vue",
+        ".stepper__btn:focus-visible",
+      ],
+    ],
+  };
+
+  it.each(Object.entries(HELD))("%s: each held control takes its own rules", (state, held) => {
+    for (const [part, file, ...selectors] of held) {
+      const own = Object.assign(
+        {},
+        ...selectors.map(s => declarations(withoutMedia(styles(file)), s))
+      );
+      expect(declarations(gallery, `.state-${state} :deep(${part})`), part).toEqual(own);
+    }
+  });
+
+  it("forces nothing else", () => {
+    const forced = [...gallery.matchAll(/\.state-(hover|focus)[^,{]*/g)].map(m => m[0].trim());
+    const expected = Object.entries(HELD).flatMap(([state, held]) =>
+      held.map(([part]) => `.state-${state} :deep(${part})`)
+    );
+    expect(forced.sort()).toEqual(expected.sort());
+  });
 });
