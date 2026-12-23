@@ -15,7 +15,7 @@
         @pointerenter="!item.disabled && emit('active', item.key)"
         @pointerleave="!item.disabled && emit('active', null)"
       >
-        <span class="menu__label">
+        <span class="menu__label" :class="{ 'menu__label--icon': item.icon }">
           <svg v-if="item.icon" class="menu__icon" viewBox="0 0 24 24" aria-hidden="true">
             <path :d="item.icon" fill="currentColor" />
           </svg>
@@ -159,11 +159,18 @@ defineExpose({ focusFirst });
   display: block;
 }
 
+.menu__label--icon {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-2);
+}
+
 .menu__icon {
+  flex: none;
   width: 1.1em;
   height: 1.1em;
-  margin-inline-end: var(--gap-2);
-  vertical-align: -0.2em;
+  /* Sits on the first line's middle. */
+  margin-top: 0.15em;
   color: var(--ink-2);
 }
 

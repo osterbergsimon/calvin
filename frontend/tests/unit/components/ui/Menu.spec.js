@@ -122,6 +122,13 @@ describe("Menu icons and the item in hand", () => {
     expect(items[1].find("svg").exists()).toBe(false);
   });
 
+  it("keeps a wrapped label beside its icon, not under it", () => {
+    const items = mountMenu(ITEMS_WITH_ICON).findAll(".menu__label");
+    expect(items[0].classes()).toContain("menu__label--icon");
+    expect(items[1].classes()).not.toContain("menu__label--icon");
+    expect(STYLE).toMatch(/\.menu__label--icon\s*{[^}]*display:\s*flex/);
+  });
+
   it("says which item the keyboard is on", async () => {
     const w = mountMenu(ITEMS_WITH_ICON);
     await nextTick();
