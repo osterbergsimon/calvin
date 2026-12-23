@@ -43,6 +43,12 @@ TEXT_SCALE_MIN = 0.9
 TEXT_SCALE_MAX = 1.15
 SHAPE_KEYS = ("font", "text_scale", "corners")
 
+# Ids no new theme may take. "calvin" is how the picker names "no theme"; "light"
+# and "dark" were themes once, and a stored choice of one is moved to Calvin
+# (legacy_mode_themes); GET /api/plugins/{id} refuses the rest as a frontend bug.
+# A theme installed under one before it was reserved keeps it and still updates.
+RESERVED_THEME_IDS = frozenset(("calvin", "light", "dark", "none", "null", "undefined"))
+
 BASE_COLOUR_KEYS = (
     "bg-0",
     "bg-1",

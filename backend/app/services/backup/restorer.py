@@ -18,6 +18,7 @@ from loguru import logger
 from app.config import settings
 from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
 from app.services.config_service import config_service
+from app.services.legacy_mode_themes import migrate_legacy_mode_themes
 from app.utils.db_retry import retry_on_db_locked
 
 from .exporter import (
@@ -773,6 +774,7 @@ async def apply_restore(
         await _migrate_photo_frame(out, doc)
         await _migrate_screen_now(out)
         await _migrate_screen_modes(out)
+        out.warnings.extend(await migrate_legacy_mode_themes())
 
         if loaded.signing_key and restore_signing_key:
             _write_signing_key(loaded.signing_key)

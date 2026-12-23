@@ -3,6 +3,7 @@
 import io
 import json
 import zipfile
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from starlette.formparsers import MultiPartParser
@@ -465,3 +466,94 @@ def test_the_api_contract_says_export_is_a_zip(test_client):
     assert content["application/zip"]["schema"] == {"type": "string", "format": "binary"}
     body = spec["paths"]["/api/themes/install"]["post"]["requestBody"]
     assert "multipart/form-data" in body["content"]
+
+
+def theme_repo(theme_id, version="1.0.0"):
+    """A GitHub archive holding one theme, in the folder ``theme``."""
+    manifest = {
+        "id": theme_id,
+        "name": theme_id.title(),
+        "version": version,
+        "theme_api": 2,
+        "variables": LIGHT,
+        "dark_mode": DARK,
+    }
+    return zip_of(manifest, folder="repo-main/theme")
+
+
+def install_from_repo(client, archive, **extra):
+    http = AsyncMock()
+    http.__aenter__.return_value = http
+    http.get.return_value = MagicMock(status_code=200, content=archive)
+    with patch("httpx.AsyncClient", return_value=http):
+        return client.post(
+            "/api/plugins/github/install",
+            json={"repo_url": "https://github.com/user/repo", "plugin_path": "theme", **extra},
+        )
+
+
+def already_here(theme_id):
+    """A theme that got a reserved id from an older Calvin."""
+    manifest = json.loads(
+        zipfile.ZipFile(io.BytesIO(theme_repo(theme_id))).read("repo-main/theme/theme.json")
+    )
+    theme_installer.write_manifest(theme_id, {**manifest, "made_here": {"from": "calvin"}})
+
+
+@pytest.mark.integration
+class TestReservedIds:
+    """calvin, light and dark name no theme, so none may take them (calvin-r1zq)."""
+
+    @pytest.mark.parametrize("name", ["Dark", "Light", "Calvin"])
+    def test_a_theme_made_here_gets_the_next_id_and_can_be_chosen(self, test_client, name):
+        theme_id = f"{name.lower()}-2"
+        made = test_client.post("/api/themes/custom", json=body(name=name))
+        assert made.status_code == 201, made.text
+        assert (made.json()["theme"]["id"], made.json()["theme"]["name"]) == (theme_id, name)
+
+        saved = test_client.post("/api/config", json={"selectedTheme": theme_id})
+        assert saved.status_code == 200, saved.text
+        assert test_client.get("/api/config").json()["selectedTheme"] == theme_id
+        assert test_client.get(f"/api/plugins/{theme_id}").json()["selectable"] is True
+
+    @pytest.mark.parametrize("theme_id", ["dark", "light", "calvin"])
+    def test_an_upload_never_takes_the_id(self, test_client, theme_id):
+        archive = theme_repo(theme_id).replace(b"repo-main/theme/", b"repo-main-theme/")
+        for on_clash in (None, "replace"):
+            answer = upload(test_client, archive, on_clash)
+            assert answer.status_code == 409, answer.text
+            detail = answer.json()["detail"]
+            assert (detail["suggested_id"], detail["can_replace"]) == (f"{theme_id}-2", False)
+        added = upload(test_client, archive, "add")
+        assert added.status_code == 201, added.text
+        assert added.json()["theme"]["id"] == f"{theme_id}-2"
+        assert not (theme_installer.themes_dir / theme_id).exists()
+
+    @pytest.mark.parametrize("theme_id", ["dark", "light", "calvin", "none", "null", "undefined"])
+    def test_a_repository_theme_with_the_id_is_refused(self, test_client, theme_id):
+        for extra in ({}, {"force": True}, {"plugin_id": theme_id}):
+            answer = install_from_repo(test_client, theme_repo(theme_id), **extra)
+            assert answer.status_code == 400, answer.text
+            assert "reserved" in answer.json()["detail"]
+        assert not (theme_installer.themes_dir / theme_id).exists()
+
+    def test_the_id_asked_for_counts_not_only_the_packages(self, test_client):
+        answer = install_from_repo(test_client, theme_repo("plum"), plugin_id="dark")
+        assert answer.status_code == 400, answer.text
+        assert not (theme_installer.themes_dir / "dark").exists()
+
+    def test_one_already_here_still_updates_every_way(self, test_client):
+        already_here("dark")
+
+        changed = test_client.put("/api/themes/custom/dark", json=body(name="Dark"))
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["theme"]["version"] == "1.0.1"
+
+        from_repo = install_from_repo(test_client, theme_repo("dark", "1.2.0"), force=True)
+        assert from_repo.status_code == 200, from_repo.text
+        assert theme_installer.installed_theme_versions()["dark"] == "1.2.0"
+
+        archive = theme_repo("dark", "1.3.0").replace(b"repo-main/theme/", b"repo-main-theme/")
+        replaced = upload(test_client, archive, "replace")
+        assert replaced.status_code == 201, replaced.text
+        assert theme_installer.installed_theme_versions()["dark"] == "1.3.0"

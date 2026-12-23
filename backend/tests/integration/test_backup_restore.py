@@ -12,6 +12,7 @@ import zipfile
 
 import pytest
 
+from app.config import BACKEND_DIR
 from app.models.db_models import PluginDB
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
 from app.plugins.manager import plugin_manager
@@ -1576,3 +1577,78 @@ def test_a_backup_cannot_name_the_catalog_its_plugins_are_checked_against(test_c
     )
 
     assert restored == {**recorded, "kind": "github"}
+
+
+def _retired_theme_seed() -> dict:
+    return _seed(
+        [
+            {"id": "kitchen", "overrides": {"selectedTheme": "dark", "displayName": "Kitchen"}},
+            {"id": "office", "overrides": {"selected_theme": "light"}},
+            {"id": "hallway", "overrides": {"selectedTheme": "ocean"}},
+        ],
+        config=[
+            {"key": "selected_theme", "value": "light", "value_type": "string"},
+            {"key": "theme_mode", "value": "time", "value_type": "string"},
+        ],
+    )
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+def test_restore_moves_the_retired_light_and_dark_themes(test_client, mode):
+    """calvin-r1zq: an old backup's Light and Dark become Calvin, each in its own layer."""
+    from app.services import kiosk_registry as kr
+
+    for _ in range(2):
+        response = _restore_seed(test_client, _retired_theme_seed(), mode)
+        assert response.status_code == 200, response.text
+        assert not any("Light and Dark" in w for w in response.json()["warnings"])
+
+        household = test_client.get("/api/config").json()
+        assert (household["selectedTheme"], household["themeMode"]) == (None, "time")
+        layers = {k: _run(kr.get_overrides(k)) for k in ("kitchen", "office", "hallway")}
+        for layer in layers.values():
+            layer.pop("showUI", None)  # the household's, copied by another migration
+        assert layers == {
+            "kitchen": {"selectedTheme": None, "displayName": "Kitchen", "themeMode": "dark"},
+            "office": {"selected_theme": None},
+            "hallway": {"selectedTheme": "ocean"},
+        }
+
+
+def test_restore_succeeds_with_a_warning_when_the_theme_move_fails(test_client, monkeypatch):
+    def broken(_theme_id):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(theme_installer, "get_theme_path", broken)
+    response = _restore_seed(test_client, _retired_theme_seed())
+    assert response.status_code == 200, response.text
+    assert any("Light and Dark" in w for w in response.json()["warnings"])
+    assert test_client.get("/api/config").json()["selectedTheme"] == "light"
+
+
+def test_restore_brings_back_an_installed_theme_named_dark_and_its_choices(test_client, tmp_path):
+    """It got the id before the ids were reserved: the restore keeps it, chosen."""
+    from app.services import kiosk_registry as kr
+    from app.services.config_service import config_service
+
+    src = tmp_path / "dark"
+    src.mkdir()
+    builtin = json.loads((BACKEND_DIR / "data/themes/builtin.json").read_text())["ocean"]
+    manifest = {k: builtin[k] for k in ("variables", "dark_mode")}
+    (src / "theme.json").write_text(
+        json.dumps({**manifest, "id": "dark", "name": "Dark", "version": "1.0.0", "theme_api": 2})
+    )
+    theme_installer.install_theme(src)
+    _run(config_service.set_value("selected_theme", "dark"))
+    _run(kr.set_overrides("kitchen", {"selectedTheme": "dark"}))
+    backup = _export(test_client)
+    theme_installer.uninstall_theme("dark")
+
+    response = _restore(test_client, backup, mode="replace")
+    assert response.status_code == 200, response.text
+
+    assert "dark" in response.json()["installed"]
+    assert test_client.get("/api/config").json()["selectedTheme"] == "dark"
+    kitchen = _run(kr.get_overrides("kitchen"))
+    assert kitchen["selectedTheme"] == "dark"
+    assert "themeMode" not in kitchen
