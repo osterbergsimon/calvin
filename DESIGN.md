@@ -39,6 +39,25 @@ The clock bar is
 | Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
 | Focus `--focus` | `#e08a1e` | `#f3b052` |
 
+Field boundaries have their own tokens, apart from `--line`, which draws dividers. In light themes
+`--field-border` (text, password, select, number, colour, search, plugin and chip fields) and the off
+switch track (`--switch-track-off`) are 60% `--ink` over `--bg-1`, 3:1 or better on every surface in every
+shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on white gives 2.43:1;
+calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
+set them. Native checkboxes, radios and the file input are the browser's own.
+
+Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
+select, number, chip and plugin fields do not change. Focus: text, password, plugin and settings search
+fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
+select, colour and chip controls and the stepper's buttons draw a `--focus-ring` outline. In light themes
+all three tokens are `--focus-ring`. A text or password field in error keeps `--err` at rest, hovered and
+focused. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`, which holds only
+these states; checked by `fieldBorder.spec.js`.
+
+A row that is off (`ListRow` `disabled`) dims its lead and its body text (50%; an off plugin card's text
+72%), never the links in the body or the actions, and is not `aria-disabled`: the switch that turns it back
+on stays at full strength. Status-toned lines keep their colour. A drag grip in the lead dims with it.
+
 Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
 theme contrast spec pins AA in every theme and mode.
 
@@ -803,3 +822,10 @@ specs mock every API route.
 - 2026-12-22 — CLV-626 (calvin-hx4a): a share link whose folder can't be found says so in a `warn` `InlineNote` inside its
   card, with the ways out and Check again. The server words it for the row and for a refused new link's Folder field.
   Rule: a button that asks again always answers, and never answers "found" on a reply that may not have looked.
+- 2026-12-22 — CLV-627 (calvin-ut6x): in light themes field borders and the off switch track are 60% `--ink`
+  over `--bg-1` (owner's pick from the CLV-621 mocks), through the new `--field-border*` and `--field-halo`
+  tokens; `--line` and dark themes are unchanged. Rule: a field's boundary reads `--field-border`, never
+  `--line`.
+- 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
+  3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
+  focus. A gallery holds a state only as the component draws it.

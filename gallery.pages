@@ -82,6 +82,11 @@ theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wa
 theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
 theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500
 theme-picker-many-320x256 /ui-gallery.html?section=theme-picker&themes=many&size=320x256
+# Every field border and switch track in every state, on a card and on the page (calvin-ut6x).
+field-borders /ui-gallery.html?section=field-borders
+field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean
+field-borders-forest /ui-gallery.html?section=field-borders&theme=forest
+field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
 # Settings' share links: healthy, folder missing, marker file missing, checked and still missing, checking, long names (calvin-hx4a).
 share-links /ui-gallery.html?section=share-links
 share-links-ocean /ui-gallery.html?section=share-links&theme=ocean
