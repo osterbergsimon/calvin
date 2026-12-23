@@ -245,6 +245,14 @@ function fitSideBar(root) {
   }));
   if (!lists.length) return [];
   const scale = root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth : 1;
+  // A tile with nothing to show takes no slot and no chip, as on a top bar. Marked
+  // here, not in CSS: WebKit does not rerun `:has(:empty)` when the data arrives.
+  for (const row of root.querySelectorAll(".status--row")) {
+    const empty = !row.querySelector(".status__cell");
+    mark(row, "data-fit-dropped", empty);
+    const chip = row.closest(".clock-bar-chip");
+    if (chip) mark(chip, "data-fit-dropped", empty);
+  }
   for (const { view } of lists) {
     view.removeAttribute("data-fit-overflow");
     view.style.maxHeight = "";

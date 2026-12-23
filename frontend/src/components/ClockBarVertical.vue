@@ -12,7 +12,13 @@
       v-for="zoneKey in zoneKeys"
       :key="zoneKey"
       class="clock-bar-zone"
-      :class="[`clock-bar-${zoneKey}`, { 'clock-bar-content': zoneKey === 'middle' }]"
+      :class="[
+        `clock-bar-${zoneKey}`,
+        {
+          'clock-bar-content': zoneKey === 'middle',
+          'has-tiles': zoneItems[zoneKey].some(item => item.kind === 'tiles'),
+        },
+      ]"
       :data-drop-zone="zoneKey"
     >
       <template v-for="item in zoneItems[zoneKey]" :key="itemKey(item)">
@@ -391,12 +397,12 @@ const partFor = partId => {
 /* A zone with tiles gives way to the bar's height, and in it only the tiles do:
    they scroll (ClockBarTileList), the time, date and menu stay where they are
    (calvin-p2g5). The zone itself never clips, so no focus ring is cut. */
-.clock-bar-zone:has(.clock-bar-tiles) {
+.clock-bar-zone.has-tiles {
   flex-shrink: 1;
   min-height: 0;
 }
 
-.clock-bar-middle:not(:has(.clock-bar-tiles)) {
+.clock-bar-middle:not(.has-tiles) {
   flex-shrink: 0;
 }
 

@@ -143,6 +143,20 @@ for (const [when, scrolls] of [
   });
 }
 
+test("the editable bar alone on a page fits its tiles as they arrive", async ({ page }) => {
+  await page.setViewportSize(WALL);
+  // Nothing else on this page makes the browser restyle the chips.
+  await page.goto(
+    "/ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&editable=1&scale=1.15"
+  );
+  await page.locator("[data-gallery-ready]").waitFor({ state: "attached" });
+  const rest = await measure(page);
+  expectWholeAtRest(rest);
+  expect(rest.below).toBeGreaterThan(0);
+  const chips = page.locator(`${VIEW} .clock-bar-chip`);
+  expect(await chips.evaluateAll(all => all.every(chip => chip.offsetHeight > 20))).toBe(true);
+});
+
 test("a height gives the same list whether the bar grew or shrank to it", async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 800, height: 720 });

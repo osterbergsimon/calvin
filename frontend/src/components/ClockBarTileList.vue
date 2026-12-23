@@ -133,11 +133,6 @@ onBeforeUnmount(() => viewEl.value?.removeEventListener(SIDE_BAR_FIT_EVENT, read
   max-width: 100%;
 }
 
-/* The chip of a tile with nothing to show, as the live bar draws it. */
-.clock-bar-tiles__view > :deep(.clock-bar-chip:has(.status--row:empty)) {
-  display: none;
-}
-
 /* A stop is a row's start, the list's own top padding above it, so the first
    stop is the unscrolled list. The fit pass adds what the last stop needs under
    the last row. */

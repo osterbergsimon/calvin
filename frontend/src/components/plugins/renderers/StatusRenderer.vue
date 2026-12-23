@@ -183,11 +183,6 @@ function readoutClass(item) {
   flex-shrink: var(--tile-shrink, 1);
 }
 
-/* Nothing to show takes no slot and no gap. */
-.status--row:empty {
-  display: none;
-}
-
 /* A row in a bar gives way before it overlaps its neighbour: every cell can
    shrink, the name (label) truncates with an ellipsis first and the value only
    after that (calvin-r7lb). The bar's fit pass sets the shrink weights and
