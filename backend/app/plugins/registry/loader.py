@@ -9,6 +9,17 @@ from app.plugins.instance_store import save_columns, saving
 from app.plugins.loader import plugin_loader
 from app.plugins.manager import plugin_manager as instance_manager
 from app.plugins.registry.enable_policy import initial_enabled, keeps_reason
+from app.utils.db_retry import retry_on_db_locked
+
+
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _read_plugin_type(type_info) -> tuple[PluginTypeDB | None, bool, str | None]:
+    """The type's row, and how a type without one starts: (row, enabled, reason)."""
+    db_type = await PluginTypeDB.objects.get_or_none(type_id=type_info.type_id)
+    if db_type:
+        return db_type, True, None
+    enabled, reason = await initial_enabled(type_info)
+    return None, enabled, reason
 
 
 async def load_plugin_types() -> None:
@@ -29,14 +40,13 @@ async def load_plugin_types() -> None:
             # Get name with fallback
             name = type_info.name or type_id or "Unknown Plugin"
 
-            # Check if plugin type exists in database
-            db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
-            seed_enabled, seed_reason = (
-                await initial_enabled(type_info) if not db_type else (True, None)
-            )
-
-            # Use retry logic for database operations to handle SQLite concurrency
-            from app.utils.db_retry import retry_on_db_locked
+            # Check if plugin type exists in database. A failed read says nothing
+            # about the plugin, so its row stays as it is, on or off.
+            try:
+                db_type, seed_enabled, seed_reason = await _read_plugin_type(type_info)
+            except Exception:
+                logger.exception("Could not read plugin type {}; left as stored", type_id)
+                continue
 
             @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
             async def _save_plugin_type():
@@ -99,9 +109,6 @@ async def load_plugin_types() -> None:
 
             if type_id:
                 # Try to update or create the plugin type with error status
-                # Use retry logic for database operations
-                from app.utils.db_retry import retry_on_db_locked
-
                 @retry_on_db_locked(max_retries=3, initial_delay=0.1, max_delay=0.5)
                 async def _save_error_status():
                     db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
@@ -149,8 +156,6 @@ async def load_plugin_types_for_single(plugin_id: str) -> None:
 
     type_id: str = type_info.type_id
 
-    from app.utils.db_retry import retry_on_db_locked
-
     @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
     async def _save_plugin_type() -> None:
         db_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
@@ -193,9 +198,14 @@ async def load_plugin_types_for_single(plugin_id: str) -> None:
         await _save_plugin_type()
 
 
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _read_plugin_instances() -> list[PluginDB]:
+    return await PluginDB.objects.all()
+
+
 async def load_plugin_instances() -> None:
     """Load plugin instances from database."""
-    db_plugins = await PluginDB.objects.all()
+    db_plugins = await _read_plugin_instances()
 
     for db_plugin in db_plugins:
         # Skip disabled plugins - don't create instances for them

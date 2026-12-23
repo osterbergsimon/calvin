@@ -24,7 +24,7 @@ SEALED_REASON = (
 async def sealed_block_reason(type_info) -> str | None:
     """Why ``type_info`` may not be switched on right now, or None."""
     if type_info is not None and getattr(type_info, "browser_origins", None):
-        if await get_sealed_mode():
+        if await get_sealed_mode(strict=True):
             return SEALED_REASON
     return None
 
