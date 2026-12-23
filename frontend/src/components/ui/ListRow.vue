@@ -90,6 +90,11 @@ const metaLines = computed(() =>
   border-color: var(--focus);
 }
 
+/* A pointer must not swap the tint for the plain hover wash. */
+.list-row--selected:hover {
+  background: color-mix(in srgb, var(--focus) 10%, var(--bg-2));
+}
+
 /* Off, not unusable: the lead and the name are dimmed. Everything that
    informs (the second line, a note) and everything that acts (links, the switch
    that turns it back on) keeps full strength. */

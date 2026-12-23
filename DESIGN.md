@@ -56,8 +56,13 @@ these states; checked by `fieldBorder.spec.js`.
 
 A row that is off (`ListRow` `disabled`) fades its lead (50%) and draws its name at `--off-dim` (70% `--ink`
 over the row), and is not `aria-disabled`: the second line, notes, links and the switch that turns it back on
-keep full strength, because they carry information or act. A dimmed tab (`Tabs`, not on the previewed screen)
-draws its name the same way at the body weight; its meta stays full. A drag grip in the lead fades with it.
+keep full strength, because they carry information or act. A drag grip in the lead fades with it.
+
+A dimmed tab (`Tabs`, not on the previewed screen) does not rely on fading: an eye-off glyph stands before its
+name at every width, with the hidden words "(not on the previewed screen)". Unselected, it draws the name and
+glyph in `--ink-3`, weaker than an ordinary tab's `--ink-2` in every built-in palette, at the body weight; its
+meta is as on any tab. Hover takes the name to `--ink`, and a selected dimmed tab looks selected (`--ink`,
+title weight) with the glyph.
 
 Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. In every
 built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and
@@ -65,7 +70,8 @@ built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or be
 the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
 surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
 tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
-`--ink-2`. `dimmedText.spec.js` pins faded and selected rows and dimmed tabs, composited as the browser draws
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
+rolling day, composited as the browser draws
 them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
 page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
 1280.
@@ -831,3 +837,7 @@ specs mock every API route.
   information (new token `--off-dim`, replacing the row's 50% and the plugin card's 72%); a selected `ListRow`
   tint is 10%, was 16%; Calvin light `--ok` and `--warn`, and Ocean light `--ink-2`, `--warn` and `--warn-ink`,
   moved the least that passes. Rule: dim a name, not what it says, and measure a faded colour composited.
+- 2026-12-23 — CLV-632 review: a dimmed tab takes a glyph and `--ink-3` instead of a 70% name, which was no
+  step down from an ordinary tab's `--ink-2`; the "+N more" button under week and rolling days lost its 0.8
+  opacity (3.6:1 at worst); a selected `ListRow` keeps its tint under a pointer. Rule: a state shown by
+  quieter ink must be quieter than its neighbours, and needs a mark besides.

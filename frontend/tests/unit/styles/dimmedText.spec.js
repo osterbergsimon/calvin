@@ -4,12 +4,16 @@
  * before the ratio is taken (calvin-ycu0, calvin-ibd0).
  */
 import { describe, expect, it } from "vitest";
-import { contrast, mix, over, palettes, parse, percentage } from "./contrast";
+import { contrast, mix, over, palettes, parse, percentage, todayTint } from "./contrast";
 import { sfc } from "./sfc";
 
 const row = sfc("ui/ListRow.vue");
 const tabs = sfc("ui/Tabs.vue");
 const card = sfc("settings/specialized/PluginCard.vue");
+const calendar = sfc("CalendarView.vue");
+
+const DIMMED = ".tabs__tab.is-dimmed:not(.is-active)";
+const DIMMED_QUIET = `${DIMMED}:not(:hover)`;
 
 /** `var(--x)`, or ink faded by a percentage token, as [token, alpha]. */
 const resolveColour = value => {
@@ -67,20 +71,69 @@ describe.each(palettes())("$id $mode", ({ vars }) => {
     reads(vars, token, 1, selectedSurface(vars))
   );
 
-  it("a dimmed tab's label and meta read", () => {
-    const opacity = Number(tabs.value(".tabs__tab.is-dimmed", "opacity") ?? 1);
-    const label = tabs.colour(".tabs__tab.is-dimmed .tabs__label");
-    const [labelToken, labelAlpha] = label ? resolveColour(label) : ["ink-2", 1];
-    const warnShare = tabs.colour(".tabs__meta--warn").match(/var\(--warn\) (\d+)%/)[1] / 100;
+  it("a dimmed tab's name is quieter than an ordinary tab's, and reads", () => {
+    const [token, alpha] = resolveColour(tabs.colour(DIMMED_QUIET));
+    const [ordinary] = resolveColour(tabs.colour(".tabs__tab"));
+    expect(token).toBe("ink-3");
+    expect(alpha).toBe(1);
     for (const key of ["bg-0", "bg-1", "bg-2"]) {
       const surface = parse(vars[key]);
-      const warn = mix(parse(vars.warn), parse(vars.ink), warnShare);
-      reads(vars, labelToken, labelAlpha * opacity, surface, `label on ${key}`);
-      reads(vars, "ink-3", opacity, surface, `meta on ${key}`);
-      expect(
-        contrast(over(warn, opacity, surface), surface),
-        `warn meta on ${key}`
-      ).toBeGreaterThanOrEqual(4.5);
+      reads(vars, token, alpha, surface, `name on ${key}`);
+      expect(contrast(parse(vars[token]), surface), `against ordinary on ${key}`).toBeLessThan(
+        contrast(parse(vars[ordinary]), surface)
+      );
     }
+  });
+
+  it("a dimmed tab's warn meta reads", () => {
+    const warnShare = tabs.colour(".tabs__meta--warn").match(/var\(--warn\) (\d+)%/)[1] / 100;
+    const warn = mix(parse(vars.warn), parse(vars.ink), warnShare);
+    for (const key of ["bg-0", "bg-1", "bg-2"]) {
+      const surface = parse(vars[key]);
+      expect(contrast(warn, surface), `warn meta on ${key}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('the "+N more" button reads in a day cell and on today', () => {
+    const selector = ".event-overflow-indicator";
+    const [text] = resolveColour(calendar.colour(selector));
+    const [fill] = resolveColour(calendar.value(selector, "background"));
+    const opacity = Number(calendar.value(selector, "opacity") ?? 1);
+    // Element opacity blends the button's text and its fill with what is behind.
+    for (const [state, behind] of Object.entries({
+      cell: parse(vars["bg-1"]),
+      today: todayTint(vars),
+    })) {
+      const ink = over(parse(vars[text]), opacity, behind);
+      const paper = over(parse(vars[fill]), opacity, behind);
+      expect(contrast(ink, paper), state).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe("dimmed and selected states", () => {
+  it("never fades a dimmed tab", () => {
+    const dimmed = tabs.rules.filter(rule => rule.selector.includes("is-dimmed"));
+    expect(dimmed.length).toBeGreaterThan(0);
+    for (const { selector, body } of dimmed) {
+      expect(body, selector).not.toMatch(/opacity|transparent/);
+    }
+  });
+
+  it("leaves a selected dimmed tab its weight and ink, and lets hover raise the name", () => {
+    // Every rule that restyles a dimmed tab steps aside for the selected one...
+    for (const { selector } of tabs.rules.filter(rule => rule.selector.includes("is-dimmed"))) {
+      expect(selector).toContain(":not(.is-active)");
+    }
+    // ...and the quiet ink for the hovered one, which then takes the hover ink.
+    expect(tabs.value(DIMMED, "font-weight")).toBe("var(--weight-body)");
+    expect(tabs.value(DIMMED, "color")).toBeUndefined();
+    expect(tabs.colour(".tabs__tab:hover:not(:disabled)")).toBe("var(--ink)");
+  });
+
+  it("keeps a selected row's tint under a pointer", () => {
+    expect(row.value(".list-row--selected:hover", "background")).toBe(
+      row.value(".list-row--selected", "background")
+    );
   });
 });

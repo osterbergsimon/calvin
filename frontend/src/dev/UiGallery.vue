@@ -805,6 +805,26 @@
             <Button variant="ghost" size="sm" :icon="mdiPlus">Page</Button>
           </template>
         </Tabs>
+
+        <div data-test="gallery-tabs-dimmed">
+          <h3 class="ui-gallery__group">Dimmed, beside an ordinary tab</h3>
+          <Tabs v-model="galleryDimmedOpen" :items="galleryDimmedTabs" aria-label="Dimmed tabs" />
+
+          <h3 class="ui-gallery__group">A dimmed tab selected</h3>
+          <Tabs
+            v-model="galleryDimmedSelected"
+            :items="galleryDimmedTabs"
+            aria-label="Selected dimmed tab"
+          />
+
+          <h3 class="ui-gallery__group">Phone, without the meta line</h3>
+          <Tabs
+            v-model="galleryDimmedOpen"
+            :items="galleryDimmedTabs"
+            hide-meta
+            aria-label="Tabs without meta"
+          />
+        </div>
       </section>
 
       <section class="ui-gallery__section" data-test="gallery-event-detail-panel">
@@ -1365,6 +1385,15 @@ const galleryTabs = [
   { value: "week", label: "Week", meta: "All screens" },
   { value: "chores", label: "Chores", meta: "Not shown", metaTone: "warn", dimmed: true },
 ];
+// The dimmed cases the row above leaves out. "Garage" is the pages editor's usual
+// one: its meta lists where the page is shown.
+const galleryDimmedTabs = [
+  { value: "home", label: "Home", meta: "Kitchen, Hallway" },
+  { value: "chores", label: "Chores", meta: "Not shown", metaTone: "warn", dimmed: true },
+  { value: "garage", label: "Garage", meta: "Workshop, browsers", dimmed: true },
+];
+const galleryDimmedOpen = ref("home");
+const galleryDimmedSelected = ref("garage");
 
 const galleryEl = ref(null);
 const menuOpen = ref(false);

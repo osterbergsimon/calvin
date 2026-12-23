@@ -27,7 +27,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { palettes, parse, contrast, mix as mixRgb, THEME_CSS } from "./contrast";
+import { palettes, parse, contrast, mix as mixRgb, todayTint, THEME_CSS } from "./contrast";
 import { sfc } from "./sfc";
 
 const SRC = resolve(__dirname, "../../../src");
@@ -280,12 +280,6 @@ describe("theme contrast: focus ring", () => {
  * set by another rule, and the status colours drawn as marks (the connection
  * glyph, the top bar's dots).
  */
-const todayTint = vars =>
-  vars["today-tint"]
-    ? parse(vars["today-tint"])
-    : // theme.css derives it for a palette that sets none (todayTokens.spec.js).
-      mixRgb(parse(vars.focus), parse(vars["bg-1"]), 0.12);
-
 describe("theme contrast: today's tint and status marks", () => {
   for (const { id, mode, vars } of palettes()) {
     it(`${id} ${mode}: ink and ink-2 read on today's tint`, () => {
