@@ -570,9 +570,15 @@
               <Button size="sm">Edit</Button>
             </template>
           </ListRow>
-          <ListRow :lead="mdiMonitor" name="Hallway screen" :meta="['Kiosk · offline']" disabled>
+          <ListRow
+            :lead="mdiMonitor"
+            name="Hallway screen"
+            :meta="['Kiosk · offline']"
+            :disabled="!galleryRowOn"
+          >
             <template #actions>
-              <Button size="sm" disabled>Edit</Button>
+              <ToggleSwitch v-model="galleryRowOn" aria-label="Show Hallway screen" />
+              <Button size="sm">Edit</Button>
             </template>
           </ListRow>
         </div>
@@ -1353,6 +1359,7 @@ const fieldTableRows = ref([
 ]);
 
 const galleryTab = ref("home");
+const galleryRowOn = ref(false);
 const galleryTabs = [
   { value: "home", label: "Home", meta: "Kitchen, Hallway" },
   { value: "week", label: "Week", meta: "All screens" },

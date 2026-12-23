@@ -89,33 +89,15 @@ const metaLines = computed(() =>
   border-color: var(--focus);
 }
 
-/* Off, not unusable: the lead and the body's text are dimmed, while links in the
-   body and the actions (the switch that turns it back on) keep full strength.
-   Status tones keep theirs too, so a warning stays readable. */
-.list-row--disabled {
-  --row-off-ink: color-mix(in srgb, var(--ink) var(--list-row-dim, 50%), transparent);
-  --row-off-ink-2: color-mix(in srgb, var(--ink-2) var(--list-row-dim, 50%), transparent);
-  --row-off-ink-3: color-mix(in srgb, var(--ink-3) var(--list-row-dim, 50%), transparent);
-  --row-on-ink: var(--ink);
-  --row-on-ink-2: var(--ink-2);
-  --row-on-ink-3: var(--ink-3);
-}
-
+/* Off, not unusable: the lead and the name are dimmed. Everything that
+   informs (the second line, a note) and everything that acts (links, the switch
+   that turns it back on) keeps full strength. */
 .list-row--disabled .list-row__lead {
   opacity: 0.5;
 }
 
-.list-row--disabled .list-row__body {
-  --ink: var(--row-off-ink);
-  --ink-2: var(--row-off-ink-2);
-  --ink-3: var(--row-off-ink-3);
-  color: var(--ink);
-}
-
-.list-row--disabled .list-row__body :deep(:is(a, button, input, select, textarea, summary)) {
-  --ink: var(--row-on-ink);
-  --ink-2: var(--row-on-ink-2);
-  --ink-3: var(--row-on-ink-3);
+.list-row--disabled .list-row__name {
+  color: color-mix(in srgb, var(--ink) var(--off-dim), transparent);
 }
 
 .list-row__lead {

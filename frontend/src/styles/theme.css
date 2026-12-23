@@ -58,6 +58,11 @@
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, monospace;
 
+  /* How strongly the name of something off (a row, a tab) is drawn: the ink
+     over its surface. Dim enough to read as off, and 4.5:1 or better on every
+     surface in every shipped theme. */
+  --off-dim: 70%;
+
   /* Switch: a surface-coloured knob in both states (light in light themes,
      the dark surface in dark ones), so "on" reads as the orange track and the
      knob's position, not as a heavy dark dot. The off track is a visible grey
