@@ -1167,7 +1167,7 @@ async def migrate_global_room_name() -> None:
 
     global_name = ""
     for key in _GLOBAL_NAME_KEYS:
-        value = await config_service.get_value(key)
+        value = await config_service.get_value_for_update(key)
         if isinstance(value, str) and value.strip():
             global_name = value.strip()
             break
@@ -1222,13 +1222,13 @@ async def migrate_global_screen_controls() -> None:
     """
     from app.services.config_service import config_service
 
-    if await config_service.get_value(_SCREEN_CONTROLS_MIGRATED_KEY) is True:
+    if await config_service.get_value_for_update(_SCREEN_CONTROLS_MIGRATED_KEY) is True:
         return
 
     globals_: dict[str, Any] = {}
     for canonical, spellings in _SCREEN_CONTROL_KEYS:
         for spelling in spellings:
-            value = await config_service.get_value(spelling)
+            value = await config_service.get_value_for_update(spelling)
             if value is not None:
                 globals_[canonical] = value
                 break
@@ -1333,13 +1333,13 @@ async def migrate_global_photo_frame() -> None:
     """
     from app.services.config_service import config_service
 
-    if await config_service.get_value(PHOTO_FRAME_MIGRATED_KEY) is True:
+    if await config_service.get_value_for_update(PHOTO_FRAME_MIGRATED_KEY) is True:
         return
 
     globals_: dict[str, Any] = {}
     for canonical, spellings in _PHOTO_FRAME_KEYS:
         for spelling in spellings:
-            value = await config_service.get_value(spelling)
+            value = await config_service.get_value_for_update(spelling)
             if value is not None:
                 if not _is_photo_frame_default(canonical, value):
                     globals_[canonical] = value

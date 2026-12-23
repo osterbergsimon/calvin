@@ -115,6 +115,7 @@ const buttonAttributes = computed(() => [
   { attribute: "tabindex", value: "-1" },
   { attribute: "aria-label", value: "Backspace", buttons: "{bksp}" },
   { attribute: "aria-label", value: "Shift", buttons: "{shift}" },
+  { attribute: "aria-pressed", value: String(osk.shiftOn.value), buttons: "{shift}" },
   { attribute: "aria-label", value: "Hide keyboard", buttons: "{hide}" },
   { attribute: "aria-label", value: "Space", buttons: "{space}" },
   // The layout key names the LAYOUT, never the UI language. With extras it
@@ -166,7 +167,7 @@ const display = computed(() => {
     "{enter}": osk.enterLabel.value,
     // The space bar always names the active layout, so a lock screen shows
     // which one you are typing on. Only the label opens the picker (CLV-21 §3).
-    "{space}": `<span class="osk-space-label" role="button" tabindex="-1" aria-label="Change keyboard layout"><small class="osk-space-name">${osk.activeLayoutName.value}</small></span>`,
+    "{space}": `<span class="osk-space-label"><small class="osk-space-name">${osk.activeLayoutName.value}</small></span>`,
   };
   if (osk.shiftOn.value) Object.assign(map, SHIFTED_LABELS);
   return map;

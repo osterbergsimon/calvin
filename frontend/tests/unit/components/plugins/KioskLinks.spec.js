@@ -487,7 +487,7 @@ describe("embed cap warns in the last 30 seconds (re-check minor)", () => {
     const w = mountIt();
     vi.advanceTimersByTime(4 * 60 * 1000 + 29 * 1000);
     await w.vm.$nextTick();
-    expect(w.find('[data-test="embed-closing"]').exists()).toBe(false);
+    expect(w.find('[data-test="embed-closing"]').text()).toBe("");
     vi.advanceTimersByTime(2000);
     await w.vm.$nextTick();
     expect(w.find('[data-test="embed-closing"]').text()).toContain("Closing in 29 s");
@@ -496,7 +496,7 @@ describe("embed cap warns in the last 30 seconds (re-check minor)", () => {
     expect(w.find('[data-test="embed-closing"]').text()).toContain("Closing in 19 s");
 
     await w.find('[data-test="embed-keep"]').trigger("click");
-    expect(w.find('[data-test="embed-closing"]').exists()).toBe(false);
+    expect(w.find('[data-test="embed-closing"]').text()).toBe("");
     vi.advanceTimersByTime(60 * 1000); // past the original cap
     expect(w.emitted("close")).toBeFalsy();
     vi.advanceTimersByTime(4 * 60 * 1000 + 1000);

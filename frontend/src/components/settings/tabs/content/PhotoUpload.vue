@@ -23,12 +23,12 @@
     </Button>
   </SettingRow>
   <InlineNote
-    v-if="status"
+    status
+    :show="Boolean(status)"
     class="photo-upload__status"
-    :tone="status.kind === 'ok' ? 'ok' : 'err'"
-    role="status"
+    :tone="status?.kind === 'ok' ? 'ok' : 'err'"
   >
-    {{ status.text }}
+    {{ status?.text }}
   </InlineNote>
 </template>
 

@@ -11,6 +11,7 @@
 </script>
 <style scoped>
 .setting-row + .setting-row-stack,
+.setting-row + .status-region--empty + .setting-row-stack,
 .setting-row-stack + .setting-row-stack {
   border-top: 1px solid var(--line-soft);
 }

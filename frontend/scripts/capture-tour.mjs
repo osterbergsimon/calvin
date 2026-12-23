@@ -352,19 +352,18 @@ async function login(context, baseUrl) {
   if (!response.ok()) throw new Error(`Login failed: ${response.status()}`);
 }
 
-async function setDashboardDirection(baseUrl, direction) {
+/** Needs a signed-in context: the direction is part of a page's layout. */
+async function setDashboardDirection(context, baseUrl, direction) {
   const config = await fetch(`${baseUrl}/api/config`).then(response => response.json());
   const screens = structuredClone(config.dashboardScreens);
   for (const screen of screens.screens || []) {
     if (direction) screen.layout.direction = direction;
     else delete screen.layout.direction;
   }
-  const response = await fetch(`${baseUrl}/api/config`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ dashboardScreens: screens }),
+  const response = await context.request.post(`${baseUrl}/api/config`, {
+    data: { dashboardScreens: screens },
   });
-  if (!response.ok) throw new Error(`Could not set dashboard direction: ${response.status}`);
+  if (!response.ok()) throw new Error(`Could not set dashboard direction: ${response.status()}`);
 }
 
 /** The GIF ends in day view (persisted per region); wide shots start in month. */
@@ -538,11 +537,6 @@ async function main() {
     }
 
     // ── Setup flow video: dashboard → password → add calendar → dashboard ──
-    // The demo screens default to a row split. A phone is tall: stack them so
-    // the closing dashboard shot is readable. This is the same per-screen
-    // Layout setting a user can pick; it is a public display key.
-    await setDashboardDirection(baseUrl, "column");
-
     {
       const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
@@ -579,6 +573,11 @@ async function main() {
       await pause(600);
       await page.getByRole("button", { name: "Set password" }).click();
       await pause(2_500);
+
+      // The demo screens default to a row split. A phone is tall: stack them so
+      // the closing dashboard shot is readable. This is the same per-screen
+      // Layout setting a user can pick; it needs the session just created.
+      await setDashboardDirection(context, baseUrl, "column");
 
       // On a phone Settings is a stack of pages: the category list, then the
       // Content sections, then Calendars itself.
@@ -660,7 +659,12 @@ async function main() {
     }
 
     // Back to the usual row split and month view for wide screens.
-    await setDashboardDirection(baseUrl, null);
+    {
+      const context = await browser.newContext();
+      await login(context, baseUrl);
+      await setDashboardDirection(context, baseUrl, null);
+      await context.close();
+    }
     await resetCalendarView(baseUrl);
 
     const ffmpeg = findFfmpeg();

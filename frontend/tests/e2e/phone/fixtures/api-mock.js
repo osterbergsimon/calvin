@@ -373,6 +373,26 @@ const PNG_1PX = Buffer.from(
   "base64"
 );
 
+/** Applies a `dashboardScreensChange` body to the config, as the server does. */
+function applyPageChange(config, { activeScreenId, regionView, regionSizes }) {
+  const next = JSON.parse(JSON.stringify(config.dashboardScreens));
+  const regionsOf = screenId => {
+    const walk = regions => regions.flatMap(r => [r, ...walk(r.split?.regions ?? [])]);
+    return walk(next.screens.find(screen => screen.id === screenId)?.layout.regions ?? []);
+  };
+  if (activeScreenId) next.activeScreenId = activeScreenId;
+  if (regionView) {
+    const region = regionsOf(regionView.screenId).find(r => r.id === regionView.regionId);
+    if (region) region.view = { ...region.view, ...regionView.view };
+  }
+  if (regionSizes) {
+    for (const region of regionsOf(regionSizes.screenId)) {
+      region.size = regionSizes.sizes[region.id] ?? region.size;
+    }
+  }
+  config.dashboardScreens = next;
+}
+
 /**
  * Install the mock on a page. Returns bookkeeping the tests assert on.
  *
@@ -537,7 +557,9 @@ export async function installApiMock(page, options = {}) {
     if (path === "/api/config" && method === "POST") {
       const body = request.postDataJSON();
       state.configPosts.push(body);
-      state.config = { ...state.config, ...body };
+      const { dashboardScreensChange: change, ...rest } = body;
+      state.config = { ...state.config, ...rest };
+      if (change) applyPageChange(state.config, change);
       return json(route, state.config);
     }
     if (path === "/api/config/git/branches") return json(route, { branches: ["main", "develop"] });
