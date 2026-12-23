@@ -521,7 +521,7 @@ class PluginInstaller:
             )
         plugin_path = self.get_plugin_path(plugin_id)
         self._set_aside_metadata()
-        before = self._read_target_with_set_aside()
+        before = read_target(plugin_packages_dir())
         if earlier and earlier.phase == UNDOING and earlier.before is not None:
             # Its packages are not restored yet; do not forget what they were.
             before = earlier.before
@@ -583,7 +583,7 @@ class PluginInstaller:
         held: set[str] = set()
         while True:
             planned = {**now, **{name: before[name] for name in changed - held}}
-            needs = self._needs(planned)
+            needs = self._needs({**planned, **self._wanted_from_set_aside(planned)})
             broken = {
                 name
                 for name in changed - held
@@ -598,28 +598,54 @@ class PluginInstaller:
         # A changed package that no plugin needs is not worth a failed restore.
         restore = sorted(name for name in changed - held if needs.keeps(name))
         if restore:
-            pins = []
-            for name in restore:
-                urls = [req.url for req in needs.requirements.get(name, []) if req.url]
-                pins.append(f"{name} @ {urls[0]}" if urls else f"{name}=={before[name].version}")
-            # --no-deps: exactly these packages, so nothing else moves with them.
-            error = self._run_uv("install", "--no-deps", *pins)
-            self._set_aside_metadata()
-            restored = read_target(target)
-            if error is None and not all(name in restored for name in restore):
-                error = "uv did not install them"
+            error = self._install_versions({name: before[name] for name in restore}, needs)
             if error is not None:
                 logger.error(
                     "Could not restore packages {} for plugin {}; the next plugin install or "
                     "start tries again: {}",
-                    pins,
+                    restore,
                     plugin_id,
                     error,
                 )
                 return False
+        self._restore_set_aside()
         self._remove_packages(set(now) - set(before))
         self._update_other_trials(plugin_id, now)
         return True
+
+    def _install_versions(self, packages: dict[str, TargetPackage], needs: Needs) -> str | None:
+        """Install exactly these versions in one uv call. Returns the error, or None."""
+        pins = []
+        for name, pkg in packages.items():
+            urls = [req.url for req in needs.requirements.get(name, []) if req.url]
+            pins.append(f"{name} @ {urls[0]}" if urls else f"{name}=={pkg.version}")
+        # --no-deps: exactly these packages, so nothing else moves with them.
+        error = self._run_uv("install", "--no-deps", *pins)
+        self._set_aside_metadata()
+        restored = read_target(plugin_packages_dir())
+        if error is None and not all(name in restored for name in packages):
+            error = "uv did not install them"
+        return error
+
+    def _restore_set_aside(self) -> None:
+        """Try to restore needed packages at the version their moved metadata names.
+
+        Best effort: the index may not have that version. What stays missing keeps the
+        stamp away, so the container restores a version the plugins accept.
+        """
+        packages = read_target(plugin_packages_dir())
+        wanted = self._wanted_from_set_aside(packages)
+        needs = self._needs({**packages, **wanted})
+        versions = {n: pkg for n, pkg in wanted.items() if needs.accepts(n, pkg.version)}
+        if versions:
+            error = self._install_versions(versions, needs)
+            if error is not None:
+                logger.warning(
+                    "Could not restore packages {}, whose metadata was set aside; the "
+                    "container restores them at the next start: {}",
+                    sorted(versions),
+                    error,
+                )
 
     def _set_aside_metadata(self) -> list[str]:
         """Before uv runs: move metadata out of the target that would stop it."""
@@ -628,21 +654,30 @@ class PluginInstaller:
             logger.warning("Moved package metadata out of the plugin package target: {}", moved)
         return moved
 
-    def _read_target_with_set_aside(self) -> dict[str, TargetPackage]:
-        """The target, with the packages a plugin needs whose metadata was set aside.
+    def _wanted_from_set_aside(
+        self, packages: dict[str, TargetPackage]
+    ) -> dict[str, TargetPackage]:
+        """Packages whose metadata was set aside and that would be better than ``packages``.
 
-        Of several copies, the version the plugins accept counts, then the last one moved.
+        Those a plugin needs that are missing, and those at a version a plugin excludes
+        when all plugins accept the one set aside. Of several copies, an accepted version
+        counts first, then the last one moved.
         """
-        packages = read_target(plugin_packages_dir())
         aside = packages_set_aside(plugin_packages_dir())
+        wanted: dict[str, TargetPackage] = {}
         while True:  # What is added can need another one.
-            needs = self._needs(packages)
-            missing = needs.requirements.keys() & aside.keys() - packages.keys()
-            if not missing:
-                return packages
-            for name in missing:
+            planned = {**packages, **wanted}
+            needs = self._needs(planned)
+            found = {}
+            for name in needs.requirements.keys() & aside.keys() - wanted.keys():
                 accepted = [pkg for pkg in aside[name] if needs.accepts(name, pkg.version)]
-                packages[name] = (accepted or aside[name])[0]
+                if name not in planned:
+                    found[name] = (accepted or aside[name])[0]
+                elif accepted and not needs.accepts(name, planned[name].version):
+                    found[name] = accepted[0]
+            if not found:
+                return wanted
+            wanted |= found
 
     def _needs(self, packages: dict[str, TargetPackage]) -> Needs:
         """What every plugin on disk needs, replaced copies included."""
@@ -662,8 +697,10 @@ class PluginInstaller:
     def _remove_packages(self, names: set[str]) -> None:
         """Uninstall those of ``names`` that no plugin needs. Best-effort."""
         packages = read_target(plugin_packages_dir())
-        needs = self._needs(packages)
-        going = {name for name in names if name in packages and not needs.keeps(name)}
+        wanted = self._wanted_from_set_aside(packages)
+        # What is there now, and what it is to be once the container has restored it.
+        needs = [self._needs(packages), self._needs({**packages, **wanted})]
+        going = {n for n in names if n in packages and not any(need.keeps(n) for need in needs)}
         staying: set[str] = set()
         for name, copies in packages_set_aside(plugin_packages_dir()).items():
             if name not in packages:
@@ -707,18 +744,12 @@ class PluginInstaller:
     def _write_stamp(self) -> None:
         """Tell the container's entrypoint that it can trust the target (calvin-26c).
 
-        Not while versions still have to be restored, or while a needed package whose
-        metadata was set aside is missing or at a version a plugin does not accept:
-        then its restore at the next start helps.
+        Not while versions or metadata still have to be restored: then its restore at the
+        next start helps.
         """
         trials = [self._read_trial(plugin_id) for plugin_id in self._trial_ids()]
-        packages = read_target(plugin_packages_dir())
-        needs = self._needs(packages)
-        unmet = any(
-            name not in packages or not needs.accepts(name, packages[name].version)
-            for name in packages_set_aside(plugin_packages_dir()).keys() & needs.requirements.keys()
-        )
-        if unmet or any(trial and trial.phase == UNDOING for trial in trials):
+        wanted = self._wanted_from_set_aside(read_target(plugin_packages_dir()))
+        if wanted or any(trial and trial.phase == UNDOING for trial in trials):
             dependency_stamp_path().unlink(missing_ok=True)
         else:
             write_dependency_stamp(self.plugins_dir)

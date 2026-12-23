@@ -7,6 +7,7 @@ Every path (target, cache, plugins, scratch venv) is under pytest's ``tmp_path``
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -21,6 +22,9 @@ from app.services.plugin_installer import PluginInstaller
 from app.services.plugin_package_state import read_target, set_aside_metadata
 
 pytestmark = pytest.mark.unit
+
+ENTRYPOINT = Path(__file__).parents[3] / "docker" / "entrypoint.sh"
+runs_the_entrypoint = pytest.mark.skipif(sys.platform == "win32", reason="a shell script")
 
 
 class Sandbox:
@@ -146,6 +150,51 @@ class Sandbox:
         return stamp.is_file() and stamp.read_text().strip() == plugin_packages.dependency_stamp(
             lines
         )
+
+    def declare(self, plugin_id, packages) -> None:
+        """A plugin on disk whose packages are not in the target."""
+        folder = self.installer.plugins_dir / plugin_id
+        folder.mkdir()
+        manifest = {"id": plugin_id, "version": "1.0.0", "dependencies": {"packages": packages}}
+        (folder / "plugin.json").write_text(json.dumps(manifest))
+
+    def start(self) -> str:
+        """Start the container: the real entrypoint, then what the loader calls.
+
+        Returns what the entrypoint printed.
+        """
+        tools = self.root / "bin"
+        if not tools.exists():
+            tools.mkdir()
+            uv = shutil.which("uv")
+            # The entrypoint names the image's own interpreter.
+            (tools / "python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+            (tools / "uv").write_text(
+                "#!/bin/sh\nfor arg; do shift\n"
+                f'[ "$arg" != /app/.venv/bin/python ] || arg="{sys.executable}"\n'
+                f'set -- "$@" "$arg"\ndone\nexec "{uv}" "$@"\n'
+            )
+            for tool in tools.iterdir():
+                tool.chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "CALVIN_DATA_DIR": str(self.root / "data"),
+            "PLUGIN_DIR": str(self.installer.plugins_dir),
+            "PLUGIN_STATE_SCRIPT": plugin_package_state.__file__,
+            "PUID": "0",
+            "PGID": "0",
+        }
+        result = subprocess.run(
+            ["sh", str(ENTRYPOINT), "true"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout
+        self.installer.recover_interrupted_reinstalls()
+        return result.stdout
 
     def leftovers(self) -> list[str]:
         """Installer bookkeeping still on disk (nothing once an operation is settled)."""
@@ -985,6 +1034,159 @@ def test_the_next_start_trusts_a_newer_version_than_the_one_set_aside(box):
 
     assert box.packages() == ["libx-2.0"]
     assert box.stamp_is_current()
+
+
+def withdraw(box, name, version):
+    """Take a version off the index, and out of uv's cache."""
+    (box.index / f"{name}-{version}-py3-none-any.whl").unlink()
+    shutil.rmtree(box.root / "uv-cache")
+
+
+@runs_the_entrypoint
+@pytest.mark.parametrize("version", ["9.9", "x", "1.0-1"])
+def test_a_rollback_does_not_depend_on_a_version_that_was_set_aside(box, version):
+    publish_two_libx(box)
+    box.wheel("libz", "1.0")
+    box.installed("other", ["libz"])
+    box.installed("demo", ["libx<2"])
+    # The only metadata of libz names a version the index does not have.
+    (box.target / "libz-1.0.dist-info").rename(box.target / f"libz-{version}.dist-info")
+
+    box.reinstall("demo", ["libx>=2"])
+    box.installer.rollback_install("demo")
+
+    assert box.version("demo") == "1.0.0"
+    assert box.import_version("libx") == "1.0"
+    assert box.leftovers() == []
+    assert not box.stamp_is_current()
+
+    box.start()
+    assert box.packages() == ["libx-1.0", "libz-1.0"]
+    assert "are current" in box.start()
+
+
+@runs_the_entrypoint
+def test_a_version_set_aside_that_left_the_index_is_replaced_at_the_next_start(box):
+    publish_two_libx(box)
+    box.wheel("libz", "1.0")
+    box.installed("other", ["libz"])
+    box.installed("demo", ["libx<2"])
+    withdraw(box, "libz", "1.0")
+    box.wheel("libz", "2.0")
+    damage(box, "libz-1.0")
+
+    box.reinstall("demo", ["libx>=2"])
+    box.installer.rollback_install("demo")
+
+    assert box.packages() == ["libx-1.0"]
+    assert box.import_version("libz") == "1.0"
+    assert box.leftovers() == []
+
+    box.start()
+    assert box.packages() == ["libx-1.0", "libz-2.0"]
+    assert "are current" in box.start()
+
+
+@runs_the_entrypoint
+def test_a_failed_install_leaves_the_choice_of_a_missing_package_to_the_next_start(box):
+    box.wheel("libx", "1.0")
+    box.wheel("clean", "1.0")
+    box.installed("other", ["libx"])
+    damage(box, "libx-1.0")
+    box.wheel("libx", "2.0")
+    box.go_offline()
+    shutil.rmtree(box.root / "uv-cache")
+
+    with pytest.raises(ValueError, match="Failed to install"):
+        box.install("demo", ["clean"])
+    assert box.leftovers() == []
+
+    assert "could not restore" in box.start()  # Offline: tried again at each start.
+    assert box.import_version("libx") == "1.0"
+    box.go_online()
+    box.start()
+    assert box.packages() == ["libx-2.0"]
+    assert "are current" in box.start()
+
+
+def test_a_rollback_keeps_what_a_package_with_metadata_set_aside_needs(box):
+    publish_two_libx(box)
+    box.wheel("libz", "1.0")
+    box.wheel("top", "1.0", requires=["libz"], imports=["libz"])
+    box.installed("other", ["top"])
+    box.installed("demo", [])
+    damage(box, "libz-1.0", "top-1.0")
+    box.reinstall("demo", ["libz"])
+    withdraw(box, "top", "1.0")
+
+    box.installer.rollback_install("demo")
+
+    # top cannot be restored now, but its module is there and imports libz.
+    assert box.import_version("top") == "1.0"
+    assert box.leftovers() == []
+    assert not box.stamp_is_current()
+
+
+def test_a_rollback_restores_what_a_version_that_was_set_aside_accepts(box):
+    publish_two_libx(box)
+    box.wheel("top", "1.0", requires=["libx<2"])
+    box.wheel("top", "2.0", requires=["libx>=2"])
+    box.installed("other", ["top<2"])
+    damage(box, "top-1.0")
+
+    box.reinstall("other", ["top>=2"])
+    box.installer.rollback_install("other")
+
+    assert box.packages() == ["libx-1.0", "top-1.0"]
+    assert box.stamp_is_current()
+
+
+@runs_the_entrypoint
+def test_plugins_that_exclude_each_others_version_keep_the_last_one_installed(box):
+    publish_two_libx(box)
+    box.installed("other", ["libx<2"])
+    damage(box, "libx-1.0")
+
+    box.installed("demo", ["libx>=2"])
+
+    assert box.stamp_is_current()
+    assert "are current" in box.start()
+    assert box.packages() == ["libx-2.0"]
+
+
+# --- What the container restores at a start (calvin-guk2) -------------------
+
+
+@runs_the_entrypoint
+def test_a_start_restores_a_package_whose_metadata_the_start_before_set_aside(box):
+    box.wheel("libx", "1.0")
+    box.wheel("front", "1.0", extra_files=in_wheel({"libx-1.0.dist-info/x": "x"}))
+    box.declare("other", ["libx<2"])
+    box.declare("zfront", ["front"])
+
+    assert "moved package metadata aside: libx-1.0.dist-info" in box.start()
+    assert box.packages() == ["front-1.0"]
+    assert not box.stamp_is_current()
+
+    box.start()
+    assert box.packages() == ["front-1.0", "libx-1.0"]
+    assert "are current" in box.start()
+
+
+@runs_the_entrypoint
+def test_a_package_whose_own_metadata_is_unusable_is_not_restored_at_every_start(box):
+    box.wheel("libx", "1.0")
+    box.wheel("front", "1.0", extra_files={"front-1.0.dist-info/uv_build.json": "{"})
+    box.declare("demo", ["front"])
+    box.declare("other", ["libx"])
+
+    assert "moved package metadata aside: front-1.0.dist-info" in box.start()
+    assert not box.stamp_is_current()
+
+    # Moved again: restoring it does not help, so the start after this one trusts the target.
+    assert "moved package metadata aside: front-1.0.dist-info" in box.start()
+    assert "are current" in box.start()
+    assert box.import_version("front") == "1.0"
 
 
 def test_files_of_a_package_whose_metadata_is_set_aside_are_kept(box):
