@@ -219,7 +219,7 @@ a clock bar gets no weights: it is a statusbar layout.
   band inside a chip's focus or selection ring is 1px, so a focused or a selected chip's marks end where its text
   begins. Two cases still cover the outer 1px of the text box: focused and selected together (ring, band and
   selection line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the border).
-  Where even that leaves under 3.6rem ("Football"; "Swimming" in most fonts), as in a half-width region of the wall, the chips take
+  Where even that leaves under 3.6rem ("Football", and "Swimming" in a narrow enough font), as in a half-width region of the wall, the chips take
   `--text-dense`, as on a portrait phone; and where more than seven days would leave no room for "School",
   the strip wraps into rows of seven under one row of weekday names. Words break only between words; one
   wider than its column breaks across lines instead of ending in an ellipsis, because the column has height to spare
