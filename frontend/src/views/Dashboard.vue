@@ -265,7 +265,6 @@ import {
   getRegionAxisStyle,
   getLeafRegions,
   normalizeDashboardScreens,
-  applyDragSizesById,
   resizeAdjacentRegions,
   resolveClockBarForScreen,
 } from "../utils/layout";
@@ -538,29 +537,13 @@ const onNestedResizeMove = event => {
   dragSizes.value = map;
 };
 
-const commitRegionSizes = sizes => {
-  // WRITE must be based on the RAW full catalog (configStore.dashboardScreens), not
-  // the filtered effective set (dashboardScreens.value). In kiosk mode the effective
-  // set only contains the screens this kiosk can see; posting it to /api/config would
-  // silently delete every other screen from the global catalog (data loss).
-  const fullCatalog = normalizeDashboardScreens(configStore.dashboardScreens);
-  const activeId = activeScreen.value?.id;
-  const next = {
-    ...fullCatalog,
-    screens: fullCatalog.screens.map(screen =>
-      screen.id !== activeId
-        ? screen
-        : {
-            ...screen,
-            // applyDragSizesById walks the entire layout tree and patches any node
-            // whose id appears in `sizes`, so it works for both top-level and nested
-            // regions without separate code paths.
-            layout: applyDragSizesById(screen.layout, sizes),
-          }
-    ),
-  };
-  return configStore.updateConfig({ dashboardScreens: normalizeDashboardScreens(next) });
-};
+// Only the sizes are sent, not this screen's copy of the pages: the copy may be a
+// poll old, and a kiosk's holds only the pages it shows. The server needs admin
+// for it, and refuses sizes for regions that are no longer there.
+const commitRegionSizes = sizes =>
+  configStore.updateConfig({
+    dashboardScreensChange: { regionSizes: { screenId: activeScreen.value?.id, sizes } },
+  });
 
 const stopNestedResize = () => {
   window.removeEventListener("pointermove", onNestedResizeMove);

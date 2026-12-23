@@ -206,13 +206,18 @@ async def get_allowed_origins() -> list[str]:
     return result
 
 
-async def get_sealed_mode() -> bool:
+async def get_sealed_mode(*, strict: bool = False) -> bool:
     """Whether sealed mode is on — the self-only CSP lockdown flag.
 
     When on, the middleware suppresses all external origins (web-service
     embeds, admin allowlist, plugin browser_origins) so the effective CSP is
     baseline self-only.
+
+    ``strict`` is for a caller that stores something based on the answer: a read
+    that fails raises then, instead of answering off.
     """
+    if strict:
+        return bool(await config_service.get_value_for_update("sealed_mode"))
     return bool(await config_service.get_value("sealed_mode", False))
 
 

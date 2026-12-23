@@ -20,6 +20,14 @@ from app.security.admin_auth import get_admin_store
 from app.security.route_policy import CONFIG_DISPLAY_KEYS, admin_error, is_admin
 from app.services import holidays_service, screen_power
 from app.services.config_service import config_service, is_plugin_type_config_key
+from app.services.dashboard_screens import (
+    OutdatedChangeError,
+    PageLimitError,
+    StructureChangeError,
+    save_dashboard_change,
+    save_dashboard_screens,
+    usable_dashboard_screens,
+)
 from app.services.display_orientation_service import display_orientation_service
 from app.services.theme_installer import theme_installer
 from app.utils.errors import internal_error
@@ -156,28 +164,8 @@ async def build_global_config() -> dict:
         }
     elif "dashboard_layout" in config and "dashboardLayout" not in config:
         config["dashboardLayout"] = config["dashboard_layout"]
-    if "dashboardScreens" not in config and "dashboard_screens" not in config:
-        config["dashboardScreens"] = {
-            "version": 2,
-            "activeScreenId": "screen-home",
-            "screens": [
-                {
-                    "id": "screen-home",
-                    "name": "Home",
-                    "layout": {
-                        "version": 1,
-                        "preset": "split_two",
-                        "regions": [
-                            {"id": "region-1", "kind": "calendar", "serviceId": None, "size": 70},
-                            {"id": "region-2", "kind": "photos", "serviceId": None, "size": 30},
-                        ],
-                    },
-                    "activeRegionId": "region-1",
-                }
-            ],
-        }
-    elif "dashboard_screens" in config and "dashboardScreens" not in config:
-        config["dashboardScreens"] = config["dashboard_screens"]
+    if "dashboardScreens" not in config:
+        config["dashboardScreens"] = usable_dashboard_screens(config.get("dashboard_screens"))
     if "photoFrameEnabled" not in config and "photo_frame_enabled" not in config:
         config["photoFrameEnabled"] = False
     elif "photo_frame_enabled" in config and "photoFrameEnabled" not in config:
@@ -525,6 +513,37 @@ async def get_config():
     return await build_global_config()
 
 
+async def _check_holiday_region(update_dict: dict) -> None:
+    """Refuse a region, sent without a country, that the stored country lacks."""
+    region = update_dict.get("holidaysRegion")
+    if region is None or "holidaysCountry" in update_dict:
+        return
+    country = await config_service.get_value("holidays_country")
+    if not holidays_service.is_region(country, region):
+        raise HTTPException(
+            status_code=422, detail="holidaysRegion: choose a region of that country"
+        )
+
+
+async def _save_pages(update_dict: dict, *, admin: bool) -> None:
+    """Write the page keys, in either form, and take them out of ``update_dict``."""
+    try:
+        if "dashboardScreens" in update_dict:
+            await save_dashboard_screens(update_dict.pop("dashboardScreens"), admin=admin)
+        change = update_dict.pop("dashboardScreensChange", None)
+        if change is not None:
+            await save_dashboard_change(change, admin=admin)
+    except StructureChangeError:
+        raise admin_error(get_admin_store().is_configured()) from None
+    except PageLimitError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except OutdatedChangeError:
+        raise HTTPException(
+            status_code=409,
+            detail="The pages have changed since this screen loaded them. Try again in a moment.",
+        ) from None
+
+
 async def _apply_holiday_choice(update_dict: dict) -> None:
     """Write the holiday keys and take them out of ``update_dict``.
 
@@ -538,11 +557,6 @@ async def _apply_holiday_choice(update_dict: dict) -> None:
         country = update_dict.pop("holidaysCountry")
         choices = {"holidays_country": country, "holidays_region": region}
     else:
-        country = await config_service.get_value("holidays_country")
-        if region is not None and not holidays_service.is_region(country, region):
-            raise HTTPException(
-                status_code=422, detail="holidaysRegion: choose a region of that country"
-            )
         choices = {"holidays_region": region}
     for key, value in choices.items():
         if value is None:
@@ -578,6 +592,11 @@ async def update_config(config_update: ConfigUpdate, request: Request):
             detail=f"{', '.join(household_refused)}: set per screen (Screens), not household-wide",
         )
 
+    # The last check, then the first of the writes: a refusal of either leaves
+    # every key unsaved.
+    await _check_holiday_region(update_dict)
+    await _save_pages(update_dict, admin=is_admin(request))
+
     # Convert camelCase to snake_case for storage
     if "orientationFlipped" in update_dict:
         update_dict["orientation_flipped"] = update_dict.pop("orientationFlipped")
@@ -589,8 +608,6 @@ async def update_config(config_update: ConfigUpdate, request: Request):
         update_dict["calendar_split"] = update_dict.pop("calendarSplit")
     if "dashboardLayout" in update_dict:
         update_dict["dashboard_layout"] = update_dict.pop("dashboardLayout")
-    if "dashboardScreens" in update_dict:
-        update_dict["dashboard_screens"] = update_dict.pop("dashboardScreens")
     if "photoFrameEnabled" in update_dict:
         update_dict["photo_frame_enabled"] = update_dict.pop("photoFrameEnabled")
     if "photoFrameTimeout" in update_dict:
