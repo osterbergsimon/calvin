@@ -107,7 +107,7 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--space-2, 8px);
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius, var(--radius-inset));
   padding: 0 var(--space-3, 12px);
 }
@@ -150,7 +150,7 @@ onUnmounted(() => {
 .settings-search__bar:focus-within {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-color: var(--focus);
+  border-color: var(--field-border-focus);
 }
 
 .settings-search__hint {

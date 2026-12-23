@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
+import { mdiEyeOffOutline } from "@mdi/js";
 import Tabs from "@/components/ui/Tabs.vue";
 
 const SOURCE = readFileSync(resolve(__dirname, "../../../../src/components/ui/Tabs.vue"), "utf-8");
@@ -63,6 +64,23 @@ describe("Tabs", () => {
     const tabs = w.findAll('[role="tab"]');
     expect(tabs[1].classes()).toContain("is-dimmed");
     expect(tabs[1].find(".tabs__meta").classes()).toContain("tabs__meta--warn");
+  });
+
+  it("marks a dimmed tab with a glyph and words, with or without its meta", () => {
+    for (const hideMeta of [false, true]) {
+      const tabs = mountAndKeep({ hideMeta }).findAll('[role="tab"]');
+      const glyph = tabs[1].find(".tabs__off-glyph");
+      expect(glyph.attributes("aria-hidden")).toBe("true");
+      expect(glyph.find("path").attributes("d")).toBe(mdiEyeOffOutline);
+      // Before the name; the words are part of the tab's accessible name.
+      expect(glyph.element.nextElementSibling.textContent).toBe("Week");
+      expect(tabs[1].find(".tabs__sr").text()).toBe("(not on the previewed screen)");
+      expect(tabs[1].text()).toContain("Week (not on the previewed screen)");
+      for (const other of [tabs[0], tabs[2]]) {
+        expect(other.find(".tabs__off-glyph").exists()).toBe(false);
+        expect(other.find(".tabs__sr").exists()).toBe(false);
+      }
+    }
   });
 
   it("emits the chosen value on click", async () => {

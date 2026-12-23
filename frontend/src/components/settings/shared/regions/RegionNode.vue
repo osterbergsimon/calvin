@@ -3,7 +3,11 @@
     class="sre-region"
     :class="[
       region.split ? 'is-split' : `kind-${region.kind}`,
-      { 'is-active': region.id === selectedId },
+      {
+        'is-active': region.id === selectedId,
+        'is-swap-target': region.id === highlightId,
+        'is-narrow': narrow,
+      },
     ]"
     :style="{ flex: `${region.size} ${region.size} 0` }"
     tabindex="0"
@@ -18,6 +22,7 @@
           :path="[...path, i]"
           :parent-direction="splitDir"
           :selected-id="selectedId"
+          :highlight-id="highlightId"
           :layout-dir="layoutDir"
           :coarse="coarse"
           :narrow="narrow"
@@ -57,6 +62,8 @@ const props = defineProps({
   path: { type: Array, default: () => [] },
   parentDirection: { type: String, default: "row" },
   selectedId: { type: String, default: null },
+  // The leaf the Swap with… menu is pointing at.
+  highlightId: { type: String, default: null },
   layoutDir: { type: String, required: true },
   // Coarse pointers get a 28px-across resizer hit area (§4).
   coarse: { type: Boolean, default: false },
@@ -123,6 +130,23 @@ const onResize = (firstIndex, event) =>
     inset 0 0 0 2px var(--focus),
     0 0 0 2px var(--focus-glow);
   z-index: var(--z-raised);
+}
+/* The clock bar's drop-target look: swapping reads as the same gesture. */
+.sre-region.is-swap-target {
+  background: color-mix(in srgb, var(--focus) 28%, var(--bg-2));
+  box-shadow: inset 0 0 0 2px var(--focus);
+  outline: 2px dashed var(--focus-ring);
+  outline-offset: -6px;
+}
+/* What the content is about to get: full ink, and clear of the dashes. */
+.sre-region.is-swap-target .sre-region-size {
+  right: 9px;
+  bottom: 8px;
+  color: var(--ink);
+}
+/* A tiny cell has no room inside: the inset dashes would cross the name. */
+.sre-region.is-swap-target.is-narrow {
+  outline: none;
 }
 .sre-subsplit {
   display: flex;

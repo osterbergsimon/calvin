@@ -202,11 +202,10 @@ const buttonStyle = (theme, dark) => {
 
 const tagStyle = (theme, dark) => {
   const palette = paletteFor(theme, dark);
-  // A tinted status tag, the same recipe Tag.vue uses.
   return {
-    background: `color-mix(in srgb, ${palette.ok} 15%, ${palette["bg-1"]})`,
-    color: palette["ok-text"],
-    borderColor: `color-mix(in srgb, ${palette.ok} 35%, transparent)`,
+    "--mini-ok": palette.ok,
+    "--mini-ok-text": palette["ok-text"],
+    "--mini-card": palette["bg-1"],
   };
 };
 
@@ -253,10 +252,14 @@ const hasHueWarning = theme =>
   transition: all var(--dur) ease;
 }
 
-.theme-selection-item:hover {
-  border-color: var(--focus);
-  box-shadow: 0 2px 8px var(--shadow);
-  transform: translateY(-2px);
+/* The accent border is the theme in use. A touch screen keeps :hover after a tap,
+   so only a real pointer gets the hover look. */
+@media (hover: hover) {
+  .theme-selection-item:hover {
+    border-color: var(--ink-3);
+    box-shadow: 0 2px 8px var(--shadow);
+    transform: translateY(-2px);
+  }
 }
 
 .theme-selection-item:focus-visible {
@@ -270,9 +273,23 @@ const hasHueWarning = theme =>
   box-shadow: 0 4px 12px var(--shadow-hover);
 }
 
+@media (forced-colors: active) {
+  .theme-selection-item.active {
+    border-color: Highlight;
+  }
+}
+
+/* The message says why, so it keeps its full strength. */
 .theme-selection-item.disabled {
   cursor: not-allowed;
+}
+
+.theme-selection-item.disabled .theme-selection-preview {
   opacity: 0.6;
+}
+
+.theme-selection-item.disabled strong {
+  color: var(--ink-2);
 }
 
 .theme-selection-item.disabled:hover {
@@ -381,7 +398,10 @@ const hasHueWarning = theme =>
   align-items: center;
   padding: 0 0.3rem;
   height: 0.85rem;
-  border: 1px solid transparent;
+  /* A tinted status tag, the same recipe Tag.vue uses. */
+  color: var(--mini-ok-text);
+  background: color-mix(in srgb, var(--mini-ok) 15%, var(--mini-card));
+  border: 1px solid color-mix(in srgb, var(--mini-ok) 35%, transparent);
   border-radius: var(--radius-pill);
   font-size: var(--fs-3xs);
   font-weight: var(--weight-strong);
