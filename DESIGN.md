@@ -1053,5 +1053,5 @@ specs mock every API route.
   the phone rule, and one decision drives gap, cell and chip padding; a continued title is no longer cut at 15
   characters. Rule: a region is spaced for its own width; never gate a narrow layout on the screen.
 - 2026-12-23 — CLV-639 review: a week strip in rows of seven sizes its rows by what they hold and counts what a day hides
-  in the month's "+N more"; its equal rows hid today's appointments with no sign of them. Rule: a layout that can hide an
-  event says how many it hides.
+  in the month's "+N more"; its equal rows hid today's appointments with no sign of them. Rule: a new layout that can hide an
+  event says how many it hides (a strip in one row does not yet).

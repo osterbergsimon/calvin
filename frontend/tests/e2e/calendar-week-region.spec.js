@@ -184,6 +184,8 @@ test.describe("800x480 wall, the week in a region", () => {
         expect(cell.drawn > 0, `${cell.date}: shows one`).toBe(eventsOn(offset) > 0);
         expect(cell.lines, `${cell.date}: a continued title's lines`).toBeLessThan(1.5);
       });
+      // Today shows an appointment beside its continued trip.
+      expect(cells[2].drawn).toBeGreaterThan(1);
     });
   }
 

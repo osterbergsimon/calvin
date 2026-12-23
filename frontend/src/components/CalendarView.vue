@@ -2303,6 +2303,11 @@ onActivated(() => {
   box-sizing: border-box;
 }
 
+/* Half the height goes to the events; :where, so a phone keeps its own padding. */
+:where(.calendar-grid.week-wrapped) .calendar-day {
+  padding-block: 0.25rem;
+}
+
 .calendar-day:hover {
   background: var(--bg-2) !important;
 }
