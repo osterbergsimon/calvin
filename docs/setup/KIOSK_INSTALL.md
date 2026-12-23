@@ -304,13 +304,16 @@ If that first update fails, the old updater stays and nothing changes on the scr
 Settings then says the screen couldn't check the new version. A kiosk does not try a
 version that failed a second time, even when the cause has passed (a full or read-only
 card, for example). Once the cause is gone, run `sudo update-kiosk.sh` or the install
-command on the screen, or wait for the next version and press **Update**.
+command on the screen, or wait for the next version and press **Update**. Settings
+offers a screen no **Update** to the version that failed there. A screen that still has
+the older software cannot name that version: it keeps the button, which works only once
+there is a newer version.
 
 ### Moving a kiosk to another server, or a server that lost its key
 
-A kiosk refuses updates from a server whose key it does not trust. After an update it
-refused, open the screen in **Settings → Screens**: **Software** says why and what to
-do. If you did reinstall or move the server, run the install command on the kiosk again
+A kiosk refuses updates from a server whose key it does not trust. **Settings →
+Screens** says so once the kiosk has reported its key; open the screen, and
+**Software** says what to do. If you did reinstall or move the server, run the install command on the kiosk again
 with `--replace-key`. If you did not, find out why the key changed before you do that.
 
 ```bash

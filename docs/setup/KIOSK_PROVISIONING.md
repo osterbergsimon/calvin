@@ -192,7 +192,8 @@ from the Calvin admin UI — no SSH, no re-flash.
    `kagent == agentAvailableVersion` and the kiosk no longer trusts a key that is being
    rotated out (`kkey`). It also clears it when the agent reports that this update
    failed, so Settings shows the reason and a kiosk never updates in a loop. A version
-   that failed is skipped until the next one (`agent-update-state.json`).
+   that failed is skipped until the next one (`agent-update-state.json`); the agent
+   names it (`kfail`), so Settings does not offer that version to that kiosk again.
 
 ### Bundle source: local Calvin server only
 
@@ -279,7 +280,7 @@ Screens → Add a screen shows it; so does
 `0644`; it is not a secret). `install-kiosk.sh` writes it on first install, after it has
 verified the manifest with it. From then on `update-kiosk.sh` stops, before it downloads
 anything, unless the manifest is signed by the pinned key. A pin file that is damaged,
-or missing on a kiosk that has updated with one before
+or missing on a kiosk whose updater has saved or used one before
 (`/var/lib/calvin/server-key-saved`), also stops it. Verification is standard-library Python inside the two scripts
 (Ed25519 per RFC 8032), so a kiosk needs no extra package.
 `sudo update-kiosk.sh --show-key` prints the fingerprint a kiosk trusts.
@@ -330,12 +331,13 @@ restart is needed.
 While the previous key exists (`kiosk-update-signing.previous.key`) the manifest is
 signed by both keys and names the new one. A kiosk that pins the old key verifies the
 manifest with it and then moves its pin to the new key. If `rotate` stops half-way (a
-full disk, a crash), the old key still works and `rotate` can be run again.
+full disk, a crash), the old key still works. Run `rotate` again: it makes the new key,
+or says that a rotation is already open, and then the new key is in place.
 `finish-rotation` refuses while the current key cannot be read, so it never deletes the
 only good key.
 
 Do not finish while a screen still trusts the old key. A kiosk that missed the window
-refuses updates until the install command is run on it with `--replace-key`
+says *trusts another server's key* in Settings and refuses updates until the install command is run on it with `--replace-key`
 ([KIOSK_INSTALL.md](KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
 The same applies after losing the key (a new data directory, or a restore without it).
 
