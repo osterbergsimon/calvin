@@ -312,34 +312,40 @@ describe("RegionInspector Swap with…", () => {
   });
 
   // The Split group appears above Arrange when the content lands in a split cell.
-  const chooseWithScrollSpy = async () => {
-    const w = await open({ context });
+  // The editor answers swap-with at once, so the context can change in the same tick.
+  const chooseWithScrollSpy = async (after, { focused = true } = {}) => {
+    let w;
+    w = await open({
+      context,
+      onSwapWith: () => after && w.setProps({ context: { ...context, ...after } }),
+    });
     const button = swapButton(w).element;
-    button.focus(); // where Popover returns focus after a choice
+    if (focused) button.focus(); // where Popover returns focus after a choice
     button.scrollIntoView = vi.fn();
     await w.find('[role="menuitem"]').trigger("click");
     await flushPromises();
-    button.focus();
     return { w, button };
   };
 
-  it("brings the focused button back into view when the rail grows above it", async () => {
-    const { w, button } = await chooseWithScrollSpy();
-    await w.setProps({ context: { ...context, isSub: true } });
-    await flushPromises();
+  it("brings the button back into view when the swap grows the rail above it", async () => {
+    const { button } = await chooseWithScrollSpy({ isSub: true });
+    expect(button.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
+  // Safari does not focus a button on click or tap, so focus is not the sign.
+  it("does so when the button never had focus", async () => {
+    const { button } = await chooseWithScrollSpy({ isSub: true }, { focused: false });
     expect(button.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
   it("does not scroll when nothing above the button changed", async () => {
-    const { w, button } = await chooseWithScrollSpy();
-    await w.setProps({ context: { ...context }, region: { ...leaf } });
-    await flushPromises();
+    const { button } = await chooseWithScrollSpy();
     expect(button.scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it("does not scroll when focus is elsewhere", async () => {
+  it("does not scroll when the rail grows without a swap just chosen", async () => {
     const { w, button } = await chooseWithScrollSpy();
-    button.blur();
+    button.focus();
     await w.setProps({ context: { ...context, isSub: true } });
     await flushPromises();
     expect(button.scrollIntoView).not.toHaveBeenCalled();
