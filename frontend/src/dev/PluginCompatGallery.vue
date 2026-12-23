@@ -70,6 +70,7 @@ const CARDS = [
   card("blocked", "A newer version needs a newer Calvin", mealie(), {
     blockedUpdate: { version: "2.2.0", requires: REQUIRES, updateHelps: true },
   }),
+  card("turned-off", "Turned off", mealie({ enabled: false })),
   card("off", "Off: needs a newer Calvin", off()),
   card(
     "too-new",

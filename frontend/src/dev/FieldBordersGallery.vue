@@ -138,7 +138,7 @@ onMounted(async () => {
 }
 /* Each control holds only what it draws for that state: the same declarations as
    its own rules (fieldBorder.spec.js compares them). Select, number, chip and
-   plugin fields have no hover change. */
+   plugin fields do not change their border on hover. */
 .state-hover :deep(.text-field__input),
 .state-hover :deep(.password-field__input),
 .state-hover :deep(.colour-field__trigger) {
