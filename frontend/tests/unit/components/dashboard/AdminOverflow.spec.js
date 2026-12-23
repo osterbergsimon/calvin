@@ -47,7 +47,24 @@ describe("AdminOverflow", () => {
     expect(panel()).toBeNull();
     await openMenu(w);
     expect(panel()).not.toBeNull();
-    expect(panel().getAttribute("role")).toBe("menu");
+    w.unmount();
+  });
+
+  // calvin-qecq: the panel passed role="menu", which Popover's validator
+  // rejects (a Vue warning on every dashboard load). The Menu inside already
+  // is the one role="menu", named "More controls"; a second menu on the panel
+  // would nest a menu in a menu for a screen reader, so the panel carries no
+  // role and the prop is not widened.
+  it("mounts without a Vue warning and exposes exactly one named menu", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const w = mountOverflow();
+    await openMenu(w);
+    expect(warn.mock.calls.map(call => String(call[0])).filter(m => /role/.test(m))).toEqual([]);
+    warn.mockRestore();
+    expect(panel().hasAttribute("role")).toBe(false);
+    const menus = document.querySelectorAll('[role="menu"]');
+    expect(menus).toHaveLength(1);
+    expect(menus[0].getAttribute("aria-label")).toBe("More controls");
     w.unmount();
   });
 

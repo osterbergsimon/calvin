@@ -203,4 +203,4 @@ class KioskDB(ormar.Model):
     )  # SHA-256 hex of the screen's pairing secret; absent while unpaired (calvin-0xns)
     paired_at: datetime | None = UTCDateTime(
         nullable=True
-    )  # when the current credential was approved (calvin-0xns)
+    )  # when the latest credential was approved; kept after an unpair (calvin-0xns, calvin-zg5v)

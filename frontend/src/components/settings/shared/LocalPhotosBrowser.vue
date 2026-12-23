@@ -337,7 +337,8 @@ const confirmDelete = async () => {
   deleting.value = false;
   selectedIds.value = [];
   try {
-    await refresh();
+    // The share links count the photos that are left.
+    await Promise.all([refresh(), shareLinks.fetchLinks()]);
   } catch (error) {
     logError("[LocalPhotosBrowser]", "Failed to reload Local photos:", error);
   }

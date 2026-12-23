@@ -151,7 +151,8 @@ test("every stacked screen fills the stack box", async ({ page }) => {
  * its row, and the stack keeps the exact box it had before fullscreen opened —
  * a box that changed re-lays out every screen on enter and on wake. Before,
  * the stack was absolutely positioned over `.dashboard-main` (clock bar
- * included) and grew by the bar's height.
+ * included) and grew by the bar's height. A fullscreen photo alone reaches on
+ * down over the gap above the bar, and ends where the bar starts (calvin-aa1j).
  */
 {
   test("keeps the stack's box and clears a bottom clock bar when fullscreen opens", async ({
@@ -202,16 +203,17 @@ test("every stacked screen fills the stack box", async ({ page }) => {
     for (const side of ["x", "y", "width", "height"]) {
       expect(Math.abs(fullscreen.stack[side] - normal.stack[side])).toBeLessThanOrEqual(1);
     }
-    // The overlay is the same cell the stack fills, and it does not take the
-    // clock bar's row either: the bar stays visible and hit-testable.
+    // The photo overlay starts on the cell the stack fills and ends at the bar,
+    // over the gap between them. It does not take the clock bar's row: the bar
+    // stays visible and hit-testable.
     expect(fullscreen.fullscreen).not.toBeNull();
-    for (const side of ["x", "y", "width", "height"]) {
+    for (const side of ["x", "y", "width"]) {
       expect(Math.abs(fullscreen.fullscreen[side] - fullscreen.stack[side])).toBeLessThanOrEqual(1);
     }
     expect(fullscreen.stack.y + fullscreen.stack.height).toBeLessThanOrEqual(fullscreen.bar.y + 1);
-    expect(fullscreen.fullscreen.y + fullscreen.fullscreen.height).toBeLessThanOrEqual(
-      fullscreen.bar.y + 1
-    );
+    expect(
+      Math.abs(fullscreen.fullscreen.y + fullscreen.fullscreen.height - fullscreen.bar.y)
+    ).toBeLessThanOrEqual(1);
     expect(fullscreen.barTakesInput).toBe(true);
   });
 }

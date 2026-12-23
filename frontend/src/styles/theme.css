@@ -24,10 +24,10 @@
      One pair per tone: focus, ok, warn, err. */
   --focus-ink: #1b242b;
   --focus-text: #875c24;
-  --ok: #2e9e6b;
+  --ok: #2e9d6a;
   --ok-ink: #1b242b;
   --ok-text: #25674e;
-  --warn: #b38f00;
+  --warn: #a98700;
   --warn-ink: #1b242b;
   --warn-text: #7f6a0f;
   --err: #c0392b;
@@ -58,14 +58,29 @@
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, monospace;
 
+  /* How strongly the name of something off (a row, a tab) is drawn: the ink
+     over its surface. Dim enough to read as off, and 4.5:1 or better on every
+     surface in every shipped theme. */
+  --off-dim: 70%;
+
   /* Switch: a surface-coloured knob in both states (light in light themes,
      the dark surface in dark ones), so "on" reads as the orange track and the
      knob's position, not as a heavy dark dot. The off track is a visible grey
-     in every theme. */
-  --switch-track-off: color-mix(in srgb, var(--ink) 28%, var(--bg-1));
+     in every theme (light: the field border's mix, 3:1). */
+  --switch-track-off: color-mix(in srgb, var(--ink) 60%, var(--bg-1));
   --switch-knob: var(--bg-1);
   --switch-knob-on: var(--bg-1);
   --switch-knob-shadow: 0 1px 2px var(--shadow-hover);
+
+  /* The boundary of a field (input, select, stepper, chip), apart from --line,
+     which draws dividers. In light themes it clears 3:1 on every surface
+     (calvin-ut6x), and hover and focus take the ring's shade so neither is
+     fainter than rest. --field-halo is the ring a focused password or plugin
+     field draws as a shadow. Derived: a theme cannot set these. */
+  --field-border: color-mix(in srgb, var(--ink) 60%, var(--bg-1));
+  --field-border-hover: var(--focus-ring);
+  --field-border-focus: var(--focus-ring);
+  --field-halo: var(--focus-ring);
 
   /* ------------------------------------------------------------------ *
    * UI sizing tokens. See docs/design/2026-07-04-ui-sizing-tokens.md.
@@ -322,6 +337,13 @@
   --event-6: #2f6993;
   --event-7: #372f93;
   --event-8: #932f93;
+  /* Dark keeps the hairline, the accent states and the faint track. --field-halo
+     is unset, so each field falls back to its own faint halo. */
+  --switch-track-off: color-mix(in srgb, var(--ink) 28%, var(--bg-1));
+  --field-border: var(--line);
+  --field-border-hover: var(--focus-edge);
+  --field-border-focus: var(--focus);
+  --field-halo: initial;
 }
 
 /* The "today" mark (calendar cell, card-grid card). Declared on .dark too, so a

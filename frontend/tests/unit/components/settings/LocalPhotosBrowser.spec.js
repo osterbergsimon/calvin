@@ -3,6 +3,11 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import api from "@/services/api";
 import LocalPhotosBrowser from "@/components/settings/shared/LocalPhotosBrowser.vue";
+import ShareLinksSection from "@/components/settings/tabs/content/ShareLinksSection.vue";
+
+vi.mock("@/utils/serverUrl", () => ({
+  resolveServerUrl: vi.fn(() => Promise.resolve("http://calvin.local:8000")),
+}));
 
 const photo = (over = {}) => ({
   id: "img-1",
@@ -167,6 +172,34 @@ describe("LocalPhotosBrowser", () => {
 
     expect(api.delete).toHaveBeenCalledTimes(2);
     expect(tiles()).toHaveLength(0);
+  });
+
+  it("updates the photo count on the share link after a delete", async () => {
+    mockApi({
+      photos: [
+        photo({ id: "img-1", filename: "a.jpg", folder: "Guests" }),
+        photo({ id: "img-2", filename: "b.jpg", folder: "Guests" }),
+      ],
+      shareLinks: [link({ uploadCount: 2 })],
+      shareFolders: ["Guests"],
+    });
+    const section = mount(ShareLinksSection, { attachTo: document.body });
+    await mountBrowser();
+    const row = () => section.get("[data-test='share-link-row']").text();
+    expect(row()).toContain("2 photos");
+
+    links = [link({ uploadCount: 1 })];
+    await select("a.jpg").trigger("click");
+    await wrapper.get("[data-test='delete-selected']").trigger("click");
+    document.querySelector("[data-test='confirm-accept']").click();
+    await flushPromises();
+
+    expect(row()).toContain("1 photo");
+    expect(row()).not.toContain("2 photos");
+    await section.get("[data-test='share-link-revoke']").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("Also remove the 1 photo sent with this link");
+    section.unmount();
   });
 
   it("shows an empty state with an upload action when Local photos is empty", async () => {

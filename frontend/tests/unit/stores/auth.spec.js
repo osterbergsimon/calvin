@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { setActivePinia, createPinia } from "pinia";
 import api from "@/services/api";
 import { actionForUrl, authErrorCode, retryAfterSeconds, useAuthStore } from "@/stores/auth";
@@ -111,6 +111,383 @@ describe("auth store", () => {
 
     expect(auth.status).toBe("setup");
     expect(auth.configured).toBe(false);
+  });
+
+  describe("the browser's stored API answers", () => {
+    let names;
+
+    beforeEach(() => {
+      names = new Set(["calvin-api-v2-b1", "calvin-api-old", "calvin-shell-v2-b1", "other-app"]);
+      vi.stubGlobal("caches", {
+        keys: async () => [...names],
+        delete: async name => names.delete(name),
+      });
+      localStorage.clear();
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+
+    const cleared = () =>
+      vi.waitFor(() => expect([...names]).toEqual(["calvin-shell-v2-b1", "other-app"]));
+    const signedIn = () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: true });
+      return auth;
+    };
+
+    it("are cleared by signing out, before logout resolves", async () => {
+      const auth = signedIn();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect([...names]).toEqual(["calvin-shell-v2-b1", "other-app"]);
+    });
+
+    it("are cleared when the sign-out request fails", async () => {
+      const auth = signedIn();
+      api.post.mockRejectedValueOnce(new Error("network"));
+      await auth.logout();
+      await cleared();
+    });
+
+    it("are cleared by the idle sign-out", async () => {
+      const auth = signedIn();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.signOutIdle();
+      await cleared();
+    });
+
+    it("are cleared when the server ended the session", async () => {
+      signedIn().noteSessionEnded();
+      await cleared();
+    });
+
+    it("are cleared when a status read says the session is gone", async () => {
+      const auth = signedIn();
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+      await auth.fetchStatus();
+      await cleared();
+    });
+
+    const reopenPage = () => {
+      setActivePinia(createPinia());
+      return useAuthStore();
+    };
+    const untouched = async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.size).toBe(4);
+    };
+    const adminRequired = url => httpError(401, { code: "admin_required" }, { url });
+
+    it.each(["/share/links", "/auth/password"])(
+      "are cleared by an admin_required 401 from %s",
+      async url => {
+        signedIn().handleUnauthorized(adminRequired(url));
+        await cleared();
+      }
+    );
+
+    it("are cleared by an admin_required 401 on a page that has not read the status", async () => {
+      signedIn();
+      reopenPage().handleUnauthorized(adminRequired("/share/links"));
+      await cleared();
+    });
+
+    it("are cleared once by the first status read after the session ended with the page closed", async () => {
+      signedIn();
+      const auth = reopenPage();
+      await untouched();
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: false } });
+      await auth.fetchStatus();
+      await cleared();
+
+      names.add("calvin-api-v2-b1");
+      reopenPage().applyStatus({ configured: true, authenticated: false });
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.has("calvin-api-v2-b1")).toBe(true);
+    });
+
+    it("are cleared after a sign-in in place of a session this page had not seen end", async () => {
+      const auth = signedIn();
+      // Another tab signed out, which removes the shared flag.
+      localStorage.clear();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      api.get.mockResolvedValueOnce({ data: { configured: true, authenticated: true } });
+      await auth.login("correct horse");
+      reopenPage().applyStatus({ configured: true, authenticated: false });
+      await cleared();
+    });
+
+    // What the next page finds when the session is over by then: does it clear?
+    const SIGNED_IN = { configured: true, authenticated: true };
+    const SIGNED_OUT = { configured: true, authenticated: false };
+    const refill = () => names.add("calvin-api-v2-b1");
+    const settle = () => new Promise(resolve => setTimeout(resolve));
+    const readsStatus = async (auth, data) => {
+      api.get.mockResolvedValueOnce({ data });
+      await auth.fetchStatus();
+      await settle();
+    };
+    const laterPageClears = async () => {
+      refill();
+      await readsStatus(reopenPage(), SIGNED_OUT);
+      return !names.has("calvin-api-v2-b1");
+    };
+    const deferred = () => {
+      let resolve;
+      const promise = new Promise(done => (resolve = done));
+      return { promise, resolve };
+    };
+    /** Cache storage whose next listing is `listing`, then works as before. */
+    const nextListing = listing => {
+      const working = globalThis.caches;
+      const keys = vi.fn(() => working.keys());
+      keys.mockImplementationOnce(listing);
+      vi.stubGlobal("caches", { ...working, keys });
+      return keys;
+    };
+    const countClears = () => {
+      const keys = vi.fn(globalThis.caches.keys);
+      vi.stubGlobal("caches", { ...globalThis.caches, keys });
+      return keys;
+    };
+
+    it("are cleared by the same page's next status read when the first clear failed", async () => {
+      const auth = signedIn();
+      nextListing(() => Promise.reject(new Error("busy")));
+      await readsStatus(auth, SIGNED_OUT);
+      expect(names.size).toBe(4);
+      await readsStatus(auth, SIGNED_OUT);
+      await cleared();
+    });
+
+    it("are cleared by a later page when the first clear failed", async () => {
+      const auth = signedIn();
+      nextListing(() => Promise.reject(new Error("busy")));
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect(await laterPageClears()).toBe(true);
+      expect(await laterPageClears()).toBe(false);
+    });
+
+    it("are cleared by a later page when the page closed during the clear", async () => {
+      const auth = signedIn();
+      nextListing(() => new Promise(() => {}));
+      await readsStatus(auth, SIGNED_OUT);
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared again by a later page after a sign-out request that failed", async () => {
+      const auth = signedIn();
+      api.post.mockRejectedValueOnce(new Error("network"));
+      await auth.logout();
+      expect(await laterPageClears()).toBe(true);
+      expect(await laterPageClears()).toBe(false);
+    });
+
+    it("are cleared by a later page after a sign-in that overtook another tab's status read", async () => {
+      const tabB = signedIn();
+      const answer = deferred();
+      api.get.mockReturnValueOnce(answer.promise);
+      const reading = tabB.fetchStatus();
+      const tabA = reopenPage();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      api.get.mockResolvedValueOnce({ data: SIGNED_IN });
+      await tabA.login("correct horse");
+      answer.resolve({ data: SIGNED_OUT });
+      await reading;
+      await settle();
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared by a later page after a sign-in that overtook another tab's sign-out", async () => {
+      const tabB = signedIn();
+      const answer = deferred();
+      api.post.mockReturnValueOnce(answer.promise);
+      const leaving = tabB.logout();
+      reopenPage().applyStatus(SIGNED_IN);
+      answer.resolve({ data: { ok: true } });
+      await leaving;
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared by a later page after a sign-in that overtook another tab's touch", async () => {
+      const tabB = signedIn();
+      const answer = deferred();
+      api.post.mockReturnValueOnce(answer.promise);
+      const touching = tabB.touch();
+      reopenPage().applyStatus(SIGNED_IN);
+      answer.resolve({ data: { authenticated: false } });
+      expect(await touching).toBe(false);
+      tabB.noteSessionEnded();
+      await settle();
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared by a later page after a sign-in made while a clear was running", async () => {
+      const tabB = signedIn();
+      const listing = deferred();
+      nextListing(() => listing.promise);
+      await readsStatus(tabB, SIGNED_OUT);
+      reopenPage().applyStatus(SIGNED_IN);
+      listing.resolve([...names]);
+      await cleared();
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared by a later page after a sign-in whose status read was never answered", async () => {
+      const auth = useAuthStore();
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      api.get.mockRejectedValueOnce(new Error("timeout"));
+      api.get.mockRejectedValueOnce(new Error("timeout"));
+      await expect(auth.login("correct horse")).rejects.toThrow(/unconfirmed/i);
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it.each([
+      ["a touch", auth => auth.touch(), { authenticated: true }],
+      ["a password change", auth => auth.changePassword("old", "new"), { ok: true }],
+    ])("are cleared by a later page when %s kept the session", async (_name, act, data) => {
+      const auth = signedIn();
+      // Another tab's sign-out removed the shared mark before this answer came.
+      localStorage.clear();
+      api.post.mockResolvedValueOnce({ data });
+      await act(auth);
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared by a later page when only this page, not the server, said signed out", async () => {
+      signedIn();
+      // The dialog's way to first-run setup applies a status it did not ask for.
+      reopenPage().applyStatus({ configured: false, authenticated: false });
+      await cleared();
+      expect(await laterPageClears()).toBe(true);
+    });
+
+    it("are cleared after a failed clear when the browser refuses local storage", async () => {
+      const denied = () => {
+        throw new Error("denied");
+      };
+      vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
+      const auth = signedIn();
+      nextListing(() => Promise.reject(new Error("busy")));
+      await readsStatus(auth, SIGNED_OUT);
+      await readsStatus(auth, SIGNED_OUT);
+      await cleared();
+      vi.unstubAllGlobals();
+    });
+
+    it("are cleared after a sign-in that overtook this page's status read, without local storage", async () => {
+      const denied = () => {
+        throw new Error("denied");
+      };
+      vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
+      const auth = signedIn();
+      const answer = deferred();
+      api.get.mockReturnValueOnce(answer.promise);
+      const reading = auth.fetchStatus();
+      auth.applyStatus(SIGNED_IN);
+      answer.resolve({ data: SIGNED_OUT });
+      await reading;
+      await settle();
+      refill();
+      await readsStatus(auth, SIGNED_OUT);
+      await cleared();
+      vi.unstubAllGlobals();
+    });
+
+    describe.each(["admin_required", "setup_required"])("on %s 401s", code => {
+      const refused = auth =>
+        auth.handleUnauthorized(httpError(401, { code }, { url: "/kiosks/pairings" }));
+
+      it("are cleared by the first and kept after it, until the next sign-in", async () => {
+        const auth = signedIn();
+        const clears = countClears();
+        refused(auth);
+        refused(auth);
+        await cleared();
+        refill();
+        refused(auth);
+        await settle();
+        expect(clears).toHaveBeenCalledTimes(1);
+        expect(names.has("calvin-api-v2-b1")).toBe(true);
+
+        auth.applyStatus(SIGNED_IN);
+        refused(auth);
+        await cleared();
+      });
+
+      it("are cleared by the next one when the first clear failed", async () => {
+        const auth = signedIn();
+        nextListing(() => Promise.reject(new Error("busy")));
+        refused(auth);
+        await settle();
+        expect(names.size).toBe(4);
+        refused(auth);
+        await cleared();
+      });
+
+      it("are still cleared by a later page's status read", async () => {
+        refused(signedIn());
+        await cleared();
+        expect(await laterPageClears()).toBe(true);
+        expect(await laterPageClears()).toBe(false);
+      });
+
+      it("stay for a browser that never signed in", async () => {
+        refused(useAuthStore());
+        await untouched();
+      });
+    });
+
+    it("stay when a later page can't read the status, and while it is still signed in", async () => {
+      signedIn();
+      const auth = reopenPage();
+      api.get.mockRejectedValueOnce(new Error("offline"));
+      await auth.fetchStatus();
+      auth.applyStatus({ configured: true, authenticated: true });
+      await untouched();
+    });
+
+    it("stay when a 401 answers a browser that never signed in, or is a form error", async () => {
+      useAuthStore().handleUnauthorized(adminRequired("/system/reboot"));
+      signedIn().handleUnauthorized(httpError(401, { code: "bad_password" }));
+      await untouched();
+    });
+
+    it("are cleared on this page's own sign-out when the browser refuses local storage", async () => {
+      const denied = () => {
+        throw new Error("denied");
+      };
+      vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
+      signedIn().noteSessionEnded();
+      await cleared();
+      vi.unstubAllGlobals();
+    });
+
+    it("stay for a browser that never signed in, and while signed in", async () => {
+      const auth = useAuthStore();
+      auth.applyStatus({ configured: true, authenticated: false });
+      auth.applyStatus({ configured: true, authenticated: true });
+      await new Promise(resolve => setTimeout(resolve));
+      expect(names.size).toBe(4);
+    });
+
+    it("don't stop a sign-out when the browser refuses or has no cache storage", async () => {
+      const auth = signedIn();
+      vi.stubGlobal("caches", { keys: () => Promise.reject(new Error("denied")) });
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect(auth.authenticated).toBe(false);
+
+      auth.applyStatus({ configured: true, authenticated: true });
+      vi.stubGlobal("caches", undefined);
+      api.post.mockResolvedValueOnce({ data: { ok: true } });
+      await auth.logout();
+      expect(auth.authenticated).toBe(false);
+    });
   });
 
   it("clears local state even when logout fails on the network", async () => {

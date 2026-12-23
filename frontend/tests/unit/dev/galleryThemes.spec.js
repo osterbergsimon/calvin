@@ -36,7 +36,21 @@ describe("gallery themes", () => {
     expect(vars["--focus-glow"]).toBe("color-mix(in srgb, #027cbe 36%, transparent)");
     expect(vars["--focus-edge"]).toBe("color-mix(in srgb, #027cbe 75%, transparent)");
     expect(vars["--elev-1"]).toBe("0 6px 18px -8px rgba(18, 49, 63, 0.18)");
-    expect(vars["--switch-track-off"]).toBe("color-mix(in srgb, #12313f 28%, #e8f4f8)");
+    expect(vars["--switch-track-off"]).toBe("color-mix(in srgb, #12313f 60%, #e8f4f8)");
+    expect(vars["--field-border"]).toBe("color-mix(in srgb, #12313f 60%, #e8f4f8)");
+    const ring = "color-mix(in srgb, #027cbe 75%, #12313f)";
+    expect(vars["--field-border-hover"]).toBe(ring);
+    expect(vars["--field-border-focus"]).toBe(ring);
+    expect(vars["--field-halo"]).toBe(ring);
+  });
+
+  it("leaves a dark gallery palette's fields and off track as they were", () => {
+    const { vars } = galleryTheme("ocean", "dark");
+    const { ink, "bg-1": card } = builtinThemes.ocean.dark_mode;
+    expect(vars["--switch-track-off"]).toBe(`color-mix(in srgb, ${ink} 28%, ${card})`);
+    for (const name of ["border", "border-hover", "border-focus", "halo"]) {
+      expect(vars[`--field-${name}`]).toBeUndefined();
+    }
   });
 
   it("falls back to Calvin for an unknown theme", () => {

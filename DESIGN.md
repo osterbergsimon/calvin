@@ -39,8 +39,42 @@ The clock bar is
 | Hairline `--line` / `--line-soft` | `#dde3e8` / `#e8edf1` | `#27313a` / `#1e272e` |
 | Focus `--focus` | `#e08a1e` | `#f3b052` |
 
-Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. The
-theme contrast spec pins AA in every theme and mode.
+Field boundaries have their own tokens, apart from `--line`, which draws dividers. In light themes
+`--field-border` (text, password, select, number, colour, search, plugin and chip fields) and the off
+switch track (`--switch-track-off`) are 60% `--ink` over `--bg-1`, 3:1 or better on every surface in every
+shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on white gives 2.43:1;
+calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
+set them. Native checkboxes, radios and the file input are the browser's own.
+
+Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
+select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
+fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
+select, colour and chip controls and the stepper's buttons draw a `--focus-ring` outline. In light themes
+all three tokens are `--focus-ring`. A text or password field in error keeps `--err` at rest, hovered and
+focused. Gallery: `/ui-gallery.html?section=field-borders[&theme=ocean|forest|sunset]`, which holds only
+these states; checked by `fieldBorder.spec.js`.
+
+A row that is off (`ListRow` `disabled`) fades its lead (50%) and draws its name at `--off-dim` (70% `--ink`
+over the row), and is not `aria-disabled`: the second line, notes, links and the switch that turns it back on
+keep full strength, because they carry information or act. A drag grip in the lead fades with it.
+
+A dimmed tab (`Tabs`, not on the previewed screen) does not rely on fading: an eye-off glyph stands before its
+name at every width, with the hidden words "(not on the previewed screen)". Unselected, it draws the name and
+glyph in `--ink-3`, weaker than an ordinary tab's `--ink-2` in every built-in palette, at the body weight; its
+meta is as on any tab. Hover takes the name to `--ink`, and a selected dimmed tab looks selected (`--ink`,
+title weight) with the glyph.
+
+Tones: `--ok`, `--warn` and `--err` are semantic; text uses their `--*-text` pair, never a raw hex. In every
+built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or better on `--bg-0`, `--bg-1` and
+`--bg-2`. The theme contrast spec (`tests/unit/styles/themeContrast.spec.js`) pins, in each of those palettes:
+the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
+surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
+tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
+rolling day, composited as the browser draws
+them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
+page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
+1280.
 
 Light ("Paper") and dark ("Backlit") also share these: `--bg-0` `#eef1f4` / `#0e1316`, `--ink-2`
 `#5d6b75` / `#9aa7b0`.
@@ -53,6 +87,9 @@ the pair clears 4.5:1 on any fill, custom and saved colours included.
 "Today" is a role pair, `--today-edge` (the accent) and `--today-tint` (12% of it over `--bg-1`), shared by
 the calendar's today cell (month view included) and card-grid's highlighted card, so the two read as one; a
 theme may set either, and a transparent tint leaves the edge alone.
+
+A selected `ListRow` takes 10% of `--focus` over `--bg-2` and a `--focus` border; 10% keeps its second line and
+status tones at 4.5:1.
 
 A list row that is chosen or under the keyboard (SelectPill) takes `--row-tint` (16% of `--focus` over `--bg-1`,
 declared with `--today-tint`). It is derived, not a role a theme can set: a theme's `row-tint` is ignored. A
@@ -204,7 +241,8 @@ a clock bar gets no weights: it is a statusbar layout.
   whole height at line-height 1.2 so the descenders show, and its focus ring is 1px (also in forced colours,
   plus an inline-start Highlight border) so it stays off the title); gallery entry
   `gallery-month-events` (ribbons: default, focused, selected, focused+selected, continues left/right/both,
-  long title, light event colour, one day (narrow); timed rows: default, focused,
+  long title, light event colour, one day (narrow), the day count in full `--ink` because `--ink-2` is under 4.5:1 on an event tint, one day with a title too long for its tag, at rest and
+  focused+selected; timed rows: default, focused,
   selected, focused+selected, long title; a timed row in a cell under ~104px drops its time and keeps
   dot and title). `.calendar-weeks` and the day's list clip, so every mark is painted
   inside the row, the same pattern as the chip: focus is a 2px `--focus-ring` outline at `-2px` over a
@@ -215,7 +253,26 @@ a clock bar gets no weights: it is a statusbar layout.
   bottom padding (padding with an equal negative margin, covering no other lane or day row), drops its
   endcap margins and mask, and gives back border and margin in its padding: nothing around it and none of
   its text moves. A timed row's 24px holds the marks itself; its resting inline padding is 0.3rem, of which
-  a transparent 2px border is the ring's place.
+  a transparent 2px border is the ring's place. A ribbon's title wins over its duration tag ("all day",
+  "3 days"): the tag shows only when it fits beside the whole title, and otherwise wraps to a clipped second
+  line, so a phone's 56px one-day ribbon shows its title, not "all da". The tag is extra, never a short form
+  or an icon: a ribbon in the band already says the event is all day. The month's
+  height is budgeted week by week (`planMonthRows`): each week gets its day numbers, one ribbon lane, one timed
+  row, then more lanes. While every week can hold a row at the same height the day rows are uniform (whole 24px
+  rows first, else squeezed ones). When they cannot (all-day events in every week of the wall's 504x399
+  region), a week is as tall as what it holds: one with no timed event leaves its row's room to one that has
+  some, cells give up their bottom padding and all but 1px above the number (`.week-days.is-tight`), and if rows are still short the current
+  week gets one first, then the weeks after it, then back from it. The bands fold whole only in a region too
+  low for the day numbers beside one lane each. Each day draws the rows its own list holds
+  (`visibleTimedRows`), never the smallest list's, so a short cell folds only its own events. What is not
+  drawn, ribbon or row, counts in its days' "+N more" (`MonthMoreCount`), which lists it in the day's sheet.
+  No timed row is drawn under its title's 1.2 line, which holds the descenders. Today's 1px edge comes out of
+  its padding, so its header and list are the size of its neighbours'. The fit (`settleMonthRows`) starts from the
+  month with nothing cut, plans the weeks, then cuts each day by its list as that plan draws it, all before the
+  browser paints: the same sizes and events give the same rows whatever was shown before. In a cell under 3rem
+  (a phone, a half-width region of the 800x480 wall) a "+N more" has a line of its own, as tall as a row: a day
+  with one event draws it in the count's place, in a tight week with no gap above it, and every week gets that
+  row before a busy day gets one beside its count. The fit always ends on a cut month, at its limit too.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -226,8 +283,13 @@ a clock bar gets no weights: it is a statusbar layout.
   instant. The API sends its days as UTC midnights; every surface (month ribbons, week and day cells, the day
   list, the detail panel, keyboard navigation, the store's day list) reads them through `eventDayRange`, so the
   event lands on its own date in every zone. A plugin's bare `YYYY-MM-DD` formats as that date too
-  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall`, `&state=detail`): the real month
-  view on events in the API's shape; shoot it with `TZ=Pacific/Honolulu` to see a zone west of UTC.
+  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall|panel`, `&state=detail|many|weekly|family|six`):
+  the real month view on events in the API's shape, `many` with six all-day events and two timed ones on 21
+  October, `weekly` a weekly all-day event in every week and three timed rows, `family` an ordinary family month, `six`
+  a six-week one; `&today=2026-10-14` fixes which date is today (none otherwise). `size=panel` is the 800x480
+  pi-panel kiosk's calendar region (504x399), the box the wall really draws the month in; the cap reads the
+  rem, which follows the viewport, so the wall and panel pages are true only when shot 800 wide. Shoot it with
+  `TZ=Pacific/Honolulu` to see a zone west of UTC.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
   InlineNote, Card, ProgressBar, ListRow, Popover and Menu, ColourField, FieldTable, SettingGroup,
   ScopeLine, Tabs, Dialog. Others (ChipMultiSelect, ConfirmModal, EmptyState, …) have only their own
@@ -242,6 +304,26 @@ a clock bar gets no weights: it is a statusbar layout.
   `/ui-gallery.html?section=osk-popover&at=top|low` (`low` opens upward). A `Popover` that shrinks scrolls
   its focused field back into view with `--gap-3` clear around it, and the Keyboard button goes when its
   field leaves the page.
+  A `Popover` can name a bar it must stay clear of (`clear-of="<selector>"`, `topInset` in
+  `usePopoverPlacement`): opening upward, it stops below that bar's bottom edge, so the settings top bar's Done is
+  never covered (exceptions: the panel keeps its 160px `minHeight`, so where neither side of the trigger has 160px clear of
+  the bar it may cover part of it, and a downward panel can pass under the bar once its trigger has scrolled up behind it).
+  No floating list or panel passes the screen's edge, wherever its trigger is: its height is the room on its side, and
+  when neither side has 160px and its content does not fit beside the trigger, it sits at the bottom of the screen at
+  160px and covers the trigger, as it does over the keyboard. The theme picker uses
+  it. On a short screen (height ≤ 520px, the 800×480 wall) its themes are compact rows, at least 44px and about 55px
+  measured (a 5.5rem preview beside the name, one column whatever the names; a name wraps to two lines and only then
+  ends in an ellipsis, a warning wraps inside its tile and makes the row taller); an installed or custom theme keeps
+  its Change / Make a copy and Save as a file (44px targets) on that same row, so a 210px panel usually shows two to
+  three whole themes, one where rows with a warning meet, and the rest scroll. The panel is 38rem (capped at the
+  screen), so two lines hold a name beside the actions in WebKit at 115% text. Where the panel is narrower than 35rem
+  (screens about 615px wide and below; a container query) the actions go under their theme and the preview narrows to
+  3.5rem; below 20rem (about 375px) the preview goes above the name. The selected mark sits on the preview's corner,
+  so the name has the rest of the row. The small preview keeps the accent as a plain block and the status colour as a dot
+  (no words), so a copy that differs only in its accent looks different. The accent border marks the theme in use; a
+  hovered one gets `--ink-3`, and only from a real pointer. The picker's own button wraps a long name to two lines. Gallery:
+  `/ui-gallery.html?section=theme-picker[&size=wall|480x320|390x500|320x256][&themes=many]` (`many`: long names and a copy with another accent,
+  custom, installed, needs an update, warning).
   A list that opened upward stays up while it still has 160px there. Besides scroll and resize, only a change
   of the keyboard's height or of the Keyboard button re-places it (other `<body>` and root changes do not).
   The button sits bottom right; where that would sit on the row of an open list's or popover's trigger (its
@@ -281,17 +363,21 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 
 - `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
   (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
-  row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. It drops the word under ~56px of
-  header (phone) and for a two-digit count in a wall cell; `title` says "N more events". It is a real
-  `<button>` (calvin-5f30) named "N more events on 26 December", opening that day's list (`DayEventsSheet`). Its
+  row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. In a cell under 100px it
+  never wraps under the number: "more" drops when it does not fit beside it ("+1", a wall under 800 wide), and
+  for a two-digit count. A phone cell (header under 3rem) shows "+1" on a line of its own; `title` says "N more events", and names the
+  all-day ones among them when the ribbon cap hid some: "5 more events, 4 all day". It is a real
+  `<button>` (calvin-5f30) named "N more events on 26 December" ("5 more events, 4 all day, on 21 October"), opening that day's list (`DayEventsSheet`). Its
   hit area is 24×24px at least, from an `::after`, so the line, and the month's density, stay as they were: beside the number it is centred on the 12px line (6px past it above and
   below, `z-index: var(--z-raised)` over the first row's top edge); where the count has its own line under the number (header
-  under 3.5rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The shared 2px
-  `--focus-ring` shows on `:focus-visible`; `data-native-activation` keeps Enter and Space as the browser's click
+  under 3rem: phone) it reaches up into the number's line and only 2px down, so it stays off the first row (calvin-ao9m). The one
+  exception is a tight week with no timed row (a six-week month on the wall): it is about 22.6px tall and clips the area to its
+  own height, because the next week's ribbons start right under it. The shared 2px
+  `--focus-ring` shows on `:focus-visible`, in a cell under 100px around the text at offset 0, clear of a two-digit date; `data-native-activation` keeps Enter and Space as the browser's click
   (`KeyboardHandler` and `CalendarView`'s key handler skip them). A holiday's name
   stays beside it in a wide cell and under the number in a narrow one (`order`). Gallery
   `?section=month-busy` (`gallery-month-busy-*`): wall busy, one event, two-digit, today, focused, holiday,
-  long holiday name; narrow wall (list 16px) and its today (14px); wide busy and holiday.
+  long holiday name; a short wall cell (a tight week, list 14.5px) and its today; wide busy and holiday.
 - `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
   the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
@@ -381,6 +467,17 @@ line otherwise, and a long page name or several pages joined by commas would run
 320. Other link buttons keep their nowrap; at 800 and 1280 the text fits on one line as before. The rows of
 "Where … show" (`WhereItShows`) wrap the same way, since they carry the page names too.
 
+### Share links
+
+[ShareLinksSection](frontend/src/components/settings/tabs/content/ShareLinksSection.vue), gallery
+`/ui-gallery.html?section=share-links` (`&theme=ocean`): a healthy link, a missing folder, a missing
+`.calvin-share` file, checked and still missing, checking, long names. A link whose folder can't be found
+carries a `warn` `InlineNote` inside its card with the server's words and Check again. The button says
+"Checking…" and is `aria-disabled` (never `disabled`, which drops focus) while it waits; the answer (still
+takes no photos, couldn't check, or found, in `ok`) shows where the button is and in the section's live
+region. When the warning goes away with focus on it, focus moves to Show QR on the same row. A refused new
+link focuses the refusing field and scrolls it, with its error, into view.
+
 ### Dialog
 
 [Dialog](frontend/src/components/ui/Dialog.vue) closes on Escape, its close button, and a click outside
@@ -437,6 +534,22 @@ selected tab, and "Put it on a page" fills a region of that page only. Region id
 anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
 `/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
 
+**Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
+the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
+filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
+else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
+`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
+`--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
+(`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
+closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
+of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
+`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
+in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
+(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -470,8 +583,25 @@ fill the region.
 Only the preview takes the new colours while editing. Verdicts are words ("Easy to read", "Too faint"), never
 ratios. Any theme applied to the screen this device shows (made, changed or picked) is tried for 15 s before
 anything is written; Enter keeps, any other key goes back. For another screen there is no trial, and the button
-says "Use on {screen}". The picker lists themes first; their actions sit under their cards. Closing returns focus
+says "Use on {screen}". The picker lists themes first; their actions sit under their cards
+(on a short screen beside them, see the theme picker under Calendar and shared blocks). Closing returns focus
 to the picker's button. Text is checked on cards, page and Controls.
+
+### Photo slideshow
+
+`PhotoSlideshow` (`frontend/src/components/PhotoSlideshow.vue`), gallery
+`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame|dimmed|corner`. Pause sits
+between Previous and Next; its name and glyph say what a press does ("Pause slideshow" / "Play slideshow") and
+it takes the `IconButton` active state while paused. A "Paused" chip sits bottom left on the photo, so a wall
+with its controls hidden still says so: `--on-scrim` on 80% `--scrim-solid` (at least 12:1 over any photo),
+`--radius-round`, outside the region's panel so that a dimmed region fades the photo but not the chip, in a
+polite live region, with no motion. It stands above the show-controls corner when that is shown bottom left.
+Fullscreen fills the dashboard's view cell, so no clock bar covers its buttons, and with the bar at the bottom
+it also covers the gap above the bar; Pause sits beside Close; the
+photo frame shows the chip only, since any tap or key wakes it. Pause is one in-memory flag for every
+slideshow on the screen: Previous and Next keep it, only Play or a reload ends it, and no timer advances a
+paused photo. The key is Space wherever the saved map leaves it free. The photo's stacking is isolated, so a
+photo that fills the region never paints over the header or the fullscreen buttons.
 
 ## Principles
 
@@ -766,6 +896,34 @@ specs mock every API route.
   clear of every control took the open list's room, so it never lifts past the trigger's row. It takes the
   bottom left corner when a control is where it would be (this may cover label text, the row's own included),
   and otherwise stays and may sit on a control. With nothing open it does not move.
+- 2026-12-11 — calvin-efyr: a month ribbon's title wins over its duration tag; the tag shows only beside a whole
+  title (a phone's one-day ribbon read "all da" with no title). The ribbon band is capped so every week keeps its
+  header and one event row; ribbons past the cap count in the day's "+N more" (on the 800x480 wall six all-day
+  events on one date stacked six lanes and pushed the timed rows out). Rule: a month cell's ribbons, like its
+  timed rows, show what fits and count the rest.
+- 2026-12-11 — calvin-efyr review fixes: the cap may be 0. With a ribbon in every week (a weekly all-day event)
+  the wall's one-lane bands left 4px timed rows ("Uentist"); now the bands fold into "+N more" when even one lane
+  per week leaves no row, rather than counting the squeezed timed rows, because a band takes its height from
+  every day of its week while a folded ribbon costs only its own days. No timed row is drawn under its title's em
+  (about 11.5px on the wall; WebKit's bordered today list, about 14px, sits just under one 1.2 line); a list too short for that shows none and counts them. "+N more" names the all-day events it hides
+  ("5 more events, 4 all day"). Its 24px hit area is the existing `::after` (calvin-5f30), now also tested on a
+  day whose count holds a folded ribbon. A month with no timed event keeps no row's room, so its bands stay.
+- 2026-12-22 — CLV-597 (calvin-dvj6, calvin-0wme): the month's height is budgeted per week and per day, replacing
+  the one row count and one lane cap for all weeks above. One short cell (today, whose edge made its "+N more"
+  wrap) had folded every timed row of the wall's month, and one all-day event in each week had folded every
+  ribbon. The owner chose: every week keeps a ribbon line, and "+N more" is only for what does not fit. Timed
+  rows give way before the last ribbon line does, in the current week last. The least row is again its 1.2
+  line, not its em, so no descender is cut. Rule: a cell's shortage is its own; never size the month by its
+  smallest cell.
+- 2026-12-22 — CLV-597 design review: the month's rows no longer depend on when the browser reports a resize. A day
+  was cut by its list from before the plan that made room for it, so WebKit could paint, and at a high pixel ratio
+  keep, a month with every timed event in "+N more". Rule: a resize only says "look again"; the sizes are read from
+  the page the plan is on, and nothing half-fitted is painted. A holiday whose events are all in its "+N more" keeps
+  its name to one line, as one with a drawn row does. In a wall cell the count's focus ring sits on its text.
+- 2026-12-22 — CLV-597 review 2 (calvin-rger, calvin-6yyl): in a half-width region of the 800x480 wall a quiet
+  month could end as "+1" on every day, because a count's line under the number was charged to the week on top of
+  the row it replaces. Rule: a count never costs a week the row it replaces. A holiday's name gives up its second
+  line only on a day with timed events, drawn or counted; a count of folded all-day events alone leaves it.
 - 2026-12-22 — CLV-614 (calvin-twpa): "Put it on a page" changes the page in view only, and "Replace X?" names that
   page's content. The confirm keeps the page it asked about if a save elsewhere switches pages under it.
 - 2026-12-19 — CLV-591 (calvin-bi4f, calvin-ossw, calvin-30qn): the sign-in dialog pads its own bottom with
@@ -777,6 +935,44 @@ specs mock every API route.
 - 2026-12-22 — CLV-602 (calvin-5dg7, calvin-pirb): `Dialog` closes on an outside click only when the press
   began outside; a wrapped page link keeps the `--touch-target` width and breaks a long word; the "Where …
   show" rows wrap.
+- 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
+  theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
+  element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to
+  `Popover` (its validator rejects it, and the `Menu` inside is already the one named menu): the panel has no role.
+- 2026-12-22 — CLV-601 (calvin-rxr3): on short screens a theme's name wraps to two lines instead of being cut to one,
+  and where the picker is narrower than 35rem the theme's actions go under it, so names that differ only at the end
+  stay apart. The selected mark moved to the preview's corner.
+- 2026-12-22 — CLV-601 (calvin-rxr3): WebKit draws the names and actions wider than Chromium, which cut the longest
+  names at 115% text. The short-screen picker is 38rem (was 34rem), and below 20rem the preview sits above the name.
+- 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
+  neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
+  longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
+- 2026-12-22 — CLV-626 (calvin-hx4a): a share link whose folder can't be found says so in a `warn` `InlineNote` inside its
+  card, with the ways out and Check again. The server words it for the row and for a refused new link's Folder field.
+  Rule: a button that asks again always answers, and never answers "found" on a reply that may not have looked.
+- 2026-12-22 — CLV-625 (calvin-b9vq): the slideshow can be paused (button, chip, Space). No new token. Space
+  on a focused button presses that button whatever the keyboard map says.
+- 2026-12-22 — CLV-627 (calvin-ut6x): in light themes field borders and the off switch track are 60% `--ink`
+  over `--bg-1` (owner's pick from the CLV-621 mocks), through the new `--field-border*` and `--field-halo`
+  tokens; `--line` and dark themes are unchanged. Rule: a field's boundary reads `--field-border`, never
+  `--line`.
+- 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
+  3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
+  focus. A gallery holds a state only as the component draws it.
+- 2026-12-23 — CLV-632 (calvin-ycu0, calvin-ljml, calvin-ibd0): off means a faded lead and a 70% name, never faded
+  information (new token `--off-dim`, replacing the row's 50% and the plugin card's 72%); a selected `ListRow`
+  tint is 10%, was 16%; Calvin light `--ok` and `--warn`, and Ocean light `--ink-2`, `--warn` and `--warn-ink`,
+  moved the least that passes. Rule: dim a name, not what it says, and measure a faded colour composited.
+- 2026-12-23 — CLV-632 review: a dimmed tab takes a glyph and `--ink-3` instead of a 70% name, which was no
+  step down from an ordinary tab's `--ink-2`; the "+N more" button under week and rolling days lost its 0.8
+  opacity (3.6:1 at worst); a selected `ListRow` keeps its tint under a pointer. Rule: a state shown by
+  quieter ink must be quieter than its neighbours, and needs a mark besides.
+- 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
+  item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
+  comes from the edges a region touches, never its centre.
+- 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
+  `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
+  is matched by a visible mark on the control that causes it, on touch too.
 - 2026-12-22 — CLV-594 (calvin-b898): the phone week view gives its side padding to the chip text so common
   words stay whole; an over-long word breaks rather than being cut.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.

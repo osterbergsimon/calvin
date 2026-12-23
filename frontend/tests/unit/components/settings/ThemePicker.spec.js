@@ -8,12 +8,14 @@ vi.mock("@/services/pluginsApi", () => ({
   getPlugin: vi.fn().mockResolvedValue({}),
 }));
 vi.mock("@/services/api", () => ({
+  API_BASE_URL: "/api",
   default: {
     get: vi.fn().mockResolvedValue({ data: { id: "midnight", variables: { focus: "#123456" } } }),
   },
 }));
 import ThemePicker from "@/components/settings/shell/ThemePicker.vue";
 import { useLookTrialStore } from "@/stores/lookTrial";
+import * as pluginsApi from "@/services/pluginsApi";
 const stubs = {
   // The popover teleports to <body>; stub Teleport so it renders in-place and
   // stays findable within the wrapper for these assertions.
@@ -120,5 +122,45 @@ describe("ThemePicker", () => {
     const w = mount(ThemePicker, { props: { selectedThemeId: "midnight" }, global: { stubs } });
     await flushPromises();
     expect(w.get(".theme-picker__label").text()).toBe("Midnight");
+  });
+
+  describe("opened while the themes still load", () => {
+    const openLoading = async () => {
+      let finish;
+      pluginsApi.getPlugins.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
+      const w = mount(ThemePicker, {
+        props: { selectedThemeId: "midnight" },
+        global: { stubs: { teleport: true } },
+        attachTo: document.body,
+      });
+      await w.get(".theme-picker__trigger").trigger("click");
+      await flushPromises();
+      expect(document.activeElement.textContent).toContain("Make a theme");
+      const load = async () => {
+        finish({
+          plugins: [{ id: "midnight", name: "Midnight", type: "theme", selectable: true }],
+        });
+        await flushPromises();
+      };
+      return { w, load };
+    };
+
+    it("moves focus to the theme in use once they are there", async () => {
+      const { w, load } = await openLoading();
+      await load();
+      expect(document.activeElement.dataset.themeId).toBe("midnight");
+      w.unmount();
+    });
+
+    it("leaves focus alone when it has left the picker", async () => {
+      const { w, load } = await openLoading();
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+      await load();
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+      w.unmount();
+    });
   });
 });
