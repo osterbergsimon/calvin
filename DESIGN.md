@@ -476,7 +476,7 @@ to the picker's button. Text is checked on cards, page and Controls.
 ### Photo slideshow
 
 `PhotoSlideshow` (`frontend/src/components/PhotoSlideshow.vue`), gallery
-`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame`. Pause sits
+`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame|dimmed|corner`. Pause sits
 between Previous and Next; its name and glyph say what a press does ("Pause slideshow" / "Play slideshow") and
 it takes the `IconButton` active state while paused. A "Paused" chip sits bottom left on the photo, so a wall
 with its controls hidden still says so: `--on-scrim` on 80% `--scrim-solid` (at least 12:1 over any photo),

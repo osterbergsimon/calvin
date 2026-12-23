@@ -89,3 +89,5 @@ photo-slideshow-focus /ui-gallery.html?section=photo-slideshow&state=focus
 photo-slideshow-hidden /ui-gallery.html?section=photo-slideshow&state=hidden
 photo-slideshow-fullscreen /ui-gallery.html?section=photo-slideshow&state=fullscreen
 photo-slideshow-frame /ui-gallery.html?section=photo-slideshow&state=frame
+photo-slideshow-dimmed /ui-gallery.html?section=photo-slideshow&state=dimmed
+photo-slideshow-corner /ui-gallery.html?section=photo-slideshow&state=corner

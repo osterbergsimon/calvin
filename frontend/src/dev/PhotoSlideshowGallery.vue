@@ -1,5 +1,5 @@
 <!-- Dev-only: /ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|
-     fullscreen|frame. The real slideshow on a drawn photo, with no backend and no
+     fullscreen|frame|dimmed|corner. The real slideshow on a drawn photo, with no backend and no
      rotation. One state per page: pause is one flag for the whole screen. -->
 <template>
   <div
@@ -13,19 +13,23 @@
     <h1 class="photo-gallery__title">{{ STATES[state].label }}</h1>
     <div
       class="photo-gallery__stage"
-      :class="{ 'photo-gallery__stage--full': state === 'fullscreen' || state === 'frame' }"
+      :class="{ 'photo-gallery__stage--full': FULL_STAGE.includes(state) }"
     >
       <PhotoSlideshow
-        :focused="state !== 'hidden'"
+        :focused="!['hidden', 'dimmed', 'corner'].includes(state)"
+        :dim="state === 'dimmed'"
         :is-fullscreen="state === 'fullscreen' || state === 'frame'"
       />
     </div>
+    <MinimalUIOverlay v-if="state === 'corner'" />
   </div>
 </template>
 
 <script setup>
 import { onMounted } from "vue";
+import MinimalUIOverlay from "@/components/MinimalUIOverlay.vue";
 import PhotoSlideshow from "@/components/PhotoSlideshow.vue";
+import { useConfigStore } from "@/stores/config";
 import { useImagesStore } from "@/stores/images";
 import { useModeStore } from "@/stores/mode";
 import { galleryTheme } from "./galleryThemes.js";
@@ -37,7 +41,11 @@ const STATES = {
   hidden: { label: "Paused, controls hidden", paused: true },
   fullscreen: { label: "Fullscreen, paused", paused: true },
   frame: { label: "Photo frame, paused", paused: true },
+  dimmed: { label: "Paused, region dimmed", paused: true },
+  corner: { label: "Paused, show-controls corner", paused: true },
 };
+// The corner is fixed to the window, so its region has to reach the window's.
+const FULL_STAGE = ["fullscreen", "frame", "corner"];
 
 const params = new URLSearchParams(window.location.search);
 const state = STATES[params.get("state")] ? params.get("state") : "playing";
@@ -59,6 +67,7 @@ images.fetchCurrentImage = async () => {};
 images.getCurrentImageUrlForSource = () => photoUrl;
 images.getImageUrlForWidth = () => photoUrl;
 if (STATES[state].paused) images.togglePaused();
+if (state === "corner") useConfigStore().showUI = false;
 if (state === "frame") useModeStore().enterFullscreen("photos", { photoFrame: true });
 
 // The slideshow focuses nothing itself; show the keyboard ring on Play.
