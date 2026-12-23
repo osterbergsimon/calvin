@@ -65,7 +65,7 @@ print("-".join(h[i:i + 4] for i in range(0, 32, 4)))' "$1" 2>/dev/null || echo "
 
 # The pinned key, or nothing when there is no pin file. A pin file that is
 # empty or unreadable yields "damaged", which never verifies; so does a missing
-# one on a screen that has updated with a pin before (KEY_SEEN_FILE).
+# one on a screen that has saved or used one before (KEY_SEEN_FILE).
 read_pinned_key() {
   if [ ! -e "$SERVER_KEY_FILE" ]; then
     if [ -e "$KEY_SEEN_FILE" ]; then printf damaged; fi
@@ -74,6 +74,12 @@ read_pinned_key() {
   local key
   key="$(tr -d '[:space:]' < "$SERVER_KEY_FILE" 2>/dev/null || true)"
   printf '%s' "${key:-damaged}"
+}
+
+# From here on a missing pin file is damage, not first use.
+mark_key_saved() {
+  { mkdir -p "$STATE_DIR" && : > "$KEY_SEEN_FILE"; } 2>/dev/null \
+    || log "could not write ${KEY_SEEN_FILE}"
 }
 
 save_pinned_key() {  # $1 = public key (64 hex)
@@ -85,6 +91,7 @@ save_pinned_key() {  # $1 = public key (64 hex)
   if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && sync "$tmp" \
     && mv -f "$tmp" "$SERVER_KEY_FILE"; then
     sync "$dir" || true  # a power cut must not leave an empty or missing key
+    mark_key_saved
     return 0
   fi
   rm -f "$tmp"
@@ -469,9 +476,9 @@ name_allowed() {  # $1 = manifest file name; must be a bare filename (calvin-10n
 # --self-check: validation of THIS updater's startup + fetch/verify path.
 # A running updater invokes this on a STAGED new updater before adopting it, so a
 # dead-on-arrival updater is never installed. It writes no update state (no
-# state-dir mkdir, no swap/restart/state/version/backup/marker writes) and
-# triggers no update, so it cannot recurse. The one thing it may save is the
-# server key, on a screen that has none: that is how a screen installed before
+# swap/restart/state/version/backup/ready-marker writes) and triggers no update,
+# so it cannot recurse. The one thing it may save is the server key (and the mark
+# that one is saved), on a screen that has none: that is how a screen installed before
 # keys were pinned gets its pin, and why an updater that cannot verify this
 # server's manifest on this device is never adopted.
 if [ "${1:-}" = "--self-check" ]; then
@@ -639,7 +646,7 @@ manifest="$("$CURL" -fsSL "$BASE/api/kiosks/agent/manifest")" || {
 check_manifest_signature "$manifest" || {
   write_state error verify "$SIG_REASON"
   log "$SIG_REASON"; exit 1; }
-: > "$KEY_SEEN_FILE" || log "could not write ${KEY_SEEN_FILE}"
+mark_key_saved   # also for a key the installer saved
 
 version="$(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(json.load(sys.stdin)["version"])')"
 ALL_NAMES=" $(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(" ".join(f["name"] for f in json.load(sys.stdin)["files"]))') "

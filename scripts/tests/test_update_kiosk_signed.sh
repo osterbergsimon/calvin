@@ -176,6 +176,7 @@ expect_refused pin-empty "saved on this screen is damaged or missing"
 unpin; fresh; serve_signed --seed "$SEED_A"
 : > "$tmp/etc"   # a file where the pin directory should be
 expect_refused pin-not-writable "could not save the server's key"
+[ ! -e "$CALVIN_AGENT_STATE_DIR/server-key-saved" ] || fail "pin-not-writable: marked as saved"
 rm -f "$tmp/etc"
 
 # --- rotation: signed by the new key and the pinned one -> installed, pin moves ---
@@ -226,7 +227,7 @@ export CALVIN_KIOSK_SIGNING_ENV_FILE="$tmp/no-shared-key.env"
 unpin; fresh; serve_signed --seed "$SEED_A"; rm -f "$tmp/systemctl.log"
 bash "$SCRIPT" --self-check >"$tmp/out.log" 2>&1 || fail "self-check-first-use: exited non-zero"
 [ "$(cat "$PIN")" = "$KEY_A" ] || fail "self-check-first-use: server key not saved"
-[ -z "$(ls -A "$CALVIN_AGENT_STATE_DIR")" ] || fail "self-check-first-use: wrote update state"
+[ "$(ls -A "$CALVIN_AGENT_STATE_DIR")" = "server-key-saved" ] || fail "self-check-first-use: state is not just the mark that a key is saved"
 [ ! -e "$tmp/systemctl.log" ] || fail "self-check-first-use: called systemctl"
 installed && fail "self-check-first-use: installed something"
 echo "PASS self-check-saves-pin-only"
@@ -273,6 +274,14 @@ echo "PASS migrate-unkeyed-screen-pins-during-update"
 # From here the screen is strict: the next unsigned manifest is refused.
 fresh; serve_unsigned
 expect_refused migrate-then-strict "does not sign its updates"
+
+# --- the switch itself marks the key as saved: a missing pin is not first use again ---
+unpin; migrate_setup
+bash "$tmp/local/update-kiosk.sh" >"$tmp/out.log" 2>&1 || { cat "$tmp/out.log"; fail "migrate-pin-missing: old updater failed"; }
+unpin
+serve_signed --seed "$SEED_B"; echo 'print("OLD")' > "$tmp/local/calvin_display_agent.py"
+expect_refused migrate-pin-missing "damaged or missing"
+[ ! -e "$PIN" ] || fail "migrate-pin-missing: a key was saved"
 
 # --- a rotation is open when the old screen updates: it goes straight to the new key ---
 unpin; migrate_setup --seed "$SEED_B" --previous-seed "$SEED_A"
