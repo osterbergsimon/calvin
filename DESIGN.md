@@ -884,5 +884,6 @@ specs mock every API route.
 - 2026-12-23 — CLV-615 (calvin-h4ll, calvin-e9nj, calvin-2f5t): Settings explains a failed kiosk update in its own
   words and never shows the text a screen reported; an unknown reason gets a neutral sentence. A screen that skips
   the version on offer, or trusts another server's key, has no Update and is left out of Update all; the list says
-  how many and why. A command inside a note stands on its own line in `--font-data`. Rule: text that a device
+  how many and why. A command inside that note
+  (`KioskUpdateProblem`) stands on its own line in `--font-data`. Rule: text that a device
   reports picks a sentence, it is never the sentence.

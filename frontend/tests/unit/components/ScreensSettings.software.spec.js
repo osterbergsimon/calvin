@@ -367,7 +367,7 @@ describe("ScreensSettings — why an update failed", () => {
     // The command stands on its own line, in the data font.
     const command = seen.problem.get('[data-test="screen-software-command"]');
     expect(command.text()).toBe("sudo bash -s -- --replace-key");
-    expect(command.classes()).toContain("software-command");
+    expect(command.classes()).toContain("kiosk-update-problem__command");
     expect(seen.button.exists()).toBe(false);
     // Nor through Update all, and the summary does not call it up to date.
     expect(seen.updateAllShown).toBe(false);
