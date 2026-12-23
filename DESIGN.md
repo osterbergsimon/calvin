@@ -526,6 +526,22 @@ says "Use on {screen}". The picker lists themes first; their actions sit under t
 (on a short screen beside them, see the theme picker under Calendar and shared blocks). Closing returns focus
 to the picker's button. Text is checked on cards, page and Controls.
 
+### Photo slideshow
+
+`PhotoSlideshow` (`frontend/src/components/PhotoSlideshow.vue`), gallery
+`/ui-gallery.html?section=photo-slideshow&state=playing|paused|focus|hidden|fullscreen|frame|dimmed|corner`. Pause sits
+between Previous and Next; its name and glyph say what a press does ("Pause slideshow" / "Play slideshow") and
+it takes the `IconButton` active state while paused. A "Paused" chip sits bottom left on the photo, so a wall
+with its controls hidden still says so: `--on-scrim` on 80% `--scrim-solid` (at least 12:1 over any photo),
+`--radius-round`, outside the region's panel so that a dimmed region fades the photo but not the chip, in a
+polite live region, with no motion. It stands above the show-controls corner when that is shown bottom left.
+Fullscreen fills the dashboard's view cell, so no clock bar covers its buttons, and with the bar at the bottom
+it also covers the gap above the bar; Pause sits beside Close; the
+photo frame shows the chip only, since any tap or key wakes it. Pause is one in-memory flag for every
+slideshow on the screen: Previous and Next keep it, only Play or a reload ends it, and no timer advances a
+paused photo. The key is Space wherever the saved map leaves it free. The photo's stacking is isolated, so a
+photo that fills the region never paints over the header or the fullscreen buttons.
+
 ## Principles
 
 ### Plugin renderers
@@ -842,6 +858,8 @@ specs mock every API route.
 - 2026-12-22 — CLV-601 (calvin-rxr3, calvin-gbca, calvin-o08x): no floating list or panel passes the screen's edge; where
   neither side has room it covers its trigger. The compact theme preview keeps the accent and a status dot, hover no
   longer looks like selection, and a theme that needs an update dims its preview and name, never the reason.
+- 2026-12-22 — CLV-625 (calvin-b9vq): the slideshow can be paused (button, chip, Space). No new token. Space
+  on a focused button presses that button whatever the keyboard map says.
 - 2026-12-22 — CLV-627 (calvin-ut6x): in light themes field borders and the off switch track are 60% `--ink`
   over `--bg-1` (owner's pick from the CLV-621 mocks), through the new `--field-border*` and `--field-halo`
   tokens; `--line` and dark themes are unchanged. Rule: a field's boundary reads `--field-border`, never

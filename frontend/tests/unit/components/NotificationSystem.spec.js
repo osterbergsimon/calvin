@@ -10,6 +10,7 @@ import { setActivePinia, createPinia } from "pinia";
 import api from "@/services/api";
 import NotificationSystem from "@/components/NotificationSystem.vue";
 import { useConfigStore } from "@/stores/config";
+import { useImagesStore } from "@/stores/images";
 import { useModeStore } from "@/stores/mode";
 
 vi.mock("@/services/api", () => ({
@@ -86,6 +87,18 @@ describe("NotificationSystem (input-echo HUD)", () => {
   });
 
   describe("Keyboard Feedback", () => {
+    it.each([
+      [true, "Photos paused"],
+      [false, "Photos playing"],
+    ])("says what the pause key did (paused: %s)", async (paused, message) => {
+      const wrapper = mount(NotificationSystem);
+      useConfigStore().keyboardFeedbackEnabled = true;
+      useImagesStore().paused = paused;
+      wrapper.vm.showKeyboardFeedback("KEY_SPACE", "photos_toggle_pause");
+      await wrapper.vm.$nextTick();
+      expect(wrapper.text()).toContain(message);
+    });
+
     it("should show keyboard feedback when enabled", async () => {
       const wrapper = mount(NotificationSystem);
 

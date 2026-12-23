@@ -87,6 +87,15 @@ theme-picker-many-wall /ui-gallery.html?section=theme-picker&themes=many&size=wa
 theme-picker-many-480x320 /ui-gallery.html?section=theme-picker&themes=many&size=480x320
 theme-picker-many-390x500 /ui-gallery.html?section=theme-picker&themes=many&size=390x500
 theme-picker-many-320x256 /ui-gallery.html?section=theme-picker&themes=many&size=320x256
+# The photo slideshow and its pause (calvin-b9vq), one state per page.
+photo-slideshow-playing /ui-gallery.html?section=photo-slideshow&state=playing
+photo-slideshow-paused /ui-gallery.html?section=photo-slideshow&state=paused
+photo-slideshow-focus /ui-gallery.html?section=photo-slideshow&state=focus
+photo-slideshow-hidden /ui-gallery.html?section=photo-slideshow&state=hidden
+photo-slideshow-fullscreen /ui-gallery.html?section=photo-slideshow&state=fullscreen
+photo-slideshow-frame /ui-gallery.html?section=photo-slideshow&state=frame
+photo-slideshow-dimmed /ui-gallery.html?section=photo-slideshow&state=dimmed
+photo-slideshow-corner /ui-gallery.html?section=photo-slideshow&state=corner
 # Every field border and switch track in every state, on a card and on the page (calvin-ut6x).
 field-borders /ui-gallery.html?section=field-borders
 field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean

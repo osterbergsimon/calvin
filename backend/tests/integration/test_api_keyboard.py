@@ -50,3 +50,10 @@ def test_default_seed_present(test_client: TestClient):
     mappings = test_client.get("/api/keyboard/mappings").json()["mappings"]
     assert mappings.get("KEY_1") == "generic_prev"
     assert mappings.get("KEY_7") == "mode_settings"
+
+
+def test_space_pauses_photos_by_default(test_client: TestClient):
+    actions = test_client.get("/api/keyboard/actions").json()["actions"]
+    assert "photos_toggle_pause" in actions
+    mappings = test_client.get("/api/keyboard/mappings").json()["mappings"]
+    assert mappings.get("KEY_SPACE") == "photos_toggle_pause"

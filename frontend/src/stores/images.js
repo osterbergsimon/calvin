@@ -23,6 +23,25 @@ export const useImagesStore = defineStore("images", () => {
   // One friendly sentence for the screen; `error` keeps the raw text for logs.
   const errorText = ref("");
 
+  // Pause (calvin-b9vq): one flag for every slideshow on this screen, in memory
+  // only, so it outlives navigation and list refreshes but not a reload.
+  const paused = ref(false);
+  const togglePaused = () => {
+    paused.value = !paused.value;
+  };
+  // How many slideshows are on screen: the pause key is left alone without one.
+  const shownSlideshows = ref(0);
+  const slideshowShown = computed(() => shownSlideshows.value > 0);
+  const registerSlideshow = () => {
+    shownSlideshows.value += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      shownSlideshows.value -= 1;
+    };
+  };
+
   const normalizeSourceIds = sourceIds =>
     Array.isArray(sourceIds)
       ? [
@@ -125,10 +144,13 @@ export const useImagesStore = defineStore("images", () => {
     }
   };
 
-  const nextImage = async (sourceIds = []) => {
+  // `shouldApply` lets the rotation timer drop an answer that lands after a
+  // pause; a press on Next passes nothing and always applies.
+  const nextImage = async (sourceIds = [], { shouldApply } = {}) => {
     const sourceKey = getSourceKey(sourceIds);
     try {
       const response = await postWithSources("/images/next", sourceIds);
+      if (shouldApply && !shouldApply()) return response.data;
       currentImagesBySourceKey.value[sourceKey] = response.data.image;
       if (sourceKey === "__all__") currentImage.value = response.data.image;
       return response.data;
@@ -232,6 +254,10 @@ export const useImagesStore = defineStore("images", () => {
     loading,
     error,
     errorText,
+    paused,
+    togglePaused,
+    slideshowShown,
+    registerSlideshow,
     fetchImages,
     fetchCurrentImage,
     nextImage,

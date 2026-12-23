@@ -224,6 +224,7 @@ DEFAULT_KEYBOARD_MAPPINGS = {
     "KEY_5": "screen_prev",
     "KEY_6": "screen_next",
     "KEY_7": "mode_settings",
+    "KEY_SPACE": "photos_toggle_pause",
 }
 
 
