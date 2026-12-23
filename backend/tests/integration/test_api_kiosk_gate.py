@@ -349,8 +349,8 @@ def test_a_pre_pairing_forged_poll_stops_counting_after_pairing(
     _register(peer=None)
     monkeypatch.setattr("app.api.routes.kiosks.direct_peer_ip", lambda request: "203.0.113.9")
     test_client.cookies.clear()
-    # While optional and unpaired, an anonymous poll may write its address.
-    assert test_client.get(f"{CONFIG_URL}?khost=forged").status_code == 200
+    # While optional and unpaired, a poll with the screen's name writes its address.
+    assert test_client.get(f"{CONFIG_URL}?khost=pi-kitchen").status_code == 200
     assert _run(kiosk_registry.kiosk_for_peer("203.0.113.9")) == KIOSK
 
     secret = _pair()

@@ -43,9 +43,12 @@ def gateway():
 
 @asynccontextmanager
 async def client_for(gateway, secret: str | None = None):
-    """An HTTP client on the gateway, with its transport running (same task as the test)."""
+    """An HTTP client on the gateway, with its transport running (same task as the test).
+
+    ``gateway`` may also be a middleware around one.
+    """
     headers = {"Authorization": f"Bearer {secret}"} if secret else {}
-    async with gateway.lifespan():
+    async with getattr(gateway, "app", gateway).lifespan():
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=gateway),
             base_url="http://testserver",
