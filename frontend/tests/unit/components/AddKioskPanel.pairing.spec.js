@@ -1,8 +1,11 @@
 // Part F: the one-time install command in Add a screen (the Raspberry Pi card).
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { compileStyle, parse } from "@vue/compiler-sfc";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import AddKioskPanel from "@/components/settings/shared/AddKioskPanel.vue";
+import ExternalLink from "@/components/ui/ExternalLink.vue";
 import { useKiosksStore } from "@/stores/kiosks";
 
 vi.mock("@/utils/serverUrl", () => ({
@@ -190,5 +193,33 @@ describe("Add a screen: the one-time install code", () => {
     // The button is gone: focus must not fall back to the page.
     expect(document.activeElement).toBe(wrapper.get("[data-test='add-kiosk-copy']").element);
     wrapper.unmount();
+  });
+});
+
+// The components' own scoped styles, compiled as the build does, on the mounted panel.
+function applyStyle(path, id) {
+  const { descriptor } = parse(readFileSync(path, "utf8"));
+  const style = document.createElement("style");
+  style.textContent = descriptor.styles
+    .map(({ content }) => compileStyle({ source: content, filename: path, id, scoped: true }).code)
+    .join("\n");
+  document.head.append(style);
+  return style;
+}
+
+describe("Add a screen: the install guide link", () => {
+  it("sits in its sentence, at the sentence's size", async () => {
+    const { wrapper } = mountPanel();
+    await flushPromises();
+    const link = wrapper.get(".add-kiosk__guide").element;
+    const styles = [
+      applyStyle("src/components/ui/ExternalLink.vue", ExternalLink.__scopeId),
+      applyStyle("src/components/settings/shared/AddKioskPanel.vue", AddKioskPanel.__scopeId),
+    ];
+    const { display, fontSize } = getComputedStyle(link);
+    styles.forEach(style => style.remove());
+
+    // The test DOM gives the winning declaration, not the resolved size.
+    expect({ display, fontSize }).toEqual({ display: "inline", fontSize: "inherit" });
   });
 });

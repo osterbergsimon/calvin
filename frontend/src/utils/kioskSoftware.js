@@ -192,7 +192,10 @@ export function updateProblem(kiosk, availableVersion = null) {
   if (failedForOneVersion(kiosk)) {
     return { tone: "err", text: versionFailure(kiosk, availableVersion) };
   }
-  return { tone: "err", text: "The last update didn't work. The screen's own log says why." };
+  return {
+    tone: "err",
+    text: "The last update didn't work. Try again; if it keeps happening, restart the screen.",
+  };
 }
 
 /** The kiosk runs an agent version different from the available bundle. */

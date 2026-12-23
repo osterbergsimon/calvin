@@ -494,7 +494,7 @@ describe("ScreensSettings — why an update failed", () => {
     for (const agentUpdateMessage of ["Lorem ipsum 4711", null]) {
       const seen = await open({ agentUpdateMessage, agentFailedVersion: "none" });
       expect(seen.problem.text()).toBe(
-        "The last update didn't work. The screen's own log says why."
+        "The last update didn't work. Try again; if it keeps happening, restart the screen."
       );
       expect(seen.button.text()).toBe("Try again");
     }

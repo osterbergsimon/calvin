@@ -351,8 +351,9 @@ onUnmounted(clearExpiryTimer);
   display: inline-block;
 }
 
-.add-kiosk__guide {
-  /* Inside a sentence: it wraps with the text, at the text's size. */
+.add-kiosk :deep(.add-kiosk__guide) {
+  /* Inside a sentence: it wraps with the text, at the text's size. ExternalLink has
+     more than one root node, so this panel's scope id is not on its <a>. */
   display: inline;
   font-size: inherit;
 }

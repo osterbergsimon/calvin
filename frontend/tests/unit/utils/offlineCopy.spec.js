@@ -57,6 +57,13 @@ describe("offline copies", () => {
     expect(copy).not.toHaveProperty("somethingNew");
   });
 
+  it("keeps what the Software row needs to offer an update or not", () => {
+    const fields = { serverKey: "previous", agentFailedVersion: "0123456789abcdef" };
+    const [copy] = kioskListCopy([{ ...row(), ...fields }]);
+
+    expect(copy).toMatchObject(fields);
+  });
+
   it("does not change the rows it is given", () => {
     const rows = [row()];
 
