@@ -135,7 +135,11 @@
     <!-- Outside the panel: a dimmed panel fades and washes all it holds.
          Always in the page, so filling it is announced. -->
     <div role="status">
-      <span v-if="imagesStore.paused && currentImage" class="photo-paused">
+      <span
+        v-if="imagesStore.paused && currentImage"
+        class="photo-paused"
+        :style="{ bottom: chipBottom }"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="mdiPause" fill="currentColor" />
         </svg>
@@ -155,6 +159,7 @@ import {
   mdiPause,
   mdiPlay,
 } from "@mdi/js";
+import { useConfigStore } from "../stores/config";
 import { useImagesStore } from "../stores/images";
 import { useModeStore } from "../stores/mode";
 import { useProgressStore } from "../stores/progress";
@@ -170,6 +175,7 @@ import {
   variantWidthForRegion,
   withImageWidth,
 } from "@/utils/imageVariants";
+import { HOT_CORNER_DEFAULTS, normalizeHotCornerPosition } from "@/utils/hotCorner";
 import { normalizePhotoFit, resolveImageAspect, resolvePhotoFit } from "@/utils/photoFit";
 import { useEffectsAttribute } from "@/composables/useEffectsAttribute";
 
@@ -233,6 +239,16 @@ const pauseControl = computed(() =>
     ? { icon: mdiPlay, label: "Play slideshow", title: "Play" }
     : { icon: mdiPause, label: "Pause slideshow", title: "Pause" }
 );
+
+// With the controls hidden, the show-controls corner may sit bottom left, where
+// the chip is: the chip then stands above it.
+const configStore = useConfigStore();
+const chipBottom = computed(() => {
+  if (configStore.shouldShowUI) return null;
+  if (normalizeHotCornerPosition(configStore.hotCornerPosition) !== "bottom-left") return null;
+  const size = Number(configStore.hotCornerSize) || HOT_CORNER_DEFAULTS.size;
+  return `${size}px`;
+});
 
 // Full restores the original blurred-photo backdrop; Standard uses the small
 // upscaled copy (the effects attribute is applied before mount in App.vue).
@@ -625,6 +641,7 @@ watch(sourceKey, async () => {
   border-radius: var(--radius-round);
   background: color-mix(in srgb, var(--scrim-solid) 80%, transparent);
   color: var(--on-scrim);
+  font-family: var(--font-ui);
   font-size: var(--text-body);
   font-weight: var(--weight-strong);
 }
@@ -634,13 +651,9 @@ watch(sourceKey, async () => {
   height: 1em;
 }
 
+/* Fills the dashboard's view cell, not the window: the clock bars sit outside
+   that cell and paint above it, so a fixed view would put its buttons under one. */
 .photo-slideshow.fullscreen {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: var(--pairing-strip-h, 0px);
-  z-index: var(--z-dialog);
   border-radius: 0;
 }
 

@@ -11,7 +11,10 @@
     data-test="photo-slideshow-gallery"
   >
     <h1 class="photo-gallery__title">{{ STATES[state].label }}</h1>
-    <div class="photo-gallery__stage">
+    <div
+      class="photo-gallery__stage"
+      :class="{ 'photo-gallery__stage--full': state === 'fullscreen' || state === 'frame' }"
+    >
       <PhotoSlideshow
         :focused="state !== 'hidden'"
         :is-fullscreen="state === 'fullscreen' || state === 'frame'"
@@ -82,5 +85,14 @@ onMounted(() => {
 .photo-gallery__stage {
   width: min(480px, 100%);
   height: 560px;
+}
+
+/* As on the dashboard, where the fullscreen view fills the view cell. */
+.photo-gallery__stage--full {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  width: auto;
+  height: auto;
 }
 </style>
