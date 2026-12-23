@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import RegionInspector from "@/components/settings/shared/regions/RegionInspector.vue";
 
 const mountWith = (region, context, screenRegions, extraProps = {}) =>
@@ -229,5 +229,80 @@ describe("RegionInspector display settings (CLV-49)", () => {
     ]);
     pill.vm.$emit("update:modelValue", "fit");
     expect(w.emitted("patch-view")[0][0]).toEqual({ fit: "fit" });
+  });
+});
+
+describe("RegionInspector Swap with…", () => {
+  const context = { depth: 1, isSub: false, canSplit: true, canAddSub: false, splitDir: "row" };
+  const leaf = { id: "r1", kind: "calendar", size: 70 };
+  const targets = [{ id: "r2", label: "Photos · right", icon: "M0 0h1v1z" }];
+  const swapButton = w => w.findAll("button").find(b => b.text().startsWith("Swap with"));
+  const open = async props => {
+    const w = mount(RegionInspector, {
+      attachTo: document.body, // focus events need a document
+      props: {
+        region: leaf,
+        screen: { name: "Home", layout: { regions: [leaf] } },
+        layoutDir: "row",
+        context,
+        swapTargets: targets,
+        ...props,
+      },
+      global: { stubs: { teleport: true, SelectPill: true, SegmentedControl: true } },
+    });
+    await swapButton(w).trigger("click");
+    await flushPromises();
+    return w;
+  };
+
+  it("sits first under Arrange, before Split region, and opens a menu", () => {
+    const w = mountWith(leaf, context, undefined, { swapTargets: targets });
+    const arrange = w.findAll("button").map(b => b.text());
+    expect(arrange.indexOf("Swap with…")).toBeGreaterThan(-1);
+    expect(arrange.indexOf("Swap with…")).toBeLessThan(arrange.indexOf("Split region"));
+    expect(swapButton(w).attributes("aria-haspopup")).toBe("menu");
+  });
+
+  it("is absent with nothing to swap with, and on a split region", () => {
+    expect(swapButton(mountWith(leaf, context, undefined, { swapTargets: [] }))).toBeUndefined();
+    const split = { ...leaf, split: { regions: [leaf, { ...leaf, id: "r1-b" }] } };
+    expect(swapButton(mountWith(split, context, undefined, { swapTargets: targets }))).toBe(
+      undefined
+    );
+  });
+
+  it("lists the other regions, names the one in hand, and swaps the chosen one", async () => {
+    const w = await open();
+    const item = w.find('[role="menu"] [role="menuitem"]');
+    expect(item.text()).toBe("Photos · right");
+    expect(w.emitted("swap-highlight").at(-1)).toEqual(["r2"]);
+
+    await item.trigger("click");
+    await flushPromises();
+    expect(w.emitted("swap-with")).toEqual([["r2"]]);
+    expect(w.find('[role="menu"]').exists()).toBe(false);
+    expect(w.emitted("swap-highlight").at(-1)).toEqual([null]);
+  });
+
+  it("drops the highlight when the menu closes without a choice", async () => {
+    const w = await open();
+    await w.find('[role="menu"]').trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(w.emitted("swap-highlight").at(-1)).toEqual([null]);
+    expect(w.emitted("swap-with")).toBeUndefined();
+  });
+
+  it("closes the menu and drops the highlight when another region is selected", async () => {
+    const w = await open();
+    await w.setProps({ region: { id: "r2", kind: "photos", size: 30 } });
+    await flushPromises();
+    expect(w.find('[role="menu"]').exists()).toBe(false);
+    expect(w.emitted("swap-highlight").at(-1)).toEqual([null]);
+  });
+
+  it("drops the highlight when the inspector goes away with the menu open", async () => {
+    const w = await open();
+    w.unmount();
+    expect(w.emitted("swap-highlight").at(-1)).toEqual([null]);
   });
 });

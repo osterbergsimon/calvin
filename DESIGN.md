@@ -455,6 +455,15 @@ selected tab, and "Put it on a page" fills a region of that page only. Region id
 anything that finds a region names its page too. "Replace X?" names what the region on that page shows. Gallery:
 `/ui-gallery.html?section=place-source` (choosing a region) and `&state=replace` (the confirm).
 
+**Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
+the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
+filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
+and labels that still match are numbered). While an item has focus or the pointer, its region in the preview
+takes the clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges), so
+it differs from the selected region's lighter wash. A hidden `role="status"` says what was swapped. `ui/Menu`
+items may carry an `icon`. No Undo: swapping the same two again puts everything back. Gallery
+`?section=region-swap` (`&state=menu`, `&state=swapped`).
+
 ### card-grid
 
 [CardGrid](frontend/src/components/plugins/renderers/CardGrid.vue), gallery `renderer-gallery.html`: week with
@@ -815,3 +824,6 @@ specs mock every API route.
 - 2026-12-23 — CLV-627 review: a row that is off dims its lead and body text, not the row, so its switch keeps
   3:1 (a whole-row or whole-card fade took it under). A field in error keeps its red border on hover and
   focus. A gallery holds a state only as the component draws it.
+- 2026-12-23 — CLV-630 (calvin-7at6.1): Swap with… ships before dragging (owner). `ui/Menu` gained an optional
+  item icon and an `active` event; the preview's swap target reuses the drop-target look. Rule: a place in words
+  comes from the edges a region touches, never its centre.

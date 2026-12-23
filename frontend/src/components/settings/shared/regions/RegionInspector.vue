@@ -191,6 +191,25 @@
         </InlineNote>
       </div>
       <div class="ins-actions">
+        <Popover
+          v-if="canSwap"
+          v-model="swapOpen"
+          label="Swap with"
+          haspopup="menu"
+          initial-focus="[role=menuitem]"
+        >
+          <template #trigger="{ attrs }">
+            <Button v-bind="attrs" size="sm">Swap with…</Button>
+          </template>
+          <Menu
+            :items="swapItems"
+            label="Swap with"
+            :autofocus="false"
+            @select="chooseSwap"
+            @active="id => $emit('swap-highlight', id)"
+            @close="swapOpen = false"
+          />
+        </Popover>
         <Button v-if="splittable || region.split" size="sm" @click="$emit('toggle-split')">
           {{ region.split ? "Unsplit" : "Split region" }}
         </Button>
@@ -208,7 +227,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { mdiCalendarBlankOutline, mdiChevronLeft, mdiImageOutline, mdiPlus, mdiWeb } from "@mdi/js";
 import Button from "@/components/ui/Button.vue";
@@ -235,6 +254,8 @@ const props = defineProps({
   context: { type: Object, default: null },
   // The phone sheet bar already names the selection, so it hides this heading.
   hideHeading: { type: Boolean, default: false },
+  // The page's other leaf regions: [{ id, label, icon }].
+  swapTargets: { type: Array, default: () => [] },
 });
 const emit = defineEmits([
   "patch-view",
@@ -247,6 +268,8 @@ const emit = defineEmits([
   "add-sub",
   "remove",
   "deselect",
+  "swap-with",
+  "swap-highlight",
 ]);
 
 const router = useRouter();
@@ -324,6 +347,27 @@ const onPickerClose = () => {
 // clearing the filter keeps the next open showing every component.
 watch(pickerOpen, open => {
   if (!open) search.value = "";
+});
+
+const swapOpen = ref(false);
+const canSwap = computed(() => !props.region.split && props.swapTargets.length > 0);
+const swapItems = computed(() =>
+  props.swapTargets.map(({ id, label, icon }) => ({ key: id, label, icon }))
+);
+const chooseSwap = id => {
+  swapOpen.value = false;
+  emit("swap-with", id);
+};
+// The preview marks the region in hand only while the menu is open.
+watch(swapOpen, open => {
+  if (!open) emit("swap-highlight", null);
+});
+watch(
+  () => props.region.id,
+  () => (swapOpen.value = false)
+);
+onBeforeUnmount(() => {
+  if (swapOpen.value) emit("swap-highlight", null);
 });
 
 const kindIcon = computed(() =>

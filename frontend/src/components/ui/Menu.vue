@@ -11,9 +11,16 @@
         :disabled="item.disabled"
         tabindex="-1"
         @click="choose(item)"
-        @focus="activeKey = item.key"
+        @focus="hold(item)"
+        @pointerenter="!item.disabled && emit('active', item.key)"
+        @pointerleave="!item.disabled && emit('active', null)"
       >
-        <span class="menu__label">{{ item.label }}</span>
+        <span class="menu__label">
+          <svg v-if="item.icon" class="menu__icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path :d="item.icon" fill="currentColor" />
+          </svg>
+          {{ item.label }}
+        </span>
         <span v-if="item.meta" class="menu__meta">{{ item.meta }}</span>
       </button>
     </li>
@@ -28,7 +35,7 @@ import { computed, nextTick, onMounted, ref } from "vue";
 // so "Remove" is never the first thing a thumb lands on. Arrow keys, Home and
 // End move focus; Escape and Tab close the owning popover.
 const props = defineProps({
-  // [{ key, label, meta?, danger?, disabled?, testId? }]
+  // [{ key, label, meta?, icon? (an mdi path), danger?, disabled?, testId? }]
   items: { type: Array, default: () => [] },
   label: { type: String, default: "" },
   // A picker puts a search field above the list; it owns focus first, so the
@@ -36,7 +43,8 @@ const props = defineProps({
   autofocus: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(["select", "close"]);
+// `active` names the item in hand (focus or pointer), null when the pointer leaves.
+const emit = defineEmits(["select", "close", "active"]);
 
 const activeKey = ref(null);
 const itemEls = new Map();
@@ -53,6 +61,11 @@ const setItemRef = (el, key) => {
   if (el) itemEls.set(key, el);
   else itemEls.delete(key);
 };
+
+function hold(item) {
+  activeKey.value = item.key;
+  emit("active", item.key);
+}
 
 function focusItem(key) {
   const el = itemEls.get(key);
@@ -144,6 +157,14 @@ defineExpose({ focusFirst });
 
 .menu__label {
   display: block;
+}
+
+.menu__icon {
+  width: 1.1em;
+  height: 1.1em;
+  margin-inline-end: var(--gap-2);
+  vertical-align: -0.2em;
+  color: var(--ink-2);
 }
 
 .menu__meta {

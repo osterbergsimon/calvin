@@ -106,3 +106,45 @@ describe("Menu", () => {
     expect(STYLE).not.toMatch(/z-index:/);
   });
 });
+
+describe("Menu icons and the item in hand", () => {
+  const ITEMS_WITH_ICON = [
+    { key: "a", label: "Photos", icon: "M0 0h24v24H0z" },
+    { key: "b", label: "Calendar" },
+    { key: "c", label: "Gone", disabled: true },
+  ];
+
+  it("draws an item's icon, hidden from readers, only when it has one", () => {
+    const items = mountMenu(ITEMS_WITH_ICON).findAll('[role="menuitem"]');
+    const icon = items[0].find("svg");
+    expect(icon.attributes("aria-hidden")).toBe("true");
+    expect(icon.find("path").attributes("d")).toBe("M0 0h24v24H0z");
+    expect(items[1].find("svg").exists()).toBe(false);
+  });
+
+  it("says which item the keyboard is on", async () => {
+    const w = mountMenu(ITEMS_WITH_ICON);
+    await nextTick();
+    expect(w.emitted("active")).toEqual([["a"]]);
+    await w.find('[role="menuitem"]').trigger("keydown", { key: "ArrowDown" });
+    expect(w.emitted("active").at(-1)).toEqual(["b"]);
+  });
+
+  it("says which item the pointer is on, and none once it leaves", async () => {
+    const w = mountMenu(ITEMS_WITH_ICON);
+    await nextTick(); // the menu has taken its first item
+    const items = w.findAll('[role="menuitem"]');
+    await items[1].trigger("pointerenter");
+    expect(w.emitted("active").at(-1)).toEqual(["b"]);
+    await items[1].trigger("pointerleave");
+    expect(w.emitted("active").at(-1)).toEqual([null]);
+  });
+
+  it("says nothing for a disabled item", async () => {
+    const w = mountMenu([{ key: "c", label: "Gone", disabled: true }]);
+    await nextTick();
+    await w.find('[role="menuitem"]').trigger("pointerenter");
+    await w.find('[role="menuitem"]').trigger("pointerleave");
+    expect(w.emitted("active")).toBeUndefined();
+  });
+});

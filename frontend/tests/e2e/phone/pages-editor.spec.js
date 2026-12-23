@@ -78,3 +78,56 @@ test("phone: pages editor opens, edits a region and adds a page", async ({
   expect(api.unmatched).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test("phone: Swap with… trades two regions and keeps the sheet open", async ({
+  page,
+  consoleErrors,
+}) => {
+  const api = await installApiMock(page);
+  await gotoSettings(page);
+  await expectSettingsReady(page);
+  await selectCategory(page, "Screens");
+  await page.locator('[data-test="screen-default-card"]').click();
+  await openSection(page, "default-pages");
+  await page.locator('[data-test="default-edit-pages-btn"]').click();
+
+  const editor = page.locator(".sre-root");
+  const order = () =>
+    editor
+      .locator(".sre-regions > .sre-region")
+      .evaluateAll(nodes => nodes.map(node => node.dataset.regionId));
+  expect(await order()).toEqual(["region-1", "region-2"]);
+  await editor.locator('[data-region-id="region-1"]').click();
+  const sheet = editor.locator(".sre-rail.is-open");
+  const swap = sheet.getByRole("button", { name: "Swap with…" });
+
+  // Escape closes the menu only; the editor stays.
+  await swap.click();
+  await expect(page.getByRole("menuitem", { name: /Photos/ })).toBeFocused();
+  await expect(editor.locator('[data-region-id="region-2"]')).toHaveClass(/is-swap-target/);
+  await expectPhoneLayout(page, "swap menu", { scope: ".popover__panel" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expect(swap).toBeFocused();
+
+  const posts = api.configPosts.length;
+  await swap.click();
+  await page.getByRole("menuitem", { name: /Photos/ }).click();
+
+  await expect.poll(order).toEqual(["region-2", "region-1"]);
+  await expect(sheet).toBeVisible();
+  await expect(swap).toBeFocused();
+  await expect(editor.locator('[data-test="swap-status"]')).toHaveText(
+    "Swapped Calendar and Photos."
+  );
+  await expect.poll(() => api.configPosts.length).toBe(posts + 1);
+  const saved = api.configPosts.at(-1).dashboardScreens.screens[0].layout.regions;
+  expect(saved.map(region => [region.id, region.kind, region.size])).toEqual([
+    ["region-2", "photos", 65],
+    ["region-1", "calendar", 35],
+  ]);
+
+  expect(api.unmatched).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
