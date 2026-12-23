@@ -1393,7 +1393,7 @@ const galleryDimmedTabs = [
   { value: "garage", label: "Garage", meta: "Workshop, browsers", dimmed: true },
 ];
 const galleryDimmedOpen = ref("home");
-const galleryDimmedSelected = ref("garage");
+const galleryDimmedSelected = ref("chores");
 
 const galleryEl = ref(null);
 const menuOpen = ref(false);
