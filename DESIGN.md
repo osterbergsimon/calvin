@@ -421,12 +421,19 @@ line otherwise, and a long page name or several pages joined by commas would run
 
 [ShareLinksSection](frontend/src/components/settings/tabs/content/ShareLinksSection.vue), gallery
 `/ui-gallery.html?section=share-links` (`&theme=ocean`): a healthy link, a missing folder, a missing
-`.calvin-share` file, checked and still missing, checking, long names. A link whose folder can't be found
+`.calvin-share` file, checked (still missing, found, couldn't check), checking, long names; `&state=form`,
+`refused` and `failed` are the New share link form. A link whose folder can't be found
 carries a `warn` `InlineNote` inside its card with the server's words and Check again. The button says
 "Checking…" and is `aria-disabled` (never `disabled`, which drops focus) while it waits; the answer (still
-takes no photos, couldn't check, or found, in `ok`) shows where the button is and in the section's live
-region. When the warning goes away with focus on it, focus moves to Show QR on the same row. A refused new
-link focuses the refusing field and scrolls it, with its error, into view.
+takes no photos, couldn't check, or found) shows where the button is and in the section's live region. Only
+found takes the `ok` tone. A list reply says whether the server looked (`folderChecked`); one that did not
+removes no warning. When the warning goes away with focus on it, focus moves to Show QR on the same row.
+
+Every refused new link ends the same way: a field at fault takes focus, with its message under it, and the
+message is said in a hidden live region; a failure of no field shows as an `err` note beside Create (an
+alert, tied to the button) and focus returns to Create. Either is scrolled into view above the keyboard
+([revealInView](frontend/src/utils/revealInView.js); the keyboard uses it too, so a field in error keeps its
+message in view). Focus is left alone when the owner has moved to another field.
 
 ### Dialog
 
@@ -895,3 +902,8 @@ specs mock every API route.
 - 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
   `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
   is matched by a visible mark on the control that causes it, on touch too.
+- 2026-12-23 — CLV-638 (calvin-zvwd, calvin-b1ma, calvin-m9vu): one way for every refused create (above).
+  `SettingRow`'s stacked and flush rules reach only the row's own parts, since a form inside a stacked row has
+  rows of its own. `InlineNote` breaks a word with no spaces. The keyboard scrolls inside the pane it is in,
+  not under the bar above it, and brings a field's error with it. Rule: a reply that did not look neither
+  ticks nor clears a warning.

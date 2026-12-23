@@ -101,6 +101,9 @@ field-borders /ui-gallery.html?section=field-borders
 field-borders-ocean /ui-gallery.html?section=field-borders&theme=ocean
 field-borders-forest /ui-gallery.html?section=field-borders&theme=forest
 field-borders-sunset /ui-gallery.html?section=field-borders&theme=sunset
-# Settings' share links: healthy, folder missing, marker file missing, checked and still missing, checking, long names (calvin-hx4a).
+# Settings' share links: healthy, folder missing, marker file missing, checked (still missing, found, couldn't check), checking, long names (calvin-hx4a); the New share link form, refused and failed (calvin-zvwd).
 share-links /ui-gallery.html?section=share-links
 share-links-ocean /ui-gallery.html?section=share-links&theme=ocean
+share-links-form /ui-gallery.html?section=share-links&state=form
+share-links-refused /ui-gallery.html?section=share-links&state=refused
+share-links-failed /ui-gallery.html?section=share-links&state=failed

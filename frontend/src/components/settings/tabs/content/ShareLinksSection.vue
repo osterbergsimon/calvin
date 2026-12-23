@@ -16,7 +16,10 @@
     </SettingRow>
 
     <SettingRow v-if="formOpen" label="New share link" stacked>
-      <form data-test="share-link-form" novalidate @submit.prevent="submit">
+      <form ref="formEl" data-test="share-link-form" novalidate @submit.prevent="submit">
+        <p class="share-announce" aria-live="polite" data-test="share-link-announce">
+          {{ refusalMessage }}
+        </p>
         <TextField
           ref="nameField"
           v-model="name"
@@ -43,7 +46,7 @@
         </SettingRow>
         <SettingRow
           label="Photo limit"
-          description="The link stops taking photos after this many."
+          description="How many photos the link can hold at once."
           flush
         >
           <SelectPill v-model="maxPhotos" :options="photoLimitOptions" aria-label="Photo limit" />
@@ -56,9 +59,11 @@
           />
         </SettingRow>
         <Button
+          ref="createButton"
           type="submit"
           variant="primary"
           data-test="share-link-submit"
+          :aria-describedby="createError ? 'share-link-create-error' : undefined"
           :loading="creating"
           loading-label="Creating…"
         >
@@ -67,7 +72,15 @@
         <Button data-test="share-link-cancel" :disabled="creating" @click="closeForm">
           Cancel
         </Button>
-        <InlineNote v-if="createError" tone="err" role="alert">{{ createError }}</InlineNote>
+        <InlineNote
+          v-if="createError"
+          id="share-link-create-error"
+          ref="createNote"
+          tone="err"
+          role="alert"
+        >
+          {{ createError }}
+        </InlineNote>
       </form>
     </SettingRow>
 
@@ -110,16 +123,16 @@
                 {{ checking[item.folder] ? "Checking…" : "Check again" }}
               </Button>
               <span v-if="checkAnswers[item.folder]" data-test="share-link-check-answer">
-                {{ checkAnswers[item.folder] }}
+                {{ checkAnswers[item.folder].text }}
               </span>
             </template>
           </InlineNote>
           <InlineNote
-            v-else-if="checkAnswers[item.folder]"
+            v-else-if="checkAnswers[item.folder]?.found"
             tone="ok"
             data-test="share-link-folder-found"
           >
-            {{ checkAnswers[item.folder] }}
+            {{ checkAnswers[item.folder].text }}
           </InlineNote>
           <template #actions>
             <Tag v-if="item.expired" tone="warn" data-test="share-link-expired">Expired</Tag>
@@ -220,9 +233,10 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { mdiLinkVariant } from "@mdi/js";
 import { useShareLinksStore } from "@/stores/shareLinks";
-import { listFolders, shareUrl } from "@/services/shareApi";
+import { shareUrl } from "@/services/shareApi";
 import { resolveServerUrl } from "@/utils/serverUrl";
 import { formatKeyDate, formatLastUsed } from "@/utils/apiKeyFormat";
+import { revealInView } from "@/utils/revealInView";
 import { logError } from "@/utils/logger";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
@@ -246,9 +260,6 @@ const DESCRIPTION = "Let guests add photos to one folder in Local photos from th
 const SEE_ALL_DESCRIPTION =
   "Everyone with the link sees and can remove every photo added with it. Off: only their own.";
 const DEFAULT_FOLDER = "Guests";
-// How long the server looks at the photo drive before it answers without it
-// (COUNT_TIMEOUT in share.py).
-const SERVER_LOOK_MS = 3000;
 const expiryOptions = [
   { value: 0, label: "Until revoked" },
   { value: 1, label: "1 day" },
@@ -288,6 +299,11 @@ const rowErrors = ref({});
 const liveMessage = ref("");
 const nameField = ref(null);
 const folderField = ref(null);
+const formEl = ref(null);
+const createButton = ref(null);
+const createNote = ref(null);
+// Said, not shown: the field's own message is what is seen.
+const refusalMessage = ref("");
 // Check again, by folder: one answer covers every link to it.
 const checking = ref({});
 const checkAnswers = ref({});
@@ -345,30 +361,49 @@ const linkMeta = item => {
 
 const urlFor = item => shareUrl(serverUrl.value || window.location.origin, item.path);
 
+/**
+ * Read the links again. A server that did not look reports no problem at all,
+ * so the warnings shown now stay until a reply that did look.
+ */
+async function refreshLinks() {
+  for (const item of store.links) {
+    if (problemOf(item)) heldProblems.value[item.folder] = problemOf(item);
+  }
+  await store.fetchLinks();
+  if (!store.loadFailed && store.links.every(l => l.folderChecked)) heldProblems.value = {};
+}
+
 async function load() {
-  heldProblems.value = {};
   checkAnswers.value = {};
   try {
-    await store.fetchLinks();
+    await refreshLinks();
   } catch (err) {
     logError("[ShareLinksSection]", "load failed", err?.response?.status);
   }
 }
 
-/** true: found; false: still missing; null: Calvin didn't say. */
+/** What Calvin can say about a folder now: the answer and whether it is good. */
 async function lookForFolder(folderName) {
-  const started = performance.now();
+  const unknown = { found: false, text: "Couldn't check. Try again." };
   try {
-    await store.fetchLinks();
-    if (store.loadFailed) return null;
-    if (store.links.some(l => l.folder === folderName && l.folderProblem)) return false;
-    // "No problem" is also the answer when the server gave up looking, and with
-    // Local photos off. Only a quick answer and a listed folder mean it is there.
-    if (performance.now() - started >= SERVER_LOOK_MS) return null;
-    return (await listFolders()).includes(folderName) ? true : null;
+    await refreshLinks();
+    if (store.loadFailed) return unknown;
+    const links = store.links.filter(l => l.folder === folderName);
+    if (links.some(l => l.folderProblem)) {
+      return { found: false, text: `The folder ${folderName} still takes no photos.` };
+    }
+    if (!links.every(l => l.folderChecked)) return unknown;
+    // No problem with nothing on disk yet: the next photo creates the folder.
+    await store.fetchFolders();
+    return {
+      found: true,
+      text: store.folders.includes(folderName)
+        ? `Found ${folderName}. Its links take photos again.`
+        : `Links to ${folderName} take photos again.`,
+    };
   } catch (err) {
     logError("[ShareLinksSection]", "check failed", err?.response?.status);
-    return null;
+    return unknown;
   }
 }
 
@@ -378,18 +413,13 @@ async function checkFolder(item, event) {
   const button = event.currentTarget;
   const hadFocus = document.activeElement === button;
   checking.value[folderName] = true;
-  heldProblems.value[folderName] = problemOf(item);
-  checkAnswers.value[folderName] = "";
+  delete checkAnswers.value[folderName];
   liveMessage.value = ""; // so the same answer is read again
-  const found = await lookForFolder(folderName);
-  let answer = "Couldn't check. Try again.";
-  if (found) answer = `Found ${folderName}. Its links take photos again.`;
-  else if (found === false) answer = `${folderName} still takes no photos.`;
-  if (found) delete heldProblems.value[folderName];
+  const answer = await lookForFolder(folderName);
   delete checking.value[folderName];
   checkAnswers.value[folderName] = answer;
-  liveMessage.value = answer;
-  if (!found || !hadFocus) return;
+  liveMessage.value = answer.text;
+  if (!answer.found || !hadFocus) return;
   // The button went away with the warning: stay on this link's row.
   await nextTick();
   if (!button.isConnected && document.activeElement === document.body) {
@@ -397,11 +427,46 @@ async function checkFolder(item, event) {
   }
 }
 
-/** A refused new link: go to the field that says why, however far above Create it is. */
-async function showRefusal(field) {
+// A found folder that has a problem again is no longer found.
+watch(
+  () => store.links,
+  links => {
+    for (const item of links) {
+      if (item.folderProblem && checkAnswers.value[item.folder]?.found) {
+        delete checkAnswers.value[item.folder];
+      }
+    }
+  }
+);
+
+/**
+ * Every refused create ends here: the message at what is at fault ("name",
+ * "folder", or neither: beside Create), in view, focused and said.
+ */
+async function refuse(at, message) {
+  const [error, field] = { name: [nameError, nameField], folder: [folderError, folderField] }[
+    at
+  ] ?? [createError];
+  error.value = message;
+  refusalMessage.value = ""; // so the same refusal is read again
   await nextTick();
-  field.value?.focus();
-  field.value?.$el.scrollIntoView?.({ block: "nearest" });
+  // The message beside Create is an alert of its own.
+  if (field) refusalMessage.value = message;
+  // Taking focus from another field would send the owner's typing into this one.
+  const active = document.activeElement;
+  if (active !== document.body && !formEl.value?.contains(active)) return;
+  if (field) {
+    field.value.focus();
+    const root = field.value.$el;
+    revealInView([
+      root.querySelector("label"),
+      root.querySelector("input"),
+      root.querySelector(".text-field__note"),
+    ]);
+  } else {
+    createButton.value.$el.focus();
+    revealInView([createButton.value.$el, createNote.value.$el]);
+  }
 }
 
 onMounted(async () => {
@@ -427,18 +492,14 @@ function closeForm() {
 
 async function submit() {
   if (creating.value) return;
-  const trimmed = name.value.trim();
-  if (!trimmed) {
-    nameError.value = "Give the link a name.";
-    return;
-  }
-  const folderName = folder.value.trim();
-  if (!folderName) {
-    folderError.value = "Choose a folder.";
-    return;
-  }
-  creating.value = true;
   createError.value = "";
+  refusalMessage.value = "";
+  const trimmed = name.value.trim();
+  if (!trimmed) return refuse("name", "Give the link a name.");
+  const folderName = folder.value.trim();
+  if (!folderName) return refuse("folder", "Choose a folder.");
+  let refusal = null;
+  creating.value = true;
   try {
     const link = await store.createLink({
       name: trimmed,
@@ -452,25 +513,27 @@ async function submit() {
     liveMessage.value = `${link.name} created. Scan the QR code on the guest's phone.`;
   } catch (err) {
     const status = err?.response?.status;
-    const refuse = (field, error, message) => {
-      error.value = message;
-      showRefusal(field);
-    };
+    const invalid = status === 422 ? invalidField(err) : "";
     if (err?.response?.data?.detail?.code === "photo_folder_missing") {
-      refuse(folderField, folderError, err.response.data.detail.message);
+      refusal = ["folder", err.response.data.detail.message];
       load(); // the rows of the folder's other links say it too
     } else if (status === 409) {
-      refuse(nameField, nameError, `You already have a link called ${trimmed}.`);
-    } else if (status === 422 && invalidField(err) === "name") {
-      refuse(nameField, nameError, "Use a shorter name.");
-    } else if (status === 422) {
-      refuse(folderField, folderError, "Use letters, numbers, spaces, - or _.");
+      refusal = ["name", `You already have a link called ${trimmed}.`];
+    } else if (invalid === "name") {
+      refusal = ["name", "Use a shorter name."];
+    } else if (invalid === "folder") {
+      refusal = ["folder", "Use letters, numbers, spaces, - or _."];
     } else if (status !== 401) {
-      createError.value = "Couldn't create the link. Try again.";
+      refusal = [null, "Couldn't create the link. Try again."];
       logError("[ShareLinksSection]", "create failed", status);
     }
   } finally {
     creating.value = false;
+  }
+  // After `creating` is over: a disabled Create can't take focus.
+  if (refusal) {
+    await nextTick();
+    await refuse(...refusal);
   }
 }
 
@@ -550,3 +613,15 @@ async function revoke() {
   }
 }
 </script>
+
+<style scoped>
+.share-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+</style>

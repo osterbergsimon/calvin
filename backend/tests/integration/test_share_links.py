@@ -1125,6 +1125,34 @@ def test_local_photos_off_shows_the_recorded_counts(admin, guest):
     assert _usage(admin, link["id"])[0] == 1
     plugin_manager.get_plugin("local-images").enabled = False
     assert _usage(admin, link["id"])[0] == 2
+    assert _listed(admin, link["id"])["folderChecked"] is False
+
+
+def test_a_list_says_whether_it_looked_at_the_folder(admin, monkeypatch):
+    import threading
+
+    from app.api.routes import share
+    from app.services import share_link_usage
+
+    link, _ = _make_link(admin)
+    assert link["folderChecked"] is True
+    assert _listed(admin, link["id"])["folderChecked"] is True
+    answer = threading.Event()
+    real = share_link_usage.LinkUsageCounter.count
+
+    def count(self, *args):
+        answer.wait(10)
+        return real(self, *args)
+
+    monkeypatch.setattr(share_link_usage.LinkUsageCounter, "count", count)
+    monkeypatch.setattr(share, "COUNT_TIMEOUT", 0.1, raising=False)
+    try:
+        # No "problem" here means nothing: the server gave up before looking.
+        listed = _listed(admin, link["id"])
+        assert listed["folderProblem"] is None
+        assert listed["folderChecked"] is False
+    finally:
+        answer.set()
 
 
 GUEST_FOLDER_MISSING = (

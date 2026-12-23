@@ -76,6 +76,8 @@ const toneIcon = computed(() => TONE_ICONS[toneClass.value] || null);
 
 .inline-note__text {
   min-width: 0;
+  /* A name with no spaces (a folder) breaks instead of passing the card. */
+  overflow-wrap: anywhere;
 }
 
 .inline-note__icon {
