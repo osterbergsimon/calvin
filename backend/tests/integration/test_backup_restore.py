@@ -1615,19 +1615,19 @@ def test_restore_moves_the_retired_light_and_dark_themes(test_client, mode):
         }
 
 
-def test_restore_succeeds_with_a_warning_when_the_theme_move_fails(test_client, monkeypatch):
-    def broken(_theme_id):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(theme_installer, "get_theme_path", broken)
+def test_restore_succeeds_with_a_warning_when_the_theme_move_fails(
+    test_client, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(theme_installer, "themes_dir", tmp_path / "not-mounted")
     response = _restore_seed(test_client, _retired_theme_seed())
     assert response.status_code == 200, response.text
     assert any("Light and Dark" in w for w in response.json()["warnings"])
     assert test_client.get("/api/config").json()["selectedTheme"] == "light"
 
 
-def test_restore_brings_back_an_installed_theme_named_dark_and_its_choices(test_client, tmp_path):
-    """It got the id before the ids were reserved: the restore keeps it, chosen."""
+def _choose_a_theme_named_dark(client, tmp_path):
+    """An installed theme "dark", chosen by the household and the kitchen, in mode light."""
+    from app.api.routes.plugins.themes import _register_theme_in_db
     from app.services import kiosk_registry as kr
     from app.services.config_service import config_service
 
@@ -1638,17 +1638,56 @@ def test_restore_brings_back_an_installed_theme_named_dark_and_its_choices(test_
     (src / "theme.json").write_text(
         json.dumps({**manifest, "id": "dark", "name": "Dark", "version": "1.0.0", "theme_api": 2})
     )
-    theme_installer.install_theme(src)
+    _run(_register_theme_in_db(theme_installer.install_theme(src)))
     _run(config_service.set_value("selected_theme", "dark"))
+    _run(config_service.set_value("theme_mode", "light"))
     _run(kr.set_overrides("kitchen", {"selectedTheme": "dark"}))
+
+
+def _assert_dark_is_still_chosen(client):
+    from app.services import kiosk_registry as kr
+
+    household = client.get("/api/config").json()
+    assert (household["selectedTheme"], household["themeMode"]) == ("dark", "light")
+    kitchen = _run(kr.get_overrides("kitchen"))
+    assert kitchen["selectedTheme"] == "dark"
+    assert "themeMode" not in kitchen
+
+
+def test_restore_brings_back_an_installed_theme_named_dark_and_its_choices(test_client, tmp_path):
+    """It got the id before the ids were reserved: the restore keeps it, chosen."""
+    _choose_a_theme_named_dark(test_client, tmp_path)
     backup = _export(test_client)
-    theme_installer.uninstall_theme("dark")
+    assert test_client.delete("/api/plugins/installed/dark").status_code == 200
 
     response = _restore(test_client, backup, mode="replace")
     assert response.status_code == 200, response.text
 
     assert "dark" in response.json()["installed"]
-    assert test_client.get("/api/config").json()["selectedTheme"] == "dark"
-    kitchen = _run(kr.get_overrides("kitchen"))
-    assert kitchen["selectedTheme"] == "dark"
-    assert "themeMode" not in kitchen
+    _assert_dark_is_still_chosen(test_client)
+
+
+@pytest.mark.parametrize("listed_by", ["plugin_types", "packages"])
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+def test_restore_without_the_themes_files_keeps_the_choice_and_says_so(
+    test_client, tmp_path, monkeypatch, listed_by, mode
+):
+    """The backup lists the theme, so its "dark" is not the retired one."""
+    from app.services.legacy_mode_themes import migrate_legacy_mode_themes
+
+    _choose_a_theme_named_dark(test_client, tmp_path)
+    doc = _doc(_export(test_client))
+    if listed_by == "plugin_types":
+        doc["packages"]["themes"] = []
+    else:  # listed, but its package can't be installed
+        doc["data"]["plugin_types"] = []
+    assert test_client.delete("/api/plugins/installed/dark").status_code == 200
+
+    response = _restore_seed(test_client, doc, mode)
+    assert response.status_code == 200, response.text
+
+    assert any("'dark'" in w and "kept" in w for w in response.json()["warnings"])
+    _assert_dark_is_still_chosen(test_client)
+    # The next start still knows.
+    _run(migrate_legacy_mode_themes())
+    _assert_dark_is_still_chosen(test_client)

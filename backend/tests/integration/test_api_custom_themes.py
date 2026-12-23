@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from starlette.formparsers import MultiPartParser
 
+from app.services import kiosk_registry as kr
+from app.services.legacy_mode_themes import migrate_legacy_mode_themes
 from app.services.theme_installer import theme_installer
 
 LIGHT = {
@@ -524,6 +526,10 @@ class TestReservedIds:
             assert answer.status_code == 409, answer.text
             detail = answer.json()["detail"]
             assert (detail["suggested_id"], detail["can_replace"]) == (f"{theme_id}-2", False)
+            # No theme is here to look for.
+            assert detail["reserved"] is True
+            assert "already here" not in detail["message"]
+            assert f"{theme_id.title()} 2" in detail["message"]
         added = upload(test_client, archive, "add")
         assert added.status_code == 201, added.text
         assert added.json()["theme"]["id"] == f"{theme_id}-2"
@@ -534,7 +540,9 @@ class TestReservedIds:
         for extra in ({}, {"force": True}, {"plugin_id": theme_id}):
             answer = install_from_repo(test_client, theme_repo(theme_id), **extra)
             assert answer.status_code == 400, answer.text
-            assert "reserved" in answer.json()["detail"]
+            detail = answer.json()["detail"]
+            assert "reserved" in detail
+            assert theme_id.title() in detail and "from a file" in detail
         assert not (theme_installer.themes_dir / theme_id).exists()
 
     def test_the_id_asked_for_counts_not_only_the_packages(self, test_client):
@@ -554,6 +562,30 @@ class TestReservedIds:
         assert theme_installer.installed_theme_versions()["dark"] == "1.2.0"
 
         archive = theme_repo("dark", "1.3.0").replace(b"repo-main/theme/", b"repo-main-theme/")
+        clash = upload(test_client, archive).json()["detail"]
+        assert (clash["reserved"], clash["can_replace"]) == (False, True)
+        assert "already here" in clash["message"]
         replaced = upload(test_client, archive, "replace")
         assert replaced.status_code == 201, replaced.text
         assert theme_installer.installed_theme_versions()["dark"] == "1.3.0"
+
+    @pytest.mark.parametrize("theme_id", ["dark", "light", "plum"])
+    def test_deleting_a_theme_clears_its_choices_and_no_mode(self, test_client, theme_id):
+        """A choice left behind would be taken for the retired theme at the next start."""
+        already_here(theme_id)
+        changed = test_client.put(f"/api/themes/custom/{theme_id}", json=body(name="Mine"))
+        assert changed.status_code == 200, changed.text
+        portal = test_client.portal
+        portal.call(kr.set_overrides, "kitchen", {"selectedTheme": theme_id, "displayName": "K"})
+        portal.call(kr.set_overrides, "office", {"selected_theme": "ocean"})
+        test_client.post("/api/config", json={"selectedTheme": theme_id, "themeMode": "light"})
+
+        assert test_client.delete(f"/api/plugins/installed/{theme_id}").status_code == 200
+        portal.call(migrate_legacy_mode_themes)
+
+        config = test_client.get("/api/config").json()
+        assert (config["selectedTheme"], config["themeMode"]) == (None, "light")
+        kitchen = portal.call(kr.get_overrides, "kitchen")
+        assert (kitchen["selectedTheme"], kitchen["displayName"]) == (None, "K")
+        assert "themeMode" not in kitchen
+        assert portal.call(kr.get_overrides, "office")["selected_theme"] == "ocean"

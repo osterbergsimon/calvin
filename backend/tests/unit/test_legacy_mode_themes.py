@@ -5,7 +5,7 @@ import json
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from app.models.db_models import ConfigDB, KioskDB
+from app.models.db_models import ConfigDB, KioskDB, PluginTypeDB
 from app.services.theme_installer import theme_installer
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
@@ -38,6 +38,11 @@ async def migrate():
     from app.services.legacy_mode_themes import migrate_legacy_mode_themes
 
     return await migrate_legacy_mode_themes()
+
+
+async def listed(theme_id):
+    """The row every install writes, and only an uninstall removes."""
+    await PluginTypeDB.objects.create(type_id=theme_id, plugin_type="theme", name=theme_id)
 
 
 async def household(**rows):
@@ -172,6 +177,37 @@ async def test_a_screen_with_both_spellings_keeps_the_one_it_shows(test_db):
         assert await seen_by(f"screen-{number}") == expected, layer
 
 
+@pytest.mark.parametrize("mode", ["light", "auto", "time", None])
+async def test_a_screen_with_its_own_theme_keeps_its_mode_when_the_house_turns_dark(test_db, mode):
+    await household(selected_theme="dark", **({"theme_mode": mode} if mode else {}))
+    own = {
+        "light": ({"selectedTheme": "light"}, None),
+        "ocean": ({"selectedTheme": "ocean"}, "ocean"),
+        "calvin": ({"selected_theme": None}, None),
+        "bad-mode": ({"selectedTheme": "ocean", "theme_mode": "sepia"}, "ocean"),
+    }
+    for kiosk_id, (layer, _) in own.items():
+        await screen(kiosk_id, layer)
+    await screen("with-mode", {"selectedTheme": "ocean", "theme_mode": "time"})
+    # These show the household's Dark, so they turn dark with it.
+    await screen("follows", {"displayName": "Hall"})
+    await screen("dark", {"selectedTheme": "dark"})
+
+    assert await migrate() == []
+
+    assert await seen_by() == (None, "dark")
+    for kiosk_id, (_, theme) in own.items():
+        assert await seen_by(kiosk_id) == (theme, mode or "auto"), kiosk_id
+    assert await layer_of("with-mode") == {"selectedTheme": "ocean", "theme_mode": "time"}
+    assert await layer_of("follows") == {"displayName": "Hall"}
+    assert await seen_by("follows") == (None, "dark")
+    assert await seen_by("dark") == (None, "dark")
+
+    after = await snapshot()
+    await migrate()
+    assert await snapshot() == after
+
+
 async def test_a_heartbeat_or_a_newer_save_is_not_overwritten(test_db, monkeypatch):
     """Both land between the migration's read and its write."""
     from app.services import kiosk_registry as kr
@@ -239,6 +275,27 @@ async def test_an_installed_theme_with_a_damaged_file_is_never_touched(test_db, 
     before = await snapshot()
     await migrate()
     assert await snapshot() == before
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+async def test_a_listed_theme_whose_files_are_gone_is_left_alone(test_db, theme):
+    """An unmounted drive leaves an empty themes folder; the database still lists the theme."""
+    await listed(theme)
+    await household(selected_theme=theme, theme_mode="light")
+    await screen("mine", {"selectedTheme": theme})
+    before = await snapshot()
+
+    warnings = await migrate()
+
+    assert await snapshot() == before
+    assert len(warnings) == 1 and repr(theme) in warnings[0]
+
+
+async def test_a_plugin_that_is_no_theme_does_not_keep_the_choice(test_db):
+    await PluginTypeDB.objects.create(type_id="light", plugin_type="service", name="Lamps")
+    await household(selected_theme="light", theme_mode="time")
+    assert await migrate() == []
+    assert await seen_by() == (None, "time")
 
 
 async def test_a_second_run_changes_nothing(test_db):
@@ -367,16 +424,29 @@ async def test_a_broken_household_row_does_not_stop_it(test_db):
     assert config["display_schedule"] == ("{oops", "json")
 
 
-async def test_an_unreadable_themes_folder_leaves_the_choices_alone(test_db, monkeypatch):
+async def test_a_missing_themes_folder_leaves_the_choices_alone(test_db, monkeypatch, tmp_path):
     """Not knowing whether the theme is installed is a reason to wait."""
+    await household(selected_theme="dark", theme_mode="auto")
+    await screen("kitchen", {"selectedTheme": "light"})
+    before = await snapshot()
+    monkeypatch.setattr(theme_installer, "themes_dir", tmp_path / "not-mounted")
+    assert await migrate()
+    assert await snapshot() == before
 
-    def refuse(_theme_id):
-        raise PermissionError("themes")
 
+async def test_an_unreadable_theme_list_leaves_the_choices_alone(test_db, monkeypatch):
     await household(selected_theme="dark", theme_mode="auto")
     before = await snapshot()
-    monkeypatch.setattr(theme_installer, "get_theme_path", refuse)
-    assert await migrate()
+    real = test_db.fetch_all
+
+    async def no_list(query, *args, **kwargs):
+        if "plugin_types" in str(query):
+            raise RuntimeError("damaged")
+        return await real(query, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(test_db, "fetch_all", no_list)
+        assert await migrate()
     assert await snapshot() == before
 
 
@@ -415,11 +485,8 @@ async def test_startup_moves_the_household_and_each_screen(test_db, monkeypatch)
     assert await seen_by("kitchen") == (None, "dark")
 
 
-async def test_a_failure_never_stops_startup(test_db, monkeypatch):
-    def broken(_theme_id):
-        raise RuntimeError("boom")
-
+async def test_a_failure_never_stops_startup(test_db, monkeypatch, tmp_path):
     await household(selected_theme="dark", theme_mode="auto")
-    monkeypatch.setattr(theme_installer, "get_theme_path", broken)
+    monkeypatch.setattr(theme_installer, "themes_dir", tmp_path / "not-mounted")
     assert await _start(monkeypatch)
     assert await seen_by() == ("dark", "auto")

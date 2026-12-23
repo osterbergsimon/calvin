@@ -669,8 +669,9 @@ class ThemeInstaller:
             (self.get_theme_path(install_id) / "theme.json").is_file()
         ):
             raise ValueError(
-                f"This theme can't be added: its id, {install_id!r}, is reserved by Calvin. "
-                "Its author needs to give it another id."
+                f"{manifest['name']} can't be added from a repository: its id, {install_id!r}, "
+                "is reserved by Calvin. Add it from a file instead, which gives it another id, "
+                "or ask its author to change the id."
             )
         return self.install_theme(theme_dir, install_id, check_version=check_version, force=force)
 
