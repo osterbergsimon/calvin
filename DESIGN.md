@@ -485,6 +485,22 @@ whose press also began outside (on the overlay or the scrim). A press that begin
 wherever the click lands: on a touch screen the keyboard can open, or the layout change, between the two, and
 the dialog moves from under the finger.
 
+The full-size rules (header inset and hairline, no body padding) reach only that dialog's own header and
+body (`>`), so a confirm opened inside the pages editor looks like any other confirm.
+
+### Status lines
+
+A line that reports something that happened uses
+[StatusRegion](frontend/src/components/ui/StatusRegion.vue): the `role="status"` element is always in the
+page and only its content comes and goes, because a screen reader often skips a region that arrives with its
+text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anything else wraps itself in
+`StatusRegion` (`DefaultEditNote`). Never put `v-if` on the region for the sake of the message. Row dividers
+are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
+
+A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its
+accessible name (unless its label already says the state, as on the slideshow's pause button:
+`active-suffix=""`), and the on-screen keyboard's Shift is `aria-pressed`.
+
 ### Admin sign-in
 
 Gallery `/ui-gallery.html?section=auth&state=dialog|dialog-setup|dialog-wrong|dialog-network|dialog-limit|lock|lock-setup|lock-signed-out|lock-ok`,
@@ -630,6 +646,9 @@ photo that fills the region never paints over the header or the fullscreen butto
    outlines that take no width, and a preview of a narrow screen applies the phone rule. What it leaves out
    is named directly above it, never left as an empty chip.
 5. **One bold move per surface.** The clock bar's data is the event; chrome stays quiet.
+
+- 2026-12-23 — CLV-634 (calvin-mki7): status lines share `StatusRegion`. Rule: the region stays mounted,
+  its text comes and goes.
 
 ## Quality floor, added
 

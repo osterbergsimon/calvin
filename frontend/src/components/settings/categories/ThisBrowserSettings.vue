@@ -58,13 +58,7 @@
           @update:model-value="setOskMode"
         />
       </SettingRow>
-      <InlineNote
-        v-if="oskLiveMessage"
-        data-test="osk-live"
-        tone="ok"
-        role="status"
-        aria-live="polite"
-      >
+      <InlineNote status :show="Boolean(oskLiveMessage)" data-test="osk-live" tone="ok">
         {{ oskLiveMessage }}
       </InlineNote>
 
