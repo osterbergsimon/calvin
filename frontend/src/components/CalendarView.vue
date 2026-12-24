@@ -1438,7 +1438,7 @@ const readWeekDay = cell => {
     chrome: px(chip, "paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"),
   };
 };
-// In microtasks, like the month's: the browser paints only the result.
+// In microtasks, like the month's: done before the paint, or one frame after a resize.
 const fitWeek = async () => {
   const run = ++weekFitRun;
   weekFit.value = null;

@@ -56,7 +56,8 @@ const TOLERANCE_PX = 0.05;
 /**
  * What one day of a wrapped strip shows: the events that fit whole, in order; the
  * rest count in its "+N more". A first title too tall for the day is cut to whole
- * lines, so a day with events shows one wherever a line of it fits.
+ * lines, so a day with events shows one wherever a line of it fits within the day's
+ * equal share of the height (in a low strip a day may show only its count, calvin-p2nd).
  *
  * @param {object} d
  * @param {number[]} d.heights each event's chip, uncut (px)
