@@ -65,9 +65,10 @@ no photos and you can't create a new link to it. Ways out:
 - **The folder is gone for good**, for example because you deleted it: revoke
   every link to it, then create a new one.
 
-Then tap **Check again** on the row. It answers that the folder is found, that
-it still takes no photos, or that it couldn't check (for example because the
-drive is slow to answer, or Local photos is off). Two exceptions:
+Then tap **Check again** on the row. It answers that the folder is found (or
+that its links take photos again), that it still takes no photos, or that it
+couldn't check (for example because the drive is slow to answer, or Local photos
+is off). Two exceptions:
 
 - A folder with no recorded photos left (none were ever sent, guests removed
   them all, or the links that sent them were revoked) is created again.

@@ -479,12 +479,22 @@ line otherwise, and a long page name or several pages joined by commas would run
 
 [ShareLinksSection](frontend/src/components/settings/tabs/content/ShareLinksSection.vue), gallery
 `/ui-gallery.html?section=share-links` (`&theme=ocean`): a healthy link, a missing folder, a missing
-`.calvin-share` file, checked and still missing, checking, long names. A link whose folder can't be found
+`.calvin-share` file, checked (still missing, found, couldn't check), checking, long names; `&state=form`,
+`refused` and `failed` are the New share link form. A link whose folder can't be found
 carries a `warn` `InlineNote` inside its card with the server's words and Check again. The button says
 "Checking…" and is `aria-disabled` (never `disabled`, which drops focus) while it waits; the answer (still
-takes no photos, couldn't check, or found, in `ok`) shows where the button is and in the section's live
-region. When the warning goes away with focus on it, focus moves to Show QR on the same row. A refused new
-link focuses the refusing field and scrolls it, with its error, into view.
+takes no photos, couldn't check, or found) shows where the button is and in the section's live region. Only
+found takes the `ok` tone. Every reply for a link (list, create, change) says whether the server looked
+(`folderChecked`), and the section holds one problem per folder: a reply that looked sets or clears it, one that
+did not leaves it. When the warning goes away with focus on it, focus moves to Show QR on the same row.
+
+Every refused new link ends the same way: a field at fault takes focus, with its message under it, which focus
+reads as the field's description; a failure of no field shows as an `err` note beside Create (an alert, tied to
+the button) and focus returns to Create. Either is scrolled into view above the keyboard
+([revealInView](frontend/src/utils/revealInView.js), the keyboard uses it, so a field in
+error keeps its message in view). Focus moves only from where it was when the form was sent, from Create or from
+the page body. Where it stays put (the owner went elsewhere, or is on that field already), an `unseen`
+`StatusRegion` says a field's message instead.
 
 ### Dialog
 
@@ -502,7 +512,8 @@ A line that reports something that happened uses
 [StatusRegion](frontend/src/components/ui/StatusRegion.vue): the `role="status"` element is always in the
 page and only its content comes and goes, because a screen reader often skips a region that arrives with its
 text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anything else wraps itself in
-`StatusRegion` (`DefaultEditNote`). Never put `v-if` on the region for the sake of the message. Row dividers
+`StatusRegion` (`DefaultEditNote`). `unseen` keeps one said but not drawn, for words already on the page (a
+refused share link's field message when focus does not move to the field). Never put `v-if` on the region for the sake of the message. Row dividers
 are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
 
 A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its
@@ -1034,3 +1045,9 @@ specs mock every API route.
   its id could mean another region.
 - 2026-12-23 — CLV-636 (calvin-7at6.4, calvin-7at6.5): the Menu row in hand takes the keyboard row's ring, not the
   chosen row's bar, and focus follows the pointer there, so one row carries focus, mark and preview.
+- 2026-12-23 — CLV-638 (calvin-zvwd, calvin-b1ma, calvin-m9vu): one way for every refused create (above).
+  `SettingRow`'s stacked and flush rules reach only the row's own parts, since a form inside a stacked row has
+  rows of its own, padded `--gap-2` above and below. `InlineNote` breaks a word with no spaces. The keyboard scrolls inside the pane it is in,
+  not under the bar above it, and brings a field's error with it. Rule: a reply that did not look, whichever
+  request brought it, neither ticks nor clears a warning. A message is said once: by the focus that reads it, or
+  by a live region where focus does not move.
