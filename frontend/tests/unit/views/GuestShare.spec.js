@@ -294,4 +294,16 @@ describe("GuestShare", () => {
     expect(progress.find("[role='progressbar']").exists()).toBe(true);
     expect(wrapper.findAll("[role='status'], [aria-live]")).toHaveLength(1);
   });
+
+  // calvin-zvwd m2: a refusal is part of the outcome, so it is in the one live region.
+  it("announces why photos were refused", async () => {
+    respond();
+    await mountPage();
+    api.post.mockRejectedValueOnce({
+      response: { status: 400, data: { detail: { message: "This file isn't a photo." } } },
+    });
+    await pick([photo("bad.jpg")]);
+    await flushPromises();
+    expect(wrapper.get("[role='status']").text()).toContain("This file isn't a photo.");
+  });
 });
