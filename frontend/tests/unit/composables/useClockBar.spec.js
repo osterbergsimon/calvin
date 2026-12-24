@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
-import { useClockBar } from "@/composables/useClockBar";
+import { formatClockDate, useClockBar } from "@/composables/useClockBar";
 import { resolveClockBarDesign } from "@/utils/clockBarDesign";
 
 // useClockBar registers a timer in setup, so call it inside a mounted component.
@@ -67,5 +67,16 @@ describe("useClockBar barPaddingStyle", () => {
     expect(useBar("vertical", { clockBarVerticalPadding: 0 }).barPaddingStyle.value).toBe(
       "8px 0px"
     );
+  });
+});
+
+describe("the clock bar's date", () => {
+  const date = new Date(2026, 11, 22, 12);
+  it.each([
+    ["en-US", "Tue, Dec\u00a022, 2026"],
+    ["en-GB", "Tue, 22\u00a0Dec 2026"],
+    ["de-DE", "Di., 22.\u00a0Dez. 2026"],
+  ])("never parts the day from the month (%s)", (locale, text) => {
+    expect(formatClockDate(date, null, locale).replace(/\u202f/g, " ")).toBe(text);
   });
 });

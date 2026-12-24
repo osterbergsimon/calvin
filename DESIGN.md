@@ -162,8 +162,8 @@ The clock bar is one row at the top or bottom (or a column on the side):
 ```
 [logo] [room] [dots]        [time] [date]        [tiles…] [status & menu]
 ```
-The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row directly above
-the scaled preview (only when something is left out), then the preview, then the "Not shown" shelf. The
+The editor is a full dialog with an inspector rail and a stage: a "Left out of this bar" row ("Out of view until
+you scroll" on a side bar) directly above the scaled preview (only when there is something to name), then the preview, then the "Not shown" shelf. The
 preview is laid out at the screen's own size and scaled with a transform, never CSS `zoom`, which would lay
 it out differently. On a phone the left-out row is one sideways-scrolling line with the tiles that do not
 fit first, and the inspector sheet stacks over the stage, which scrolls the selection above it. A part
@@ -171,7 +171,7 @@ shown again returns to the place it was hidden from.
 
 ## The clock bar's fit rule
 
-One pass per bar ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
+One pass per top or bottom bar (a side bar never drops a tile, see below) ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
 [useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
 starts with every tile restored, so what is drawn never depends on load order or earlier sizes.
 
@@ -182,11 +182,43 @@ starts with every tile restored, so what is drawn never depends on load order or
 3. Each dropped cell then gets one chance back: short ones from the start of the bar, then longer ones in
    the reverse of the order they went.
 4. A dropped cell takes its divider; a tile with no cells takes its slot and chip.
+5. If the bar still runs over with every tile out, the date gives way: see the size limits below.
 
 A pass runs when a tile changes, a part is added or removed, or a box in the bar changes size, never for a
-clock tick that keeps its width. It reads each natural size once and costs one layout per trial. The side
-bar is never wider than the room it is in; past that its rows give way the same way. A status `row` outside
-a clock bar gets no weights: it is a statusbar layout.
+clock tick that keeps its width. It reads each natural size once and costs one layout per trial. A status
+`row` outside a clock bar gets no weights: it is a statusbar layout.
+
+### Size limits (calvin-p2g5, calvin-n12y)
+
+A side bar is as wide as its widest part, up to `min(40%, 18rem)` of the screen: 40% leaves the dashboard the
+larger share on a phone (156px of 390), and 18rem stops long tile text taking a wide screen (288px of 800 or
+1280). Under the cap a tile's cells stack, `--gap-1` apart, and tiles stand `--gap-3` apart with no line, so space
+alone groups the rows. Names, values, the time and the date wrap. Nothing is cut or left out.
+
+When the bar is too short its tiles scroll and the time, date and menu stay put (`ClockBarTileList`, fitted by
+the bar's one pass, `fitSideBar`). Nobody may take a scrolled list for a whole one, so while it overflows:
+
+- it rests on whole rows, and "+N more" stands under it: the month count's words and look (`--font-data`,
+  `--ink-2`) one step larger (`--text-caption`), since it is read from across the room. N counts rows (cells) not
+  wholly in view below; a tile that draws nothing is no row and has no slot. Overflow is measured without that
+  line, so it never costs a row that would have fitted; its place is kept at the end of the list;
+- the lower edge takes `.calvin-plugin-scroll-shade--block` no taller than the gap the list ends in (`--gap-2`
+  at most), so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge. Every stop is the
+  start of a row, the last one too (the fit pass adds the room it needs under the last row). An unscrolled list
+  stays at its start whatever its tiles do: it snaps only once scrolled;
+- it is a named tab stop ("Clock bar tiles, 3 more rows below") with the focus ring around it. Up and Down move it
+  a row while it has focus (`data-scroll-keys`, read by `KeyboardHandler`); mapped keys keep their action anywhere
+  else. A tap or click never focuses it, so it cannot take those keys unseen.
+
+A value breaks after a " · " before it breaks inside a part. A name's language is unknown, so none is hyphenated.
+
+Nothing moves by itself. The editor holds the side bar to the wall's height (480px, 800px in portrait), so it
+overflows as the live bar does, and names the tiles out of view; picking a name scrolls its tile into view.
+
+A top or bottom bar never runs past its own box. The tiles give way first, by the fit rule, and the date stays on
+one line. If the bar still runs over with every tile out, the pass marks it (`data-fit-wrap`) and the tiles stay
+out: in Centre the date drops under the time, in a side zone it wraps beside the menu. One rule for every zone.
+The day never parts from its month.
 
 ## Components
 
@@ -622,7 +654,9 @@ fill the region.
 | Component | Gallery | States |
 | --- | --- | --- |
 | `StatusRenderer` row | `renderer-gallery.html` statusbar strips | normal, warning/error, crowded (tiles dropped), short whole value kept |
-| `ClockBarChip` / `ClockBarPart` | none (needs the editor; e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarChip` / `ClockBarPart` | `ui-gallery.html?section=clock-bar&editable=1` (dragging and the inspector: e2e specs) | resting, selected, focus-visible, left out (no box) |
+| `ClockBarHorizontal` / `ClockBarVertical` | `ui-gallery.html?section=clock-bar&bar=left\|right\|between\|top\|bottom` | four wide tiles (side bar capped), large clock (date wraps; `&with=center\|right`: beside the tiles), Marquee at 1.15, scale 0.9, light and dark |
+| `ClockBarTileList` | `ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1` (`&state=scrolled\|focus`, `&empty=first\|last`, `&editable=1`) | overflowing at the 480px wall height: resting ("+N more"), scrolled to the end, focused, a first or last tile without data, as the editor draws it; everything fits (no sign) without `wall=1` |
 | `ClockBarEditor` | none (e2e specs) | horizontal/vertical, landscape/portrait, "Left out" chips: doesn't fit, shows n of m, hidden on narrow screens |
 | `ClockBarOverview` | none (e2e specs) | mini preview, with a note when it leaves a tile out |
 | `PluginStatusbarItems` | none (unit specs) | loading, retry, running, all tiles left out |
@@ -994,6 +1028,15 @@ specs mock every API route.
 - 2026-12-22 — CLV-602 (calvin-5dg7, calvin-pirb): `Dialog` closes on an outside click only when the press
   began outside; a wrapped page link keeps the `--touch-target` width and breaks a long word; the "Where …
   show" rows wrap.
+- 2026-12-22 — CLV-596 (calvin-p2g5): the side clock bar is capped at `min(40%, 18rem)`; its tiles stack, wrap
+  and scroll instead of being cut or dropped. This replaces CLV-514's give-way rule for the side bar. While they
+  do not all fit the list says "+N more", rests on whole rows and takes Up and Down when focused; tiles are
+  grouped by space, not by a line.
+- 2026-12-22 — CLV-596 (calvin-n12y): on a narrow top or bottom bar the date drops under the time.
+- 2026-12-23 — CLV-596 review (calvin-55o2, calvin-hgfd, calvin-vk2g): the date wraps in any zone, once every tile
+  is out and the bar still runs over; this replaces "only a Centre zone without tiles". A tile that draws nothing
+  has no slot and is not counted, the list ends on a row's start, "+N more" is `--text-caption`, and only a
+  keyboard focuses the list. Rule: an untouched list never moves; a control that takes keys shows its focus.
 - 2026-12-19 — CLV-590 (calvin-qecq): the theme picker opened upward over the top bar's Done at 1280, and showed one
   theme at a time on the 800×480 wall. `Popover` takes `clear-of` (a selector) and keeps an upward panel below that
   element; on a short screen the picker lists compact rows (at least 44px, about 55px measured, actions on the row; usually 2–3 whole themes in a 210px panel at 800×480). AdminOverflow no longer passes `role="menu"` to

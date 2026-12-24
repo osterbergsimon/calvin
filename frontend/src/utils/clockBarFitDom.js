@@ -7,6 +7,7 @@ import {
   isClockBarValueUnreadable,
   planClockBarDrops,
 } from "./clockBarFit";
+import { computeFitBoundary } from "../composables/useFitClamp";
 
 const CLIPPING = ["hidden", "clip", "auto", "scroll"];
 
@@ -215,24 +216,134 @@ function hideNameSlivers(cells) {
   });
 }
 
+/** Sent to each side-bar tile list once it is fitted. */
+export const SIDE_BAR_FIT_EVENT = "clock-bar-side-fit";
+
+/**
+ * The rows a side bar draws: each cell, or a tile that has none (a placeholder,
+ * a retry button). A tile that draws nothing is no row (calvin-hgfd).
+ */
+export function sideBarRows(view) {
+  return [...view.querySelectorAll("[data-fit-tile]")]
+    .flatMap(tile => {
+      const cells = [...tile.querySelectorAll(".status__cell")];
+      return cells.length ? cells : [tile];
+    })
+    .filter(row => row.getBoundingClientRect().height > 0);
+}
+
+/*
+ * A side bar keeps every tile and scrolls the list when it is too short
+ * (calvin-p2g5). Whether it overflows is measured without the line that counts
+ * the rest, so that line never costs a row that would have fitted. An
+ * overflowing list ends after its last whole row, and its last stop starts on one.
+ */
+function fitSideBar(root) {
+  const lists = [...root.querySelectorAll("[data-tile-scroll]")].map(view => ({
+    view,
+    top: view.scrollTop,
+  }));
+  if (!lists.length) return [];
+  const scale = root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth : 1;
+  // A tile with nothing to show takes no slot and no chip, as on a top bar. Marked
+  // here, not in CSS: WebKit does not rerun `:has(:empty)` when the data arrives.
+  for (const row of root.querySelectorAll(".status--row")) {
+    const empty = !row.firstElementChild;
+    mark(row, "data-fit-dropped", empty);
+    const chip = row.closest(".clock-bar-chip");
+    if (chip) mark(chip, "data-fit-dropped", empty);
+  }
+  for (const { view } of lists) {
+    view.removeAttribute("data-fit-overflow");
+    view.style.maxHeight = "";
+    view.style.paddingBottom = "";
+    view.style.removeProperty("--shade");
+  }
+
+  // Where each row lies in the list, whatever it is scrolled to.
+  const boundsOf = ({ view }) => {
+    const origin = view.getBoundingClientRect().top - view.scrollTop * scale;
+    return sideBarRows(view).map(row => {
+      const box = row.getBoundingClientRect();
+      return { start: (box.top - origin) / scale, end: (box.bottom - origin) / scale };
+    });
+  };
+  const runsOver = list => {
+    const bounds = boundsOf(list);
+    return bounds.length > 0 && bounds[bounds.length - 1].end > list.view.clientHeight + 1;
+  };
+
+  // One list's count takes room from the others, so look again after each.
+  for (let round = 0; round < lists.length; round += 1) {
+    const over = lists.filter(list => !list.over && runsOver(list));
+    if (!over.length) break;
+    for (const list of over) {
+      list.over = true;
+      list.view.setAttribute("data-fit-overflow", "");
+    }
+  }
+
+  for (const list of lists.filter(({ over }) => over)) {
+    const style = getComputedStyle(list.view);
+    const edge = px(style.paddingBottom);
+    const pad = px(style.scrollPaddingTop);
+    const bounds = boundsOf(list);
+    list.fit = computeFitBoundary(bounds, list.view.clientHeight - edge);
+    // Never into the next row, which may stand closer than the edge is deep.
+    const next = bounds[list.fit.fitCount]?.start ?? Infinity;
+    list.end = Math.min(list.fit.fits + edge, next, list.view.clientHeight);
+    list.edge = Math.max(list.end - list.fit.fits, 0);
+    // Room under the last row, so that scrolling ends at a row's start.
+    const last = bounds[bounds.length - 1].end;
+    const room = bounds.map(({ start }) => start - pad + list.end - last);
+    list.tail = room.find(under => under >= pad) ?? pad;
+  }
+
+  const tiles = new Map();
+  for (const { view, top, fit, end, edge, tail } of lists) {
+    if (fit) {
+      view.style.maxHeight = `${end}px`;
+      view.style.paddingBottom = `${tail}px`;
+      // The shade covers the gap below the last whole row, not the row.
+      view.style.setProperty("--shade", `${edge}px`);
+    }
+    if (view.scrollTop !== top) view.scrollTop = top;
+    sideBarRows(view).forEach((row, index) => {
+      const { fitTile: id } = row.closest("[data-fit-tile]").dataset;
+      const tile = tiles.get(id) || { id, shown: 0, total: 0 };
+      tile.total += 1;
+      if (!fit || index < fit.fitCount) tile.shown += 1;
+      tiles.set(id, tile);
+    });
+    view.dispatchEvent(new CustomEvent(SIDE_BAR_FIT_EVENT));
+  }
+  return [...tiles.values()].filter(tile => tile.shown < tile.total);
+}
+
 /**
  * Fit every status tile inside `root`. Returns what was left out, per tile
  * (`data-fit-tile`): `[{ id, shown, total }]` for each tile that is not drawn
- * whole. Returns null when the bar is not laid out, so nothing can be measured.
+ * whole. For a side bar, which leaves nothing out, those are the tiles out of
+ * view until its list is scrolled. Returns null when the bar is not laid out, so nothing can be measured.
  */
 export function fitClockBar(root) {
   if (!root?.getClientRects().length) return null;
+  if (root.classList.contains("clock-bar-vertical")) return fitSideBar(root);
   const rows = [...root.querySelectorAll(".status--row")].map(element => ({
     element,
     cells: [...element.querySelectorAll(".status__cell")].map(cell => ({ element: cell })),
   }));
   const cells = rows.flatMap(row => row.cells.map(cell => Object.assign(cell, { row })));
-  if (!cells.length) return [];
 
+  root.removeAttribute("data-fit-wrap");
   const scale = measure(root, rows, cells);
-  // Fixed parts that are too wide on their own are not the tiles' to solve.
-  apply(rows, cells, new Set(cells.keys()));
+  // Fixed parts that are too wide on their own are not the tiles' to solve: with
+  // every tile out, the date wraps (calvin-n12y).
+  const everything = new Set(cells.keys());
+  apply(rows, cells, everything);
   const allowed = Math.max(overflow(root), 0) + 1;
+  const wraps = allowed > 2;
+  mark(root, "data-fit-wrap", wraps);
 
   const fits = dropped => {
     apply(rows, cells, dropped);
@@ -247,10 +358,12 @@ export function fitClockBar(root) {
     });
   };
 
-  const dropped = planClockBarDrops(
-    cells.map(cell => cell.short),
-    fits
-  );
+  const dropped = wraps
+    ? everything
+    : planClockBarDrops(
+        cells.map(cell => cell.short),
+        fits
+      );
   apply(rows, cells, dropped);
   hideNameSlivers(cells);
 

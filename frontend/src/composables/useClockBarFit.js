@@ -4,7 +4,8 @@ import { fitClockBar } from "../utils/clockBarFitDom";
 // Where a change can alter what a tile needs.
 const TILES = ".status--row, .plugin-statusbar-items";
 // Every part of a bar: a chip in the editor, the part itself in the live bar.
-const PARTS = "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip > *";
+const PARTS =
+  "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip > *, [data-tile-scroll] > *";
 
 /**
  * Keeps one clock bar fitted (CLV-514). A fit is needed when a tile changes
@@ -15,7 +16,8 @@ const PARTS = "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip 
  * bar, and its own changes are discarded from the observer, so it cannot feed
  * itself.
  *
- * `onChange` gets the tiles that are not drawn whole, each time that changes.
+ * `onChange` gets the tiles that are not drawn whole (on a side bar, those out
+ * of view until its list is scrolled), each time that changes.
  */
 export function useClockBarFit(rootRef, onChange = () => {}) {
   let observer = null;

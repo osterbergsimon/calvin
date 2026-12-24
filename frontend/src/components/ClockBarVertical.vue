@@ -12,7 +12,13 @@
       v-for="zoneKey in zoneKeys"
       :key="zoneKey"
       class="clock-bar-zone"
-      :class="[`clock-bar-${zoneKey}`, { 'clock-bar-content': zoneKey === 'middle' }]"
+      :class="[
+        `clock-bar-${zoneKey}`,
+        {
+          'clock-bar-content': zoneKey === 'middle',
+          'has-tiles': zoneItems[zoneKey].some(item => item.kind === 'tiles'),
+        },
+      ]"
       :data-drop-zone="zoneKey"
     >
       <template v-for="item in zoneItems[zoneKey]" :key="itemKey(item)">
@@ -50,11 +56,38 @@
             @move="$emit('move-part', $event)"
           />
         </div>
+        <ClockBarTileList v-else-if="item.kind === 'tiles'" :editable="editable">
+          <template v-if="editable">
+            <ClockBarPart
+              v-for="partId in item.partIds"
+              :key="partId"
+              :part-id="partId"
+              :part="partFor(partId)"
+              :orientation="'vertical'"
+              :sample="sample"
+              editable
+              :selected="selectedPart === partId"
+              :zone="zoneKey"
+              :index="zoneMeta(zoneKey, partId).index"
+              :count="zoneMeta(zoneKey, partId).count"
+              :label="partAria(partId, zoneKey)"
+              @select="$emit('select-part', $event)"
+              @move="$emit('move-part', $event)"
+            />
+          </template>
+          <ClockBarPart
+            v-else
+            part-id="tiles"
+            :part="partFor('tiles')"
+            :tile-ids="item.ids"
+            :orientation="'vertical'"
+            :sample="sample"
+          />
+        </ClockBarTileList>
         <ClockBarPart
           v-else
           :part-id="item.id"
           :part="partFor(item.id)"
-          :tile-ids="item.ids || []"
           :orientation="'vertical'"
           :sample="sample"
           :editable="editable"
@@ -95,6 +128,7 @@ import {
   tileInstanceId,
 } from "../utils/clockBarDesign";
 import ClockBarPart from "./ClockBarPart.vue";
+import ClockBarTileList from "./ClockBarTileList.vue";
 
 defineOptions({
   name: "ClockBarVertical",
@@ -211,19 +245,21 @@ const zoneItems = computed(() => {
   for (const zoneKey of zoneKeys) {
     const items = [];
     let tileRun = [];
+    let runs = 0;
     const flushTiles = () => {
       if (!tileRun.length) return;
-      items.push({ kind: props.editable ? "part" : "tiles", id: "tiles", ids: [...tileRun] });
+      items.push({
+        kind: "tiles",
+        id: `tiles:${runs}`,
+        partIds: tileRun,
+        ids: tileRun.map(tileInstanceId),
+      });
+      runs += 1;
       tileRun = [];
     };
     for (const partId of visiblePartIds(zoneKey)) {
       if (isTilePart(partId)) {
-        if (props.editable) {
-          flushTiles();
-          items.push({ kind: "part", id: partId });
-        } else {
-          tileRun.push(tileInstanceId(partId));
-        }
+        tileRun.push(partId);
         continue;
       }
       flushTiles();
@@ -243,8 +279,9 @@ const zoneItems = computed(() => {
 });
 
 // Keyed by the part so a reorder moves the element instead of remounting it
-// (a remount drops keyboard focus). A run of tiles is keyed by its first tile.
-const itemKey = item => (item.kind === "tiles" ? `tiles:${item.ids[0]}` : item.id);
+// (a remount drops keyboard focus). A run of tiles is keyed by its place among
+// the zone's runs, so reordering inside it keeps the list and its scroll.
+const itemKey = item => item.id;
 
 const zoneMeta = (zoneKey, partId) => {
   const ids = visiblePartIds(zoneKey);
@@ -268,10 +305,11 @@ const partFor = partId => {
 .clock-bar-vertical {
   height: 100%;
   width: auto;
-  /* As wide as its widest part, but never wider than the room it is in: past
-     that the tiles give way instead of running off the screen (CLV-514). */
+  /* As wide as its widest part, up to 40% of the screen and never past 18rem:
+     the dashboard keeps the larger share on a phone, and a wide screen does not
+     spend width on long tile text. Past that the tiles wrap (calvin-p2g5). */
   min-width: 0;
-  max-width: 100%;
+  max-width: min(40%, 18rem);
   background: var(--bg-1);
   border-right: 1px solid var(--line);
   display: flex;
@@ -345,8 +383,45 @@ const partFor = partId => {
   align-items: center;
   justify-content: center;
   gap: var(--gap-1);
-  white-space: nowrap;
   text-align: center;
+}
+
+/* A capped bar wraps a long time or date rather than cutting it. */
+.clock-bar-vertical :deep(.clock-time),
+.clock-bar-vertical :deep(.clock-date:not(.compact-date)) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* A zone with tiles gives way to the bar's height, and in it only the tiles do:
+   they scroll (ClockBarTileList), the time, date and menu stay where they are
+   (calvin-p2g5). The zone itself never clips, so no focus ring is cut. */
+.clock-bar-zone.has-tiles {
+  flex-shrink: 1;
+  min-height: 0;
+}
+
+.clock-bar-middle:not(.has-tiles) {
+  flex-shrink: 0;
+}
+
+.clock-bar-zone > :deep(*:not(.clock-bar-tiles)) {
+  flex-shrink: 0;
+}
+
+/* An editor chip is as tall as what it holds, so the preview fits the tiles the
+   live bar fits; the rest of its touch height hangs over the gaps. */
+.clock-bar-vertical :deep(.clock-bar-chip) {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+}
+
+.clock-bar-vertical :deep(.clock-bar-chip)::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--gap-1)) 0;
 }
 
 .clock-bar-time-stack {

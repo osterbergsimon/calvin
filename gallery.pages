@@ -98,6 +98,28 @@ auth-lock-setup-touch /ui-gallery.html?section=auth&state=lock-setup&touch=1
 # Web pages & apps rows: on a page, on two, in the clock bar, on no page, a long page name, five pages; and a just-saved row.
 services-tab /ui-gallery.html?section=services-tab
 services-tab-saved /ui-gallery.html?section=services-tab&state=saved
+# The real clock bars: side bar with four wide tiles, top/bottom with a large clock (calvin-p2g5, n12y).
+clock-bar-left /ui-gallery.html?section=clock-bar&bar=left
+clock-bar-right /ui-gallery.html?section=clock-bar&bar=right
+clock-bar-between /ui-gallery.html?section=clock-bar&bar=between
+clock-bar-left-big /ui-gallery.html?section=clock-bar&bar=left&time=36&date=14&scale=1.15&font=marquee
+# Six tiles at the 480px wall height, where they do not all fit: at rest, scrolled to the end, focused.
+clock-bar-left-wall /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1
+clock-bar-left-wall-scrolled /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&state=scrolled
+clock-bar-left-wall-focus /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&state=focus
+# The first tile has no data (its plugin is offline): no slot, and the list rests at its start.
+clock-bar-left-wall-empty-first /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&empty=first
+# The same bar as the clock bar editor draws it, one tile selected.
+clock-bar-left-wall-editable /ui-gallery.html?section=clock-bar&bar=left&tiles=6&wall=1&editable=1
+clock-bar-top /ui-gallery.html?section=clock-bar&bar=top
+clock-bar-top-big /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18
+clock-bar-bottom /ui-gallery.html?section=clock-bar&bar=bottom
+clock-bar-bottom-big /ui-gallery.html?section=clock-bar&bar=bottom&tiles=0&time=32&date=18
+# A large clock with the date beside the tiles, in Centre and in Right: on a phone the tiles give way, then the date wraps.
+clock-bar-top-date-center /ui-gallery.html?section=clock-bar&bar=top&with=center&time=32&date=18&scale=1.15
+clock-bar-top-date-right /ui-gallery.html?section=clock-bar&bar=top&with=right&time=32&date=18&scale=1.15
+clock-bar-top-marquee /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=1.15&font=marquee
+clock-bar-top-small /ui-gallery.html?section=clock-bar&bar=top&tiles=0&time=32&date=18&scale=0.9
 # The theme picker open under the settings top bar (Done stays clear), at the page's size and framed as the 800x480 wall (calvin-qecq).
 theme-picker /ui-gallery.html?section=theme-picker
 theme-picker-wall /ui-gallery.html?section=theme-picker&size=wall

@@ -413,6 +413,46 @@ describe("KeyboardHandler leaves native activation to opted-in buttons (calvin-5
   });
 });
 
+describe("KeyboardHandler leaves the scroll keys to a focused list (calvin-p2g5)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("runs no mapped action for them there, and still does everywhere else", async () => {
+    const { useKeyboardStore } = await import("@/stores/keyboard");
+    stubComboConfig();
+    const showKeyboardFeedback = vi.fn();
+    const wrapper = mount(KeyboardHandler, {
+      global: {
+        stubs: {
+          NotificationSystem: { template: "<div />", methods: { showKeyboardFeedback } },
+        },
+      },
+    });
+    await flushPromises();
+    useKeyboardStore().mappings = { KEY_DOWN: "calendar_next", KEY_RIGHT: "calendar_next" };
+    const list = document.body.appendChild(document.createElement("div"));
+    list.setAttribute("data-scroll-keys", "");
+    const plain = document.body.appendChild(document.createElement("div"));
+    for (const [code, target, acted] of [
+      ["ArrowDown", list, false],
+      ["ArrowRight", list, true],
+      ["ArrowDown", plain, true],
+    ]) {
+      showKeyboardFeedback.mockClear();
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { code, key: code, bubbles: true, cancelable: true })
+      );
+      await flushPromises();
+      expect(showKeyboardFeedback, `${code}`).toHaveBeenCalledTimes(acted ? 1 : 0);
+      release(code);
+    }
+    list.remove();
+    plain.remove();
+    wrapper.unmount();
+  });
+});
+
 // calvin-5f30: the opt-out sits after capture mode and the combo tracking.
 describe("KeyboardHandler opt-out does not hide keys from capture or the combo", () => {
   afterEach(() => {
