@@ -83,9 +83,16 @@ Restoring keeps the current pairing where it matters:
 
 ### Kiosk signing key
 
-Calvin signs the kiosk agent's update manifest with a key in
-`KIOSK_SIGNING_KEY_PATH`. A new server makes a new key, so kiosks set up
-against the old server stop accepting updates until they are set up again.
+Calvin signs kiosk updates with a key in `KIOSK_UPDATE_KEY_PATH`
+(`kiosk-update-signing.key` in the data directory), and every kiosk trusts
+only that key. A new server makes a new key, so kiosks set up against the old
+server refuse updates until the install command is run on them again with
+`--replace-key` (see
+[Kiosk install](../setup/KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
+
+The option covers the update key, the previous key while a
+[rotation](../setup/KIOSK_PROVISIONING.md#key-rotation) is open, and the
+shared key of earlier versions if the server still has one.
 
 To move a whole installation, include the key in the backup and, when
 restoring, choose **Also restore the kiosk signing key** (or
@@ -252,7 +259,9 @@ A zip:
 backup.json                 # header + all settings
 packages/plugins/<id>/...   # installed plugin files (if included)
 packages/themes/<id>/...    # installed theme files (if included)
-signing-key                 # only if the key was included
+update-signing-key          # the kiosk update key, only if the key was included
+update-signing-key-previous # the key being rotated out, if a rotation was open
+signing-key                 # shared key of earlier versions, if the server had one
 ```
 
 `backup.json` carries `format` (`calvin-backup`), `format_version` (currently

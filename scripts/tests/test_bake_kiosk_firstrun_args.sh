@@ -32,9 +32,14 @@ if ( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --wifi-ssid Net; v
 ( parse_args --backend-url=http://h:8000 --boot-dir="$tmp"; validate_args ) \
     || { echo "FAIL: --flag=value form rejected"; exit 1; }
 
-# Malformed signing key => reject at bake time, not on the Pi.
-if ( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --signing-key nothex; validate_args ) 2>/dev/null; then
-    echo "FAIL: malformed signing key accepted"; exit 1; fi
+# Malformed key fingerprint => reject at bake time, not on the Pi.
+if ( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --key-fingerprint nothex; validate_args ) 2>/dev/null; then
+    echo "FAIL: malformed key fingerprint accepted"; exit 1; fi
+( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --key-fingerprint 0123-4567-89ab-cdef-0123-4567-89AB-CDEF; validate_args ) \
+    || { echo "FAIL: well-formed key fingerprint rejected"; exit 1; }
+# The retired shared-key flags are ignored with a note, not an error.
+( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --signing-key abc --signing-key-file=/nonexistent; validate_args ) 2>/dev/null \
+    || { echo "FAIL: retired --signing-key flags rejected"; exit 1; }
 
 # The GitHub source flags are gone: everything now comes from the Calvin server.
 if ( parse_args --backend-url http://h:8000 --boot-dir "$tmp" --git-branch develop ) 2>/dev/null; then

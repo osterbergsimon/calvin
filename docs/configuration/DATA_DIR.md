@@ -22,7 +22,8 @@ makes no difference.
 | `image_cache/` | Cached remote image bytes | `IMAGE_CACHE_DIR` |
 | `logs/` | Backend log directory | `LOG_DIR` |
 | `backups/` | Saved and automatic backups | `BACKUP_DIR` |
-| `kiosk-signing.key` | Kiosk manifest signing key | `KIOSK_SIGNING_KEY_PATH` |
+| `kiosk-update-signing.key` | Ed25519 key that signs kiosk updates (mode `0600`); `kiosk-update-signing.previous.key` beside it during a rotation | `KIOSK_UPDATE_KEY_PATH` |
+| `kiosk-signing.key` | Shared key of earlier versions; only read if present, never created | `KIOSK_SIGNING_KEY_PATH` |
 | `admin-auth.json` | Admin password hash and session-signing secret (mode `0600`) | `ADMIN_AUTH_PATH` |
 | `setup-code.txt` | One-time first-run setup code while no admin password exists (mode `0600`); deleted once one is set | follows `ADMIN_AUTH_PATH` |
 

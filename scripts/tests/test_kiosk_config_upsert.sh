@@ -46,9 +46,12 @@ assert_mode "$f" 644
 assert_contains "$f" '^CALVIN_KIOSK_HOSTNAME=kitchen$'
 pass "fresh env file created"
 
-# --signing-key-file (K7: --signing-key <hex> leaks into ps and shell history).
+# The retired shared-key flags are ignored with a note: no key is read or kept.
 key=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 printf '%s\n' "$key" > "$tmp/key"
-parse_args --backend-url http://s:8000 --signing-key-file "$tmp/key"
-assert_eq "$key" "$SIGNING_KEY"
-pass "--signing-key-file read"
+note="$(parse_args --backend-url http://s:8000 --signing-key-file "$tmp/key" --signing-key="$key" 2>&1)"
+case "$note" in *"no longer used"*) ;; *) echo "FAIL: no note for the retired flag: $note"; exit 1 ;; esac
+parse_args --backend-url http://s:8000 --signing-key-file "$tmp/key" 2>/dev/null
+[ "$BACKEND_URL" = "http://s:8000" ] || { echo "FAIL: arguments after the retired flag were lost"; exit 1; }
+[ -z "${SIGNING_KEY:-}" ] || { echo "FAIL: the retired key was kept"; exit 1; }
+pass "--signing-key flags ignored"

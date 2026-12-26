@@ -18,7 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 BACKEND_URL=""; WIFI_SSID=""; WIFI_PSK=""; WIFI_COUNTRY=""
-HOSTNAME_ARG=""; SSH_PUBKEY_FILE=""; BOOT_DIR=""; SIGNING_KEY=""
+HOSTNAME_ARG=""; SSH_PUBKEY_FILE=""; BOOT_DIR=""; KEY_FINGERPRINT=""
 PAIR_CODE=""
 ADMIN_USER="calvin-admin"
 
@@ -40,9 +40,10 @@ Options:
                         admin user (passwordless sudo, key-only login), not
                         for calvin. Without it the kiosk has no admin login.
   --admin-user <NAME>   Name of that admin user (default: calvin-admin)
-  --signing-key <HEX>   The server's kiosk-signing.key (hex), read out-of-band
-  --signing-key-file <FILE>
-                        Read the signing key from a file (preferred)
+  --key-fingerprint <FP>
+                        Fingerprint of the server's update key, as shown in
+                        Settings > Screens > Add a screen. The card then
+                        installs only from a server with that key.
   --pair-code <CODE>    One-time code from Settings > Screens > Add a screen,
                         baked into the installer for this card's first boot.
 EOF
@@ -51,7 +52,7 @@ EOF
 parse_args() {
     # Reset flag-driven globals so repeated calls (and tests) don't accumulate.
     BACKEND_URL=""; WIFI_SSID=""; WIFI_PSK=""; WIFI_COUNTRY=""
-    HOSTNAME_ARG=""; SSH_PUBKEY_FILE=""; BOOT_DIR=""; SIGNING_KEY=""
+    HOSTNAME_ARG=""; SSH_PUBKEY_FILE=""; BOOT_DIR=""; KEY_FINGERPRINT=""
     PAIR_CODE=""
     ADMIN_USER="calvin-admin"
     while [ "$#" -gt 0 ]; do
@@ -72,10 +73,13 @@ parse_args() {
             --ssh-pubkey=*) SSH_PUBKEY_FILE="${1#*=}"; shift ;;
             --admin-user) ADMIN_USER="${2:-}"; shift 2 ;;
             --admin-user=*) ADMIN_USER="${1#*=}"; shift ;;
-            --signing-key) SIGNING_KEY="${2:-}"; shift 2 ;;
-            --signing-key=*) SIGNING_KEY="${1#*=}"; shift ;;
-            --signing-key-file) SIGNING_KEY="$(tr -d '[:space:]' < "${2:-}")"; shift 2 ;;
-            --signing-key-file=*) SIGNING_KEY="$(tr -d '[:space:]' < "${1#*=}")"; shift ;;
+            --key-fingerprint) KEY_FINGERPRINT="${2:-}"; shift 2 ;;
+            --key-fingerprint=*) KEY_FINGERPRINT="${1#*=}"; shift ;;
+            # Retired: the kiosk pins the server's public key; no shared key is baked.
+            --signing-key|--signing-key-file)
+                echo "Note: $1 is no longer used and was ignored; see --key-fingerprint" >&2; shift 2 ;;
+            --signing-key=*|--signing-key-file=*)
+                echo "Note: ${1%%=*} is no longer used and was ignored; see --key-fingerprint" >&2; shift ;;
             --pair-code) PAIR_CODE="${2:-}"; shift 2 ;;
             --pair-code=*) PAIR_CODE="${1#*=}"; shift ;;
             --source-only) shift ;;
@@ -101,8 +105,8 @@ validate_args() {
     if ! printf '%s' "${ADMIN_USER}" | grep -qE '^[a-z_][a-z0-9_-]{0,31}$' \
         || [ "${ADMIN_USER}" = calvin ] || [ "${ADMIN_USER}" = root ]; then
         echo "Error: --admin-user must be a lowercase user name other than calvin or root (got: ${ADMIN_USER})" >&2; return 1; fi
-    if [ -n "${SIGNING_KEY}" ] && ! printf '%s' "${SIGNING_KEY}" | grep -qE '^[0-9a-fA-F]{64}$'; then
-        echo "Error: signing key must be 64 hex characters (the content of kiosk-signing.key)" >&2; return 1; fi
+    if [ -n "${KEY_FINGERPRINT}" ] && ! [[ "${KEY_FINGERPRINT}" =~ ^[0-9a-fA-F]{4}(-[0-9a-fA-F]{4}){7}$ ]]; then
+        echo "Error: --key-fingerprint must look like xxxx-xxxx-xxxx-xxxx-xxxx-xxxx-xxxx-xxxx (copy it from Settings > Screens > Add a screen)" >&2; return 1; fi
     if [ -n "${PAIR_CODE}" ] && ! [[ "${PAIR_CODE}" =~ ^clv_pair_[A-Za-z0-9_-]{22,64}$ ]]; then
         echo "Error: --pair-code is not a Calvin one-time install code" >&2; return 1; fi
     return 0
@@ -115,6 +119,10 @@ emit_firstrun() {
         # Validated above, so a plain substitution cannot break the embedded
         # single-quoted assignment. The card falls back to a code when it is stale.
         installer_src="${installer_src//__PAIR_CODE__/$PAIR_CODE}"
+    fi
+    if [ -n "${KEY_FINGERPRINT}" ]; then
+        # Validated above (hex and dashes only), so the same holds here.
+        installer_src="${installer_src//__KEY_FINGERPRINT__/$KEY_FINGERPRINT}"
     fi
     wrapper_src="$(cat "${REPO_ROOT}/deploy/kiosk-agent/calvin-kiosk-firstboot.sh")"
     unit_src="$(cat "${REPO_ROOT}/deploy/systemd/calvin-kiosk-firstboot.service")"
@@ -146,7 +154,6 @@ FIRSTRUN_EOF
     emit_var WIFI_COUNTRY    "${WIFI_COUNTRY}"
     emit_var BACKEND_URL     "${BACKEND_URL}"
     emit_var SSH_PUBKEY      "${pubkey}"
-    emit_var SIGNING_KEY     "${SIGNING_KEY}"
     emit_var ADMIN_USER      "${ADMIN_USER}"
 
     cat <<'FIRSTRUN_EOF'
@@ -213,13 +220,6 @@ rm -f "${SSHD_CONF_DIR}/rename_user.conf"
 touch "${ENV_FILE}"; chmod 644 "${ENV_FILE}"
 echo "CALVIN_BACKEND_URL=${BACKEND_URL}" > "${ENV_FILE}"
 
-# 4b. Seed the root-only manifest signing key (calvin-5vw), if one was baked.
-if [ -n "${SIGNING_KEY}" ]; then
-    SIGNING_ENV_FILE=/etc/default/calvin-kiosk-signing
-    touch "${SIGNING_ENV_FILE}"; chmod 600 "${SIGNING_ENV_FILE}"
-    echo "CALVIN_KIOSK_SIGNING_KEY=${SIGNING_KEY}" > "${SIGNING_ENV_FILE}"
-fi
-
 # 5. Install the kiosk installer, the boot-2 wrapper and its oneshot service.
 cat > /usr/local/bin/calvin-kiosk-install.sh <<'INSTALLER_EOF'
 FIRSTRUN_EOF
@@ -246,7 +246,7 @@ UNIT_EOF
 systemctl enable calvin-kiosk-firstboot.service >/dev/null 2>&1 || true
 
 # 6. Remove our own first-boot hook so this never runs again, delete this file
-#    (it holds the wifi PSK and signing key on the world-readable FAT partition;
+#    (it holds the wifi PSK on the world-readable FAT partition;
 #    bash keeps the open file readable), then reboot.
 sed -i 's| systemd.run=[^ ]*||g; s| systemd.run_success_action=[^ ]*||g; s| systemd.unit=[^ ]*||g' "${BOOT_CMDLINE}" || true
 rm -f /boot/firmware/firstrun.sh

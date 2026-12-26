@@ -15,7 +15,6 @@ from typing import Any
 
 from loguru import logger
 
-from app.config import settings
 from app.models.db_models import ConfigDB, KioskDB, PluginDB, PluginTypeDB
 from app.services.config_service import config_service
 from app.services.legacy_mode_themes import RETIRED_THEME_IDS, migrate_legacy_mode_themes
@@ -27,6 +26,9 @@ from .exporter import (
     PLUGIN_PACKAGES,
     SIGNING_KEY_NAME,
     THEME_PACKAGES,
+    UPDATE_KEY_NAME,
+    UPDATE_KEY_PREVIOUS_NAME,
+    signing_key_files,
 )
 from .format import BackupDocument, BackupError, PluginInstanceRow, load_document
 from .secrets import refill_secrets
@@ -49,6 +51,12 @@ class LoadedBackup:
     document: BackupDocument
     workdir: Path | None = None
     signing_key: str | None = None
+    # Backup entry name -> hex key, for the Ed25519 update key (and a previous one).
+    update_keys: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def has_signing_keys(self) -> bool:
+        return self.signing_key is not None or bool(self.update_keys)
 
     def plugin_package(self, package_id: str) -> Path | None:
         path = self.workdir / PLUGIN_PACKAGES / package_id if self.workdir else None
@@ -100,14 +108,19 @@ def read_backup(data: bytes) -> LoadedBackup:
             except ValueError as exc:
                 raise BackupError("Backup file is damaged: backup.json is not valid JSON.") from exc
             loaded = LoadedBackup(document=load_document(raw))
-            if SIGNING_KEY_NAME in names:
+            for entry in (SIGNING_KEY_NAME, UPDATE_KEY_NAME, UPDATE_KEY_PREVIOUS_NAME):
+                if entry not in names:
+                    continue
                 try:
-                    key = zf.read(SIGNING_KEY_NAME).decode().strip()
+                    key = zf.read(entry).decode().strip()
                     if len(bytes.fromhex(key)) != 32:
                         raise ValueError
                 except ValueError as exc:  # includes UnicodeDecodeError
                     raise BackupError("Backup file is damaged: invalid kiosk signing key.") from exc
-                loaded.signing_key = key
+                if entry == SIGNING_KEY_NAME:
+                    loaded.signing_key = key
+                else:
+                    loaded.update_keys[entry] = key
             packages = [m for m in members if m.filename.startswith("packages/")]
             if packages:
                 loaded.workdir = Path(tempfile.mkdtemp(prefix="calvin-restore-"))
@@ -232,7 +245,7 @@ async def plan_restore(loaded: LoadedBackup, mode: str = "replace") -> dict[str,
         "config": config_summary,
         "kiosks": [k.id for k in data.kiosks],
         "stripped_secrets": [s.model_dump() for s in doc.stripped_secrets],
-        "signing_key": loaded.signing_key is not None,
+        "signing_key": loaded.has_signing_keys,
         "warnings": warnings,
     }
 
@@ -722,8 +735,7 @@ async def _restore_instances(
             out.warnings.append(f"Instance {inst.id} was restored disabled: {reason}.")
 
 
-def _write_signing_key(key: str) -> None:
-    path = Path(settings.kiosk_signing_key_path)
+def _write_key_file(path: Path, key: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".restore")
     fd = os.open(tmp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
@@ -732,6 +744,24 @@ def _write_signing_key(key: str) -> None:
     finally:
         os.close(fd)
     os.replace(tmp, path)
+
+
+def _write_signing_keys(loaded: LoadedBackup) -> None:
+    """Put back every kiosk signing key the backup holds.
+
+    With an update key in the backup, a previous key that the backup does not
+    hold is removed, so the restored server signs exactly as the backed-up one.
+    """
+    files = signing_key_files()
+    if loaded.signing_key:
+        _write_key_file(files[SIGNING_KEY_NAME], loaded.signing_key)
+    if UPDATE_KEY_NAME in loaded.update_keys:
+        _write_key_file(files[UPDATE_KEY_NAME], loaded.update_keys[UPDATE_KEY_NAME])
+        previous = loaded.update_keys.get(UPDATE_KEY_PREVIOUS_NAME)
+        if previous:
+            _write_key_file(files[UPDATE_KEY_PREVIOUS_NAME], previous)
+        else:
+            files[UPDATE_KEY_PREVIOUS_NAME].unlink(missing_ok=True)
 
 
 async def apply_restore(
@@ -794,9 +824,9 @@ async def apply_restore(
         await _migrate_screen_modes(out)
         out.warnings.extend(await migrate_legacy_mode_themes())
 
-        if loaded.signing_key and restore_signing_key:
-            _write_signing_key(loaded.signing_key)
-        elif loaded.signing_key:
+        if loaded.has_signing_keys and restore_signing_key:
+            _write_signing_keys(loaded)
+        elif loaded.has_signing_keys:
             out.warnings.append("The backup has a kiosk signing key; it was not restored.")
 
         logger.info(
@@ -819,7 +849,7 @@ async def apply_restore(
                 "pairedScreens": len(out.paired_screens),
                 "removedScreens": len(out.removed_screens),
             },
-            "signing_key_restored": bool(loaded.signing_key and restore_signing_key),
+            "signing_key_restored": bool(loaded.has_signing_keys and restore_signing_key),
             "warnings": plan["warnings"] + out.warnings,
             "errors": out.errors,
         }

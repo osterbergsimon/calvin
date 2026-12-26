@@ -223,6 +223,13 @@ export const useKiosksStore = defineStore("kiosks", () => {
     return data;
   }
 
+  // The public key this server signs kiosk updates with ({alg, publicKey,
+  // fingerprint}). The installer shows the same fingerprint on the Pi.
+  async function fetchSigningKey() {
+    const { data } = await api.get("/kiosks/agent/signing-key");
+    return data;
+  }
+
   async function loadPairings() {
     try {
       const response = await api.get("/kiosks/pairings");
@@ -252,6 +259,7 @@ export const useKiosksStore = defineStore("kiosks", () => {
     pairScreen,
     unpairScreen,
     newInstallCode,
+    fetchSigningKey,
     loadPairings,
   };
 });

@@ -570,7 +570,7 @@ given. Gallery: `/ui-gallery.html?section=screens` (fixed data, light and dark).
 | `ScreenPowerSection` | schedule; external, unpaired and offline; turning off; always on, sign-in needed |
 | `ScreenTouchSection`, `ScreenRemoteSection`, `ScreenBehaviourSection` | default, changed or saved |
 | `ScreenPairingSection` | paired, unpairing, not paired while required, needs update |
-| `ScreenSoftwareSection` | update available, update failed, browser only |
+| `ScreenSoftwareSection` | update available, update failed, skips the version on offer, trusts another server's key, browser only |
 | `ScreenRemoveSection`, `ScreenOverrideFooter` | default, blocked or saved |
 
 Hover and focus are the shared blocks' own, shown in the main UI gallery.
@@ -1045,6 +1045,12 @@ specs mock every API route.
 - 2026-12-23 — CLV-630 review: the preview never marks a region without the menu marking its row, so one state in
   `ui/Menu` drives both (`mark-active`, opt-in; other menus look as before). Rule: a highlight elsewhere on screen
   is matched by a visible mark on the control that causes it, on touch too.
+- 2026-12-23 — CLV-615 (calvin-h4ll, calvin-e9nj, calvin-2f5t): Settings explains a failed kiosk update in its own
+  words and never shows the text a screen reported; an unknown reason gets a neutral sentence. A screen that skips
+  the version on offer, or trusts another server's key, has no Update and is left out of Update all; the list says
+  how many and why. A command inside that note
+  (`KioskUpdateProblem`) stands on its own line in `--font-data`. Rule: text that a device
+  reports picks a sentence, it is never the sentence.
 - 2026-12-22 — CLV-594 (calvin-b898): the phone week view gives its side padding to the chip text so common
   words stay whole; an over-long word breaks rather than being cut.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.

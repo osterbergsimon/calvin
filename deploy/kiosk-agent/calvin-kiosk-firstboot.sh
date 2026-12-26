@@ -47,7 +47,7 @@ until curl -fsS -o /dev/null --max-time 5 "${url}/api/health"; do
 done
 
 status "Installing the Calvin kiosk from ${url} (takes a few minutes)..."
-if ! bash "${INSTALLER}" --backend-url "${url}" --no-reboot; then
+if ! bash "${INSTALLER}" --backend-url "${url}" --no-reboot --unattended; then
     status "Kiosk install failed; will retry in a minute. Details: journalctl -u calvin-kiosk-firstboot"
     exit 1
 fi

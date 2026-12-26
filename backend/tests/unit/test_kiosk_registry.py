@@ -68,6 +68,8 @@ async def test_list_kiosks_shape(test_db):
         "paired",
         "pairedAt",
         "agentPairs",
+        "serverKey",
+        "agentFailedVersion",
     }
     assert isinstance(kiosks[0]["lastSeen"], str)  # ISO-8601
 
@@ -1298,3 +1300,51 @@ async def test_photo_frame_migration_does_not_pin_the_seeded_defaults(test_db):
     )
     assert merged["photo_frame_enabled"] is True
     assert merged["photo_frame_timeout"] == 600
+
+
+@pytest.mark.asyncio
+@pytest.mark.unit
+async def test_a_screen_reports_the_version_that_failed_there(test_db):
+    async def failed():
+        return (await kiosk_registry.list_kiosks())[0]["agentFailedVersion"]
+
+    await kiosk_registry.record_kiosk("k", agent_version="v1")
+    assert await failed() is None  # an older agent does not say
+    await kiosk_registry.record_kiosk("k", agent_version="v1", failed_version="0123456789abcdef")
+    assert await failed() == "0123456789abcdef"
+    # Neither the browser's own poll nor something that is no version changes it.
+    await kiosk_registry.record_kiosk("k", hostname="pi", failed_version="ffff456789abcdef")
+    await kiosk_registry.record_kiosk("k", agent_version="v1", failed_version="run this: x")
+    await kiosk_registry.record_kiosk("k", agent_version="v1", failed_version="a" * 65)
+    assert await failed() == "0123456789abcdef"
+    await kiosk_registry.record_kiosk("k", agent_version="v2", failed_version="none")
+    assert await failed() == "none"
+
+
+@pytest.mark.asyncio
+@pytest.mark.unit
+async def test_an_agent_poll_without_a_failed_version_stores_none(test_db):
+    """An agent that cannot name the version leaves it unknown (calvin-edzq)."""
+    await kiosk_registry.record_kiosk(
+        "k", agent_version="v2", agent_status="running", failed_version="none"
+    )
+    # The browser's own poll says nothing about it.
+    await kiosk_registry.record_kiosk("k", hostname="pi")
+    assert (await kiosk_registry.list_kiosks())[0]["agentFailedVersion"] == "none"
+    await kiosk_registry.record_kiosk(
+        "k",
+        agent_version="v1",
+        agent_status="error",
+        agent_message="rolled back to previous version",
+    )
+    assert (await kiosk_registry.list_kiosks())[0]["agentFailedVersion"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.unit
+async def test_a_new_screen_is_stored_with_its_key_and_failed_version(test_db):
+    await kiosk_registry.record_kiosk(
+        "k", agent_version="v1", server_key="ab" * 32, failed_version="0123456789abcdef"
+    )
+    row = await kiosk_registry.KioskDB.objects.get(id="k")
+    assert (row.server_key, row.agent_failed_version) == ("ab" * 32, "0123456789abcdef")

@@ -46,16 +46,14 @@
             Couldn't check for kiosk updates. The kiosks keep working.
           </template>
           <template v-else-if="updatingKiosks.length > 0">{{ updatingCopy }}</template>
-          <template v-else-if="blocked.length > 0 && behind.length === 0">
-            No kiosk can be updated right now.
-            {{ blocked.length }} {{ blocked.length === 1 ? "needs" : "need" }} a newer OS first.
+          <template v-else-if="behind.length > 0">
+            {{ behindCopy }} {{ shortVersion(availableVersion) }}. {{ heldBackCopy }}
           </template>
-          <template v-else-if="behind.length === 0">
-            All kiosks are up to date ({{ shortVersion(availableVersion) }}).
+          <template v-else-if="blocked.length > 0 || heldBackCopy">
+            {{ noneCopy }}
           </template>
           <template v-else>
-            {{ behindCopy }}
-            {{ shortVersion(availableVersion) }}.
+            All kiosks are up to date ({{ shortVersion(availableVersion) }}).
           </template>
         </InlineNote>
       </template>
@@ -223,7 +221,14 @@ import { useKiosksStore } from "@/stores/kiosks";
 import { useNotificationsStore } from "@/stores/notifications";
 import { formatKeyDate } from "@/utils/apiKeyFormat";
 import { effectiveAvailablePages } from "@/utils/availablePages";
-import { kiosksBehind, kiosksBlocked, shortVersion } from "@/utils/kioskSoftware";
+import {
+  kiosksBehind,
+  kiosksBlocked,
+  kiosksRefused,
+  kiosksSkipping,
+  kiosksTrustingOther,
+  shortVersion,
+} from "@/utils/kioskSoftware";
 import { normalizeDashboardScreens } from "@/utils/layout";
 import { screenLabel } from "@/utils/screenLabel";
 import { changedSettingCount, hasOwnSettings } from "@/utils/screenOverrides";
@@ -268,6 +273,35 @@ const notifications = useNotificationsStore();
 const agentKiosks = computed(() => props.kiosks.filter(k => k.agentVersion != null));
 const behind = computed(() => kiosksBehind(agentKiosks.value, props.availableVersion));
 const blocked = computed(() => kiosksBlocked(agentKiosks.value, props.availableVersion));
+const refused = computed(() => kiosksRefused(agentKiosks.value, props.availableVersion));
+// Screens an update does not reach, each with why; its own page says what to do.
+const heldBackCopy = computed(() => {
+  const them = list => (list.length === 1 ? "it" : "them");
+  const other = kiosksTrustingOther(agentKiosks.value);
+  const skipping = kiosksSkipping(agentKiosks.value, props.availableVersion);
+  const parts = [];
+  if (refused.value.length > 0) {
+    parts.push(
+      `${refused.value.length} refused this server's update: open ${them(refused.value)} to see why.`
+    );
+  }
+  if (other.length > 0) {
+    parts.push(
+      `${other.length} ${other.length === 1 ? "trusts" : "trust"} another server's key: open ${them(other)} to see what to do.`
+    );
+  }
+  if (skipping.length > 0) {
+    parts.push(
+      `${skipping.length} ${skipping.length === 1 ? "skips" : "skip"} this version because it failed there: open ${them(skipping)} to see why.`
+    );
+  }
+  return parts.join(" ");
+});
+const noneCopy = computed(() => {
+  const n = blocked.value.length;
+  const os = n > 0 ? `${n} ${n === 1 ? "needs" : "need"} a newer OS first.` : "";
+  return ["No kiosk can be updated right now.", os, heldBackCopy.value].filter(Boolean).join(" ");
+});
 const updatingKiosks = computed(() => agentKiosks.value.filter(k => k.agentUpdateRequested));
 
 const behindCopy = computed(() =>

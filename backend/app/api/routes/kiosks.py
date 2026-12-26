@@ -693,15 +693,38 @@ async def post_display_check_report(
 
 @router.get("/kiosks/agent/manifest")
 async def get_agent_manifest():
-    """Serve the signed kiosk bundle manifest (version + per-file hashes + HMAC signature)."""
+    """Serve the signed kiosk bundle manifest (version, per-file hashes, signatures)."""
     try:
         return kiosk_bundle.build_signed_manifest()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         # Broken/incomplete server checkout (missing bundle file): degrade like the
         # config poll does instead of a 500 stack (calvin-exe).
         raise internal_error(
             "kiosk_bundle_unavailable",
             "The kiosk bundle is unavailable on this server.",
+            status_code=503,
+            error=exc,
+        ) from exc
+
+
+class SigningKeyInfo(BaseModel):
+    alg: str
+    publicKey: str  # noqa: N815 - wire name
+    fingerprint: str
+
+
+@router.get("/kiosks/agent/signing-key", response_model=SigningKeyInfo)
+async def get_agent_signing_key() -> SigningKeyInfo:
+    """The public key this server signs kiosk updates with, and its fingerprint.
+
+    Screens pin the key; Settings shows the fingerprint beside the install command.
+    """
+    try:
+        return SigningKeyInfo(**kiosk_bundle.signing_key_info())
+    except (OSError, ValueError) as exc:
+        raise internal_error(
+            "kiosk_signing_key_unavailable",
+            "The kiosk update key is unavailable on this server.",
             status_code=503,
             error=exc,
         ) from exc
@@ -727,7 +750,7 @@ async def get_install_script(request: Request):
         script = kiosk_bundle.render_install_script(
             public_base_url(request), pair_code=request.query_params.get("pair")
         )
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise internal_error(
             "kiosk_installer_unavailable",
             "The kiosk installer is unavailable on this server.",
@@ -802,6 +825,8 @@ async def get_kiosk_config(
     kstack: str | None = None,
     kwifi: str | None = None,
     kfeat: str | None = None,
+    kkey: str | None = None,
+    kfail: str | None = None,
     vw: int | None = None,
     vh: int | None = None,
 ):
@@ -811,6 +836,11 @@ async def get_kiosk_config(
     reported at load and on resize) so the layout editor can preview a screen at
     its real aspect ratio (CLV-36). ``kfeat`` is what the display agent
     understands, comma-separated (``hold``: it obeys ``screenHold``).
+    ``kkey`` is the server's public update key the screen has saved ("none"
+    without one); ``agentSigningKey`` is the one this server signs with now, so
+    the agent can tell that an update also has to move it to a new key.
+    ``kfail`` is the version that failed on the screen, which its agent skips
+    ("none" without one), so Settings does not offer that version again.
 
     A screen's power mode (calvin-25g9) is projected as the agent obeys it:
     Schedule sends the command as ``screenNow`` (until its boundary), External
@@ -860,6 +890,8 @@ async def get_kiosk_config(
                 wifi_power_save=kwifi,
                 peer_ip=direct_peer_ip(request),
                 agent_features=kfeat,
+                server_key=kkey,
+                failed_version=kfail,
                 authenticated=principal == kiosk_id,
                 connection=request.client.host if request.client else None,
             )
@@ -904,6 +936,7 @@ async def get_kiosk_config(
     merged["overrideKeys"] = sorted(k for k in (overrides or {}) if not k.startswith("_"))
     merged["agentAvailableVersion"] = available
     merged["agentUpdateRequested"] = update_requested
+    merged["agentSigningKey"] = next(iter(kiosk_bundle.signing_public_keys()), None)
     job = display_check.job_for_config(await display_check.get_run(kiosk_id), _settings_of(merged))
     if job is not None:
         # Both spellings, like every other key the agent reads (snake_case first).
