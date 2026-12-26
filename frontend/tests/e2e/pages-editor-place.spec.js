@@ -18,7 +18,7 @@ for (const [name, viewport] of Object.entries({ phone: PHONE, kiosk: KIOSK, desk
       const editor = page.locator(".sre-root");
       const names = editor.locator(".sre-region-name");
       await expect(editor.locator('[data-test="place-banner"]')).toContainText("Bus times");
-      await expect(names).toHaveText(["Service", "Photos"]);
+      await expect(names).toHaveText(["Shopping list", "Photos"]);
 
       // Both pages have a region-1; the confirm names this page's content.
       await editor.locator('[data-region-id="region-1"]').focus();
@@ -32,9 +32,9 @@ for (const [name, viewport] of Object.entries({ phone: PHONE, kiosk: KIOSK, desk
 
       // Both have a region-2; only this page's becomes the app.
       await editor.locator('[data-region-id="region-2"]').click();
-      await expect(names).toHaveText(["Service", "Service"]);
+      await expect(names).toHaveText(["Shopping list", "Bus times"]);
       await editor.getByRole("tab", { name: "Home" }).click();
-      await expect(names).toHaveText(["Service", "Calendar"]);
+      await expect(names).toHaveText(["Recipes", "Calendar"]);
       expect(consoleErrors).toEqual([]);
     });
   });

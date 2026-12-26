@@ -32,7 +32,7 @@
     <template v-else>
       <SettingGroup title="Shows">
         <div class="ins-field">
-          <div class="picker">
+          <div ref="pickerEl" class="picker">
             <Popover
               v-model="pickerOpen"
               label="What this region shows"
@@ -67,6 +67,24 @@
                 <InlineNote v-if="filtered.length === 0">No matches</InlineNote>
               </div>
             </Popover>
+          </div>
+          <!-- Always there, so the note is announced when it appears. -->
+          <div role="status" data-test="shows-status">
+            <!-- A note that has gone stays as empty space, so that no control
+                 moves up under the finger that just edited the region. -->
+            <InlineNote
+              v-if="heldNote"
+              :key="undoNote ? 'note' : 'space'"
+              class="ins-undo"
+              :class="{ 'ins-undo--gone': !undoNote }"
+              :aria-hidden="undoNote ? undefined : 'true'"
+              :data-test="undoNote ? 'shows-undo' : 'shows-undo-space'"
+            >
+              {{ heldNote }}
+              <template #action>
+                <Button size="sm" @click="undo">Undo</Button>
+              </template>
+            </InlineNote>
           </div>
         </div>
 
@@ -259,6 +277,8 @@ const props = defineProps({
   hideHeading: { type: Boolean, default: false },
   // The page's other leaf regions: [{ id, label, icon }].
   swapTargets: { type: Array, default: () => [] },
+  // What a change of Shows did to the settings; empty when there is nothing to undo.
+  undoNote: { type: String, default: "" },
 });
 const emit = defineEmits([
   "patch-view",
@@ -273,6 +293,7 @@ const emit = defineEmits([
   "deselect",
   "swap-with",
   "swap-highlight",
+  "undo",
 ]);
 
 const router = useRouter();
@@ -352,31 +373,47 @@ watch(pickerOpen, open => {
   if (!open) search.value = "";
 });
 
+// The words of the latest note here, kept until another region or page.
+const heldNote = ref(props.undoNote);
+watch(
+  () => props.undoNote,
+  text => {
+    if (text) heldNote.value = text;
+  }
+);
+watch([() => props.screen.id, () => props.region.id, () => !!props.region.split], () => {
+  heldNote.value = props.undoNote;
+});
+
+const pickerEl = ref(null);
+// The Undo button goes with its note: focus moves to the control it belongs to.
+const undo = () => {
+  pickerEl.value?.querySelector(".picker-trigger")?.focus({ preventScroll: true });
+  emit("undo");
+};
+
 const swapOpen = ref(false);
 const canSwap = computed(() => !props.region.split && props.swapTargets.length > 0);
 const swapItems = computed(() =>
   props.swapTargets.map(({ id, label, icon }) => ({ key: id, label, icon }))
 );
-const chooseSwap = id => {
+// A swap into or out of a split adds or removes the group above Arrange, and
+// focus comes back with preventScroll: keep the button in the rail's view. Tied
+// to the choice, not to focus, which Safari does not give a tapped button.
+const swapAnchor = ref(null);
+const splitShape = () => `${props.context?.isSub}:${props.context?.canAddSub}`;
+const chooseSwap = async id => {
   swapOpen.value = false;
+  const before = splitShape();
   emit("swap-with", id);
+  await nextTick();
+  if (splitShape() === before) return;
+  swapAnchor.value?.querySelector("button")?.scrollIntoView({ block: "nearest" });
 };
 // The menu goes when a change elsewhere takes away what it offered.
 watch(canSwap, can => {
   if (!can) swapOpen.value = false;
 });
-// A swap into or out of a split adds or removes the group above Arrange, and
-// focus comes back with preventScroll: keep the button in the rail's view.
-const swapAnchor = ref(null);
-watch(
-  () => `${props.context?.isSub}:${props.context?.canAddSub}`,
-  async () => {
-    await nextTick();
-    const button = swapAnchor.value?.querySelector("button");
-    if (button && button === document.activeElement) button.scrollIntoView({ block: "nearest" });
-  },
-  { flush: "post" }
-);
 // The preview marks the region in hand only while the menu is open.
 watch(swapOpen, open => {
   if (!open) emit("swap-highlight", null);
@@ -557,6 +594,16 @@ const photoFitModel = computed(() => props.region.view?.fit || "smart");
   flex-wrap: wrap;
   gap: var(--gap-2);
   padding: var(--panel-pad-y) var(--panel-pad-x);
+}
+.ins-undo {
+  margin-top: var(--gap-2);
+}
+.ins-undo--gone {
+  visibility: hidden;
+}
+/* The sentence sits level with its button. */
+.ins-undo :deep(.inline-note__body) {
+  align-items: center;
 }
 .ins-swap {
   display: inline-flex;

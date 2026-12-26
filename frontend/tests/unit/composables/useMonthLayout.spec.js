@@ -200,6 +200,15 @@ describe("buildMonthWeeks — ribbon lane cap (calvin-efyr)", () => {
       3: [copy("trip", { allDay: true, multi: true, isStart: false, isEnd: true })],
     });
 
+  it("takes a cap for each week, so one week folds and the next keeps its ribbons", () => {
+    const weeks = buildMonthWeeks([...crowded(), ...crowded()], { maxLanes: [0, 2] });
+    expect(weeks.map(wk => wk.laneCount)).toEqual([0, 2]);
+    expect(weeks[0].ribbons).toEqual([]);
+    expect(Math.max(...weeks[0].days.map(d => d.hiddenAllDay))).toBeGreaterThan(
+      Math.max(...weeks[1].days.map(d => d.hiddenAllDay))
+    );
+  });
+
   it("draws no more than maxLanes lanes of ribbons", () => {
     const [wk] = buildMonthWeeks(crowded(), { maxLanes: 2 });
     expect(wk.laneCount).toBe(2);

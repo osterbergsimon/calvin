@@ -32,10 +32,6 @@ describe("CalendarEventItem", () => {
         }
         return event.title || "Event";
       }),
-      truncateEventTitle: vi.fn((title, length) => {
-        if (title.length <= length) return title;
-        return title.substring(0, length) + "...";
-      }),
     };
 
     useEventHelpers.mockReturnValue(mockEventHelpers);
@@ -108,12 +104,11 @@ describe("CalendarEventItem", () => {
         _isMiddle: true,
         title: "Long Multi-Day Event Name",
       });
-      mockEventHelpers.truncateEventTitle.mockReturnValue("Long Multi-Day...");
       const wrapper = createWrapper({ event });
 
       expect(wrapper.find(".event-continuation").exists()).toBe(true);
       expect(wrapper.find(".continuation-arrow").text()).toBe("←");
-      expect(wrapper.find(".continuation-text").text()).toBe("Long Multi-Day...");
+      expect(wrapper.find(".continuation-text").text()).toBe("Long Multi-Day Event Name");
     });
   });
 
@@ -265,7 +260,7 @@ describe("CalendarEventItem", () => {
       expect(chip.attributes("aria-label")).toBeUndefined();
     });
 
-    it("names the clipped continuation chip with the full event title", () => {
+    it("names the continuation chip with the full event title", () => {
       const event = createEvent({
         _isMultiDay: true,
         _isStart: false,

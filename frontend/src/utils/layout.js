@@ -627,16 +627,23 @@ export function describeLeafPositions(layout, displayOrientation) {
   return positions;
 }
 
-export function setRegionContentAtPath(layout, path, { kind, serviceId, instanceIds }) {
+// A region's `view` belongs to its kind: a change of kind takes `view`, or the
+// new kind's defaults, and the same kind keeps the one it has.
+export function setRegionContentAtPath(layout, path, { kind, serviceId, instanceIds, view }) {
   const node = getNodeAtPath(layout, path);
   if (!node) return layout;
   const nextKind = DASHBOARD_REGION_KINDS.includes(kind) ? kind : node.kind;
-  return updateNodeAtPath(layout, path, target => ({
-    ...target,
-    kind: nextKind,
-    serviceId: nextKind === "service" ? instanceIds?.[0] || serviceId || null : null,
-    instanceIds: normalizeRegionInstanceIds({ serviceId, instanceIds }, nextKind),
-  }));
+  return updateNodeAtPath(layout, path, target => {
+    const next = {
+      ...target,
+      kind: nextKind,
+      serviceId: nextKind === "service" ? instanceIds?.[0] || serviceId || null : null,
+      instanceIds: normalizeRegionInstanceIds({ serviceId, instanceIds }, nextKind),
+    };
+    if (nextKind === target.kind) return next;
+    delete next.view;
+    return { ...next, ...viewForKind(view ? { view } : null, nextKind) };
+  });
 }
 
 export function removeRegionAtPath(layout, path) {
