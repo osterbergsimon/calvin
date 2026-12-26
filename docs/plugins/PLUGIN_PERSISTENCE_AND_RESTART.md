@@ -193,14 +193,16 @@ imported fails until that metadata is restored.
 
 If a plugin needs a package whose own metadata was moved, the container restores that
 package at the next start, at a version the plugin accepts. Undoing an install tries this
-first, at the version the moved metadata names, if every plugin accepts that one. This is a
-separate step after the old versions are back: if it fails, the install still counts as
-undone. Both need the package index.
+first, at the version the moved metadata names, if every plugin accepts that one. Otherwise
+a package that was taken back stays at the old version, even if another plugin excludes that
+version (calvin-4d3i). This is a separate step after the old versions are back: if it fails,
+the install still counts as undone. Both need the package index.
 
 The container also moves metadata after each plugin it restores. If that moves an entry, it
-checks the packages again at the next start. An entry that already has an earlier copy in
-the folder does not count, because restoring it did not help. The folder can be removed by
-hand once the packages in it are restored. What cannot be moved is reported in the log.
+checks the packages again at the next start. If that entry was moved before (it already has
+an earlier copy in the folder), the container does not check again, and its metadata can stay
+moved (calvin-p921). The folder can be removed by hand once the packages in it are restored.
+What cannot be moved is reported in the log.
 
 ## Startup
 

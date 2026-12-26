@@ -46,8 +46,9 @@ set_aside_plugin_metadata() {
     fi
 }
 
-# Whether the last call moved an entry that has no earlier copy in set-aside. An
-# entry that is moved again was restored in between, so restoring it does not help.
+# Whether the last call moved an entry that has no earlier copy in set-aside. If
+# that entry was moved before, the container does not check again, and its metadata
+# can stay moved (calvin-p921).
 moved_for_the_first_time() {
     while IFS= read -r entry; do
         set -- "$PLUGIN_SET_ASIDE_DIR"/*/"$entry"
