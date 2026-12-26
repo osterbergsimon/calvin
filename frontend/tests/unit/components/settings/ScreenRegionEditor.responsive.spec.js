@@ -451,3 +451,23 @@ describe("ScreenRegionEditor touch behaviour", () => {
     expect(w.find(".sre-rail").classes()).toContain("is-open");
   });
 });
+
+describe("the 50-page stop on a phone", () => {
+  it("opens the settings sheet, where the reason is", async () => {
+    const config = baseConfig();
+    const [home] = config.dashboardScreens.screens;
+    config.dashboardScreens.screens = Array.from({ length: 50 }, (_, i) => ({
+      ...home,
+      id: i ? `p${i}` : "home",
+    }));
+    const w = await mountEditor({ config });
+    await resize(w, ".dialog-overlay", 390, 844);
+    expect(w.find(".sre-rail").classes()).not.toContain("is-open");
+
+    await w.find(".sre-tab-add").trigger("click");
+    await flushPromises();
+
+    expect(w.find(".sre-rail").classes()).toContain("is-open");
+    expect(w.find('.sre-rail [data-test="shown-on-error"]').text()).toContain("up to 50 pages");
+  });
+});

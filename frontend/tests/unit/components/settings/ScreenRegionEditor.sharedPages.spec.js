@@ -132,6 +132,34 @@ describe("Pages & regions shared pages", () => {
     expect(patch.availableScreens).toEqual(["home", newPage.id]);
   });
 
+  it.each(["Add page", "Duplicate"])("stops at 50 pages and says why (%s)", async action => {
+    const pages = count =>
+      baseConfig({
+        dashboardScreens: {
+          version: 2,
+          activeScreenId: "p0",
+          screens: Array.from({ length: count }, (_, i) => page(`p${i}`, `Page ${i}`)),
+        },
+      });
+    const run = async w => {
+      if (action === "Add page") return addPage(w);
+      const button = w.findAll("button").find(item => item.text().startsWith("Duplicate"));
+      await button.trigger("click");
+      await flushPromises();
+    };
+
+    const below = await mountEditor({ config: pages(49) });
+    await run(below.w);
+    expect(below.saveConfig.mock.calls[0][0].dashboardScreens.screens).toHaveLength(50);
+
+    const full = await mountEditor({ config: pages(50) });
+    await run(full.w);
+    expect(full.saveConfig).not.toHaveBeenCalled();
+    expect(full.w.find('[data-test="shown-on-error"]').text()).toBe(
+      "You can have up to 50 pages. Delete pages until there are fewer than 50 to add another."
+    );
+  });
+
   it("writes no screen list when saving the new page's catalog fails", async () => {
     const { w, store, saveConfig } = await mountEditor({
       initialPreviewKiosk: "kitchen",

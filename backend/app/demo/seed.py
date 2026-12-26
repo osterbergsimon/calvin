@@ -285,7 +285,7 @@ def is_untouched_default_page(screens_config: Any) -> bool:
 async def _seed_pages(manifest: dict[str, Any]) -> dict[str, Any]:
     from app.services.config_service import config_service
 
-    screens_config = await config_service.get_value("dashboard_screens") or {}
+    screens_config = await config_service.get_value_for_update("dashboard_screens") or {}
     screens = list(screens_config.get("screens") or [])
     user_screens = [screen for screen in screens if not _is_demo_screen(screen)]
 

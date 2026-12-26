@@ -234,6 +234,7 @@
                         :parent-direction="layoutDir"
                         :selected-id="selectedRegionId"
                         :highlight-id="swapHighlightId"
+                        :names="regionNames"
                         :layout-dir="layoutDir"
                         :coarse="coarsePointer"
                         :narrow="deviceNarrow"
@@ -343,6 +344,8 @@
               :context="selectionContext"
               :hide-heading="isPhone"
               :swap-targets="swapTargets"
+              :undo-note="showsNote"
+              @undo="undoShows"
               @swap-with="id => swapRegions(selectedRegionId, id)"
               @swap-highlight="id => (swapHighlightId = id)"
               @patch-view="patchSelectedView"
@@ -449,6 +452,7 @@ import RegionNode from "./regions/RegionNode.vue";
 import ClockBarEditor from "./ClockBarEditor.vue";
 import { logError } from "@/utils/logger";
 import {
+  MAX_PAGES,
   MAX_TOP_REGIONS,
   addTopRegion,
   canSplitAtPath,
@@ -483,6 +487,7 @@ import {
   pageTogglePlan,
   removePageFromOverrides,
 } from "@/utils/sharedPages";
+import { useParkedRegionContent } from "@/composables/useParkedRegionContent";
 import { joinNames } from "@/utils/screenOverrides";
 
 const props = defineProps({
@@ -913,8 +918,15 @@ const sourceOptionsFor = kind => {
 };
 
 /* --- emit helpers --- */
-const emitScreens = next =>
-  emit("update:config", { dashboardScreens: normalizeDashboardScreens(next) });
+// What each region showed before, while the editor is open. It follows the
+// editor's own edits and forgets a region that anything else rewrote.
+const parked = useParkedRegionContent();
+watch(screens, parked.check);
+const emitScreens = next => {
+  const normalized = normalizeDashboardScreens(next);
+  parked.follow(normalized);
+  emit("update:config", { dashboardScreens: normalized });
+};
 // The host provides an awaitable save (Settings.vue). A bare mount in a unit
 // test falls back to the event, which is what every other edit uses.
 const applyConfigPatch = async patch => {
@@ -1079,7 +1091,18 @@ const addPageFromScope = async screen => {
   await saveScopePage(screen.id, pagesBefore);
 };
 
+// The server refuses more pages too; say why before anything is sent.
+const pagesAreFull = () => {
+  if (screens.value.screens.length < MAX_PAGES) return false;
+  selectedRegionId.value = null; // the page's own panel shows the reason
+  addedNotice.value = null;
+  shownOnError.value = `You can have up to ${MAX_PAGES} pages. Delete pages until there are fewer than ${MAX_PAGES} to add another.`;
+  if (isPhone.value) sheetOpen.value = true; // that panel is in the sheet
+  return true;
+};
+
 const addScreen = async () => {
+  if (pagesAreFull()) return;
   const screen = createDashboardScreenFromPreset("split_two", {
     name: `Page ${screens.value.screens.length + 1}`,
   });
@@ -1087,6 +1110,7 @@ const addScreen = async () => {
 };
 
 const duplicateScreen = async () => {
+  if (pagesAreFull()) return;
   const copy = JSON.parse(JSON.stringify(activeScreen.value));
   copy.id = `screen-${Math.random().toString(36).slice(2, 8)}`;
   copy.name = `${activeScreen.value.name} copy`;
@@ -1322,6 +1346,10 @@ const renameScreen = name => patchActiveScreen({ name: name || "Screen" });
 const applyPreset = preset => {
   const layout = createDashboardLayoutFromPreset(preset, activeScreen.value.layout);
   selectedRegionId.value = null;
+  // A preset deals the old content out by position under its own ids.
+  for (const { id } of getLeafRegions(activeScreen.value.layout)) {
+    parked.drop(activeScreenId.value, id);
+  }
   updateActiveLayout(layout);
 };
 const toggleLayoutDir = () => {
@@ -1335,12 +1363,14 @@ const addRegion = () => {
   updateActiveLayout(addTopRegion(cloneLayout()));
 };
 const removeSelected = () => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   updateActiveLayout(removeRegionAtPath(cloneLayout(), p));
   selectedRegionId.value = null;
 };
 const toggleSplitSelected = () => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   const node = getNodeAtPath(activeScreen.value.layout, p);
@@ -1350,6 +1380,7 @@ const toggleSplitSelected = () => {
   );
 };
 const toggleSubDirSelected = () => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   const node = getNodeAtPath(activeScreen.value.layout, p);
@@ -1364,6 +1395,7 @@ const toggleSubDirSelected = () => {
   );
 };
 const addSubToSelected = () => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   const node = getNodeAtPath(activeScreen.value.layout, p);
@@ -1383,18 +1415,58 @@ const enableServicePlugin = async pluginId => {
     });
   }
 };
-const setSelectedComponent = option => {
+/* --- Shows: a region keeps its settings per kind, with Undo --- */
+// Whether the latest change of kind brought remembered settings back.
+const restoredSettings = ref(false);
+const showsNote = computed(() => {
+  const region = selectedRegion.value;
+  const before = region && parked.undoFor(activeScreenId.value, region.id);
+  if (!before) return "";
+  return restoredSettings.value
+    ? `${regionName(region)} settings are back.`
+    : `${regionName(before)} settings were reset.`;
+});
+// Another selection or page ends the offer to undo; so does any other edit.
+watch([selectedRegionId, activeScreenId], () => parked.clearUndo());
+
+const setSelectedContent = content => {
   const p = selectedPath.value;
-  if (!p) return;
-  updateActiveLayout(
-    setRegionContentAtPath(cloneLayout(), p, {
-      kind: option.kind,
-      serviceId: option.kind === "service" ? option.instanceIds?.[0] || null : null,
-      instanceIds: option.instanceIds || [],
-    })
-  );
+  if (p) updateActiveLayout(setRegionContentAtPath(cloneLayout(), p, content));
+};
+const setSelectedComponent = option => {
+  const region = selectedRegion.value;
+  if (!region) return;
+  const { kind } = option;
+  const picked = option.instanceIds || [];
+  const sameKind = kind === region.kind;
+  // Picking what the region already shows changes nothing.
+  if (sameKind && (kind !== "service" || picked[0] === region.instanceIds?.[0])) return;
+  parked.clearUndo();
+  let remembered = null;
+  if (!sameKind) {
+    remembered = parked.take(activeScreenId.value, region.id, kind);
+    parked.park(activeScreenId.value, region);
+    restoredSettings.value = !!remembered;
+  }
+  // An app is the one just picked; a calendar or photos comes back with its sources.
+  const instanceIds = kind !== "service" && remembered ? remembered.instanceIds : picked;
+  setSelectedContent({
+    kind,
+    serviceId: kind === "service" ? instanceIds[0] || null : null,
+    instanceIds,
+    view: remembered?.view,
+  });
+};
+const undoShows = () => {
+  const region = selectedRegion.value;
+  const before = region && parked.undoFor(activeScreenId.value, region.id);
+  if (!before) return;
+  parked.park(activeScreenId.value, region);
+  parked.clearUndo();
+  setSelectedContent(before);
 };
 const toggleSelectedSource = (sourceId, checked) => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   const node = getNodeAtPath(activeScreen.value.layout, p);
@@ -1407,6 +1479,7 @@ const toggleSelectedSource = (sourceId, checked) => {
   );
 };
 const clearSelectedSources = () => {
+  parked.clearUndo();
   const p = selectedPath.value;
   if (!p) return;
   const node = getNodeAtPath(activeScreen.value.layout, p);
@@ -1416,6 +1489,7 @@ const clearSelectedSources = () => {
   );
 };
 const patchSelectedView = patch => {
+  parked.clearUndo();
   const region = selectedRegion.value;
   if (!region) return;
   emitScreens(
@@ -1435,6 +1509,13 @@ const regionName = region =>
   regionLabel(region);
 const regionIcon = kind =>
   kind === "calendar" ? mdiCalendarBlankOutline : kind === "photos" ? mdiImageOutline : mdiWeb;
+
+// What each face in the preview is called.
+const regionNames = computed(() =>
+  Object.fromEntries(
+    getLeafRegions(activeScreen.value.layout).map(leaf => [leaf.id, regionName(leaf)])
+  )
+);
 
 // "Calendar · Family · top left". Labels are numbered over the whole page, so a
 // region keeps its name whichever one is selected.
@@ -1470,6 +1551,7 @@ const swapRegions = async (idA, idB) => {
   const pathB = getPathById(layout, idB);
   const next = swapLeavesAtPaths(layout, pathA, pathB);
   if (next === layout) return;
+  parked.clearUndo();
   const nameA = regionName(getNodeAtPath(layout, pathA));
   const nameB = regionName(getNodeAtPath(layout, pathB));
   updateActiveLayout(next);
@@ -1620,6 +1702,7 @@ watch(
       sheetOpen.value = false;
       clockDesignOpen.value = false;
       swapStatus.value = "";
+      parked.clearAll();
     }
   }
 );

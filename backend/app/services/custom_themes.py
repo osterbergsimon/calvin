@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from app.services.theme_contract import (
+    RESERVED_THEME_IDS,
     SHAPE_API_VERSION,
     SHAPE_KEYS,
     ThemeCheck,
@@ -149,17 +150,24 @@ def clash_answer(
 
     "Add Plum 2" installs it beside the one here under the next free id;
     "Replace my Plum" is offered only over an installed theme, never over a
-    built-in one or a plugin.
+    built-in one or a plugin. ``reserved``: no theme is here, Calvin keeps the id.
     """
     theme_id = manifest["id"]
     name = str(manifest.get("name") or theme_id)
     suggested_id = unique_id(theme_id, taken)
+    suggested_name = numbered_name(name, suggested_id, theme_id)
+    reserved = theme_id in RESERVED_THEME_IDS and theme_id not in replaceable
     return {
         "code": "theme_exists",
-        "message": f"A theme called {name} is already here.",
+        "message": (
+            f"Calvin keeps this theme's id for itself. It can be added as {suggested_name}."
+            if reserved
+            else f"A theme called {name} is already here."
+        ),
         "id": theme_id,
         "name": name,
         "suggested_id": suggested_id,
-        "suggested_name": numbered_name(name, suggested_id, theme_id),
+        "suggested_name": suggested_name,
         "can_replace": theme_id in replaceable,
+        "reserved": reserved,
     }

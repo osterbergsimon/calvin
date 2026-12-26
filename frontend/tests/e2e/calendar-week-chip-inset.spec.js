@@ -15,9 +15,9 @@ const KINDS = {
   last: ".event-end:not(.event-start)",
 };
 
-const open = async (page, width, height) => {
+const open = async (page, width, height, days = 7) => {
   await page.setViewportSize({ width, height });
-  await page.goto("/ui-gallery.html?section=week-chips");
+  await page.goto(`/ui-gallery.html?section=week-chips&days=${days}`);
   await expect(page.locator(".event-item").first()).toBeVisible();
 };
 
@@ -84,6 +84,35 @@ test("narrow columns give their gap and padding to the text", async ({ page }) =
     cellPadding: 0,
     chipPadding: 2,
   });
+});
+
+// Between narrow and wide the chips were squeezed while the gap and the cell
+// padding stayed (calvin-zv6c): one decision drives all three.
+for (const [width, height, days] of [
+  [390, 844, 5],
+  [412, 915, 5],
+  [540, 900, 7],
+  [568, 320, 7],
+]) {
+  test(`${days} days at ${width}x${height} give all their spacing to the text`, async ({
+    page,
+  }) => {
+    await open(page, width, height, days);
+    expect(await spacing(page)).toEqual({
+      columnGap: 0,
+      weekdayGap: 0,
+      cellPadding: 0,
+      chipPadding: 2,
+    });
+  });
+}
+
+test("three days on a short portrait phone keep the portrait spacing", async ({ page }) => {
+  await open(page, 390, 664, 3);
+  const { columnGap, cellPadding } = await spacing(page);
+  // 0.5vh and 0.75vh, not the phone rule's vw values.
+  expect(columnGap).toBeCloseTo(3.32, 1);
+  expect(cellPadding).toBeCloseTo(4.98, 1);
 });
 
 // A phone on its side and an 800x480 browser without ?kiosk= match the phone

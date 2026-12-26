@@ -7,6 +7,8 @@ import { CARD_SIZE_KEYS } from "../styles/cardSizeScale.js";
 const DASHBOARD_REGION_KINDS = ["calendar", "photos", "service"];
 export const MAX_TOP_REGIONS = 8;
 export const MAX_SPLIT_DEPTH = 3;
+// The server's limit too: MAX_PAGES in backend/app/schemas/dashboard_screens.py.
+export const MAX_PAGES = 50;
 
 const DASHBOARD_LAYOUT_PRESETS = {
   single: {
@@ -38,6 +40,8 @@ const DASHBOARD_LAYOUT_PRESETS = {
     ],
   },
 };
+
+export const DASHBOARD_PRESET_IDS = Object.keys(DASHBOARD_LAYOUT_PRESETS);
 
 const DEFAULT_DASHBOARD_SCREEN_ID = "screen-home";
 
@@ -623,16 +627,23 @@ export function describeLeafPositions(layout, displayOrientation) {
   return positions;
 }
 
-export function setRegionContentAtPath(layout, path, { kind, serviceId, instanceIds }) {
+// A region's `view` belongs to its kind: a change of kind takes `view`, or the
+// new kind's defaults, and the same kind keeps the one it has.
+export function setRegionContentAtPath(layout, path, { kind, serviceId, instanceIds, view }) {
   const node = getNodeAtPath(layout, path);
   if (!node) return layout;
   const nextKind = DASHBOARD_REGION_KINDS.includes(kind) ? kind : node.kind;
-  return updateNodeAtPath(layout, path, target => ({
-    ...target,
-    kind: nextKind,
-    serviceId: nextKind === "service" ? instanceIds?.[0] || serviceId || null : null,
-    instanceIds: normalizeRegionInstanceIds({ serviceId, instanceIds }, nextKind),
-  }));
+  return updateNodeAtPath(layout, path, target => {
+    const next = {
+      ...target,
+      kind: nextKind,
+      serviceId: nextKind === "service" ? instanceIds?.[0] || serviceId || null : null,
+      instanceIds: normalizeRegionInstanceIds({ serviceId, instanceIds }, nextKind),
+    };
+    if (nextKind === target.kind) return next;
+    delete next.view;
+    return { ...next, ...viewForKind(view ? { view } : null, nextKind) };
+  });
 }
 
 export function removeRegionAtPath(layout, path) {
@@ -673,18 +684,6 @@ export function resizePairAtPath(layout, containerPath, firstIndex, firstSize) {
   return updateContainerAtPath(layout, containerPath, regs =>
     resizeAdjacentRegions(regs, firstIndex, firstSize)
   );
-}
-
-export function applyDragSizesById(layout, sizeById) {
-  if (!sizeById) return layout;
-  const walk = regions =>
-    regions.map(region => {
-      const next = { ...region };
-      if (sizeById[region.id] != null) next.size = sizeById[region.id];
-      if (region.split) next.split = { ...region.split, regions: walk(region.split.regions) };
-      return next;
-    });
-  return { ...layout, regions: walk(layout.regions) };
 }
 
 export function getActiveDashboardScreen(screensConfig, activeScreenId = null) {

@@ -46,6 +46,14 @@ shipped theme. A custom theme with soft ink can land under 3:1 (`#6b6b6b` on whi
 calvin-pvde). Dark themes keep `--line`, the accent states and a 28% track. All are derived; a theme cannot
 set them. Native checkboxes, radios and the file input are the browser's own.
 
+What the browser draws itself (time pickers, selects, checkboxes, radios, sliders, file inputs, scrollbars)
+follows Calvin's mode, not the device: `color-scheme` is `light` on `:root` and `dark` on `.dark` in
+`theme.css`. Embedded content opts out with `color-scheme: normal`, on every `iframe` and on
+`WebComponentHost`: a dark scheme puts an opaque white sheet behind a transparent page and flips half of a
+field that sets only its ink or only its background. Gallery: `/ui-gallery.html?section=native-controls`;
+checked in Chromium and WebKit by `native-controls-scheme.spec.js`. One limit: WebKit on Linux still draws an
+empty checkbox or radio white in dark mode (calvin-aw09).
+
 Each control draws its own states. Hover: text, password and colour fields take `--field-border-hover`;
 select, number, chip and plugin fields do not change their border. Focus: text, password, plugin and settings search
 fields take `--field-border-focus`; password and plugin fields add a `--field-halo` shadow, while text,
@@ -70,8 +78,8 @@ built-in theme and mode, as a mark (a dot, a glyph) the tone itself is 3:1 or be
 the text/background pairs it reads from component styles (a colour on its rule's own background, or on the three
 surfaces when the rule sets none; `Tag` has its own spec); the focus ring; `--ink` and `--ink-2` on today's
 tint; and those marks. `--ink-3` does not reach 4.5:1 on that tint, so text on a highlighted card takes
-`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button under a week or
-rolling day, composited as the browser draws
+`--ink-2`. `dimmedText.spec.js` pins faded and selected rows, dimmed tabs and the "+N more" button in a day
+cell and on today, composited as the browser draws
 them. `a11y/gallery.spec.js` and `a11y/plugin-compat.spec.js` run axe's colour-contrast over the UI gallery
 page (menu, popover, picker and dialogs open) and the plugin-compat section, in Calvin light and dark at 390 and
 1280.
@@ -209,24 +217,33 @@ a clock bar gets no weights: it is a statusbar layout.
   band on a chip that is both, so the two marks differ in shape and show together. Chip text stays
   at the full ink: neither the continuation text nor the hover state (a lift only) fades it with
   opacity, so every shipped event colour keeps 4.5:1 at the dense size.
-- Week view on a phone with narrow columns (`CalendarView`, `.agenda-view` under the phone rule): seven
-  columns leave a chip about 35–45px of text, so the column gap and the day cells' side padding go (the date
-  keeps 3px), a chip's text starts 3px in on every side (1px of padding inside a 2px border, 2px inside a
-  1px endcap), a continuation's arrow is inline so the title wraps after it, and the band inside a chip's
-  focus or selection ring is 1px, so a focused or a selected chip's marks end where its text begins. Two
-  cases still cover the outer 1px of the text box: focused and selected together (ring, band and selection
-  line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the border). Chips
-  and columns switch at slightly different widths: chips and the date go narrow when a day cell's content is
-  4.5rem or less, the gap and cell padding when the strip is at most days × (4.5rem + 2px). So in a small
-  range (5 days on a 390px phone) chips are already narrow while the gap and cell padding stay. Above both
-  limits (a phone on its side, a small browser window) chips keep their usual padding and the gap and cell
-  side padding take the phone rule's width-based values; on short portrait phones those replace the
-  height-based portrait values. Follow-up: calvin-zv6c. Words break only between words; one wider than its
-  column breaks across lines instead of ending in an ellipsis, because the column has height to spare and a
-  first-day chip's whole title stays readable (a continuation chip's title is cut short). No automatic
-  hyphens: it may split words that would fit on the next line, and event titles need not be in the
-  document's language. Gallery: `/ui-gallery.html?section=week-chips`
-  (`?size=wall` for 800×480).
+- Week view spacing (`weekStripLayout`, `frontend/src/utils/weekStrip.js`): one decision, from the width of the
+  strip and its number of days, sets the column gap, the day cells' side padding and the chips' together, in any
+  region of any screen. Three steps, each taken when the one before leaves a chip under 4.6rem of text (the width of
+  "appointment" or "Föräldraledig"): `wide` 0.5rem each; `snug` 0.25rem each (seven days on the full-width 800×480 wall);
+  `narrow`, where the gap and the cell padding go (the date keeps 3px). Phone and portrait rules keep their own,
+  smaller values in the first two steps. In `narrow` a chip's text starts 3px in on every side (1px of padding inside a
+  2px border, 2px inside a 1px endcap), a continuation's arrow is inline so the title wraps after it, and the
+  band inside a chip's focus or selection ring is 1px, so a focused or a selected chip's marks end where its text
+  begins. Two cases still cover the outer 1px of the text box: focused and selected together (ring, band and
+  selection line are 4px), and forced colours (the 4px focus outline; the selection line 2px inside the border).
+  The strip is measured by its own width in fullscreen too, where the header keeps 4rem free for the close button.
+  Where even that leaves under 3.6rem ("Football", and "Swimming" in a narrow enough font), as in a half-width region of the wall, the chips take
+  `--text-dense`, the headings say the weekday alone (the date is in the cell) and no holiday name shows, as on a portrait phone.
+  At 9.6px a seven-day week in a half-width region of the wall is for reading up close, not from across the room: for that,
+  show fewer days or the day view there. Where more than seven days would leave no room for "School",
+  the strip wraps into rows of seven under one row of weekday names. Those rows share the height by what they hold: a row takes
+  no more than its content needs while they are short of it. A continued title keeps to one line there, a day draws
+  the events that fit whole, in order, and the rest count in the month's own "+N more" (`MonthMoreCount`, `fitWeekRows`), which opens the
+  day's list; a first title too tall for its day is cut to whole lines, so a day with events shows one wherever a line of it fits
+  within the day's equal share of the height (in a low strip a day may show only its count, calvin-p2nd).
+  Height that one row leaves goes to events that then fit, today's row first.
+  A strip in one row has no count: its last chips can be out of sight on a busy day. Words break only between words; one
+  wider than its column breaks across lines instead of ending in an ellipsis, because the column has height to spare
+  and the whole title stays readable, on a continued day too (but for the wrapped rows above). No automatic hyphens: it may split words that would
+  fit on the next line, and event titles need not be in the document's language. Gallery:
+  `/ui-gallery.html?section=week-chips` (`?size=wall` for 800×480, `?size=half` for a half-width region of it,
+  `&days=14`, `&busy=1`).
 - Event chip motion: with effects `full` a chip eases every property except border width and padding. Those
   offset each other at rest and on focus but not in between, so easing them rewrapped titles mid-transition
   and the day list lost its scroll offset.
@@ -262,8 +279,9 @@ a clock bar gets no weights: it is a statusbar layout.
   rows first, else squeezed ones). When they cannot (all-day events in every week of the wall's 504x399
   region), a week is as tall as what it holds: one with no timed event leaves its row's room to one that has
   some, cells give up their bottom padding and all but 1px above the number (`.week-days.is-tight`), and if rows are still short the current
-  week gets one first, then the weeks after it, then back from it. The bands fold whole only in a region too
-  low for the day numbers beside one lane each. Each day draws the rows its own list holds
+  week gets one first, then the weeks after it, then back from it. A band folds whole only where
+  the day numbers and the counts' own lines do not fit beside one lane in every week, and then only in as many weeks as
+  the height needs: where it frees the most, the current week last, and a week that the last fold leaves room for keeps its band. Each day draws the rows its own list holds
   (`visibleTimedRows`), never the smallest list's, so a short cell folds only its own events. What is not
   drawn, ribbon or row, counts in its days' "+N more" (`MonthMoreCount`), which lists it in the day's sheet.
   No timed row is drawn under its title's 1.2 line, which holds the descenders. Today's 1px edge comes out of
@@ -272,7 +290,10 @@ a clock bar gets no weights: it is a statusbar layout.
   browser paints: the same sizes and events give the same rows whatever was shown before. In a cell under 3rem
   (a phone, a half-width region of the 800x480 wall) a "+N more" has a line of its own, as tall as a row: a day
   with one event draws it in the count's place, in a tight week with no gap above it, and every week gets that
-  row before a busy day gets one beside its count. The fit always ends on a cut month, at its limit too.
+  row before a busy day gets one beside its count. The row needs about 2px more than the count's line it replaces;
+  a week without them keeps the "+1", the current week last. Under 3rem a holiday's name is not shown, as on a phone
+  (the number is red and the header's title has the name); wider, a tight week gets room for the whole name from
+  what rows and ribbons leave, and draws no name where that is too little. The fit always ends on a cut month, at its limit too.
 - `EventDetailPanel` (`frontend/src/components/EventDetailPanel.vue`) — the dialog a calendar chip
   opens, with the event colour on the spine, the timetable as the hero, the location, the
   description and the day's other events; long links and words wrap inside it. Gallery entry
@@ -283,11 +304,11 @@ a clock bar gets no weights: it is a statusbar layout.
   instant. The API sends its days as UTC midnights; every surface (month ribbons, week and day cells, the day
   list, the detail panel, keyboard navigation, the store's day list) reads them through `eventDayRange`, so the
   event lands on its own date in every zone. A plugin's bare `YYYY-MM-DD` formats as that date too
-  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall|panel`, `&state=detail|many|weekly|family|six`):
+  (`utils/formatters.js`). Gallery `?section=month-all-day` (`&size=wall|panel|half`, `&state=detail|many|weekly|family|six|december`):
   the real month view on events in the API's shape, `many` with six all-day events and two timed ones on 21
   October, `weekly` a weekly all-day event in every week and three timed rows, `family` an ordinary family month, `six`
-  a six-week one; `&today=2026-10-14` fixes which date is today (none otherwise). `size=panel` is the 800x480
-  pi-panel kiosk's calendar region (504x399), the box the wall really draws the month in; the cap reads the
+  a six-week one, `december` one with Sweden's holidays; `&today=2026-10-14` fixes which date is today (none otherwise). `size=panel` is the 800x480
+  pi-panel kiosk's calendar region (504x399; `half` is 388x399), the box the wall really draws the month in; the cap reads the
   rem, which follows the viewport, so the wall and panel pages are true only when shot 800 wide. Shoot it with
   `TZ=Pacific/Honolulu` to see a zone west of UTC.
 - `frontend/src/components/ui/` — the shared blocks, many with a gallery section: Button, TextField,
@@ -361,7 +382,7 @@ A holiday is a red day number with its name, on the weekend tint; never a red ce
 status, for the holiday number and name only (`holidayInk.spec.js` holds 4.5:1). Today keeps its border,
 tint and number colour; the name stays red. Days outside the month show nothing.
 
-- `MonthMoreCount` — a month day's "+N more", at the right of the day number's line inside the cell's header
+- `MonthMoreCount` — a month day's "+N more" (also a day's in a week strip in rows of seven), at the right of the day number's line inside the cell's header
   (the `holiday-cell` container), never under the list: a wall cell (about 70×57px) has room for one 24px
   row, so a count below it was clipped. `--text-dense` mono in `--ink-2`. In a cell under 100px it
   never wraps under the number: "more" drops when it does not fit beside it ("+1", a wall under 800 wide), and
@@ -381,7 +402,7 @@ tint and number colour; the name stays red. Days outside the month show nothing.
 - `DayEventsSheet` — what "+N more" opens: that day's full list in the shared `Dialog` (size sm), titled with
   the weekday and date, the count as its subtitle, one 44px row per event (dot in the event's colour, mono time or
   "All day", title clipped with an ellipsis). A row opens the event's panel (the sheet steps aside); closing the
-  panel returns to the list. Escape, the close control ("Back to the month") or a tap outside returns to the month and
+  panel returns to the list. Escape, the close control ("Back to the month", or "Back to the week" from a week strip) or a tap outside returns to the month and
   focus to the count. The region's saved view mode is not touched. On a long day the header stays put and the
   list scrolls (`Dialog` `scrollBody`), and the header has a `--line` edge only while rows are under it; coming back from a panel focuses the row that was opened. The sheet sits
   above the clock bar (the boxes around the open list are marked `data-day-sheet-open` and raised; never an app-wide
@@ -471,12 +492,22 @@ line otherwise, and a long page name or several pages joined by commas would run
 
 [ShareLinksSection](frontend/src/components/settings/tabs/content/ShareLinksSection.vue), gallery
 `/ui-gallery.html?section=share-links` (`&theme=ocean`): a healthy link, a missing folder, a missing
-`.calvin-share` file, checked and still missing, checking, long names. A link whose folder can't be found
+`.calvin-share` file, checked (still missing, found, couldn't check), checking, long names; `&state=form`,
+`refused` and `failed` are the New share link form. A link whose folder can't be found
 carries a `warn` `InlineNote` inside its card with the server's words and Check again. The button says
 "Checking…" and is `aria-disabled` (never `disabled`, which drops focus) while it waits; the answer (still
-takes no photos, couldn't check, or found, in `ok`) shows where the button is and in the section's live
-region. When the warning goes away with focus on it, focus moves to Show QR on the same row. A refused new
-link focuses the refusing field and scrolls it, with its error, into view.
+takes no photos, couldn't check, or found) shows where the button is and in the section's live region. Only
+found takes the `ok` tone. Every reply for a link (list, create, change) says whether the server looked
+(`folderChecked`), and the section holds one problem per folder: a reply that looked sets or clears it, one that
+did not leaves it. When the warning goes away with focus on it, focus moves to Show QR on the same row.
+
+Every refused new link ends the same way: a field at fault takes focus, with its message under it, which focus
+reads as the field's description; a failure of no field shows as an `err` note beside Create (an alert, tied to
+the button) and focus returns to Create. Either is scrolled into view above the keyboard
+([revealInView](frontend/src/utils/revealInView.js), the keyboard uses it, so a field in
+error keeps its message in view). Focus moves only from where it was when the form was sent, from Create or from
+the page body. Where it stays put (the owner went elsewhere, or is on that field already), an `unseen`
+`StatusRegion` says a field's message instead.
 
 ### Dialog
 
@@ -494,7 +525,8 @@ A line that reports something that happened uses
 [StatusRegion](frontend/src/components/ui/StatusRegion.vue): the `role="status"` element is always in the
 page and only its content comes and goes, because a screen reader often skips a region that arrives with its
 text. Empty, it takes no room. A note is `<InlineNote status :show="…">`; anything else wraps itself in
-`StatusRegion` (`DefaultEditNote`). Never put `v-if` on the region for the sake of the message. Row dividers
+`StatusRegion` (`DefaultEditNote`). `unseen` keeps one said but not drawn, for words already on the page (a
+refused share link's field message when focus does not move to the field). Never put `v-if` on the region for the sake of the message. Row dividers
 are drawn by adjacency, so `SettingRow` and `SettingRowStack` draw theirs across one empty region.
 
 A state shown by colour also has words or an attribute: an active `IconButton` adds "(changed)" to its
@@ -553,18 +585,39 @@ anything that finds a region names its page too. "Replace X?" names what the reg
 **Swap with…** (first in the inspector's Arrange group, absent with nothing to swap with) trades two regions of
 the page: content and id move, each slot keeps its size. The menu lists every other leaf as name, a single
 filtered source, then place (`Calendar · Family · top left`; the place is read from the edges a region touches,
-its words wrap as one, and labels that still match are numbered). One row is in hand: the one the pointer is on,
-else the one with focus, so opening by tap, mouse or keyboard puts the first row in hand. That row takes
-`--row-tint` and a 4px leading bar (forced colours: a dashed outline), and its region in the preview takes the
+its words wrap as one, and labels that still match are numbered). One row is in hand: the one last pointed at or
+focused, so opening by tap, mouse or keyboard puts the first row in hand, and focus follows the pointer so that
+Enter takes that row. It wears SelectPill's keyboard-row mark, `--row-tint` and a 2px inset `--focus-ring` ring,
+over hover too (forced colours: the focus outline, or a dashed one without focus), and its region in the preview takes the
 clock bar's drop-target look (`is-swap-target`: 28% `--focus` wash, solid and dashed focus edges, the size in
 `--ink` clear of the dashes), so it differs from the selected region's lighter wash. A preview under 320px
 (`narrow`) has cells too small for the dashed edge, so the target there is the wash and the solid edge. The menu
 closes for good if a change elsewhere splits the selected region or takes the last other one. A swap into or out
-of a split changes what is above Arrange, so the focused button is scrolled back into the rail's view (instant,
-`block: "nearest"`). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
+of a split changes what is above Arrange, so choosing one scrolls the button back into the rail's view (instant,
+`block: "nearest"`; by the choice, not by focus, which Safari does not give a tapped button). A hidden `role="status"` says what was swapped, and is emptied when the editor closes or the
 page changes. `ui/Menu` items may carry an `icon` (with one, a long word breaks), and `mark-active` draws the row
-in hand. No Undo: swapping the same two again puts everything back. Gallery `?section=region-swap`
-(`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the same name).
+in hand. No Undo: swapping the same two again puts everything back.
+
+**Shows keeps settings.** Picking what a region already shows does nothing; another app keeps the region's view.
+A change of kind starts from that kind's defaults and all sources, unless the region showed that kind while the
+editor was open: then its settings come back (an app is always the one picked). Under the Shows button an
+`InlineNote` (inside an always-present `role="status"`, its button level with the sentence) says **Calendar
+settings were reset.** or **Calendar settings are back.** (an app goes by its own name, `Service` without one),
+with a small **Undo** that puts the old content back and returns focus to the Shows button. The note goes with
+another selection or page, or any other edit to the region but a resize. Its space stays, empty and hidden from
+screen readers, until another region or page is selected (or the region is split), so the edit that ends the note
+moves no control under the finger. What is remembered is per page and region, never saved, gone when the editor
+closes, and forgotten for a region that is removed, split, rebuilt by a preset or rewritten from elsewhere.
+
+**Preview faces** say Calendar, Photos or the app's own name, `Service` without one. The name never shrinks
+away: a face with less than 2.5rem of height leaves the icon out. An app's name is one line, with an ellipsis in
+a cell 5rem or wider; in a narrower cell it is clipped at the cell's edge like the kind words, so it shows at
+least as much as `Service` would there, keeping its start. A face shorter than 5.5rem hides the size under 12rem
+wide, and above that keeps an app's name clear of the corner that holds it (not in the phone preview, which draws
+no size). Gallery `?section=region-swap` (`&state=menu`, `&state=swapped`, `&state=equal`: four regions with the
+same name; `&state=reset`, `&state=back`: the Undo note; `&state=held`: its empty space; `&state=clockbar`:
+a split with the clock bar on; `&state=stacked`: short stacked regions with long names; `&theme=ocean`,
+`&mode=dark`).
 
 ### card-grid
 
@@ -997,3 +1050,27 @@ specs mock every API route.
 - 2026-12-22 — CLV-594 (calvin-b898): chip focus no longer eases padding or border width.
 - 2026-12-22 — CLV-594 (calvin-b898) review: a chip's text starts 3px in on every side in narrow week
   columns, endcap sides included, and the narrow spacing applies only to columns up to 4.5rem.
+- 2026-12-23 — CLV-635: `color-scheme` follows Calvin's mode, so time pickers, selects and checkboxes are dark on
+  a dark screen; iframes and web components keep `normal`. Rule: never give embedded content a scheme it did not
+  ask for.
+- 2026-12-23 — CLV-636 (calvin-7at6.2): changing Shows offers Undo in a note, not a confirm; old settings are
+  remembered until the editor closes (owner). Rule: what an editor remembers about a region is dropped as soon as
+  its id could mean another region.
+- 2026-12-23 — CLV-636 (calvin-7at6.4, calvin-7at6.5): the Menu row in hand takes the keyboard row's ring, not the
+  chosen row's bar, and focus follows the pointer there, so one row carries focus, mark and preview.
+- 2026-12-23 — CLV-638 (calvin-zvwd, calvin-b1ma, calvin-m9vu): one way for every refused create (above).
+  `SettingRow`'s stacked and flush rules reach only the row's own parts, since a form inside a stacked row has
+  rows of its own, padded `--gap-2` above and below. `InlineNote` breaks a word with no spaces. The keyboard scrolls inside the pane it is in,
+  not under the bar above it, and brings a field's error with it. Rule: a reply that did not look, whichever
+  request brought it, neither ticks nor clears a warning. A message is said once: by the focus that reads it, or
+  by a live region where focus does not move.
+- 2026-12-23 — CLV-639 (calvin-tcml): a month too low for a ribbon line in every week folds as few weeks' ribbons as
+  the height needs, the current week last; before, the first missing pixel folded them all. A holiday's name is
+  never sliced by the cell's edge (a long one still ends in "…"): none in a cell under 3rem, and a tight week gets room for the part under the header where
+  the spare height would not hold it, so a month that showed it whole does not move. Rows and ribbons come first: where they leave too little, that week draws no name.
+- 2026-12-23 — CLV-639 (calvin-96bx, calvin-zv6c, calvin-p8jt): the week strip's spacing follows its own columns, not
+  the phone rule, and one decision drives gap, cell and chip padding; a continued title is no longer cut at 15
+  characters. Rule: a region is spaced for its own width; never gate a narrow layout on the screen.
+- 2026-12-23 — CLV-639 review: a week strip in rows of seven sizes its rows by what they hold and counts what a day hides
+  in the month's "+N more"; its equal rows hid today's appointments with no sign of them. Rule: a new layout that can hide an
+  event says how many it hides (a strip in one row does not yet).

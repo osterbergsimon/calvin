@@ -375,6 +375,15 @@ Host behavior:
    property** — implement `set data(value)` and re-render.
 4. Removes the stylesheet link on unmount.
 
+In dark mode Calvin asks the browser for dark native controls, but not inside a
+web component (or an iframe): they stay light there, so a field that sets only
+its text or only its background stays readable. A component that styles both can
+ask for dark ones in its `stylesheet`:
+
+```css
+.dark calvin-my-widget { color-scheme: dark; }
+```
+
 The module must be **pre-built** browser JS shipped in the plugin's
 `frontend/` directory. The host serves whatever is present there; it does not
 read `files.include`. No `.vue` sources, no build step on the host.

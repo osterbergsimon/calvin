@@ -103,7 +103,9 @@ defineProps({
   align-items: stretch;
   gap: 0.75rem;
 }
-.setting-row--stacked .setting-row__control {
+/* Child selectors, here and below: a row nested inside a stacked row (a form's
+   own rows) keeps its own layout, or its control takes the whole line. */
+.setting-row--stacked > .setting-row__control {
   /* A stacked editor keeps the full width and its own block layout: its
      content is one wide control (a chip group, a table, a preview), not a
      pair to space. */
@@ -117,9 +119,15 @@ defineProps({
   padding: 0;
 }
 
+/* A form's own rows inside a stacked row keep clear of what comes before and
+   after them: a wrapped description otherwise runs into the next button. */
+.setting-row--stacked .setting-row--flush {
+  padding-block: var(--gap-2);
+}
+
 /* Let the label column shrink before the control wraps below it, so two
    dialog rows with a toggle keep the same label-left / toggle-right layout. */
-.setting-row--flush .setting-row__info {
+.setting-row--flush > .setting-row__info {
   flex: 1 1 0;
 }
 

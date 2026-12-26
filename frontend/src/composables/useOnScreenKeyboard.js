@@ -2,6 +2,7 @@ import { computed, inject, nextTick, onScopeDispose, readonly, ref, watch } from
 import { routeLocationKey } from "vue-router";
 import { isPhone } from "../styles/breakpoints.js";
 import { useConfigStore } from "../stores/config";
+import { findScrollContainer, revealInView } from "../utils/revealInView.js";
 import { useScreenSetting } from "./useScreenSetting";
 import { useTouchCapability } from "./useTouchCapability";
 import {
@@ -484,16 +485,11 @@ export function useOnScreenKeyboard() {
     if (isNumeric.value) hide();
   };
 
-  const findScrollContainer = el => {
-    let node = el?.parentElement;
-    while (node && node !== document.body) {
-      const style = getComputedStyle(node);
-      if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
-        return node;
-      }
-      node = node.parentElement;
-    }
-    return null;
+  // The field with the message that says why it was refused, if it has one.
+  const fieldAndError = el => {
+    if (el.getAttribute?.("aria-invalid") !== "true") return [el];
+    const id = el.getAttribute("aria-describedby")?.split(" ")[0];
+    return [el, id && document.getElementById(id)];
   };
 
   /**
@@ -503,8 +499,8 @@ export function useOnScreenKeyboard() {
    * container's `padding-bottom: var(--osk-height)` (plus the height variable
    * itself) only applies after the panel renders. So wait for Vue's flush and
    * one animation frame before measuring, then nudge the nearest scrollable
-   * ancestor instead of relying on scrollIntoView, which centres in the full
-   * viewport — i.e. under the keyboard.
+   * ancestor (revealInView) instead of relying on scrollIntoView, which centres
+   * in the full viewport — i.e. under the keyboard.
    */
   const scrollTargetIntoView = el => {
     if (!el) return;
@@ -512,6 +508,10 @@ export function useOnScreenKeyboard() {
       raf(() => {
         if (!visible.value || target.value !== el) return;
         if (typeof el.getBoundingClientRect !== "function") return;
+        if (findScrollContainer(el)) {
+          revealInView(fieldAndError(el), { centre: true, margin: 16 });
+          return;
+        }
         const rect = el.getBoundingClientRect();
         if (!rect || (!rect.height && !rect.width)) return;
         const viewport = window.visualViewport?.height || window.innerHeight || 0;
@@ -522,13 +522,7 @@ export function useOnScreenKeyboard() {
         // Centre inside the area above the keyboard, not the whole viewport.
         const centre = Math.max(margin, visibleBottom - margin) / 2;
         const delta = rect.top + rect.height / 2 - centre;
-        if (!delta) return;
-        const container = findScrollContainer(el);
-        if (container) {
-          container.scrollTop += delta;
-        } else if (typeof window.scrollBy === "function") {
-          window.scrollBy(0, delta);
-        }
+        if (delta && typeof window.scrollBy === "function") window.scrollBy(0, delta);
       });
     });
   };
