@@ -33,6 +33,33 @@ PGID="${PGID:-0}"
 PLUGIN_DEPS_PYTHON="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 PLUGIN_DEPS_DIR="$DATA_DIR/python/$PLUGIN_DEPS_PYTHON/site-packages"
 PLUGIN_DEPS_STAMP="$DATA_DIR/python/$PLUGIN_DEPS_PYTHON/.plugin-deps"
+PLUGIN_SET_ASIDE_DIR="$DATA_DIR/python/$PLUGIN_DEPS_PYTHON/set-aside"
+PLUGIN_STATE_SCRIPT="${PLUGIN_STATE_SCRIPT:-/app/app/services/plugin_package_state.py}"
+
+# Move package metadata uv cannot use out of the target, as the backend does
+# before it runs uv, so each plugin's restore starts from a target uv can read.
+set_aside_plugin_metadata() {
+    if ! moved="$(python -I "$PLUGIN_STATE_SCRIPT" "$PLUGIN_DEPS_DIR" </dev/null)"; then
+        echo "calvin-entrypoint: WARNING: could not check the package metadata" >&2
+    elif [ -n "$moved" ]; then
+        echo "calvin-entrypoint: moved package metadata aside: $(printf '%s' "$moved" | tr '\n' ' ')"
+    fi
+}
+
+# Whether the last call moved an entry that has no earlier copy in set-aside. If
+# that entry was moved before, the container does not check again, and its metadata
+# can stay moved (calvin-p921).
+moved_for_the_first_time() {
+    while IFS= read -r entry; do
+        set -- "$PLUGIN_SET_ASIDE_DIR"/*/"$entry"
+        if [ -n "$entry" ] && [ "$#" = 1 ] && [ -e "$1" ]; then
+            return 0
+        fi
+    done <<EOF
+$moved
+EOF
+    return 1
+}
 
 umask "${UMASK:-022}"
 
@@ -76,7 +103,8 @@ else
         mkdir -p "$PLUGIN_DEPS_DIR"
         PLUGIN_DEPS_LIST="$(mktemp)"
         printf '%s\n' "$PLUGIN_DEPS" >"$PLUGIN_DEPS_LIST"
-        deps_failed=0
+        deps_incomplete=0
+        set_aside_plugin_metadata
         while IFS="$(printf '\t')" read -r plugin packages; do
             [ -n "$plugin" ] || continue
             echo "calvin-entrypoint: restoring packages for plugin $plugin"
@@ -86,14 +114,19 @@ else
                 --python "$VENV/bin/python" $packages </dev/null) ||
                 {
                     echo "calvin-entrypoint: WARNING: could not restore packages for plugin $plugin; it may fail to load" >&2
-                    deps_failed=1
+                    deps_incomplete=1
                 }
+            set_aside_plugin_metadata
+            if moved_for_the_first_time; then
+                deps_incomplete=1
+            fi
         done <"$PLUGIN_DEPS_LIST"
         rm -f "$PLUGIN_DEPS_LIST"
-        # Only claim the target is current when every plugin installed.
-        # Otherwise the next start retries (a missing package on an offline
-        # start is a warning, not a broken container).
-        if [ "$deps_failed" = 0 ]; then
+        # Only claim the target is current when every plugin installed and
+        # no package lost its metadata on the way. Otherwise the next start
+        # retries (a missing package on an offline start is a warning, not a
+        # broken container).
+        if [ "$deps_incomplete" = 0 ]; then
             printf '%s\n' "$PLUGIN_DEPS_HASH" >"$PLUGIN_DEPS_STAMP"
         fi
     fi

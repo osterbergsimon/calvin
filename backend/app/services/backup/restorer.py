@@ -291,6 +291,8 @@ async def _install_packages(loaded: LoadedBackup, plan: dict[str, Any], out: _Ou
             await asyncio.to_thread(
                 plugin_installer.install_plugin, source, package_id, installed_from=origin
             )
+            # A restored plugin is kept even if it does not load (reported below).
+            await asyncio.to_thread(plugin_installer.finish_install, package_id)
         except Exception as exc:
             out.errors.append(f"Plugin {package_id} could not be installed: {exc}")
             continue

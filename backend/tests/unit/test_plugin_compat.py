@@ -146,6 +146,7 @@ def test_forced_reinstall_that_is_refused_keeps_the_old_copy(release_build, inst
 @pytest.mark.unit
 def test_forced_reinstall_whose_pip_fails_keeps_the_old_copy(installer, tmp_path):
     installer.install_plugin_from_repo(make_repo(tmp_path, "old"), "demo")
+    installer.finish_install("demo")
     before = tree(installer.plugins_dir)
 
     def boom(manifest):
@@ -162,51 +163,9 @@ def test_forced_reinstall_whose_pip_fails_keeps_the_old_copy(installer, tmp_path
 
 
 @pytest.mark.unit
-def test_rollback_restores_the_replaced_copy_and_only_new_packages_go(installer, tmp_path):
-    removed = []
-    installer._install_pip_requirements = lambda m: list(m["dependencies"]["packages"])
-    installer._uninstall_pip_requirements = removed.extend
-    old = make_repo(tmp_path, "old", dependencies={"packages": ["kept>=1"]})
-    new = make_repo(
-        tmp_path, "new", version="2.0.0", dependencies={"packages": ["kept>=2", "added"]}
-    )
-    installer.install_plugin_from_repo(old, "demo")
-    installer.install_plugin_from_repo(new, "demo", force=True)
-
-    installer.rollback_install("demo")
-
-    assert installer.get_plugin_manifest("demo")["version"] == "1.0.0"
-    assert removed == ["added"]
-    assert [p["id"] for p in installer.get_installed_plugins()] == ["demo"]
-
-
-@pytest.mark.unit
-def test_finish_drops_the_replaced_copy_and_the_packages_it_no_longer_needs(installer, tmp_path):
-    removed = []
-    installer._install_pip_requirements = lambda m: list(m["dependencies"]["packages"])
-    installer._uninstall_pip_requirements = removed.extend
-    installer.install_plugin_from_repo(
-        make_repo(tmp_path, "old", dependencies={"packages": ["gone", "kept"]}), "demo"
-    )
-    installer.install_plugin_from_repo(
-        make_repo(tmp_path, "new", version="2.0.0", dependencies={"packages": ["kept"]}),
-        "demo",
-        force=True,
-    )
-
-    installer.finish_install("demo")
-
-    assert removed == ["gone"]
-    assert tree(installer.plugins_dir) == [
-        "demo",
-        "demo/plugin.json",
-        "demo/plugin.py",
-    ]
-
-
-@pytest.mark.unit
 def test_an_interrupted_reinstall_is_undone_at_start(installer, tmp_path):
     installer.install_plugin_from_repo(make_repo(tmp_path, "old"), "demo")
+    installer.finish_install("demo")
     installer.install_plugin_from_repo(
         make_repo(tmp_path, "new", version="2.0.0"), "demo", force=True
     )
@@ -283,6 +242,7 @@ def fake_pip(installer, tmp_path, monkeypatch):
         info.mkdir()
         lines = [f"Name: {name}", f"Version: {version}", *(f"Requires-Dist: {r}" for r in requires)]
         (info / "METADATA").write_text("\n".join(lines) + "\n")
+        (info / "RECORD").write_text(f"{info.name}/RECORD,,\n")
 
     def run(cmd, **kwargs):
         if "uninstall" in cmd:
@@ -299,6 +259,8 @@ def fake_pip(installer, tmp_path, monkeypatch):
         # "other-dep" (another plugin's) depends on "other-sub".
         if "other-dep" in cmd:
             put("other_dep", "1.0", requires=["other-sub>=1"])
+            put("other_sub", "1.0")
+        if "other-sub" in cmd:
             put("other_sub", "1.0")
         # "shared<2" resolves to 1.5, "shared>=2" to 2.0, "name==x" to x.
         for arg in cmd:
@@ -318,6 +280,7 @@ def reinstall_with_upgrade(installer, tmp_path, *extra):
         tmp_path, "new", version="2.0.0", dependencies={"packages": ["shared>=2", *extra]}
     )
     installer.install_plugin_from_repo(old, "demo")
+    installer.finish_install("demo")
     installer.install_plugin_from_repo(new, "demo", force=True)
 
 
@@ -356,6 +319,25 @@ def test_undoing_a_reinstall_removes_transitive_packages_it_added(installer, tmp
     installer.rollback_install("demo")
 
     assert fake_pip() == ["shared-1.5.dist-info"]
+    assert installer.get_plugin_manifest("demo")["version"] == "1.0.0"
+
+
+@pytest.mark.unit
+def test_finish_drops_the_replaced_copy_and_the_packages_it_no_longer_needs(
+    installer, tmp_path, fake_pip
+):
+    old = make_repo(tmp_path, "old", dependencies={"packages": ["shared<2", "other-sub"]})
+    new = make_repo(tmp_path, "new", version="2.0.0", dependencies={"packages": ["shared<2"]})
+    installer.install_plugin_from_repo(old, "demo")
+    installer.finish_install("demo")
+    installer.install_plugin_from_repo(new, "demo", force=True)
+    assert fake_pip() == ["other_sub-1.0.dist-info", "shared-1.5.dist-info"]
+
+    installer.finish_install("demo")
+
+    assert fake_pip() == ["shared-1.5.dist-info"]
+    assert installer.get_plugin_manifest("demo")["version"] == "2.0.0"
+    assert tree(installer.plugins_dir) == ["demo", "demo/plugin.json", "demo/plugin.py"]
 
 
 @pytest.mark.unit

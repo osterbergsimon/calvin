@@ -16,7 +16,7 @@ from app.config import BACKEND_DIR
 from app.models.db_models import PluginDB
 from app.plugins.definitions import CURRENT_PLUGIN_API_VERSION
 from app.plugins.manager import plugin_manager
-from app.services.plugin_installer import plugin_installer
+from app.services.plugin_installer import REPLACED_DIR, plugin_installer
 from app.services.theme_installer import theme_installer
 
 pytestmark = pytest.mark.integration
@@ -222,6 +222,8 @@ def test_round_trip_restores_populated_setup(test_client, tmp_path):
     assert PLUGIN_ID in result["plan"]["packages"]["install"]
 
     assert (plugin_installer.plugins_dir / PLUGIN_ID / "plugin.py").exists()
+    # Settled, so the restored plugin can be reinstalled without a restart.
+    assert not (plugin_installer.plugins_dir / REPLACED_DIR).exists()
     restored = _doc(_export(test_client))
     assert _normalized(restored) == _normalized(_doc(original))
 
