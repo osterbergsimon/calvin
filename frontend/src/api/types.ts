@@ -3348,6 +3348,7 @@ export interface components {
       dashboardScreens?: {
         [key: string]: unknown;
       } | null;
+      dashboardScreensChange?: components["schemas"]["DashboardScreensChange"] | null;
       /** Defaultscreenid */
       defaultScreenId?: string | null;
       /** Displayschedule */
@@ -3359,6 +3360,8 @@ export interface components {
         | null;
       /** Displayscheduleenabled */
       displayScheduleEnabled?: boolean | null;
+      /** Displaysettingsmigrated */
+      displaySettingsMigrated?: boolean | null;
       /** Displaytimeout */
       displayTimeout?: number | null;
       /** Displaytimeoutenabled */
@@ -3429,6 +3432,8 @@ export interface components {
       rebootComboKey1?: string | null;
       /** Rebootcombokey2 */
       rebootComboKey2?: string | null;
+      /** Regionslocked */
+      regionsLocked?: boolean | null;
       /** Screenpower */
       screenPower?: ("schedule" | "always_on" | "external") | null;
       /** Selectedtheme */
@@ -3525,6 +3530,16 @@ export interface components {
       variables: {
         [key: string]: unknown;
       };
+    };
+    /**
+     * DashboardScreensChange
+     * @description What the dashboard changed, applied to the pages as they are stored.
+     */
+    DashboardScreensChange: {
+      /** Activescreenid */
+      activeScreenId?: string | null;
+      regionSizes?: components["schemas"]["RegionSizesChange"] | null;
+      regionView?: components["schemas"]["RegionViewChange"] | null;
     };
     /**
      * FaultIncident
@@ -3919,6 +3934,55 @@ export interface components {
        * @enum {string}
        */
       status: "clean" | "fault" | "settling" | "watching";
+    };
+    /**
+     * RegionSizesChange
+     * @description New sizes, by region id, for every region of a row or split.
+     */
+    RegionSizesChange: {
+      /** Screenid */
+      screenId: string;
+      /** Sizes */
+      sizes: {
+        [key: string]: number;
+      };
+    };
+    /**
+     * RegionView
+     * @description A region's view settings: calendar, service and photos keys together.
+     */
+    RegionView: {
+      /** Cardsize */
+      cardSize?: ("xsmall" | "small" | "medium" | "large" | "xlarge") | null;
+      /** Days */
+      days?: number | null;
+      /** Extraweeks */
+      extraWeeks?: number | null;
+      /** Fit */
+      fit?: ("smart" | "fit" | "fill" | "center" | "crop") | null;
+      /** Linkaction */
+      linkAction?: ("handoff" | "embed" | "off") | null;
+      /** Maxvisibleevents */
+      maxVisibleEvents?: number | null;
+      /** Mode */
+      mode?: ("month" | "week" | "day") | null;
+      /** Rolling */
+      rolling?: boolean | null;
+      /** Weeknumbers */
+      weekNumbers?: boolean | null;
+      /** Weeks */
+      weeks?: number | null;
+    };
+    /**
+     * RegionViewChange
+     * @description New view settings for one region; null goes back to the default.
+     */
+    RegionViewChange: {
+      /** Regionid */
+      regionId: string;
+      /** Screenid */
+      screenId: string;
+      view: components["schemas"]["RegionView"];
     };
     /**
      * ScanWithConfigRequest

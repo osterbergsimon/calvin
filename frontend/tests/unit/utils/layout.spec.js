@@ -7,7 +7,6 @@ import {
   MAX_SPLIT_DEPTH,
   addSubRegionAtPath,
   addTopRegion,
-  applyDragSizesById,
   canSplitAtPath,
   clampCalendarView,
   clampPhotosView,
@@ -1002,6 +1001,27 @@ describe("path addressing", () => {
     expect(getNodeAtPath(layout, [0, 1, 1]).split).toBeNull(); // level-3: deeper split dropped
   });
 
+  // The server fills these in too: _fill_regions in backend/app/services/dashboard_screens.py.
+  it.each(["single", "split_two", "split_four", undefined])(
+    "fills in a missing or unknown kind (preset %s)",
+    preset => {
+      const regions = [{}, { kind: "cal" }, { kind: ["x"] }, {}].map((region, i) => ({
+        ...region,
+        id: `r${i}`,
+        size: 25,
+      }));
+      regions[3].split = { regions: [{ id: "a" }, { id: "b", kind: "service" }] };
+      const filled = normalizeDashboardLayout({ preset, regions }).regions;
+      expect(filled.map(region => region.kind)).toEqual([
+        "calendar",
+        "photos",
+        "service",
+        "service",
+      ]);
+      expect(filled[3].split.regions.map(sub => sub.kind)).toEqual(["photos", "service"]);
+    }
+  );
+
   it("getLeafRegions recurses to the deepest leaves", () => {
     const layout = normalizeDashboardLayout({
       version: 1,
@@ -1145,13 +1165,6 @@ describe("path addressing", () => {
       const subs = getNodeAtPath(resized, [0]).split.regions;
       expect(subs[0].size + subs[1].size).toBe(100);
       expect(subs[0].size).toBe(70);
-    });
-
-    it("applyDragSizesById overrides sizes by id at any depth", () => {
-      const l = splitRegionAtPath(twoTop(), [0]);
-      const out = applyDragSizesById(l, { "region-1-a": 80, "region-1-b": 20 });
-      expect(getNodeAtPath(out, [0, 0]).size).toBe(80);
-      expect(getNodeAtPath(out, [0, 1]).size).toBe(20);
     });
 
     it("unsplitRegionAtPath collapses a split back to the first sub's content", () => {
@@ -1569,5 +1582,36 @@ describe("describeLeafPositions", () => {
 
   it("says nothing for the only region", () => {
     expect(positions({ regions: [leaf("a", 100)] })).toEqual({ a: "" });
+  });
+});
+
+// A region's view belongs to its kind (calvin-7at6.2).
+describe("setRegionContentAtPath and the view", () => {
+  const layout = {
+    regions: [
+      {
+        id: "region-1",
+        kind: "calendar",
+        instanceIds: ["family"],
+        size: 100,
+        view: { mode: "week" },
+      },
+    ],
+  };
+  const set = content => setRegionContentAtPath(layout, [0], content).regions[0];
+
+  it("keeps the view when the kind stays", () => {
+    expect(set({ kind: "calendar", instanceIds: [] }).view).toEqual({ mode: "week" });
+  });
+
+  it("drops another kind's view for the new kind's defaults", () => {
+    expect(set({ kind: "photos", instanceIds: [] })).not.toHaveProperty("view");
+    expect(set({ kind: "service", instanceIds: ["recipes"] }).view).toEqual({});
+  });
+
+  it("takes the view it is given for the new kind", () => {
+    expect(set({ kind: "photos", instanceIds: [], view: { fit: "fill" } }).view).toEqual({
+      fit: "fill",
+    });
   });
 });

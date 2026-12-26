@@ -1,0 +1,165 @@
+{
+  "single": {
+    "id": "page-single",
+    "name": "Single Region",
+    "layout": {
+      "version": 1,
+      "preset": "single",
+      "direction": null,
+      "regions": [
+        {
+          "id": "region-1",
+          "kind": "calendar",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 100,
+          "split": null,
+          "view": {
+            "mode": "month",
+            "rolling": false,
+            "weeks": 4,
+            "days": 7,
+            "extraWeeks": 0
+          }
+        }
+      ]
+    },
+    "activeRegionId": "region-1",
+    "clockBar": null
+  },
+  "split_two": {
+    "id": "page-split_two",
+    "name": "Two Regions",
+    "layout": {
+      "version": 1,
+      "preset": "split_two",
+      "direction": null,
+      "regions": [
+        {
+          "id": "region-1",
+          "kind": "calendar",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 70,
+          "split": null,
+          "view": {
+            "mode": "month",
+            "rolling": false,
+            "weeks": 4,
+            "days": 7,
+            "extraWeeks": 0
+          }
+        },
+        {
+          "id": "region-2",
+          "kind": "photos",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 30,
+          "split": null
+        }
+      ]
+    },
+    "activeRegionId": "region-1",
+    "clockBar": null
+  },
+  "split_three": {
+    "id": "page-split_three",
+    "name": "Three Regions",
+    "layout": {
+      "version": 1,
+      "preset": "split_three",
+      "direction": null,
+      "regions": [
+        {
+          "id": "region-1",
+          "kind": "calendar",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 50,
+          "split": null,
+          "view": {
+            "mode": "month",
+            "rolling": false,
+            "weeks": 4,
+            "days": 7,
+            "extraWeeks": 0
+          }
+        },
+        {
+          "id": "region-2",
+          "kind": "photos",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null
+        },
+        {
+          "id": "region-3",
+          "kind": "service",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null,
+          "view": {}
+        }
+      ]
+    },
+    "activeRegionId": "region-1",
+    "clockBar": null
+  },
+  "split_four": {
+    "id": "page-split_four",
+    "name": "Four Regions",
+    "layout": {
+      "version": 1,
+      "preset": "split_four",
+      "direction": null,
+      "regions": [
+        {
+          "id": "region-1",
+          "kind": "calendar",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null,
+          "view": {
+            "mode": "month",
+            "rolling": false,
+            "weeks": 4,
+            "days": 7,
+            "extraWeeks": 0
+          }
+        },
+        {
+          "id": "region-2",
+          "kind": "photos",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null
+        },
+        {
+          "id": "region-3",
+          "kind": "service",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null,
+          "view": {}
+        },
+        {
+          "id": "region-4",
+          "kind": "service",
+          "serviceId": null,
+          "instanceIds": [],
+          "size": 25,
+          "split": null,
+          "view": {}
+        }
+      ]
+    },
+    "activeRegionId": "region-1",
+    "clockBar": null
+  }
+}

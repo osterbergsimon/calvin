@@ -1,12 +1,12 @@
 <template>
   <!-- One day's full event list, in the shared Dialog (calvin-5f30): what a month
        cell's "+N more" opens. Tapping an event opens its detail panel; Escape,
-       the close control or a tap outside goes back to the month. -->
+       the close control or a tap outside goes back to the calendar. -->
   <Dialog
     :model-value="modelValue"
     :title="title"
     size="sm"
-    close-label="Back to the month"
+    :close-label="closeLabel"
     :initial-focus="initialFocus"
     scroll-body
     @update:model-value="emit('update:modelValue', $event)"
@@ -46,6 +46,8 @@ const props = defineProps({
   events: { type: Array, default: () => [] },
   // The row to focus when the list reopens; "" (or a gone row) = the first.
   focusKey: { type: String, default: "" },
+  // The view it was opened from: the month, or a week strip in rows of seven.
+  closeLabel: { type: String, default: "Back to the month" },
 });
 const emit = defineEmits(["update:modelValue", "close", "select"]);
 

@@ -3,8 +3,13 @@
      service with none, and photos. A region is selected and the Swap with… button
      is in view; `?state=menu` opens the menu (icons, position labels, the row in
      hand and its region in the preview), `?state=swapped` picks its first entry
-     and `?state=equal` opens it on four regions with the same name. Nothing is
-     saved. Fixed data. -->
+     and `?state=equal` opens it on four regions with the same name. `?state=reset`
+     turns the calendar into photos (the Undo note under Shows) and `?state=back`
+     turns it into the calendar again. `?state=held` presses Undo, which leaves the
+     note's empty space. `?state=clockbar` shows the preview alone with the clock bar
+     on (it tells the real time) and `?state=stacked` with short stacked regions and
+     long names. `?theme=` picks the theme, `?mode=` light or dark. Nothing is saved.
+     Fixed data. -->
 <template>
   <div class="region-swap-gallery" data-test="region-swap-gallery">
     <h1 class="region-swap-gallery__title">Calvin: swap two regions</h1>
@@ -33,10 +38,13 @@ api.defaults.adapter = async config => ({
 });
 
 const params = new URLSearchParams(window.location.search);
+// `theme=light|dark` is the mode, as design-shots' callers write it.
+const theme = params.get("theme");
+const isMode = theme === "light" || theme === "dark";
 const preset = galleryTheme(
-  "calvin",
+  isMode ? "calvin" : (theme ?? "calvin"),
   params.get("mode") ??
-    params.get("theme") ??
+    (isMode ? theme : null) ??
     (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 );
 // The dialog teleports, so the theme goes on the root.
@@ -95,18 +103,57 @@ const config = ref({
   },
 });
 
-if (state === "equal") config.value.dashboardScreens.screens[0].layout.regions = equalRegions;
+const [home] = config.value.dashboardScreens.screens;
+if (state === "equal") home.layout.regions = equalRegions;
+if (state === "clockbar") delete home.clockBar;
+if (state === "stacked") {
+  const app = (id, size) => ({ id, size, kind: "service", instanceIds: ["recipes"] });
+  home.layout.direction = "column";
+  home.layout.regions = [
+    app("region-1", 20),
+    { id: "region-2", size: 20, kind: "calendar", instanceIds: [] },
+    app("region-3", 60),
+  ];
+}
 
+const pause = () => new Promise(resolve => setTimeout(resolve, 20));
 // The editor draws in a dialog a few ticks after mounting.
+const until = async done => {
+  for (let i = 0; i < 100 && !done(); i += 1) await pause();
+};
 const find = async selector => {
-  for (let i = 0; i < 100 && !document.querySelector(selector); i += 1) {
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
+  await until(() => document.querySelector(selector));
   return document.querySelector(selector);
 };
 
-onMounted(async () => {
-  (await find('[data-region-id="region-1"]'))?.click();
+// Picks an entry of the Shows list, as a person would.
+const show = async name => {
+  (await find(".sre-rail .picker-trigger"))?.click();
+  await find('[role="menuitem"]');
+  [...document.querySelectorAll('[role="menuitem"]')]
+    .find(item => item.textContent.trim() === name)
+    ?.click();
+  await until(() => !document.querySelector('[role="menuitem"]'));
+};
+
+const arrange = async () => {
+  const first = await find('[data-region-id="region-1"]');
+  // A selection would open the phone's sheet over the preview.
+  if (state === "clockbar" || state === "stacked") return;
+  first?.click();
+  if (state === "held") {
+    await show("Photos");
+    (await find('[data-test="shows-undo"] button'))?.click();
+    await until(() => !document.querySelector('[data-test="shows-undo"]'));
+    (await find(".sre-rail .picker-trigger"))?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (state === "reset" || state === "back") {
+    await show("Photos");
+    if (state === "back") await show("Calendar");
+    (await find('[data-test="shows-undo"]'))?.scrollIntoView({ block: "nearest" });
+    return;
+  }
   const button = await find('.sre-rail [aria-haspopup="menu"]');
   if (!button) return;
   button.scrollIntoView({ block: "nearest" });
@@ -115,6 +162,29 @@ onMounted(async () => {
   button.focus({ preventScroll: true });
   button.click();
   if (state === "swapped") (await find('[role="menuitem"]'))?.click();
+};
+
+// For design-shots (`--wait-for "body[data-gallery-ready]"`): the dialog and the
+// sheet move in, and the preview is sized after them.
+const settled = async () => {
+  const size = () => {
+    const box = document.querySelector(".sre-regions")?.getBoundingClientRect();
+    return box ? `${box.width}x${box.height}` : "";
+  };
+  let last = "";
+  let same = 0;
+  for (let i = 0; i < 200 && same < 25; i += 1) {
+    await pause();
+    const now = size();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  document.body.dataset.galleryReady = "true";
+};
+
+onMounted(async () => {
+  await arrange();
+  await settled();
 });
 </script>
 

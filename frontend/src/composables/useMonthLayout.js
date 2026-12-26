@@ -96,8 +96,8 @@ function assignLanes(segments) {
  *   per day before collapsing the rest into a hiddenCount ("+N more"). A
  *   function is asked for each day: ({ index, timed, hiddenRibbons }) => number,
  *   `index` being the day's place in `days` and the others its counts.
- * @param {number} [options.maxLanes=Infinity] - max ribbon lanes per week, 0
- *   or more. A ribbon placed in a lane past the cap is not drawn; it counts in
+ * @param {number|number[]} [options.maxLanes=Infinity] - max ribbon lanes per
+ *   week, 0 or more: one number for all, or one for each week. A ribbon placed in a lane past the cap is not drawn; it counts in
  *   hiddenCount on every day it covers (and in hiddenAllDay when it is an
  *   all-day event), so a crowded day's all-day events never push its week's
  *   rows out (calvin-efyr).
@@ -110,9 +110,13 @@ function assignLanes(segments) {
  */
 export function buildMonthWeeks(days, options = {}) {
   const timedCap = options.maxTimed ?? Infinity;
-  const maxLanes = Math.max(0, options.maxLanes ?? Infinity);
+  const laneCap = options.maxLanes ?? Infinity;
 
   return chunkWeeks(days || []).map((weekDays, weekIndex) => {
+    const maxLanes = Math.max(
+      0,
+      (Array.isArray(laneCap) ? laneCap[weekIndex] : laneCap) ?? Infinity
+    );
     const placed = assignLanes(segmentsForWeek(weekDays));
     const ribbons = placed.filter(r => r.lane < maxLanes);
     const laneCount = ribbons.reduce((max, r) => Math.max(max, r.lane + 1), 0);

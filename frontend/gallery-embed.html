@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Dev-only: the web page the native-controls gallery frames. ?kind=transparent sets no
+     background and no colour scheme; ?kind=painted sets both colours. Not in the production build. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>An embedded page</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px;
+        font: 16px sans-serif;
+        color: #1f8fd0;
+      }
+      body.painted {
+        background: #fff4d6;
+        color: #222222;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const painted = new URLSearchParams(location.search).get("kind") === "painted";
+      document.body.classList.toggle("painted", painted);
+      document.body.append(painted ? "A page with its own colours" : "A page with no background");
+    </script>
+  </body>
+</html>

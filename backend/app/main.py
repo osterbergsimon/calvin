@@ -151,6 +151,7 @@ from app.security.install import apply_startup_admin_password, install_security 
 from app.security.route_policy import enforce_route_policy  # noqa: E402
 from app.services.frontend_static import register_frontend_static_routes  # noqa: E402
 from app.services.scheduler import calendar_scheduler  # noqa: E402
+from app.utils.db_retry import retry_on_db_locked  # noqa: E402
 
 # Plugin classes are auto-discovered by the loader when modules are imported
 
@@ -166,35 +167,35 @@ async def _initialize_database():
     logger.info("Database initialized and migrations completed")
 
 
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _wants_default_instance(type_id: str) -> bool:
+    """Whether the plugin type is on (or not stored yet) and has no instance."""
+    from app.models.db_models import PluginDB, PluginTypeDB
+
+    plugin_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
+    if plugin_type and not plugin_type.enabled:
+        return False
+    return await PluginDB.objects.get_or_none(type_id=type_id) is None
+
+
 async def _create_default_plugin_instance(
     plugin_registry, type_id: str, plugin_id: str, name: str, config: dict
 ):
     """Create a default plugin instance if the plugin type is enabled and no instance exists."""
-    from app.models.db_models import PluginDB, PluginTypeDB
-
-    # Check if plugin type exists and is enabled (default to enabled if not in DB)
-    plugin_type = await PluginTypeDB.objects.get_or_none(type_id=type_id)
-    is_enabled = plugin_type.enabled if plugin_type else True
-
-    if not is_enabled:
-        return
-
-    # Check if an instance already exists
-    instance = await PluginDB.objects.get_or_none(type_id=type_id)
-
-    if not instance:
+    try:
+        if not await _wants_default_instance(type_id):
+            return
         logger.info(f"Creating default {name} plugin instance...")
-        try:
-            await plugin_registry.register_plugin(
-                plugin_id=plugin_id,
-                type_id=type_id,
-                name=name,
-                config=config,
-                enabled=True,
-            )
-            logger.info(f"Default {name} plugin instance created")
-        except Exception as e:
-            logger.warning(f"Failed to create default {name} instance: {e}")
+        await plugin_registry.register_plugin(
+            plugin_id=plugin_id,
+            type_id=type_id,
+            name=name,
+            config=config,
+            enabled=True,
+        )
+        logger.info(f"Default {name} plugin instance created")
+    except Exception as e:
+        logger.warning(f"Failed to create default {name} instance: {e}")
 
 
 async def _initialize_plugins():
@@ -228,13 +229,21 @@ DEFAULT_KEYBOARD_MAPPINGS = {
 }
 
 
-async def _initialize_keyboard_mappings():
-    """Seed the default keyboard mapping if none exist."""
+@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
+async def _add_default_keyboard_mappings() -> None:
     from app.services.keyboard_mapping_service import keyboard_mapping_service
 
     if not await keyboard_mapping_service.get_mappings():
         await keyboard_mapping_service.set_mappings(DEFAULT_KEYBOARD_MAPPINGS)
         logger.info("Initialized default keyboard mappings")
+
+
+async def _initialize_keyboard_mappings():
+    """Seed the default keyboard mapping if none exist. Never stops startup."""
+    try:
+        await _add_default_keyboard_mappings()
+    except Exception as e:
+        logger.warning(f"Could not check the key mapping; the next start tries again: {e}")
 
 
 async def _initialize_image_service():
@@ -296,15 +305,12 @@ async def _cancel_startup_tasks() -> None:
         await asyncio.gather(*pending, return_exceptions=True)
 
 
-async def _set_default_config_if_missing(config_service, key: str, default_value):
-    """Set config value if it doesn't exist."""
-    current = await config_service.get_value(key)
-    if current is None:
-        await config_service.set_value(key, default_value)
-
-
 async def _initialize_default_config():
-    """Initialize default configuration values if not present."""
+    """Initialize default configuration values if not present.
+
+    Never stops startup: when the stored settings cannot be read, or a default
+    cannot be written, the rest is left for the next start.
+    """
     import json
 
     from app.services.config_service import config_service
@@ -364,20 +370,33 @@ async def _initialize_default_config():
         "display_timeout": 0,  # 0 = never
         "image_display_mode": "smart",
         "randomize_images": "false",
+        # Stored as a JSON string
+        "display_schedule": json.dumps(
+            [
+                {"day": i, "enabled": True, "onTime": "06:00", "offTime": "22:00"}
+                for i in range(7)  # 0=Monday, 6=Sunday
+            ]
+        ),
     }
 
-    # Set all defaults
-    for key, value in default_configs.items():
-        await _set_default_config_if_missing(config_service, key, value)
+    try:
+        await config_service.add_missing(default_configs)
+    except Exception as e:
+        logger.warning(f"Could not add the default settings; the next start tries again: {e}")
 
-    # Handle display schedule separately (it's a JSON string)
-    display_schedule = await config_service.get_value("display_schedule")
-    if display_schedule is None:
-        default_schedule = [
-            {"day": i, "enabled": True, "onTime": "06:00", "offTime": "22:00"}
-            for i in range(7)  # 0=Monday, 6=Sunday
-        ]
-        await config_service.set_value("display_schedule", json.dumps(default_schedule))
+
+async def _run_startup_copy(copy_to_screens) -> None:
+    """Run a one-time copy of household values onto the screens.
+
+    Never stops startup: a copy that fails is not marked done, so the next start
+    tries again.
+    """
+    try:
+        await copy_to_screens()
+    except Exception as e:
+        logger.warning(
+            f"{copy_to_screens.__name__} did not finish; the next start tries again: {e}"
+        )
 
 
 async def _restore_on_start():
@@ -530,15 +549,17 @@ async def lifespan(app: FastAPI):
             migrate_global_screen_controls,
             migrate_strip_screen_now,
         )
+        from app.services.legacy_mode_themes import migrate_legacy_mode_themes
 
-        await migrate_global_room_name()
-        await migrate_global_screen_controls()
-        await migrate_global_photo_frame()
+        await _run_startup_copy(migrate_global_room_name)
+        await _run_startup_copy(migrate_global_screen_controls)
+        await _run_startup_copy(migrate_global_photo_frame)
         await migrate_strip_screen_now()
         # The restore warning promises a restart retries these two; both are
         # idempotent and read only, so a normal start is the retry (calvin-25g9).
         await migrate_drop_invalid_modes()
         await clear_mode_mismatched_commands(await config_service.get_config())
+        await migrate_legacy_mode_themes()
         logger.info("Per-screen migrations checked")
         await _start_schedulers()
         logger.info("Schedulers started")

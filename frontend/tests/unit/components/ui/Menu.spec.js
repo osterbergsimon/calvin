@@ -181,21 +181,13 @@ describe("Menu marking the item in hand", () => {
     expect([marked(w), inHand(w)]).toEqual([["Photos"], ["a"]]);
   });
 
-  it("goes back to the focused row when the pointer leaves", async () => {
-    const w = await mountMarked();
-    const items = w.findAll('[role="menuitem"]');
-    await items[1].trigger("pointerenter");
-    await items[1].trigger("pointerleave");
-    expect([marked(w), inHand(w)]).toEqual([["Photos"], ["a"]]);
-  });
-
-  it("marks nothing once the pointer leaves and no row has focus", async () => {
+  it("marks nothing until a row is pointed at or focused, and keeps it after", async () => {
     const w = await mountMarked({ markActive: true, autofocus: false });
     const items = w.findAll('[role="menuitem"]');
+    expect(marked(w)).toEqual([]);
     await items[1].trigger("pointerenter");
-    expect(marked(w)).toEqual(["Calendar"]);
     await items[1].trigger("pointerleave");
-    expect([marked(w), inHand(w)]).toEqual([[], [null]]);
+    expect([marked(w), inHand(w)]).toEqual([["Calendar"], ["b"]]);
   });
 
   it("marks no row unless asked, so other menus look as before", async () => {
@@ -204,10 +196,28 @@ describe("Menu marking the item in hand", () => {
     expect(marked(w)).toEqual([]);
   });
 
-  it("gives the mark a second sign besides the tint, and one in forced colours", () => {
-    expect(STYLE).toMatch(
-      /\.menu__item--active[^{]*{[^}]*var\(--row-tint\)[^}]*box-shadow:\s*inset/
-    );
+  it("moves focus with the pointer, so one row carries focus and mark", async () => {
+    const w = await mountMarked();
+    const items = w.findAll('[role="menuitem"]');
+    await items[1].trigger("pointerenter");
+    expect(document.activeElement).toBe(items[1].element);
+    await items[1].trigger("pointerleave");
+    expect([marked(w), inHand(w)]).toEqual([["Calendar"], ["b"]]);
+  });
+
+  it("leaves focus where it is in a menu that marks nothing", async () => {
+    const w = await mountMarked({});
+    const items = w.findAll('[role="menuitem"]');
+    await items[1].trigger("pointerenter");
+    expect(document.activeElement).toBe(items[0].element);
+  });
+
+  it("gives the mark SelectPill's keyboard ring, over hover, and one in forced colours", () => {
+    // As specific as the hover rule and after it, so it wins under the pointer.
+    const rule = /\.menu__item\.menu__item--active:not\(:disabled\)\s*{[^}]*}/.exec(STYLE)?.[0];
+    expect(rule).toMatch(/background:\s*var\(--row-tint\)/);
+    expect(rule).toMatch(/box-shadow:\s*inset 0 0 0 2px var\(--focus-ring\)/);
+    expect(STYLE.indexOf(rule)).toBeGreaterThan(STYLE.indexOf(".menu__item:hover:not(:disabled)"));
     expect(STYLE).toMatch(/forced-colors: active[\s\S]*\.menu__item--active/);
   });
 

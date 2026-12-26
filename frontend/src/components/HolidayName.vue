@@ -10,9 +10,9 @@ defineProps({
   // Two holidays on one date arrive already joined.
   name: { type: String, required: true },
   // "month": one line beside the day number, or up to two under it in a narrow
-  // cell (the parent is the `holiday-cell` container). "week": up to two lines
-  // under it. Neither shows at phone width. "day": one line beside the number,
-  // always.
+  // cell (the parent is the `holiday-cell` container), none under 3rem. "week":
+  // up to two lines under it. Neither shows at phone width. "day": one line
+  // beside the number, always.
   layout: { type: String, default: "month", validator: v => ["month", "week", "day"].includes(v) },
 });
 </script>
@@ -85,6 +85,14 @@ defineProps({
     hyphens: manual;
   }
 }
+/* Under 3rem, a half-width region of the 800x480 wall, most names do not fit
+   whole ("Christ…"), so none shows, as on a phone (calvin-tcml). The rule for a
+   header with a count is in the block below. */
+@container holiday-cell (width < 3rem) {
+  .holiday-name--month {
+    display: none;
+  }
+}
 /* Phone month and week cells are too narrow for a name: the red number marks
    the day, and the header's title keeps the name. */
 @media (--bp-phone) {
@@ -119,7 +127,13 @@ defineProps({
   }
 }
 
-/* ...and a phone cell still shows no name (the scoped phone rule above). */
+/* ...and a cell under 3rem or a phone's still shows no name (the scoped rules
+   above). */
+@container holiday-cell (width < 3rem) {
+  .month-more-count ~ .holiday-name--month {
+    display: none;
+  }
+}
 @media (--bp-phone) {
   .month-more-count ~ .holiday-name--month {
     display: none;

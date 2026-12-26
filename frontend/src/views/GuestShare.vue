@@ -68,15 +68,15 @@
         <!-- The one live region: the outcome, once, after the upload. -->
         <div role="status" class="guest__live">
           <InlineNote v-if="status" tone="ok" data-test="guest-status">{{ status }}</InlineNote>
+          <InlineNote
+            v-for="(line, index) in errors"
+            :key="index"
+            tone="err"
+            data-test="guest-errors"
+          >
+            {{ line }}
+          </InlineNote>
         </div>
-        <InlineNote
-          v-for="(line, index) in errors"
-          :key="index"
-          tone="err"
-          data-test="guest-errors"
-        >
-          {{ line }}
-        </InlineNote>
 
         <Button v-if="installPrompt" data-test="guest-install" @click="install">
           Install on this phone
@@ -393,6 +393,12 @@ onUnmounted(() => {
   font-weight: var(--weight-title);
   overflow-wrap: anywhere;
 }
+.guest__live {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+
 .guest__actions,
 .guest__progress {
   display: flex;
