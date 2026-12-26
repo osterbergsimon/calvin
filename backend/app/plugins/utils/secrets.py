@@ -6,6 +6,7 @@ null or in the legacy ``x***y`` masked form keeps the stored value
 (audit S4, calvin-ua2).
 """
 
+import json
 import re
 from typing import Any
 
@@ -118,44 +119,113 @@ def declared_keys_for_type(type_id: str) -> set[str]:
 
 
 class SecretEndpointChangedError(ValueError):
-    """A stored secret was about to be reused for a different endpoint."""
+    """A stored secret is only used for the endpoint it was stored for."""
 
 
-def check_secret_endpoint(
-    incoming: dict[str, Any],
-    stored: dict[str, Any],
-    secrets: set[str],
-    endpoints: set[str],
-) -> None:
+def _normalized(type_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """The config as the plugin type reads it, with its defaults for blank fields."""
+    from app.plugins.loader import plugin_loader
+
+    cls = plugin_loader.get_plugin_class(type_id)
+    if cls is None:
+        return config
+    try:
+        return cls.normalize_config(dict(config))
+    except Exception:
+        return config  # compared as it is written, which only finds more changes
+
+
+def changed_addresses(type_id: str, before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """The fields in which two configs name different addresses, as the plugin reads them."""
+
+    def text(value: Any) -> str:
+        return "" if value is None else str(value).strip()
+
+    old, new = _normalized(type_id, before), _normalized(type_id, after)
+    return sorted(
+        key
+        for key in endpoint_keys_for_type(type_id, {**before, **after})
+        if text(old.get(key)) != text(new.get(key))
+    )
+
+
+def same_settings(type_id: str, before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Whether the plugin reads the same settings from both configs.
+
+    So ``"3"`` is the integer 3, and a default is the same written out or left out.
+    The edit form puts the instance's state in its config as ``enabled``, which is
+    a setting only where the plugin declares it.
     """
-    Refuse to keep a stored secret (sent back blank/masked) when the same
-    request changes an endpoint field: the caller must re-enter the secret.
+
+    def read(config: dict[str, Any]) -> str:
+        settings = _normalized(type_id, config)
+        if "enabled" not in declared_keys_for_type(type_id):
+            settings = {key: value for key, value in settings.items() if key != "enabled"}
+        # As JSON, where True is not 1
+        return json.dumps(settings, sort_keys=True, default=str)
+
+    return read(before) == read(after)
+
+
+def require_same_address(
+    type_id: str, before: dict[str, Any], after: dict[str, Any], kept: list[str]
+) -> None:
+    """Refuse to use the stored secrets ``kept`` for another address than their own.
 
     Raises:
         SecretEndpointChangedError: naming the secret and endpoint keys involved
     """
-    # A secret is kept when it is stored and the request doesn't replace it
-    # (absent, blank or masked).
-    kept = sorted(
-        key
-        for key in secrets
-        if stored.get(key) and (key not in incoming or is_unchanged_secret(incoming[key]))
-    )
-    if not kept:
-        return
-    changed = sorted(
-        key
-        for key in endpoints
-        if key in incoming
-        and not is_unchanged_secret(incoming[key])
-        and str(incoming[key]).strip()
-        != str(stored.get(key) if stored.get(key) is not None else "").strip()
-    )
+    changed = changed_addresses(type_id, before, after) if kept else []
     if changed:
         raise SecretEndpointChangedError(
             f"Re-enter {', '.join(kept)}: the stored value is not reused when "
             f"{', '.join(changed)} changes"
         )
+
+
+def kept_secrets(incoming: dict[str, Any], stored: dict[str, Any], keys: set[str]) -> list[str]:
+    """The stored secrets a request does not replace: absent, blank or masked in it."""
+    return sorted(
+        key
+        for key in keys
+        if stored.get(key) and (key not in incoming or is_unchanged_secret(incoming[key]))
+    )
+
+
+def merge_settings(
+    type_id: str, stored: dict[str, Any], incoming: dict[str, Any]
+) -> dict[str, Any]:
+    """A stored config with the settings a request carries put in.
+
+    A blank, null or masked secret counts as not carried.
+
+    Raises:
+        SecretEndpointChangedError: The request changes the address of a secret it does
+            not carry.
+    """
+    keys = secret_keys_for_type(type_id, {**stored, **incoming})
+    merged = {**stored, **drop_unchanged_secrets(incoming, keys)}
+    require_same_address(type_id, stored, merged, kept_secrets(incoming, stored, keys))
+    return merged
+
+
+def carried_settings(
+    type_id: str, sent: dict[str, Any], accepted: dict[str, Any], new: dict[str, Any]
+) -> set[str]:
+    """The settings a save is answerable for: those its request carries.
+
+    A secret and its address belong together, so that neither is ever undone or
+    tried without the other: a new secret comes with the address it was entered
+    for, and an address other than the ``accepted`` one with all secrets.
+    """
+    secrets = secret_keys_for_type(type_id, {**new, **sent})
+    addresses = endpoint_keys_for_type(type_id, {**new, **sent})
+    carried = set(drop_unchanged_secrets(sent, secrets))
+    if carried & (secrets | addresses) and changed_addresses(type_id, accepted, new):
+        return carried | secrets | addresses
+    if carried & secrets:
+        return carried | addresses
+    return carried
 
 
 def is_unchanged_secret(value: Any) -> bool:

@@ -6,9 +6,12 @@ same rule, so an install never leaves a silently browser-blocked widget on: the
 type stays off and the reason is recorded in its ``error_message`` and the log.
 """
 
+from typing import Any
+
 from loguru import logger
 
 from app.models.db_models import PluginTypeDB
+from app.plugins.instance_store import save_columns
 from app.plugins.loader import plugin_loader
 from app.services.csp import get_sealed_mode
 
@@ -46,14 +49,13 @@ async def turn_type_on(type_id: str) -> bool:
     reason = await sealed_block_reason(type_info)
     if reason:
         logger.warning("Plugin type {} left off: {}", type_id, reason)
-        db_type.error_message = reason
-        await db_type.save_with_timestamp()
+        await save_columns(db_type, error_message=reason)
         return False
-    db_type.enabled = True
+    changes: dict[str, Any] = {"enabled": True}
     # The reason recorded while it was blocked is stale once it is on.
     if db_type.error_message == SEALED_REASON:
-        db_type.error_message = None
-    await db_type.save_with_timestamp()
+        changes["error_message"] = None
+    await save_columns(db_type, **changes)
     return True
 
 
@@ -77,6 +79,5 @@ async def clear_sealed_reasons() -> int:
     """
     rows = await PluginTypeDB.objects.filter(error_message=SEALED_REASON).all()
     for row in rows:
-        row.error_message = None
-        await row.save_with_timestamp()
+        await save_columns(row, error_message=None)
     return len(rows)

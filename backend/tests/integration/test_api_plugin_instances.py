@@ -151,10 +151,10 @@ class TestPluginInstanceEndpoints:
     def test_update_plugin_type_surfaces_config_update_error(self, test_client: TestClient):
         """PUT /plugins/{id} no longer swallows a failing config update (audit R6)."""
         with patch(
-            "app.api.routes.plugins.management.apply_plugin_config_update",
+            "app.api.routes.plugins.management.save_update",
             new=AsyncMock(side_effect=RuntimeError("kaput")),
         ):
-            response = test_client.put("/api/plugins/iframe", json={"display_order": "3"})
+            response = test_client.put("/api/plugins/iframe", json={"enabled": True})
 
         assert response.status_code == 500
         assert response.json()["detail"]["code"] == "plugin_config_apply_failed"

@@ -8,6 +8,7 @@ from loguru import logger
 from app.config import BACKEND_DIR
 from app.models.db_models import PluginTypeDB
 from app.plugins.base import PluginType
+from app.plugins.instance_store import save_columns
 from app.services.theme_contract import decorate_theme
 from app.utils.db_retry import retry_on_db_locked
 
@@ -67,12 +68,14 @@ async def _register_theme_in_db(manifest: dict[str, Any]) -> None:
         )
     else:
         # Update existing theme entry
-        db_type.name = manifest.get("name", theme_id)
-        db_type.description = manifest.get("description")
-        db_type.version = manifest.get("version", "1.0.0")
-        db_type.plugin_type = PluginType.THEME.value
-        db_type.error_message = None
-        await db_type.save_with_timestamp()
+        await save_columns(
+            db_type,
+            name=manifest.get("name", theme_id),
+            description=manifest.get("description"),
+            version=manifest.get("version", "1.0.0"),
+            plugin_type=PluginType.THEME.value,
+            error_message=None,
+        )
 
 
 @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)

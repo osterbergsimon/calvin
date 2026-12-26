@@ -9,27 +9,27 @@ from loguru import logger
 from pydantic import BaseModel
 
 from app.models.db_models import PluginDB, PluginTypeDB
+from app.plugins.instance_store import save_columns, saving
 from app.plugins.loader import plugin_loader
-from app.plugins.manager import plugin_manager
-from app.plugins.registry.enable_policy import turn_type_on
-from app.plugins.utils.instance_manager import apply_plugin_config_update
+from app.plugins.manager import failure_reason, plugin_manager
+from app.plugins.utils.instance_manager import (
+    InstanceGoneError,
+    SavedUpdate,
+    SettingsIncompleteError,
+    apply_plugin_config_update,
+    finish_update,
+    store_changes,
+    turn_type_on_with,
+)
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
-    check_secret_endpoint,
-    drop_unchanged_secrets,
-    endpoint_keys_for_type,
+    merge_settings,
     redact_secrets,
     secret_keys_for_type,
 )
 from app.services.event_system import event_system
 from app.utils.db_retry import retry_on_db_locked
-from app.utils.errors import internal_error
-
-
-@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
-async def _save_instance(db_plugin: PluginDB) -> None:
-    """Persist an instance row, retrying while SQLite holds a write lock (R11)."""
-    await db_plugin.save_with_timestamp()
+from app.utils.errors import internal_error, raise_site
 
 
 @retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
@@ -395,14 +395,21 @@ async def create_plugin_instance(
 
     db_plugin_type = await PluginTypeDB.objects.get_or_none(type_id=plugin_id)
 
+    # An instance that exists already (a single-instance plugin, or the same
+    # identity) is updated: what the request leaves out stays as stored.
     try:
         result = await apply_plugin_config_update(plugin_id, instance_config, None, db_plugin_type)
+    except (SecretEndpointChangedError, SettingsIncompleteError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
+        # Not error=e: a plugin's own error text can carry config.
+        logger.error(
+            "Instance creation failed for {}: {} at {}", plugin_id, failure_reason(e), raise_site(e)
+        )
         raise internal_error(
             "plugin_instance_create_failed",
             "Could not create the plugin instance. Check the server logs for details.",
-            error=e,
-        ) from e
+        ) from None
 
     if result and result.get("error"):
         logger.error("Instance creation failed for {}: {}", plugin_id, result["error"])
@@ -448,130 +455,84 @@ async def update_plugin_instance(instance_id: str, instance_data: dict[str, Any]
     Returns:
         Success status and updated instance information
     """
-    # Get instance from database
+    not_found = HTTPException(
+        status_code=404, detail=f"Plugin instance {instance_id} not found in database"
+    )
     db_plugin = await PluginDB.objects.get_or_none(id=instance_id)
-
     if not db_plugin:
-        raise HTTPException(
-            status_code=404, detail=f"Plugin instance {instance_id} not found in database"
-        )
+        raise not_found
+    type_id = db_plugin.type_id
 
-    # Update enabled status if provided
     enabled = instance_data.get("enabled")
-    if enabled is not None:
-        was_enabled = bool(db_plugin.enabled)
-        db_plugin.enabled = enabled
-        # Only a real off -> on transition of the instance turns its type on
-        # (calvin-zbcg), unless sealed mode forbids it. The edit forms send
-        # `enabled` on every save, and that must not undo a deliberate type off.
-        if enabled is True and not was_enabled:
-            await turn_type_on(db_plugin.type_id)
-
-    # Update config if provided
     updated_config = None
-    if "config" in instance_data:
-        config = instance_data["config"]
-        # Merge with existing config if it's a partial update
-        if isinstance(config, dict):
-            # Secrets come back blank (or legacy-masked) from the edit form;
-            # those mean "unchanged" and must not overwrite the stored value.
-            stored_config = dict(db_plugin.config or {})
-            known = {**stored_config, **config}
-            secrets = secret_keys_for_type(db_plugin.type_id, known)
-            # ...unless the endpoint they authenticate against changes.
-            try:
-                check_secret_endpoint(
-                    config,
-                    stored_config,
-                    secrets,
-                    endpoint_keys_for_type(db_plugin.type_id, known),
-                )
-            except SecretEndpointChangedError as e:
-                raise HTTPException(status_code=400, detail=str(e)) from e
-            config = drop_unchanged_secrets(config, secrets)
-            # Ormar JSON fields detect changes automatically
-            existing_config = dict(db_plugin.config or {})
-            existing_config.update(config)
-            db_plugin.config = existing_config
-            updated_config = existing_config
+    saved = SavedUpdate(type_id)
+    try:
+        async with saving(type_id):
+            # Another save may have finished while this one waited for its turn.
+            db_plugin = await PluginDB.objects.get_or_none(id=instance_id)
+            if not db_plugin:
+                raise not_found
+            was_enabled = bool(db_plugin.enabled)
+            changes: dict[str, Any] = {}
+            if enabled is not None:
+                changes["enabled"] = enabled
+            config = instance_data.get("config")
+            sent = config if isinstance(config, dict) else {}
+            if isinstance(config, dict):
+                # Secrets come back blank (or legacy-masked) from the edit form;
+                # those mean "unchanged", unless their address changes.
+                updated_config = merge_settings(type_id, dict(db_plugin.config or {}), config)
+                changes["config"] = updated_config
+            if "name" in instance_data:
+                changes["name"] = instance_data["name"]
 
-    # Update name if provided
-    if "name" in instance_data:
-        db_plugin.name = instance_data["name"]
-
-    await _save_instance(db_plugin)
-
-    # Update plugin instance in memory if it exists
-    plugin = plugin_manager.get_plugin(instance_id)
-
-    # Track if this is a new instance creation
-    was_new_instance = False
-
-    # If plugin doesn't exist in memory but is enabled in database, create it
-    # (either enabled was set to True, or it was already True and we're just updating config)
-    should_be_enabled = enabled if enabled is not None else db_plugin.enabled
-    if not plugin and should_be_enabled:
-        plugin = plugin_loader.create_plugin_instance(
-            plugin_id=instance_id,
-            type_id=db_plugin.type_id,
-            name=db_plugin.name,
-            config=db_plugin.config or {},
+            await store_changes(saved, db_plugin, changes, sent=sent)
+            # Only a real off -> on transition of the instance turns its type on
+            # (calvin-zbcg), unless sealed mode forbids it. The edit forms send
+            # `enabled` on every save, and that must not undo a deliberate type off.
+            if enabled is True and not was_enabled:
+                await turn_type_on_with(saved)
+        # Bring the instance in memory in line; one that is on but not loaded is loaded
+        result = await finish_update(saved)
+    except HTTPException:
+        raise
+    except SecretEndpointChangedError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except InstanceGoneError:
+        raise not_found from None
+    except Exception as e:
+        # Not error=e: a plugin's own error text can carry config.
+        logger.error(
+            "Updating instance {} failed: {} at {}", instance_id, failure_reason(e), raise_site(e)
         )
-        if plugin:
-            was_new_instance = True
-            try:
-                await plugin.configure(db_plugin.config or {})
-                plugin.enabled = db_plugin.enabled
-                await plugin_manager.register(plugin)
-                if not await plugin_manager.start_plugin(instance_id):
-                    raise RuntimeError("the instance did not start")
+        raise internal_error(
+            "plugin_config_apply_failed",
+            "The plugin did not accept these settings, so nothing was saved. "
+            "Check the server logs for details.",
+        ) from None
+    finally:
+        saved.accept()
 
-                # Emit plugin_instance_created event
-                try:
-                    await event_system.emit_event(
-                        "plugin_instance_created",
-                        {
-                            "instance_id": instance_id,
-                            "plugin_id": db_plugin.type_id,
-                            "name": db_plugin.name,
-                            "created_at": datetime.now(UTC).isoformat(),
-                        },
-                        wait_for_handlers=False,  # Fire-and-forget
-                    )
-                    logger.debug(
-                        f"Emitted plugin_instance_created event for instance {instance_id}"
-                    )
-                except Exception as e:
-                    # Don't fail instance creation if event emission fails
-                    logger.warning(
-                        f"Failed to emit plugin_instance_created event "
-                        f"for instance {instance_id}: {e}"
-                    )
-            except Exception:
-                logger.exception("Error creating and starting plugin {}", instance_id)
-                plugin = None
-
-    if plugin:
-        # Update enabled status
-        if enabled is not None:
-            if enabled:
-                plugin.enable()
-                # Start the plugin if it's not running
-                # Skip initialize/start if plugin was just created (already done above)
-                if not plugin.is_running() and not was_new_instance:
-                    await plugin_manager.start_plugin(instance_id)
-            else:
-                plugin.disable()
-                # Stop the plugin if it's running
-                if plugin.is_running():
-                    await plugin_manager.settle(instance_id)
-
-        # Update config if provided
-        if updated_config is not None:
-            try:
-                await plugin_manager.apply_config(instance_id, updated_config)
-            except Exception:
-                logger.opt(exception=True).warning("Error updating plugin {} config", instance_id)
+    was_new_instance = bool(result.get("instance_created"))
+    if was_new_instance:
+        try:
+            await event_system.emit_event(
+                "plugin_instance_created",
+                {
+                    "instance_id": instance_id,
+                    "plugin_id": type_id,
+                    "name": db_plugin.name,
+                    "created_at": datetime.now(UTC).isoformat(),
+                },
+                wait_for_handlers=False,  # Fire-and-forget
+            )
+            logger.debug(f"Emitted plugin_instance_created event for instance {instance_id}")
+        except Exception as e:
+            # Don't fail instance creation if event emission fails
+            logger.warning(
+                f"Failed to emit plugin_instance_created event for instance {instance_id}: {e}"
+            )
+    plugin = None if result.get("error") else plugin_manager.get_plugin(instance_id)
 
     # Emit plugin_instance_updated event if instance was updated (but not newly created)
     if (
@@ -605,8 +566,9 @@ async def update_plugin_instance(instance_id: str, instance_data: dict[str, Any]
                 f"Failed to emit plugin_instance_updated event for instance {instance_id}: {e}"
             )
 
-    # Get updated plugin reference (may have been created above)
+    # Answer with what is stored now, which a later save may have changed
     plugin = plugin_manager.get_plugin(instance_id)
+    db_plugin = await PluginDB.objects.get_or_none(id=instance_id) or db_plugin
     instance = _build_instance_response(db_plugin, plugin.is_running() if plugin else False)
 
     return {
@@ -640,8 +602,7 @@ async def update_plugin_instances_order(
     updated_count = 0
     for db_plugin in db_plugins:
         if db_plugin.id in instance_orders:
-            db_plugin.display_order = instance_orders[db_plugin.id]
-            await _save_instance(db_plugin)
+            await save_columns(db_plugin, display_order=instance_orders[db_plugin.id])
             updated_count += 1
 
     if updated_count > 0:

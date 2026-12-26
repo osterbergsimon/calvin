@@ -230,6 +230,25 @@ describe("usePlugins - Order Persistence", () => {
       // Verify local state was updated
       expect(imagePluginDisplayOrders.value["local"]).toBe(5);
     });
+
+    it.each(["updatePluginOrder", "updateImagePluginOrder"])(
+      "%s sends only the order",
+      async method => {
+        pluginsApi.getPluginConfig.mockResolvedValue({ api_key: "", count: 3 });
+        pluginsApi.updatePlugin.mockResolvedValue({ success: true });
+        const plugins = usePlugins();
+        await plugins.loadPluginConfig("local");
+
+        await plugins[method]("local", 7);
+
+        expect(pluginsApi.updatePlugin).toHaveBeenLastCalledWith("local", { display_order: "7" });
+        expect(plugins.pluginConfigs.value.local).toEqual({
+          api_key: "",
+          count: 3,
+          display_order: "7",
+        });
+      }
+    );
   });
 
   describe("Plugin sorting with display_order", () => {
