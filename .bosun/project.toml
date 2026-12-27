@@ -1,0 +1,17 @@
+key = "CLV"
+orchestrator = "orca"
+# Routine work runs on standard; security, saved data and design judgment on deep (AGENTS.md, "Routing").
+# swift is off because its hosted model may only run in a sandbox, which bosun does not have yet.
+tiers = { swift = "none", standard = "claude:sonnet", deep = "claude:opus", top = "none", team = "none" }
+# The fast local checks an away merge needs. Each line is split into argv and run without a shell, from the repo
+# root, in a fresh worktree where orca.yaml's setup has not run: `npm ci` installs the frontend for the lines after
+# it, and `uv run` makes the backend's environment itself. pytest, vitest, Playwright and the build are slow: CI runs them.
+checks = [
+    "uv run --directory backend -- ruff check .",
+    "uv run --directory backend -- ruff format --check .",
+    "uv run --directory backend -- mypy app --ignore-missing-imports",
+    "npm --prefix frontend ci --no-audit --no-fund --loglevel=error",
+    "npm --prefix frontend run lint",
+    "npm --prefix frontend run format:check",
+    "npm --prefix frontend run type-check",
+]

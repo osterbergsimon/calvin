@@ -157,3 +157,6 @@ bandit-report.json
 .beads/
 .dolt/
 .beads-credential-key
+
+# bosun: lane briefs and reports
+.bosun/lanes/
