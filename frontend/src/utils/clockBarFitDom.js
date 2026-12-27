@@ -1,7 +1,8 @@
 // The one fit pass over a drawn clock bar (CLV-514). It starts with every tile
-// restored, so its answer never depends on what loaded first or on an earlier
-// size, and it runs synchronously, so no half-fitted bar is ever painted. What
-// it leaves out is marked `data-fit-dropped`, an attribute Vue does not own.
+// restored, so its answer does not depend on what loaded first or on an earlier
+// size (known fault: a side bar in WebKit, calvin-2dzd), and it runs
+// synchronously, so no half-fitted bar is ever painted. What it leaves out is
+// marked `data-fit-dropped`, an attribute Vue does not own.
 import {
   CLOCK_BAR_MIN_VALUE_CHARS,
   isClockBarValueUnreadable,
@@ -235,8 +236,10 @@ export function sideBarRows(view) {
 /*
  * A side bar keeps every tile and scrolls the list when it is too short
  * (calvin-p2g5). Whether it overflows is measured without the line that counts
- * the rest, so that line never costs a row that would have fitted. An
+ * the rest, so that line itself costs no row that would have fitted. An
  * overflowing list ends after its last whole row, and its last stop starts on one.
+ * Known fault (calvin-2dzd): after a normal load WebKit can show one row fewer
+ * than fits; the count is still right and the row can be scrolled to.
  */
 function fitSideBar(root) {
   const lists = [...root.querySelectorAll("[data-tile-scroll]")].map(view => ({

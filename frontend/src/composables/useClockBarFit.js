@@ -13,8 +13,8 @@ const PARTS =
  * from the bar, or when a part's box or the bar's own changes size. A new text
  * in a fixed part of the same size is none of those, so a ticking clock costs
  * nothing. Each fit starts from scratch and gives the same answer for the same
- * bar, and its own changes are discarded from the observer, so it cannot feed
- * itself.
+ * bar (known fault: a side bar in WebKit, calvin-2dzd), and its own changes are
+ * discarded from the observer, so it cannot feed itself.
  *
  * `onChange` gets the tiles that are not drawn whole (on a side bar, those out
  * of view until its list is scrolled), each time that changes.
