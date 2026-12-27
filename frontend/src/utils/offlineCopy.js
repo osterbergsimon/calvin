@@ -25,6 +25,8 @@ const KIOSK_COPY_FIELDS = Object.freeze([
   "paired",
   "pairedAt",
   "agentPairs",
+  "serverKey",
+  "agentFailedVersion",
 ]);
 
 // A screen's config answer: the server's presence keys (kiosk_view.py). A test

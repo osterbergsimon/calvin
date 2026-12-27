@@ -66,7 +66,8 @@ if sys.argv[1] == "gallery":
         images = client.get("/api/images/list").json()
     print(json.dumps({
         "images": json.dumps(images),
-        "key": settings.kiosk_signing_key_path.read_text().strip(),
+        "key": settings.kiosk_signing_key_path.read_text().strip()
+        if settings.kiosk_signing_key_path.is_file() else "",
         "themes": [t.get("id") for t in theme_installer.get_installed_themes()],
     }))
     sys.exit(0)
@@ -165,7 +166,7 @@ def test_app_writes_only_under_data_dir(tmp_path):
     assert Path(reported["themes"]) == data_dir / "themes"
     files = {str(p) for p in _tree(data_dir) if (data_dir / p).is_file()}
     assert "db/calvin.db" in files
-    assert "kiosk-signing.key" in files
+    assert "kiosk-update-signing.key" in files
     assert "images/photo.png" in files
     assert "plugins/some-instance/scan_cache.json" in files
     assert any(f.startswith("image_cache/") for f in files)
@@ -184,7 +185,7 @@ def test_dev_compose_upgrade_keeps_checkout_data(tmp_path):
     run = _runner(volume, cwd, checkout_data)
 
     run("init")  # the DB the old version had on the volume
-    (volume / "kiosk-signing.key").unlink()  # old version kept it in the checkout
+    (volume / "kiosk-signing.key").unlink(missing_ok=True)  # old version kept it in the checkout
     (volume / ".legacy-data-migrated").unlink(missing_ok=True)
     _seed_legacy_local_images(volume / "db" / "calvin.db")
     (checkout_data / "images").mkdir(parents=True)

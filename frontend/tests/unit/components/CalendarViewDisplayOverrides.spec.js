@@ -8,6 +8,7 @@ vi.mock("vue-router", () => ({
 import CalendarView from "@/components/CalendarView.vue";
 import { useConfigStore } from "@/stores/config";
 import { useCalendarStore } from "@/stores/calendar";
+import { useHolidaysStore } from "@/stores/holidays";
 
 function mountCalendar(view) {
   useCalendarStore().setCurrentDate(new Date(2026, 6, 15));
@@ -73,7 +74,6 @@ describe("CalendarView per-region display settings (CLV-49)", () => {
       maxVisibleEvents: 2,
     });
     expect(w.vm.eventDensity).toBe(2);
-    expect(w.vm.maxVisibleEvents).toBe(2);
   });
 });
 
@@ -192,6 +192,8 @@ describe("CalendarView month rows converge (CLV-597)", () => {
   const GAP = 2.4;
   let observers;
   let box;
+  // How far a holiday's name reaches under its header; null: it is not shown.
+  let nameHang = null;
   let reads;
   let realStyle;
 
@@ -277,6 +279,10 @@ describe("CalendarView month rows converge (CLV-597)", () => {
       );
     });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.classList.contains("holiday-name")) {
+        const shown = nameHang !== null;
+        return { height: shown ? 11 : 0, top: 0, bottom: shown ? HEADER + nameHang : 0 };
+      }
       const height = heightOf(this);
       return { height, width: 500, top: 0, left: 0, right: 500, bottom: height };
     });
@@ -355,6 +361,48 @@ describe("CalendarView month rows converge (CLV-597)", () => {
     await flushPromises();
     await frame();
     expect(drawn(w)).toEqual(RIGHT);
+  });
+
+  // calvin-tcml: only where the week's share of the spare height would cut it.
+  it.each([
+    ["gives a tight week the part of a holiday's name under its header", 2.4, 230, 2.4],
+    ["gives it nothing for a name that ends inside its header", -1, 230, 0],
+    ["gives it nothing in a month high enough to hold the name", 2.4, 250, 0],
+  ])("%s", async (_, hang, height, more) => {
+    // Wednesday 8 July is a holiday, in a week with no timed event.
+    useConfigStore().holidaysCountry = "SE";
+    useHolidaysStore().fetchRange = vi.fn().mockResolvedValue({ "2026-07-08": ["A holiday"] });
+    const basisWith = async (reach, high) => {
+      nameHang = reach;
+      box = high;
+      const w = mountCalendar({ mode: "month", rolling: false });
+      await flushPromises();
+      await settle();
+      const weeks = w.findAll(".week-days");
+      const holiday = weeks.findIndex(week => week.find(".holiday-name").exists());
+      expect(weeks[holiday].classes()).toContain("is-tight");
+      const basis = parseFloat(weeks[holiday].element.style.flexBasis);
+      w.unmount();
+      return basis;
+    };
+    const hidden = await basisWith(null, height);
+    expect(await basisWith(hang, height)).toBeCloseTo(hidden + more, 5);
+    nameHang = null;
+  });
+
+  it("draws no holiday name where rows and ribbons leave it no room", async () => {
+    useConfigStore().holidaysCountry = "SE";
+    useHolidaysStore().fetchRange = vi.fn().mockResolvedValue({ "2026-07-08": ["A holiday"] });
+    nameHang = 2.4;
+    // Numbers, ribbons and two rows take 224.4px of it.
+    box = 226;
+    const w = await mountMonth();
+    await settle();
+    expect(drawn(w)).toEqual(RIGHT);
+    const marked = w.findAll(".week-days.is-nameless");
+    expect(marked).toHaveLength(1);
+    expect(marked[0].find(".holiday-name").text()).toBe("A holiday");
+    nameHang = null;
   });
 
   it("gives the same month after a roomy size and a low one", async () => {

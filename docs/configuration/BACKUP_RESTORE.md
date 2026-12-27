@@ -42,12 +42,17 @@ plain text: store it like a password.** Backups that Calvin writes to its own
 backup folder are readable only by the Calvin user (`0600`).
 
 Turn off **Include passwords and API keys** (or pass `--no-secrets` /
-`include_secrets=false`) to blank them. On restore, a blanked value is taken
-from the server's current settings when it has one, so a blank never
-overwrites a password the server already has (sources and plugin-level
-settings alike). A source still missing one is restored **switched off**, with
-its other settings intact, and listed under "needs credentials"; enter the
-password in Settings and switch it on.
+`include_secrets=false`) to blank them. On restore, a password or key that is
+blank in the backup, or has no entry there, is taken from the server's current
+settings when it has one. That holds for sources and plugin-level settings
+alike, **while the address stays the same**: a password belongs to the address
+it was stored for.
+
+A source still missing one, or that the backup gives another address, is
+restored **switched off**, with its other settings intact, and listed under
+"needs credentials"; enter the password in Settings and switch it on. For
+plugin-level settings with another address, the password is left blank and a
+warning names what to enter again.
 
 A setting counts as secret when its name contains `password`, `api_key`,
 `api_token`, `token`, `secret`, `access_token` or `refresh_token`, or when the
@@ -83,9 +88,16 @@ Restoring keeps the current pairing where it matters:
 
 ### Kiosk signing key
 
-Calvin signs the kiosk agent's update manifest with a key in
-`KIOSK_SIGNING_KEY_PATH`. A new server makes a new key, so kiosks set up
-against the old server stop accepting updates until they are set up again.
+Calvin signs kiosk updates with a key in `KIOSK_UPDATE_KEY_PATH`
+(`kiosk-update-signing.key` in the data directory), and every kiosk trusts
+only that key. A new server makes a new key, so kiosks set up against the old
+server refuse updates until the install command is run on them again with
+`--replace-key` (see
+[Kiosk install](../setup/KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
+
+The option covers the update key, the previous key while a
+[rotation](../setup/KIOSK_PROVISIONING.md#key-rotation) is open, and the
+shared key of earlier versions if the server still has one.
 
 To move a whole installation, include the key in the backup and, when
 restoring, choose **Also restore the kiosk signing key** (or
@@ -252,7 +264,9 @@ A zip:
 backup.json                 # header + all settings
 packages/plugins/<id>/...   # installed plugin files (if included)
 packages/themes/<id>/...    # installed theme files (if included)
-signing-key                 # only if the key was included
+update-signing-key          # the kiosk update key, only if the key was included
+update-signing-key-previous # the key being rotated out, if a rotation was open
+signing-key                 # shared key of earlier versions, if the server had one
 ```
 
 `backup.json` carries `format` (`calvin-backup`), `format_version` (currently

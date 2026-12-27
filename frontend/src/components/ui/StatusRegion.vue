@@ -1,5 +1,5 @@
 <template>
-  <component :is="as" role="status" :class="{ 'status-region--empty': !show }">
+  <component :is="as" role="status" :class="{ 'status-region--empty': !show || unseen }">
     <slot v-if="show" />
   </component>
 </template>
@@ -12,6 +12,8 @@
 defineProps({
   as: { type: String, default: "div" },
   show: { type: Boolean, required: true },
+  // Said, not seen: where what a sighted person needs is already on the page.
+  unseen: { type: Boolean, default: false },
 });
 </script>
 

@@ -208,7 +208,7 @@ sudo bash scripts/bake-kiosk-firstrun.sh \
   --backend-url http://homeserver.local:8000 \
   --wifi-ssid HomeNet --wifi-psk 's3cret' --wifi-country SE \
   --hostname kitchen \
-  --signing-key-file calvin.key \
+  --key-fingerprint a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90 \
   --boot-dir /media/$USER/bootfs
 ```
 

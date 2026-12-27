@@ -346,6 +346,18 @@ const ENTRIES = [
     kiosk: kiosk({ agentUpdateStatus: "error" }),
     availableVersion: AVAILABLE,
   }),
+  entry("software", "skips the version on offer", ScreenSoftwareSection, {
+    kiosk: kiosk({
+      agentUpdateStatus: "error",
+      agentUpdateMessage: "rolled back to previous version",
+      agentFailedVersion: AVAILABLE,
+    }),
+    availableVersion: AVAILABLE,
+  }),
+  entry("software", "trusts another server's key", ScreenSoftwareSection, {
+    kiosk: kiosk({ serverKey: "other" }),
+    availableVersion: AVAILABLE,
+  }),
   entry("software", "browser only", ScreenSoftwareSection, {
     kiosk: kiosk({ agentVersion: null }),
   }),

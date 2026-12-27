@@ -250,36 +250,6 @@ describe("useEventHelpers", () => {
     });
   });
 
-  describe("truncateEventTitle", () => {
-    it("should return original title if within max length", () => {
-      const title = "Short Event";
-      const truncated = eventHelpers.truncateEventTitle(title, 50);
-
-      expect(truncated).toBe("Short Event");
-    });
-
-    it("should truncate long titles", () => {
-      const title = "This is a very long event title that exceeds the maximum length";
-      const truncated = eventHelpers.truncateEventTitle(title, 30);
-
-      expect(truncated.length).toBe(30);
-      expect(truncated.endsWith("...")).toBe(true);
-      expect(truncated).toContain("This is a very long ev");
-    });
-
-    it("should handle empty title", () => {
-      const truncated = eventHelpers.truncateEventTitle("", 50);
-
-      expect(truncated).toBe("");
-    });
-
-    it("should handle null title", () => {
-      const truncated = eventHelpers.truncateEventTitle(null, 50);
-
-      expect(truncated).toBe("");
-    });
-  });
-
   describe("getEventDisplayText", () => {
     it("should show time when shouldShowTime returns true", () => {
       mockConfigStore.timeFormat = "24h";

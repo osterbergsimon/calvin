@@ -88,6 +88,7 @@ def test_every_writable_path_derives_from_calvin_data_dir(monkeypatch, tmp_path)
     assert s.plugins_dir == root / "plugins"
     assert s.themes_dir == root / "themes"
     assert s.kiosk_signing_key_path == root / "kiosk-signing.key"
+    assert s.kiosk_update_key_path == root / "kiosk-update-signing.key"
     assert s.backup_dir == root / "backups"
 
 

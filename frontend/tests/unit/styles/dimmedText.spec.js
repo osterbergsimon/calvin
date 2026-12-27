@@ -10,7 +10,7 @@ import { sfc } from "./sfc";
 const row = sfc("ui/ListRow.vue");
 const tabs = sfc("ui/Tabs.vue");
 const card = sfc("settings/specialized/PluginCard.vue");
-const calendar = sfc("CalendarView.vue");
+const count = sfc("MonthMoreCount.vue");
 
 const DIMMED = ".tabs__tab.is-dimmed:not(.is-active)";
 const DIMMED_QUIET = `${DIMMED}:not(:hover)`;
@@ -95,18 +95,17 @@ describe.each(palettes())("$id $mode", ({ vars }) => {
   });
 
   it('the "+N more" button reads in a day cell and on today', () => {
-    const selector = ".event-overflow-indicator";
-    const [text] = resolveColour(calendar.colour(selector));
-    const [fill] = resolveColour(calendar.value(selector, "background"));
-    const opacity = Number(calendar.value(selector, "opacity") ?? 1);
-    // Element opacity blends the button's text and its fill with what is behind.
+    const selector = ".month-more-count";
+    const [text] = resolveColour(count.colour(selector));
+    const opacity = Number(count.value(selector, "opacity") ?? 1);
+    // It has no fill of its own.
+    expect(count.value(selector, "background")).toBe("none");
     for (const [state, behind] of Object.entries({
       cell: parse(vars["bg-1"]),
       today: todayTint(vars),
     })) {
       const ink = over(parse(vars[text]), opacity, behind);
-      const paper = over(parse(vars[fill]), opacity, behind);
-      expect(contrast(ink, paper), state).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, behind), state).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

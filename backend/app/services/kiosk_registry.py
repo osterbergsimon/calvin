@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError as SAIntegrityError
 
 from app.models.db_models import KioskDB
 from app.schemas.config_update import sanitize_overrides
-from app.services import display_check, screen_power
+from app.services import display_check, kiosk_bundle, screen_power
 from app.utils.db_retry import retry_on_db_locked
 from app.utils.utc import as_utc, utcnow
 
@@ -60,6 +60,12 @@ LAST_SEEN_WRITE_INTERVAL_S = 30
 _UPDATE_FLAG_KEY = (
     "_agentUpdateRequested"  # stored in overrides; host-internal, not a device setting
 )
+
+
+# How long a screen may go on reporting the error it already had before a request
+# counts as failed. The agent polls once a minute and the updater needs seconds to
+# refuse or to report "running", so two polls are enough.
+UPDATE_ERROR_WAIT_S = 120
 
 
 def agent_update_requested(overrides: dict | None) -> bool:
@@ -124,6 +130,49 @@ def _normalized_agent_features(value: str | None) -> str:
         return ""
     found = {part.strip().lower() for part in value.split(",")}
     return ",".join(sorted(found & set(AGENT_FEATURES)))
+
+
+def _normalized_server_key(value: str | None) -> str | None:
+    """A public key as 64 hex characters, "none" for a screen without one, else None."""
+    if value == "none" or (value and re.fullmatch(r"[0-9a-f]{64}", value)):
+        return value
+    return None
+
+
+def _normalized_failed_version(value: str | None) -> str | None:
+    """A bundle version, "none" when nothing failed, else None (an older agent)."""
+    if value and re.fullmatch(r"[0-9A-Za-z._-]{1,64}", value):
+        return value
+    return None
+
+
+def server_key_state(server_key: str | None, signing_keys: list[str]) -> str | None:
+    """Which key a screen trusts, seen from this server.
+
+    ``current``; ``previous`` while a rotation is open and the screen has not moved
+    yet; ``other`` when it refuses this server; None while unknown.
+    """
+    if not server_key or server_key == "none" or not signing_keys:
+        return None
+    if server_key == signing_keys[0]:
+        return "current"
+    return "previous" if server_key in signing_keys else "other"
+
+
+def _request_failed(flag: Any, *, new_message: bool, now: datetime) -> bool:
+    """Whether an error the agent reports ends the update request ``flag``.
+
+    ``flag`` is True until the agent's first poll after the request, then the time
+    of that poll: the error it reported there is the old one. A new message is the
+    answer to this request; the same one again counts after a wait.
+    """
+    if not isinstance(flag, str):
+        return False
+    try:
+        seen = as_utc(datetime.fromisoformat(flag))
+    except ValueError:
+        return True
+    return new_message or (now - seen).total_seconds() >= UPDATE_ERROR_WAIT_S
 
 
 def agent_holds(agent_features: str | None) -> bool | None:
@@ -600,6 +649,8 @@ _HEARTBEAT_COLUMNS = [
     "wifi_power_save",
     "peer_ips",
     "agent_features",
+    "server_key",
+    "agent_failed_version",
 ]
 
 
@@ -616,6 +667,8 @@ async def record_kiosk(
     wifi_power_save: str | None = None,
     peer_ip: str | None = None,
     agent_features: str | None = None,
+    server_key: str | None = None,
+    failed_version: str | None = None,
     authenticated: bool = False,
     connection: str | None = None,
 ) -> None:
@@ -628,6 +681,9 @@ async def record_kiosk(
     poll that is not plausibly from this screen changes nothing, and an unknown
     screen is added only within the limits above (calvin-zg5v). ``connection`` is
     the TCP peer, a proxy's own address included: the hourly limit counts by it.
+
+    An update request ends when the agent runs ``available_version`` and no longer
+    trusts a key that is being rotated out, or when it reports that the update failed.
     """
     if not kiosk_id:
         return
@@ -643,6 +699,13 @@ async def record_kiosk(
     display_stack = _normalized_display_stack(display_stack)
     wifi_power_save = _normalized_wifi_power_save(wifi_power_save)
     features = _normalized_agent_features(agent_features) if agent_version is not None else None
+    server_key = _normalized_server_key(server_key) if agent_version is not None else None
+    # An agent that sends no failed version cannot name one (an older agent): then it
+    # is unknown, whatever was stored. A value that is no version changes nothing.
+    failed_version_unknown = agent_version is not None and failed_version is None
+    failed_version = (
+        _normalized_failed_version(failed_version) if agent_version is not None else None
+    )
 
     await _drop_unseen_screens(kiosk_id)
 
@@ -667,6 +730,8 @@ async def record_kiosk(
                     wifi_power_save=wifi_power_save,
                     peer_ips={peer_ip: _now()} if peer_ip else None,
                     agent_features=features,
+                    server_key=server_key,
+                    agent_failed_version=failed_version,
                 )
                 _new_screens.setdefault(group, []).append(_uptime())
             logger.info(f"Registered new kiosk: {kiosk_id!r} (hostname={hostname!r})")
@@ -686,7 +751,7 @@ async def record_kiosk(
                 return
 
     changed = False
-    clear_flag = False
+    overrides_changed = False
     if not authenticated:
         counts, ends_rule = _own_report(existing, hostname, peer_ip)
         if not counts:
@@ -704,7 +769,8 @@ async def record_kiosk(
     if agent_status is not None and existing.agent_update_status != agent_status:
         existing.agent_update_status = agent_status
         changed = True
-    if agent_message is not None and existing.agent_update_message != agent_message:
+    new_message = agent_message is not None and existing.agent_update_message != agent_message
+    if new_message:
         existing.agent_update_message = agent_message
         changed = True
     if viewport is not None and existing.viewport != viewport:
@@ -726,20 +792,36 @@ async def record_kiosk(
     if features is not None and existing.agent_features != features:
         existing.agent_features = features
         changed = True
-    # Auto-clear the update flag only once the agent confirms it runs the AVAILABLE
-    # (target) version — clearing on any reported version would cancel a just-issued
-    # request before the agent ever sees it.
+    if server_key is not None and existing.server_key != server_key:
+        existing.server_key = server_key
+        changed = True
     if (
-        agent_version is not None
-        and available_version is not None
-        and agent_version == available_version
-        and existing.overrides
-    ):
-        ov = dict(existing.overrides)
-        if ov.pop(_UPDATE_FLAG_KEY, None) is not None:
+        failed_version is not None or failed_version_unknown
+    ) and existing.agent_failed_version != failed_version:
+        existing.agent_failed_version = failed_version
+        changed = True
+    # The request ends once the agent confirms it runs the AVAILABLE (target)
+    # version — clearing on any reported version would cancel a just-issued request
+    # before the agent ever sees it. During a key rotation the version stays the
+    # same, so the screen must also have moved off the previous key. A failed update
+    # ends it too, so Settings can say why instead of "Updating…" for good.
+    flag = (existing.overrides or {}).get(_UPDATE_FLAG_KEY)
+    if flag and agent_version is not None:
+        done = agent_version == available_version and (
+            server_key_state(server_key, kiosk_bundle.signing_public_keys()) != "previous"
+        )
+        failed = (agent_status or "").startswith("error") and _request_failed(
+            flag, new_message=new_message, now=now
+        )
+        if done or failed or flag is True:
+            ov = dict(existing.overrides or {})
+            if done or failed:
+                ov.pop(_UPDATE_FLAG_KEY)
+            else:
+                ov[_UPDATE_FLAG_KEY] = now.isoformat()
             existing.overrides = without_screen_now(ov)
             changed = True
-            clear_flag = True
+            overrides_changed = True
     if (
         not changed
         and existing.last_seen is not None
@@ -749,9 +831,9 @@ async def record_kiosk(
     existing.last_seen = now
     # Never the display-check columns: the kiosk's own poll rewrites its row about
     # every 1.5 s during a check and must not put back a stale copy of the run.
-    # The layer only when the update flag was cleared; that write also drops a
+    # The layer only when the update flag changed; that write also drops a
     # legacy ``screenNow`` (calvin-25g9).
-    columns = [*_HEARTBEAT_COLUMNS, "overrides"] if clear_flag else _HEARTBEAT_COLUMNS
+    columns = [*_HEARTBEAT_COLUMNS, "overrides"] if overrides_changed else _HEARTBEAT_COLUMNS
     await existing.update(_columns=columns)
     if _any_caller_counts(existing.peer_ips):
         _other_callers.pop(kiosk_id, None)  # only now: a busy database repeats this call
@@ -777,6 +859,7 @@ async def list_kiosks() -> list[dict]:
     start-page thumbnail and preview it without one request per kiosk (CLV-36).
     """
     rows = await KioskDB.objects.order_by("-last_seen").all()
+    signing_keys = kiosk_bundle.signing_public_keys()
     return [
         {
             "id": row.id,
@@ -802,6 +885,8 @@ async def list_kiosks() -> list[dict]:
                 _set_at_text(row.paired_at) if row.credential_hash and row.paired_at else None
             ),
             "agentPairs": agent_pairs(row.agent_features),
+            "serverKey": server_key_state(row.server_key, signing_keys),
+            "agentFailedVersion": row.agent_failed_version,
         }
         for row in rows
     ]

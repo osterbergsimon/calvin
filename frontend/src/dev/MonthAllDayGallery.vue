@@ -4,20 +4,26 @@
      UTC-negative zone (TZ=Pacific/Honolulu) it shows whether an all-day event
      lands on its own date. `?size=wall` is the 800x480 wall panel, the default
      a 1280x800 screen, `?size=panel` the calendar region of the 800x480
-     pi-panel kiosk (504x399, beside its photo panel; shoot it at 800 wide); `?state=detail` opens a one-day event's detail;
+     pi-panel kiosk (504x399, beside its photo panel; shoot it at 800 wide),
+     `?size=half` a half-width region of it (388x399); `?state=detail` opens a one-day event's detail;
      `?state=many` puts six all-day events and two timed ones on 21 October,
      a day the ribbon band must not let push the week's rows out;
      `?state=weekly` is a weekly all-day event (bins out) in every week with a
      few timed rows; `?state=family` an ordinary family month, an all-day event
      and football in every week; `?state=six` a six-week month (August) with
-     both. `&today=2026-10-14` draws that date as today (none otherwise: the
+     both; `?state=december` a family December with Sweden's holidays. `&today=2026-10-14` draws that date as today (none otherwise: the
      page must look the same every day). October
      2026 holds the EU clock change (25 Oct) inside the four-day break. Fixed
      data, no network. -->
 <template>
   <div
     class="month-all-day-gallery"
-    :class="{ dark: preset.dark, 'is-wall': size === 'wall', 'is-panel': size === 'panel' }"
+    :class="{
+      dark: preset.dark,
+      'is-wall': size === 'wall',
+      'is-panel': size === 'panel',
+      'is-half': size === 'half',
+    }"
     :style="preset.vars"
     data-theme="calvin"
     :data-mode="preset.dark ? 'dark' : 'light'"
@@ -33,6 +39,8 @@
 import { onMounted } from "vue";
 import CalendarView from "@/components/CalendarView.vue";
 import { useCalendarStore } from "@/stores/calendar";
+import { useConfigStore } from "@/stores/config";
+import { useHolidaysStore } from "@/stores/holidays";
 import { galleryTheme } from "./galleryThemes.js";
 
 const params = new URLSearchParams(window.location.search);
@@ -124,8 +132,39 @@ const SIX = [
   inAugust("lesson", "Lesson", 12, 10),
   inAugust("party", "Party", 12, 13),
 ];
-const STATE_EVENTS = { many: [...BASE, ...MANY], weekly: WEEKLY, family: FAMILY, six: SIX };
+// December 2026 with an event on each holiday and an all-day event in three weeks.
+const inDecember = (id, title, day, hour) => ({
+  ...timed(id, title, 1, hour),
+  start: new Date(2026, 11, day, hour).toISOString(),
+  end: new Date(2026, 11, day, hour + 1).toISOString(),
+});
+const DECEMBER = [
+  allDay("lucia", "Lucia", "2026-12-13", "2026-12-13", "#8a5a12"),
+  allDay("fair", "Christmas fair", "2026-12-05", "2026-12-05", "#26844e"),
+  allDay("guests", "Grandparents visiting", "2026-12-23", "2026-12-26", "#5b4a8a"),
+  ...[2, 9, 16, 23, 30].map(d => inDecember(`choir-${d}`, "Choir", d, 18)),
+  ...[24, 25, 26, 31].map(d => inDecember(`dinner-${d}`, "Dinner", d, 16)),
+];
+const HOLIDAYS = {
+  "2026-12-24": ["Christmas Eve"],
+  "2026-12-25": ["Christmas Day"],
+  "2026-12-26": ["Second Day of Christmas"],
+  "2026-12-31": ["New Year's Eve"],
+  "2027-01-01": ["New Year's Day"],
+};
+const STATE_EVENTS = {
+  many: [...BASE, ...MANY],
+  weekly: WEEKLY,
+  family: FAMILY,
+  six: SIX,
+  december: DECEMBER,
+};
 const EVENTS = STATE_EVENTS[params.get("state")] ?? BASE;
+
+if (params.get("state") === "december") {
+  useConfigStore().holidaysCountry = "SE";
+  useHolidaysStore().fetchRange = async () => HOLIDAYS;
+}
 
 const calendarStore = useCalendarStore();
 const SOURCES = [{ id: "gallery", type: "ical", name: "Family", enabled: true, color: "#275f86" }];
@@ -138,7 +177,8 @@ calendarStore.events = EVENTS;
 calendarStore.eventsBySourceKey["__all__"] = EVENTS;
 calendarStore.sources = SOURCES;
 calendarStore.loading = false;
-calendarStore.setCurrentDate(new Date(2026, params.get("state") === "six" ? 7 : 9, 15));
+const MONTHS = { six: 7, december: 11 };
+calendarStore.setCurrentDate(new Date(2026, MONTHS[params.get("state")] ?? 9, 15));
 
 // The view asks the clock which day is today: a fixed one, so a shot does not
 // change from day to day.
@@ -193,6 +233,12 @@ onMounted(() => {
 /* The pi-panel kiosk's calendar region on the 800x480 wall. */
 .is-panel .month-all-day-gallery__frame {
   max-width: 504px;
+  height: 399px;
+}
+
+/* Half of the wall's width beside another region. */
+.is-half .month-all-day-gallery__frame {
+  max-width: 388px;
   height: 399px;
 }
 

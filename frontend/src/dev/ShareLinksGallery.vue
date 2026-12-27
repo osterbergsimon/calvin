@@ -1,7 +1,9 @@
 <!-- Dev-only: /ui-gallery.html?section=share-links. Settings' Share links list:
-     a healthy link, a missing folder, a missing marker file, a check that found
-     the folder still missing, a check still running, and long names. Fixed data
-     and no backend: the store's requests are replaced, so nothing is sent. -->
+     a healthy link, a missing folder, a missing marker file, checks that found
+     the folder still missing, found it and couldn't check, a check still
+     running, and long names. `&state=form` opens New share link; `&state=refused`
+     has a new link refused at its folder, `&state=failed` one that failed. Fixed
+     data and no backend: the store's requests are replaced, so nothing is sent. -->
 <template>
   <div
     ref="galleryEl"
@@ -56,6 +58,7 @@ const link = (id, name, folder, over = {}) => ({
   uploadCount: 12,
   guestsSeeAll: true,
   folderProblem: null,
+  folderChecked: true,
   path: `/share/${id}.EXAMPLE/`,
   ...over,
 });
@@ -65,6 +68,8 @@ const LINKS = [
   link("folder", "Uncle Bo", "Guests", { folderProblem: folderMissing("Guests") }),
   link("marker", "Neighbours", "Party", { folderProblem: markerMissing("Party") }),
   link("still", "Book club", "Summer", { folderProblem: folderMissing("Summer") }),
+  link("found", "Scouts", "Camp", { folderProblem: folderMissing("Camp") }),
+  link("unsure", "Football", "Away", { folderProblem: folderMissing("Away") }),
   link("checking", "Choir", "Concert", { folderProblem: folderMissing("Concert") }),
   link("long", "Grandma and Grandpa in the summer house", "Midsummer at the lake 2026 and after", {
     folderProblem: folderMissing("Midsummer at the lake 2026 and after"),
@@ -72,27 +77,62 @@ const LINKS = [
 ];
 
 presetServerUrl("http://calvin.example.test:8000");
+const state = params.get("state");
 const store = useShareLinksStore();
+// What the next read of the links answers.
+let next = LINKS;
 let hang = false;
 store.fetchLinks = async () => {
   if (hang) await new Promise(() => {});
-  store.links = LINKS;
+  store.links = next;
 };
-store.fetchFolders = async () => {};
+store.fetchFolders = async () => {
+  store.folders = ["Camp", "Family", "Guests"];
+};
+store.createLink = async () => {
+  const refusal =
+    state === "failed"
+      ? { status: 500 }
+      : {
+          status: 409,
+          data: {
+            detail: {
+              code: "photo_folder_missing",
+              message: `${folderMissing("Guests")} Or choose another folder.`,
+            },
+          },
+        };
+  throw Object.assign(new Error("refused"), { response: refusal });
+};
 
-// Press Check again where a state needs it: one answered, one left waiting.
 const galleryEl = ref(null);
+const find = selector => galleryEl.value.querySelector(selector);
+const settle = () => new Promise(resolve => setTimeout(resolve));
+const press = async selector => {
+  find(selector)?.click();
+  await settle();
+};
+const check = id => press(`[data-link='${id}'] [data-test='share-link-check-folder']`);
+
+// Press the buttons each state needs.
 onMounted(async () => {
   await nextTick();
-  const press = async id => {
-    galleryEl.value
-      .querySelector(`[data-link='${id}'] [data-test='share-link-check-folder']`)
-      ?.click();
-    await new Promise(resolve => setTimeout(resolve));
-  };
-  await press("still");
+  if (["form", "refused", "failed"].includes(state)) {
+    await press("[data-test='share-links-create']");
+    if (state === "form") return;
+    const name = find("#share-link-name");
+    name.value = "Aunt Eva";
+    name.dispatchEvent(new Event("input"));
+    await press("[data-test='share-link-submit']");
+    return;
+  }
+  await check("still");
+  next = LINKS.map(item => ({ ...item, folderProblem: null, folderChecked: false }));
+  await check("unsure");
+  next = LINKS.map(item => (item.id === "found" ? { ...item, folderProblem: null } : item));
+  await check("found");
   hang = true;
-  await press("checking");
+  await check("checking");
 });
 </script>
 

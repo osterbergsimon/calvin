@@ -1,8 +1,11 @@
 // Part F: the one-time install command in Add a screen (the Raspberry Pi card).
+import { readFileSync } from "node:fs";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { compileStyle, parse } from "@vue/compiler-sfc";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import AddKioskPanel from "@/components/settings/shared/AddKioskPanel.vue";
+import ExternalLink from "@/components/ui/ExternalLink.vue";
 import { useKiosksStore } from "@/stores/kiosks";
 
 vi.mock("@/utils/serverUrl", () => ({
@@ -16,10 +19,17 @@ const READY = {
     "curl -fsSL 'http://calvin.local:8000/api/kiosks/install.sh?pair=clv_pair_abc' | sudo bash",
 };
 
+const KEY = {
+  alg: "ed25519",
+  publicKey: "ab".repeat(32),
+  fingerprint: "0123-4567-89ab-cdef-0123-4567-89ab-cdef",
+};
+
 function mountPanel(props = {}) {
   setActivePinia(createPinia());
   const store = useKiosksStore();
   store.newInstallCode = vi.fn(async () => READY);
+  store.fetchSigningKey = vi.fn(async () => KEY);
   const wrapper = mount(AddKioskPanel, {
     props: { timeFormat: "24h", timezone: null, ...props },
     attachTo: document.body,
@@ -127,5 +137,89 @@ describe("Add a screen: the one-time install code", () => {
     expect(wrapper.text()).toContain(
       "A few minutes later it shows a code at the bottom: type it in Pair a screen."
     );
+  });
+
+  it("says what the Pi shows, what to compare and what to press", async () => {
+    const { wrapper, store } = mountPanel();
+    await flushPromises();
+    expect(store.fetchSigningKey).toHaveBeenCalledTimes(1);
+    const line = wrapper.get('[data-test="add-kiosk-key"]');
+    expect(line.classes()).toContain("inline-note");
+    // The Pi's own words, then the value alone: no full stop to compare.
+    expect(line.text()).toContain("server key fingerprint");
+    expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
+    expect(line.text()).not.toContain(`${KEY.fingerprint}.`);
+    const guide = line.get(".add-kiosk__guide");
+    expect(guide.text()).toBe("kiosk install guide");
+    expect(guide.attributes("href")).toBe(
+      "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/"
+    );
+    // On a phone it breaks in the middle: two lines of four groups.
+    expect(wrapper.findAll(".add-kiosk__key-part").map(part => part.text())).toEqual([
+      "0123-4567-89ab-cdef-",
+      "0123-4567-89ab-cdef",
+    ]);
+    expect(line.text()).toContain("If the Pi shows a different one, press Ctrl+C there");
+    // A match must not be sold as proof.
+    expect(line.text()).toContain("The same one doesn't prove");
+    expect(wrapper.text()).not.toContain(KEY.publicKey);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["fails", () => Promise.reject(new Error("503"))],
+    ["answers without a fingerprint", () => Promise.resolve({ alg: "ed25519" })],
+  ])("says so and offers Try again when the key request %s", async (_name, answer) => {
+    setActivePinia(createPinia());
+    const store = useKiosksStore();
+    store.newInstallCode = vi.fn(async () => READY);
+    store.fetchSigningKey = vi.fn(answer);
+    const wrapper = mount(AddKioskPanel, { attachTo: document.body });
+    await flushPromises();
+    expect(wrapper.find('[data-test="add-kiosk-key"]').exists()).toBe(false);
+    const failed = wrapper.get('[data-test="add-kiosk-key-failed"]');
+    expect(failed.text()).toContain("Couldn't get this server's key, so you can't compare it yet.");
+    expect(failed.classes()).toContain("inline-note--warn");
+    // The command itself is unaffected.
+    expect(wrapper.find('[data-test="add-kiosk-command"]').text()).toBe(READY.command);
+
+    store.fetchSigningKey.mockImplementation(async () => KEY);
+    const retry = wrapper.get('[data-test="add-kiosk-key-retry"]');
+    retry.element.focus();
+    await retry.trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-test="add-kiosk-key-failed"]').exists()).toBe(false);
+    expect(wrapper.get('[data-test="add-kiosk-key-fingerprint"]').text()).toBe(KEY.fingerprint);
+    // The button is gone: focus must not fall back to the page.
+    expect(document.activeElement).toBe(wrapper.get("[data-test='add-kiosk-copy']").element);
+    wrapper.unmount();
+  });
+});
+
+// The components' own scoped styles, compiled as the build does, on the mounted panel.
+function applyStyle(path, id) {
+  const { descriptor } = parse(readFileSync(path, "utf8"));
+  const style = document.createElement("style");
+  style.textContent = descriptor.styles
+    .map(({ content }) => compileStyle({ source: content, filename: path, id, scoped: true }).code)
+    .join("\n");
+  document.head.append(style);
+  return style;
+}
+
+describe("Add a screen: the install guide link", () => {
+  it("sits in its sentence, at the sentence's size", async () => {
+    const { wrapper } = mountPanel();
+    await flushPromises();
+    const link = wrapper.get(".add-kiosk__guide").element;
+    const styles = [
+      applyStyle("src/components/ui/ExternalLink.vue", ExternalLink.__scopeId),
+      applyStyle("src/components/settings/shared/AddKioskPanel.vue", AddKioskPanel.__scopeId),
+    ];
+    const { display, fontSize } = getComputedStyle(link);
+    styles.forEach(style => style.remove());
+
+    // The test DOM gives the winning declaration, not the resolved size.
+    expect({ display, fontSize }).toEqual({ display: "inline", fontSize: "inherit" });
   });
 });

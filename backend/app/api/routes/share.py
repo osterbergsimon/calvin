@@ -175,6 +175,8 @@ async def _links_with_usage(link_id: str | None = None) -> list[dict[str, Any]]:
     and both limit checks. Reads the files, so it runs in a worker thread, for
     at most ``COUNT_TIMEOUT``: then every recorded photo counts, which is never
     fewer. ``folderProblem`` says why a link's folder takes no photos, or is ``None``.
+    ``folderChecked`` is ``False`` when nobody looked (timed out, or Local photos is
+    off), so a ``None`` problem then means nothing.
     """
     store = get_share_link_store()
     plugin = _local_photos()
@@ -196,14 +198,17 @@ async def _links_with_usage(link_id: str | None = None) -> list[dict[str, Any]]:
         return links
 
     counting = asyncio.get_running_loop().run_in_executor(_drive_threads, count)
+    checked = image_dir is not None
     try:
         links = await asyncio.wait_for(counting, COUNT_TIMEOUT)
     except TimeoutError:
+        checked = False
         logger.warning("Counting share link photos in {} took too long", image_dir)
         links = store.with_uploads(link_id)
     for link in links:
         del link["uploads"]
-        link["folderProblem"] = problems.get(link["folder"])
+        link["folderProblem"] = problems.get(link["folder"]) if checked else None
+        link["folderChecked"] = checked
     return links
 
 

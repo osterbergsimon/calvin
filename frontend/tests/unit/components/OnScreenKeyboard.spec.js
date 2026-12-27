@@ -1549,6 +1549,36 @@ describe("OnScreenKeyboard", () => {
       expect(fieldBottom).toBeLessThanOrEqual(visibleBottom);
     });
 
+    it("brings a field in error into view together with its message", async () => {
+      setWidth(1280);
+      setHeight(800);
+      mountOsk();
+
+      const scroller = addContainer();
+      scroller.style.overflowY = "auto";
+      Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2000 });
+      Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 700 });
+      const input = document.createElement("input");
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", "why-refused");
+      const message = document.createElement("p");
+      message.id = "why-refused";
+      scroller.append(input, message);
+      nodes.push(input, message);
+      const at = (y, height) => () => {
+        const top = y - scroller.scrollTop;
+        return { top, bottom: top + height, height, width: 240 };
+      };
+      input.getBoundingClientRect = at(420, 40);
+      message.getBoundingClientRect = at(464, 80);
+
+      await focus(input);
+      await waitForFrame();
+
+      // The keyboard takes 300px of 800, and 16px is kept above it.
+      expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(800 - 300 - 16);
+    });
+
     it("does not scroll when the field is already clear of the keyboard", async () => {
       setWidth(1280);
       setHeight(800);

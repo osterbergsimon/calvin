@@ -28,7 +28,7 @@ from loguru import logger
 from app.models.db_models import PluginDB
 from app.plugins.base import BasePlugin, PluginType
 from app.plugins.loader import DetachedPlugin, plugin_loader
-from app.plugins.manager import PluginCallError, call_plugin, plugin_manager
+from app.plugins.manager import call_plugin, failure_reason, plugin_manager
 
 _change_lock = asyncio.Lock()
 # The event loop keeps only weak references to tasks.
@@ -60,11 +60,6 @@ def one_plugin_change_at_a_time[**P, T](
         return await asyncio.shield(_in_background(alone()))
 
     return wrapper
-
-
-def _reason(exc: BaseException) -> str:
-    """What may be shown of a plugin's error: its own text can carry config."""
-    return str(exc) if isinstance(exc, PluginCallError) else type(exc).__name__
 
 
 class PluginReinstall:
@@ -135,7 +130,7 @@ class PluginReinstall:
                 logger.exception("The new version cannot set up instance {}", old.plugin_id)
                 return (
                     f"Instance {old.plugin_id} could not be set up with the new version "
-                    f"({_reason(exc)}). Check the server logs."
+                    f"({failure_reason(exc)}). Check the server logs."
                 )
             if new is None:
                 logger.warning(
@@ -224,7 +219,9 @@ class PluginReinstall:
             if row.config != self._configs.get(instance_id):
                 await call_plugin(new.configure(row.config or {}))
         except Exception as exc:
-            logger.error("Could not apply the latest settings to {}: {}", instance_id, _reason(exc))
+            logger.error(
+                "Could not apply the latest settings to {}: {}", instance_id, failure_reason(exc)
+            )
 
     async def _drop_caches(self) -> None:
         """Drop what the host cached from the old instances. Never raises."""

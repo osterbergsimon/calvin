@@ -140,15 +140,6 @@ export function useEventHelpers() {
   };
 
   /**
-   * Truncate event title for continuation display
-   */
-  const truncateEventTitle = (title, maxLength) => {
-    if (!title) return "";
-    if (title.length <= maxLength) return title;
-    return title.substring(0, maxLength - 3) + "...";
-  };
-
-  /**
    * Get event display text (with or without time based on source settings)
    */
   const getEventDisplayText = event => {
@@ -186,7 +177,6 @@ export function useEventHelpers() {
     formatEventTime,
     formatEventStartTime,
     getEventTitle,
-    truncateEventTitle,
     getEventDisplayText,
   };
 }

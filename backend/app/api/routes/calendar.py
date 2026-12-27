@@ -1,6 +1,8 @@
 """Calendar API endpoints."""
 
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -15,23 +17,15 @@ from app.models.db_models import PluginDB
 from app.plugins.calendar.google import _normalize_google_calendar_url
 from app.plugins.utils.secrets import (
     SecretEndpointChangedError,
-    check_secret_endpoint,
-    drop_unchanged_secrets,
     is_unchanged_secret,
+    merge_settings,
     redact_secrets,
 )
 from app.services import plugin_calendar_service
-from app.utils.db_retry import retry_on_db_locked
-from app.utils.errors import internal_error
+from app.utils.errors import internal_error, raise_site
 
 # Loguru automatically includes module/function info in logs
 router = APIRouter()
-
-
-@retry_on_db_locked(max_retries=5, initial_delay=0.1, max_delay=1.0)
-async def _save_calendar_source(db_plugin: PluginDB) -> None:
-    """Persist a calendar source, retrying while SQLite holds a write lock (R11)."""
-    await db_plugin.save_with_timestamp()
 
 
 # Calendar source fields that are credentials (a private ICS URL is a bearer token).
@@ -350,10 +344,14 @@ async def add_calendar_source(source: CalendarSource):
 @router.put("/calendar/sources/{source_id}", response_model=CalendarSource)
 async def update_calendar_source(source_id: str, source: CalendarSource):
     """Update a calendar source plugin (e.g., color, show_time)."""
-    from app.models.db_models import PluginDB
-    from app.plugins.loader import plugin_loader
-    from app.plugins.manager import plugin_manager
-    from app.plugins.protocols import CalendarPlugin
+    from app.plugins.instance_store import saving
+    from app.plugins.manager import failure_reason, plugin_manager
+    from app.plugins.utils.instance_manager import (
+        InstanceGoneError,
+        SavedUpdate,
+        finish_update,
+        store_changes,
+    )
 
     # Validate Proton Calendar URL format if URL is provided
     if source.type == "proton" and source.ical_url:
@@ -373,89 +371,95 @@ async def update_calendar_source(source_id: str, source: CalendarSource):
                 detail="Invalid Proton Calendar URL. Must include '/calendar.ics' endpoint.",
             )
 
-    # Validate the URL before the existence check so callers get a 400 for a
-    # bad URL even when the source doesn't exist yet. Skip the outbound HTTP
-    # request when the URL is unchanged on an existing source (just updating
-    # color, show_time, etc.).
     db_plugin = await PluginDB.objects.get_or_none(id=source_id)
-    existing_url = (db_plugin.config or {}).get("ical_url") if db_plugin else None
+    type_id = db_plugin.type_id if db_plugin else source.type
+    carried = source.model_fields_set
     # The sources list never returns ical_url/api_key, so blank means unchanged.
-    url_changed = not is_unchanged_secret(source.ical_url) and source.ical_url != existing_url
-    if url_changed:
-        await validate_calendar_url(source.ical_url, source.type)
-
-    if not db_plugin:
+    new_url = None if is_unchanged_secret(source.ical_url) else source.ical_url
+    if db_plugin is None:
+        # A bad URL is a 400 also when the source doesn't exist.
+        if source.ical_url is not None and new_url is not None:
+            await validate_calendar_url(source.ical_url, source.type)
         raise HTTPException(status_code=404, detail="Calendar source not found")
 
-    # Never reuse a stored api_key for a different feed URL.
+    saved = SavedUpdate(type_id)
+    result: dict[str, Any] = {}
     try:
-        check_secret_endpoint(
-            {"ical_url": source.ical_url, "api_key": source.api_key},
-            db_plugin.config or {},
-            set(CALENDAR_SECRET_KEYS),
-            {"ical_url"},
-        )
+        async with saving(type_id):
+            db_plugin = await PluginDB.objects.get_or_none(id=source_id)
+            if db_plugin is None:
+                raise HTTPException(status_code=404, detail="Calendar source not found")
+            stored = dict(db_plugin.config or {})
+            # Only what the request carries, and never a stored api_key for a
+            # different feed URL.
+            sent = {
+                key: getattr(source, key)
+                for key in ("ical_url", "api_key", "color", "show_time")
+                if key in carried
+            }
+            changes: dict[str, Any] = {
+                "name": source.name,
+                "config": merge_settings(type_id, stored, sent),
+            }
+            if "enabled" in carried:
+                changes["enabled"] = source.enabled
+            # Skip the outbound request when the URL is the stored one (just
+            # updating color, show_time, etc.).
+            if new_url is not None and new_url != stored.get("ical_url"):
+                saved.check = partial(validate_calendar_url, new_url, source.type)
+            await store_changes(saved, db_plugin, changes, sent=sent)
+            enabled = bool(db_plugin.enabled)
+        result = await finish_update(saved)
+    except HTTPException:
+        raise
     except SecretEndpointChangedError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-
-    # Update database
-    db_plugin.name = source.name
-    db_plugin.enabled = source.enabled
-    config = db_plugin.config or {}
-    config.update(
-        drop_unchanged_secrets(
-            {
-                "ical_url": source.ical_url,
-                "api_key": source.api_key,
-                "color": source.color,
-                "show_time": source.show_time,
-            },
-            set(CALENDAR_SECRET_KEYS),
+    except InstanceGoneError:
+        raise HTTPException(status_code=404, detail="Calendar source not found") from None
+    except Exception as e:
+        # Not error=e: a plugin's own error text can carry config.
+        logger.error(
+            "Updating calendar {} failed: {} at {}", source_id, failure_reason(e), raise_site(e)
         )
-    )
-    db_plugin.config = config
-    await _save_calendar_source(db_plugin)
+        raise internal_error(
+            "plugin_config_apply_failed",
+            "The calendar did not accept these settings, so nothing was saved. "
+            "Check the server logs.",
+        ) from None
+    finally:
+        saved.accept()
 
-    # Handle instance creation/removal based on enabled status
-    existing_plugin = plugin_manager.get_plugin(source_id)
-
-    if source.enabled:
-        # Plugin is being enabled - create instance if it doesn't exist
-        if not existing_plugin or not isinstance(existing_plugin, CalendarPlugin):
-            # Create and register the plugin instance
-            plugin = plugin_loader.create_plugin_instance(
-                plugin_id=source_id,
-                type_id=db_plugin.type_id,
-                name=source.name,
-                config={**config, "enabled": True},
+    if enabled:
+        plugin = plugin_manager.get_plugin(source_id)
+        failed = bool(result.get("error"))
+        if plugin and plugin.enabled and not plugin.stopped_by_request:
+            failed = failed or not plugin.is_running()
+        if failed:
+            raise internal_error(
+                "plugin_start_failed",
+                "The calendar was saved but could not start. Check the server logs.",
             )
-            if plugin:
-                await plugin.configure(config)
-                plugin.enable()
-                await plugin_manager.register(plugin)
-                # Initialize and start the plugin
-                await plugin.initialize()
-                plugin.start()
-        else:
-            # Plugin exists, just update it
-            await plugin_manager.apply_config(source_id, config)
-            # A reinstall may have put a new object in its place meanwhile.
-            existing_plugin = plugin_manager.get_plugin(source_id) or existing_plugin
-            if not existing_plugin.enabled:
-                existing_plugin.enable()
-            # Start the plugin if it's not running
-            if not existing_plugin.is_running():
-                if not await plugin_manager.start_plugin(source_id):
-                    raise internal_error(
-                        "plugin_start_failed",
-                        "The calendar was saved but could not start. Check the server logs.",
-                    )
     else:
         # Plugin is being disabled - stop and remove instance
-        if existing_plugin and isinstance(existing_plugin, CalendarPlugin):
-            await plugin_manager.remove_plugin(source_id)
+        await plugin_manager.remove_plugin(source_id)
 
-    return source
+    db_plugin = await PluginDB.objects.get_or_none(id=source_id) or db_plugin
+    plugin = plugin_manager.get_plugin(source_id)
+    stored = db_plugin.config or {}
+    secrets, has_value = redact_secrets(
+        {key: stored.get(key) for key in CALENDAR_SECRET_KEYS}, set(CALENDAR_SECRET_KEYS)
+    )
+    return CalendarSource(
+        id=db_plugin.id,
+        type=db_plugin.type_id,
+        name=db_plugin.name,
+        enabled=db_plugin.enabled,
+        running=plugin.is_running() if plugin else False,
+        **secrets,
+        has_value=has_value,
+        color=stored.get("color"),
+        show_time=stored.get("show_time", True),
+    )
 
 
 @router.delete("/calendar/sources/{source_id}")

@@ -4,7 +4,10 @@ import { resolve } from "node:path";
 
 export const sfc = path => {
   const source = readFileSync(resolve(__dirname, "../../../src/components", path), "utf-8");
-  const style = source.slice(source.indexOf("<style")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const style = source
+    .slice(source.indexOf("<style"))
+    .replace(/^<style[^>]*>/, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
 
   const rules = [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
     selector: selectors.trim(),

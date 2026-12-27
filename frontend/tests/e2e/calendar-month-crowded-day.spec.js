@@ -178,6 +178,7 @@ test.describe("a one-day ribbon's title wins", () => {
  * whole counts in its day's "+N more".
  */
 const isoDay = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+const isoTwo = d => String(d).padStart(2, "0");
 const timedAt = (id, title, iso) => ({
   id,
   title,
@@ -453,10 +454,12 @@ const QUIET_SIX = [
 test.describe("800x480 wall, a half-width calendar (calvin-rger)", () => {
   test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
 
-  for (const [name, now, events, firstDay] of [
-    ["a quiet month", "2026-10-15T09:00:00Z", QUIET, "2026-09-28"],
-    ["a quiet six-week month", "2026-08-12T09:00:00Z", QUIET_SIX, "2026-07-27"],
-    ["a family month", "2026-10-14T09:00:00Z", FAMILY, "2026-09-28"],
+  // `ribbonWeeks`: the weeks that have room for their ribbon line. The month is
+  // about 240px: a week's number takes 20, its count or row 15, a ribbon 20.
+  for (const [name, now, events, firstDay, ribbonWeeks] of [
+    ["a quiet month", "2026-10-15T09:00:00Z", QUIET, "2026-09-28", 3],
+    ["a quiet six-week month", "2026-08-12T09:00:00Z", QUIET_SIX, "2026-07-27", 1],
+    ["a family month", "2026-10-14T09:00:00Z", FAMILY, "2026-09-28", 3],
   ]) {
     test(`${name}: a day's only event is a row, not a "+1"`, async ({ page }) => {
       await page.addInitScript(recordPaintedMonths);
@@ -486,6 +489,13 @@ test.describe("800x480 wall, a half-width calendar (calvin-rger)", () => {
           problems.push(`${date}: its only event is a count`);
       });
       expect(problems).toEqual([]);
+      // Only as many weeks as the height needs fold their ribbon, today's last
+      // (calvin-tcml).
+      const withAllDay = weeks.filter(week => week.some(day => day.ribbons + day.hiddenAllDay > 0));
+      const withRibbon = weeks.filter(week => week.some(day => day.ribbons > 0));
+      expect(withRibbon.length).toBeGreaterThanOrEqual(ribbonWeeks);
+      const current = weeks.find(week => week.some(day => day.today));
+      if (withAllDay.includes(current)) expect(withRibbon).toContain(current);
       // Nothing half-fitted was painted, and the month holds still.
       const settled = await monthNow(page);
       expect(await page.evaluate(() => window.__months)).toEqual([settled]);
@@ -538,6 +548,48 @@ test.describe("800x480 wall, a holiday's name (calvin-6yyl)", () => {
     expect(await lines(26)).toBe(2);
     expect(await lines(24)).toBe(1);
   });
+});
+
+// December with an event on each holiday and an all-day event in most weeks.
+const HOLIDAY_MONTH = [
+  allDay("lucia", "Lucia", "2026-12-13", "2026-12-13"),
+  allDay("fair", "Christmas fair", "2026-12-05", "2026-12-05"),
+  allDay("guests", "Guests", "2026-12-23", "2026-12-26"),
+  allDay("trip", "Trip", "2026-12-29", "2026-12-30"),
+  ...[2, 9, 16, 23, 30].map(d => timedAt(`choir-${d}`, "Choir", `2026-12-${isoTwo(d)}T17:00:00Z`)),
+  ...[24, 25, 26, 31].map(d => timedAt(`meal-${d}`, "Dinner", `2026-12-${isoTwo(d)}T15:00:00Z`)),
+];
+
+test.describe("800x480 wall, a holiday's name is never sliced by the cell's edge (calvin-tcml)", () => {
+  test.use({ timezoneId: "UTC", viewport: KIOSK, hasTouch: true });
+
+  for (const [size, shown] of [
+    [50, false],
+    [65, true],
+  ]) {
+    test(`at ${size}% of the width`, async ({ page }) => {
+      await openMonth(page, HOLIDAY_MONTH, new Date("2026-12-16T09:00:00Z"), {
+        size,
+        config: { holidaysCountry: "SE" },
+      });
+      await expect(page.locator(".calendar-day.red-day").first()).toBeVisible();
+      const weeks = await settledMonth(page);
+      expect(total(weeks, day => day.ribbons)).toBeGreaterThan(0);
+      const names = await page.locator(".calendar-day.red-day").evaluateAll(cells =>
+        cells.map(cell => {
+          const name = cell.querySelector(".holiday-name").getBoundingClientRect();
+          return {
+            date: cell.querySelector(".day-number").textContent.trim(),
+            shown: name.height > 0,
+            cut: name.height > 0 ? name.bottom - cell.getBoundingClientRect().bottom : 0,
+          };
+        })
+      );
+      expect(names.length).toBeGreaterThan(3);
+      expect(names.filter(name => name.shown !== shown)).toEqual([]);
+      expect(names.filter(name => name.cut > 0.1)).toEqual([]);
+    });
+  }
 });
 
 test.describe("800x480 wall, a folded ribbon's +N more", () => {
