@@ -14,7 +14,9 @@ This directory contains tests for the Calvin setup scripts.
 - `test_bake_kiosk_firstrun_emit.sh` - Verifies `emit_firstrun` bakes host/wifi/ssh/config into the generated `firstrun.sh`
 - `test_bake_kiosk_firstrun_cmdline.sh` - Verifies `main()` writes `firstrun.sh` and appends the `cmdline.txt` hook exactly once
 - `test_bake_kiosk_firstrun_envfile.sh` - Regression: the seeded `/etc/default/calvin-kiosk` stays bash-sourceable with an SSH public key in it
-- `test_install_kiosk.sh` - Verifies the one-command installer (`deploy/kiosk-agent/install-kiosk.sh`): fetch + hash/signature checks of the setup scripts, signing-key handling, reboot
+- `test_install_kiosk.sh` - Verifies the one-command installer (`deploy/kiosk-agent/install-kiosk.sh`): pins the server key, verifies the signed manifest, hash checks of the setup scripts and the updater, `--key-fingerprint`, `--replace-key`, reboot
+- `test_update_kiosk_signed.sh` - Verifies the updater installs only from a manifest signed by the pinned server key: first use, strict checks once pinned, a damaged pin, key rotation, the older shared key, `--self-check`, and a kiosk running the pre-change updater (`fixtures/update-kiosk-pre-signing.sh`) pinning the key during its update
+- `helpers/sign-manifest.py` - Test-only signer (standard library) that signs a manifest the way the server does
 - `test_display_stack.sh` - Verifies display stack selection (x11/wayland/cog), packages, session env, and in-place switching
 - `test_full_install_display_stack.sh` - Verifies the all-in-one `setup.sh` resolves its display stack like the kiosk installer (auto -> cog, explicit flag wins, re-runs and legacy X11 installs keep their stack) and installs/enables/starts the matching units
 - `test_cog_units.sh` - Verifies the cog systemd unit (DRM/gles, tty1 session, SIGSEGV stop) and the root panel helper

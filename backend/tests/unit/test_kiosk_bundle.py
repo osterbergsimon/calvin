@@ -138,32 +138,90 @@ def test_enable_does_not_change_version(tmp_path):
     assert m["version"] == hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
+def _key_paths(tmp_path, monkeypatch):
+    update_key = tmp_path / "keys" / "kiosk-update-signing.key"
+    legacy_key = tmp_path / "keys" / "kiosk-signing.key"
+    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_update_key_path", update_key)
+    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_signing_key_path", legacy_key)
+    return update_key, legacy_key
+
+
 def test_signed_manifest_verifies(tmp_path, monkeypatch):
     from app.services import kiosk_signing
 
     _seed(tmp_path)
-    keyfile = tmp_path / "kiosk-signing.key"
-    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_signing_key_path", keyfile)
+    _key_paths(tmp_path, monkeypatch)
     m = kiosk_bundle.build_signed_manifest(tmp_path)
-    assert m["sig_alg"] == "hmac-sha256"
-    unsigned = {k: v for k, v in m.items() if k not in ("signature", "sig_alg")}
-    key = kiosk_signing.load_or_create_key(keyfile)
-    assert kiosk_signing.verify(unsigned, m["signature"], key) is True
+    public = kiosk_bundle.signing_public_key()
+    assert m["signing_key"] == public
+    assert [s["key"] for s in m["ed25519_signatures"]] == [public]
+    assert kiosk_signing.verify_ed25519(m, public) is True
     # signing does not change the version hash
-    assert unsigned["version"] == kiosk_bundle.build_manifest(tmp_path)["version"]
+    assert m["version"] == kiosk_bundle.build_manifest(tmp_path)["version"]
 
 
-def test_signed_manifest_tamper_detected(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda m: m["files"][0].__setitem__("sha256", "f" * 64),
+        lambda m: m["files"][0].__setitem__("target_path", "/usr/local/bin/other"),
+        lambda m: m["installer"][0].__setitem__("sha256", "f" * 64),
+        lambda m: m.__setitem__("version", "0" * 16),
+        lambda m: m.__setitem__("signing_key", "ab" * 32),
+        lambda m: m.__setitem__("extra", True),
+    ],
+)
+def test_signed_manifest_change_detected(tmp_path, monkeypatch, change):
     from app.services import kiosk_signing
 
     _seed(tmp_path)
-    keyfile = tmp_path / "kiosk-signing.key"
-    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_signing_key_path", keyfile)
+    _key_paths(tmp_path, monkeypatch)
     m = kiosk_bundle.build_signed_manifest(tmp_path)
-    key = kiosk_signing.load_or_create_key(keyfile)
-    m["files"][0]["sha256"] = "f" * 64  # tamper after signing
-    unsigned = {k: v for k, v in m.items() if k not in ("signature", "sig_alg")}
-    assert kiosk_signing.verify(unsigned, m["signature"], key) is False
+    public = kiosk_bundle.signing_public_key()
+    change(m)
+    assert kiosk_signing.verify_ed25519(m, public) is False
+
+
+def test_signed_manifest_has_no_shared_key_fields_on_a_new_server(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    _, legacy_key = _key_paths(tmp_path, monkeypatch)
+    m = kiosk_bundle.build_signed_manifest(tmp_path)
+    assert "signature" not in m and "sig_alg" not in m
+    assert not legacy_key.exists()  # never created any more
+
+
+def test_signed_manifest_keeps_shared_key_fields_for_older_screens(tmp_path, monkeypatch):
+    """A server that already has the shared key still signs with it, over everything."""
+    from app.services import kiosk_signing
+
+    _seed(tmp_path)
+    _, legacy_key = _key_paths(tmp_path, monkeypatch)
+    legacy_key.parent.mkdir(parents=True)
+    legacy_key.write_text("ab" * 32)
+    m = kiosk_bundle.build_signed_manifest(tmp_path)
+    assert m["sig_alg"] == "hmac-sha256"
+    # What an older updater checks: everything but its own two fields.
+    rest = {k: v for k, v in m.items() if k not in ("signature", "sig_alg")}
+    assert kiosk_signing.verify(rest, m["signature"], bytes.fromhex("ab" * 32)) is True
+    assert kiosk_signing.verify_ed25519(m, m["signing_key"]) is True
+
+
+def test_signed_manifest_during_rotation_is_signed_by_both_keys(tmp_path, monkeypatch):
+    from app.services import kiosk_signing
+
+    _seed(tmp_path)
+    update_key, _ = _key_paths(tmp_path, monkeypatch)
+    old_public = kiosk_bundle.signing_public_key()
+    new_public = kiosk_signing.rotate(update_key)
+    assert new_public != old_public
+    m = kiosk_bundle.build_signed_manifest(tmp_path)
+    assert m["signing_key"] == new_public
+    assert kiosk_signing.verify_ed25519(m, old_public) is True
+    assert kiosk_signing.verify_ed25519(m, new_public) is True
+    kiosk_signing.finish_rotation(update_key)
+    m = kiosk_bundle.build_signed_manifest(tmp_path)
+    assert kiosk_signing.verify_ed25519(m, old_public) is False
+    assert kiosk_signing.verify_ed25519(m, new_public) is True
 
 
 def test_manifest_lists_installer_hashes(tmp_path):
@@ -185,19 +243,6 @@ def test_installer_hashes_do_not_change_bundle_version(tmp_path):
     v1 = kiosk_bundle.bundle_version(tmp_path)
     (tmp_path / kiosk_bundle.INSTALLER_FILES["setup-common.sh"]).write_text("CHANGED\n")
     assert kiosk_bundle.bundle_version(tmp_path) == v1
-
-
-def test_signed_manifest_covers_installer_hashes(tmp_path, monkeypatch):
-    from app.services import kiosk_signing
-
-    _seed(tmp_path)
-    keyfile = tmp_path / "kiosk-signing.key"
-    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_signing_key_path", keyfile)
-    m = kiosk_bundle.build_signed_manifest(tmp_path)
-    key = kiosk_signing.load_or_create_key(keyfile)
-    m["installer"][0]["sha256"] = "f" * 64
-    unsigned = {k: v for k, v in m.items() if k not in ("signature", "sig_alg")}
-    assert kiosk_signing.verify(unsigned, m["signature"], key) is False
 
 
 def test_read_installer_file_allowlisted(tmp_path):
@@ -222,7 +267,9 @@ def test_bundle_dir_setting_overrides_repo_dir(tmp_path, monkeypatch):
 def _seed_install_template(root: Path):
     p = root / kiosk_bundle.INSTALL_SCRIPT_PATH
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("#!/usr/bin/env bash\nSERVER_URL='@CALVIN_SERVER_URL@'\n")
+    p.write_text(
+        "#!/usr/bin/env bash\nSERVER_URL='@CALVIN_SERVER_URL@'\nSERVER_KEY='@CALVIN_SERVER_KEY@'\n"
+    )
 
 
 def test_render_install_script_bakes_server_url(tmp_path):
@@ -249,11 +296,37 @@ def test_render_install_script_refuses_unsafe_url(tmp_path, url):
     assert "reboot" not in out and "`" not in out
 
 
+def test_render_install_script_bakes_server_key(tmp_path, monkeypatch):
+    _seed_install_template(tmp_path)
+    _key_paths(tmp_path, monkeypatch)
+    out = kiosk_bundle.render_install_script("http://tower.local:8000/", tmp_path)
+    assert f"SERVER_KEY='{kiosk_bundle.signing_public_key()}'" in out
+    assert "@CALVIN_SERVER_KEY@" not in out
+
+
+def test_real_install_script_has_the_placeholders():
+    """The served installer only pins a key if the template still carries the marker."""
+    template = (Path(__file__).resolve().parents[3] / kiosk_bundle.INSTALL_SCRIPT_PATH).read_text()
+    assert template.count("'@CALVIN_SERVER_KEY@'") == 1
+    assert template.count("'@CALVIN_SERVER_URL@'") == 1
+
+
 def test_ensure_signing_key_creates_key(tmp_path, monkeypatch):
-    keyfile = tmp_path / "sub" / "kiosk-signing.key"
-    monkeypatch.setattr(kiosk_bundle.settings, "kiosk_signing_key_path", keyfile)
-    assert kiosk_bundle.ensure_signing_key() == keyfile
-    assert len(keyfile.read_text().strip()) == 64
+    update_key, legacy_key = _key_paths(tmp_path, monkeypatch)
+    assert kiosk_bundle.ensure_signing_key() == update_key
+    assert len(update_key.read_text().strip()) == 64
+    assert not legacy_key.exists()
+
+
+def test_signing_key_info(tmp_path, monkeypatch):
+    import re
+
+    _key_paths(tmp_path, monkeypatch)
+    info = kiosk_bundle.signing_key_info()
+    assert info["alg"] == "ed25519"
+    assert re.fullmatch(r"[0-9a-f]{64}", info["publicKey"])
+    assert re.fullmatch(r"[0-9a-f]{4}(-[0-9a-f]{4}){7}", info["fingerprint"])
+    assert kiosk_bundle.signing_key_info() == info  # stable
 
 
 def test_bundle_version_cached_while_files_unchanged(tmp_path, monkeypatch):

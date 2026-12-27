@@ -834,23 +834,22 @@ class TestApplyPluginConfigUpdate:
             enabled=True,
         )
 
-        real_save = PluginDB.save_with_timestamp
+        real_save = PluginDB.update
         calls = 0
 
-        async def flaky_save(self):
+        async def flaky_save(self, *args, **kwargs):
             nonlocal calls
             calls += 1
             if calls == 1:
                 raise OperationalError("UPDATE", {}, Exception("database is locked"))
-            return await real_save(self)
+            return await real_save(self, *args, **kwargs)
 
-        monkeypatch.setattr(PluginDB, "save_with_timestamp", flaky_save)
+        monkeypatch.setattr(PluginDB, "update", flaky_save)
         monkeypatch.setattr(
             instance_manager_module.plugin_manager,
             "get_plugin",
             MagicMock(return_value=mock_plugin),
         )
-        mock_db_type.save_with_timestamp = AsyncMock()
 
         result = await handle_plugin_config_update_generic(
             type_id="test_plugin",

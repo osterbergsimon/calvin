@@ -27,6 +27,8 @@ paths = [
 regexes = [
   # Kiosk manifest signing key used by scripts/tests/*.sh and the design docs.
   '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+  # Sample kiosk server-key fingerprint (public value) in the bake and frontend tests.
+  '''0123-4567-89ab-cdef-0123-4567-89ab-cdef''',
   # base64("the sample nonce") in deploy/kiosk-agent/test_display_agent.py.
   '''dGhlIHNhbXBsZSBub25jZQ==''',
   # API-key placeholders in docs and frontend fixtures (real keys are random).

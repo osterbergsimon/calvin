@@ -75,8 +75,9 @@ defineProps({
   color: var(--ink-2);
 }
 /* Slot content (a ScopeLine, an InlineNote) sits on the same description line
-   without the browser's paragraph margins. */
-.setting-row__desc :slotted(*) {
+   without the browser's paragraph margins. An InlineNote keeps its own layout,
+   which holds its icon beside the text. */
+.setting-row__desc :slotted(*:not(.inline-note)) {
   display: block;
   margin: 0;
 }

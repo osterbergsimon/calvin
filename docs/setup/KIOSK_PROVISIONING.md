@@ -17,8 +17,9 @@ This is for **Mode B** (remote backend + kiosk Pi). See
   Only the bake script and the installer it embeds come from this checkout. The
   Pi gets everything else from your Calvin server, never from GitHub.
 - Your backend URL, e.g. `http://homeserver.local:8000`.
-- Recommended: the server's signing key (see
-  [KIOSK_INSTALL.md](KIOSK_INSTALL.md#step-0-get-the-signing-key-from-the-server-recommended)).
+- Recommended: the fingerprint of the server's update key, from **Settings → Screens →
+  Add a screen** (see
+  [KIOSK_INSTALL.md](KIOSK_INSTALL.md#step-0-note-the-server-keys-fingerprint)).
 - Optional: a one-time pairing code from **Settings → Screens → Add a screen**. The Pi
   accepts it with `--pair-code`, and pairs as it installs (see
   [Pairing files on the Pi](#pairing-files-on-the-pi)).
@@ -42,7 +43,7 @@ sudo bash scripts/bake-kiosk-firstrun.sh \
   --hostname kitchen \
   --wifi-ssid HomeNet --wifi-psk 's3cret' --wifi-country SE \
   --ssh-pubkey ~/.ssh/id_ed25519.pub \
-  --signing-key-file calvin.key \
+  --key-fingerprint a1b2-c3d4-e5f6-0718-293a-4b5c-6d7e-8f90 \
   --boot-dir /media/$USER/bootfs
 ```
 
@@ -62,13 +63,14 @@ Put the card in the Pi and power on. It self-provisions unattended:
 
 1. **Boot 1** sets hostname, wifi and SSH, creates the admin user (if a key was
    baked), turns off the interactive first-user wizard (`userconfig.service`),
-   seeds config and the signing key,
+   seeds config,
    installs the kiosk installer (`/usr/local/bin/calvin-kiosk-install.sh`),
-   deletes `firstrun.sh` from the boot partition (it held the wifi PSK and key),
+   deletes `firstrun.sh` from the boot partition (it held the wifi PSK),
    and reboots.
 2. **Boot 2** waits up to 15 minutes for the server's `/api/health`, then
-   runs the installer. The installer fetches `setup-kiosk.sh` from the server
-   (verified against the signed manifest when a key is baked), installs X,
+   runs the installer. The installer pins the server's key (only a server with
+   the baked fingerprint, when one was baked), fetches `setup-kiosk.sh` from the
+   server, verified against the signed manifest, installs X,
    openbox, Chromium and the Calvin services, and reboots.
 3. **Boot 3** — the kiosk browser opens the dashboard. If a pairing code was baked, the
    screen is already paired; otherwise it shows a code to type in **Settings → Screens →
@@ -130,8 +132,9 @@ from the Calvin admin UI — no SSH, no re-flash.
    `GET /api/kiosks/{id}/config` (roughly once per minute), the display-agent
    checks for `agentUpdateRequested: true` and a new `agentAvailableVersion`. If
    the available version differs from its own running version
-   (`/var/lib/calvin/agent-version.json`) and hasn't already been tried this
-   session, the agent fires the root oneshot updater:
+   (`/var/lib/calvin/agent-version.json`), or the server signs with another key
+   (`agentSigningKey`) than the one saved on the kiosk, and this request hasn't been
+   tried yet, the agent fires the root oneshot updater:
 
    ```
    sudo -n systemctl start --no-block calvin-kiosk-update.service
@@ -154,8 +157,8 @@ from the Calvin admin UI — no SSH, no re-flash.
    brings both, the old updater installs the known files and re-runs the new
    updater for the rest. Units that should be enabled are re-enabled on every
    run. This pinning is defence in depth only: the updater is itself a bundle
-   file and runs as root, so without a signing key a hostile server can still
-   ship its own updater. Only the manifest signature protects against that. No full repo checkout lives
+   file and runs as root. The manifest signature, checked against the pinned
+   server key, is what decides whose files a kiosk installs. No full repo checkout lives
    on the kiosk.
 
 4. **Verify, backup, atomic swap, restart.** For each changed file the updater:
@@ -186,7 +189,11 @@ from the Calvin admin UI — no SSH, no re-flash.
 6. **Update flag auto-clears.** On the next config poll after a successful
    update the agent reports its new version via the `kagent` query parameter.
    The backend auto-clears `agentUpdateRequested` once it sees
-   `kagent == agentAvailableVersion`.
+   `kagent == agentAvailableVersion` and the kiosk no longer trusts a key that is being
+   rotated out (`kkey`). It also clears it when the agent reports that this update
+   failed, so Settings shows the reason and a kiosk never updates in a loop. A version
+   that failed is skipped until the next one (`agent-update-state.json`); the agent
+   names it (`kfail`), so Settings does not offer that version to that kiosk again.
 
 ### Bundle source: local Calvin server only
 
@@ -228,72 +235,112 @@ half-updated state.
 
 ### Trust model
 
-Two controls now protect a kiosk update:
-
-- **Manifest signing is implemented** (see below). A kiosk with a baked key
-  verifies the signature before trusting the manifest, the file hashes or any
-  downloaded file.
-- **The signing key and backups need the admin password.** Kiosk signing is
-  host-side, and `GET /api/backup/export` — which can include the kiosk signing
-  key and stored plugin secrets — answers only an admin session (CLV-9, see
-  [Admin authentication](../configuration/ADMIN_AUTH.md)). A LAN client without
-  the password can no longer download the key or a backup.
+- **Every manifest is signed and every kiosk pins the server's key** (see below). A
+  kiosk checks the signature before it trusts the manifest, the file hashes or any
+  downloaded file. There is no unsigned mode.
+- **The private key and backups need the admin password or host access.** The key is a
+  file in the data directory, and `GET /api/backup/export` — which can include it and
+  stored plugin secrets — answers only an admin session (CLV-9, see
+  [Admin authentication](../configuration/ADMIN_AUTH.md)).
 
 Residuals:
 
-- **Unsigned kiosks still trust the LAN.** A kiosk with no key baked keeps
-  integrity-only (sha256) checks, so a LAN attacker who can MITM the backend
-  could serve matching-sha files. Bake the key to close that gap.
-- **The server process holds the HMAC key**, so code an admin installs (a
-  plugin) can read it. Moving to Ed25519 manifests signed at release time, where
-  the server holds only the public key, is planned (see below).
-- **No anti-rollback.** The bundle version is a content hash (a change marker,
-  not a monotonic counter), so a server rolled back to an older bundle will be
-  adopted.
+- **The first install trusts its installer.** The `curl … | sudo bash` form trusts the
+  network for that one download. The fingerprint it prints is a reason to stop when it
+  differs from Settings, and no proof when it matches. A card baked with
+  `--key-fingerprint`, or the SSH form with that flag, removes this.
+- **The server process holds the private key**, so code an admin installs (a plugin)
+  can read it. Signing at release time, where the server holds no private key, would
+  remove that; it is not planned yet.
 
-### Manifest signing (closing the LAN-MITM)
+### Manifest signing
 
-The backend signs the bundle manifest with HMAC-SHA256 using a shared secret generated on first
-run at `<data dir>/kiosk-signing.key` (see [Data directory](../configuration/DATA_DIR.md); mode `0600`; the path is logged the first time it is created).
-When a kiosk has that secret baked, it verifies the manifest signature before trusting the
-manifest, the file hashes, or any downloaded file — closing the LAN man-in-the-middle gap that
-plain sha256 integrity leaves open.
+The backend signs the bundle manifest with an Ed25519 key created on first start at
+`<data dir>/kiosk-update-signing.key` (see [Data directory](../configuration/DATA_DIR.md);
+mode `0600`, the 32-byte seed as hex). The manifest carries
 
-**Enable it on a kiosk (out-of-band — never over the LAN):**
+- `signing_key`: the server's current public key (64 hex characters), and
+- `ed25519_signatures`: a list of `{key, sig}`.
 
-1. On the server, read the secret over your existing trusted access. The server
-   creates it at startup and logs the path (`Kiosk manifest signing key: …`):
-   - Unraid: `/mnt/user/appdata/calvin/kiosk-signing.key`
-   - Docker: `/var/lib/calvin/kiosk-signing.key` in the container, which is the data volume
-     (`CALVIN_DATA_DIR`), so it survives image updates
-   - Source checkout: `backend/data/kiosk-signing.key` (or `$CALVIN_DATA_DIR/kiosk-signing.key`)
-2. Pass it to provisioning:
-   - Over SSH: copy the key **and** `install-kiosk.sh` from the server, then run
-     `sudo bash install-kiosk.sh --backend-url <url> --signing-key-file <path>` (exact commands in
-     [KIOSK_INSTALL.md](KIOSK_INSTALL.md#option-a-install-over-ssh-on-a-running-pi)). Don't pass the
-     key to the `curl … | sudo bash` form: that script comes over plain HTTP.
-   - Zero-touch: `bake-kiosk-firstrun.sh ... --signing-key-file <path>` (or `--signing-key <hex>`).
-   - Manual: `setup-kiosk.sh --backend-url <url> --signing-key <hex>`.
+Each signature covers the line `calvin-kiosk-manifest-v1` followed by the canonical JSON
+(sorted keys, no whitespace) of the manifest without `ed25519_signatures`, `signature`
+and `sig_alg`. So the version, every file's name, hash, mode and target path, the
+installer hashes and `signing_key` itself are all signed.
 
-   The key is written to a dedicated root-only file `/etc/default/calvin-kiosk-signing` (mode
-   `0600`) — never the world-readable `/etc/default/calvin-kiosk`.
+`GET /api/kiosks/agent/signing-key` returns the public key and its **fingerprint**: the
+first 128 bits of the key's SHA-256, as eight groups of four hex characters. Settings →
+Screens → Add a screen shows it; so does
+`python -m app.services.kiosk_signing show` on the server.
 
-**Behavior once a key is baked (fail-closed):** the updater aborts and installs nothing if the
-signature is invalid, **missing** (an attacker must not be able to strip it to fall back to
-LAN-trust), or uses an unknown algorithm. A kiosk with **no** key baked keeps the previous
-LAN-trust behavior, so signing is opt-in per kiosk — but note the backend always signs, so a
-keyed kiosk requires a backend running this version or newer.
+**On the kiosk** the public key is pinned in `/etc/calvin-kiosk/server-key` (root-owned,
+`0644`; it is not a secret). `install-kiosk.sh` writes it on first install, after it has
+verified the manifest with it. From then on `update-kiosk.sh` stops, before it downloads
+anything, unless the manifest is signed by the pinned key. A pin file that is damaged,
+or missing on a kiosk whose updater has saved or used one before
+(`/var/lib/calvin/server-key-saved`), also stops it. Verification is standard-library Python inside the two scripts
+(Ed25519 per RFC 8032), so a kiosk needs no extra package.
+`sudo update-kiosk.sh --show-key` prints the fingerprint a kiosk trusts.
 
-**Key rotation:** delete `<data dir>/kiosk-signing.key` on the server (a new one is generated on the
-next manifest request) and re-bake / re-run `--signing-key` on each kiosk. There is no automatic
-rotation.
+**Kiosks installed before keys were pinned** need nothing done on them. Their next
+update downloads the new `update-kiosk.sh`, and the running updater, as for every new
+updater, runs its `--self-check` before adopting it. That self-check verifies the
+server's manifest and saves the key it names; a kiosk that still holds the older shared
+key (`/etc/default/calvin-kiosk-signing`) checks that key's HMAC over the manifest first.
+If the self-check cannot verify or cannot save the key, the old updater stays and the
+update is reported as failed ("updater self-check failed"), so a kiosk is never left with
+an updater that cannot update. The kiosk then skips that version; see
+[KIOSK_INSTALL.md](KIOSK_INSTALL.md#kiosks-installed-before-keys-were-pinned) for the
+way out. For those kiosks a server that already has a `kiosk-signing.key` keeps adding
+the older `signature`/`sig_alg` fields; a new server never creates that file. Once every
+kiosk has updated, the file can be deleted.
 
-**Stronger isolation (planned):** the shared key means the server process — and
-therefore any installed plugin — can forge manifests. The plan is Ed25519
-manifests signed at release time in CI (private key in a GitHub Actions secret),
-with kiosks pinning the public key: the server then holds no signing key at all.
-That supersedes the earlier per-kiosk KDF idea (calvin-580); kiosk-side
-verification for the current HMAC scheme is unchanged until it lands.
+#### Key rotation
+
+1. Make the new key; the old one is kept as the previous key:
+
+   ```bash
+   python -m app.services.kiosk_signing rotate
+   ```
+
+2. In **Settings → Screens**, press **Update all**, or **Update** on each screen. This
+   works even when no new version is out: a screen that still trusts the old key says
+   *update to get this server's new key*. Wait until every screen says *up to date*. A
+   screen that is switched off moves when it is back on, so wait for it too. A screen
+   that skips the version on offer has no **Update**: run the install command on it, or
+   wait for a newer version, before you finish.
+3. Delete the previous key:
+
+   ```bash
+   python -m app.services.kiosk_signing finish-rotation
+   ```
+
+**With Docker**, run the same commands in the container (`calvin` with Docker compose,
+`Calvin` with the Unraid template):
+
+```bash
+docker exec calvin python -m app.services.kiosk_signing rotate
+docker exec calvin python -m app.services.kiosk_signing finish-rotation
+```
+
+`docker exec` runs as root while the server may run as another user (`PUID`/`PGID`). The
+new key files get the owner of the old key, so the server can read them at once and no
+restart is needed.
+
+While the previous key exists (`kiosk-update-signing.previous.key`) the manifest is
+signed by both keys and names the new one. A kiosk that pins the old key verifies the
+manifest with it and then moves its pin to the new key. If `rotate` stops half-way (a
+full disk, a crash), the old key still works. Run `rotate` again: it makes the new key,
+or says that a rotation is already open, and then the new key is in place.
+`finish-rotation` refuses while the current key cannot be read, so it never deletes the
+only good key.
+
+Do not finish while a screen still trusts the old key. A kiosk that missed the window
+says *trusts another server's key* in Settings and refuses updates until the install
+command is run on it with `--replace-key`
+([KIOSK_INSTALL.md](KIOSK_INSTALL.md#moving-a-kiosk-to-another-server-or-a-server-that-lost-its-key)).
+The same applies after losing the key (a new data directory, or a restore without it).
+A kiosk that is not in the list, for example one that was never paired and has been off
+for more than 30 days, misses the change too.
 
 ### Python version floor (`min_python`)
 
@@ -318,9 +365,13 @@ The one-command installer (`deploy/kiosk-agent/install-kiosk.sh`, served at
 manifest, then runs `setup-kiosk.sh`. Those hashes are signed but are not part of the
 bundle `version`, so editing a setup script never flags kiosks for an agent update.
 
-`setup-kiosk.sh` calls `bootstrap_kiosk` (in `scripts/setup-common.sh`), which fetches
-`update-kiosk.sh` from the backend, verifies it against the manifest, and runs it with
-`--bootstrap`. `--bootstrap` installs the whole bundle (agent, units, updater), enables the
+The installer also downloads `update-kiosk.sh`, checks it against the signed manifest
+and hands that copy to `setup-kiosk.sh`, whose `bootstrap_kiosk` (in
+`scripts/setup-common.sh`) runs it with `--bootstrap`. `bootstrap_kiosk` never downloads
+an updater itself: run from a checkout, `setup-kiosk.sh` uses the checkout's
+`deploy/kiosk-agent/update-kiosk.sh`, and fetched alone it takes the updater from the
+same GitHub ref as `setup-common.sh`. Either way the updater then verifies the server's
+manifest against the pinned key (saving the key first on a kiosk that has none). `--bootstrap` installs the whole bundle (agent, units, updater), enables the
 boot units, and seeds both `/var/lib/calvin/agent-version.json` and the device receipt
 `/var/lib/calvin/agent-manifest.json`. It performs no restart, health check, or rollback —
 first boot has nothing running and reboots afterward. The updater is now the single install

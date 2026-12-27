@@ -689,6 +689,13 @@ export async function installApiMock(page, options = {}) {
       }
       return json(route, { detail: { code: "pairing_code_invalid" } }, 404);
     }
+    if (path === "/api/kiosks/agent/signing-key" && method === "GET") {
+      return json(route, {
+        alg: "ed25519",
+        publicKey: "ab".repeat(32),
+        fingerprint: "0123-4567-89ab-cdef-0123-4567-89ab-cdef",
+      });
+    }
     if (path === "/api/kiosks/install-codes" && method === "POST") {
       state.installCodeRequests.push(true);
       const now = new Date();

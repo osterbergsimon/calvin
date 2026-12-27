@@ -98,11 +98,11 @@ into a kiosk with one command (the container serves the installer):
 curl -fsSL http://<unraid-host>:8000/api/kiosks/install.sh | sudo bash
 ```
 
-For a **signed** kiosk, the signing key is
-`/mnt/user/appdata/calvin/kiosk-signing.key`. It is in Appdata, so it survives
-container updates. Copy the key and the installer to the Pi over SSH instead of
-using the line above.
-[KIOSK_INSTALL.md](KIOSK_INSTALL.md) has the exact commands, plus a
+The installer prints the server key's fingerprint and waits. If it differs from the
+one under the install command in **Settings → Screens → Add a screen**, press Ctrl+C;
+a matching one does not prove where this download came from. From then on the kiosk
+installs only updates signed by that key.
+[KIOSK_INSTALL.md](KIOSK_INSTALL.md) has the details, plus a
 bake-the-SD-card option with no SSH at all.
 
 Use a stable hostname or IP for `<unraid-host>` so the kiosk URL does not
@@ -116,12 +116,11 @@ Everything Calvin needs is under `/mnt/user/appdata/calvin`. Back it up
 with the rest of your appdata (for example with the Appdata Backup
 plugin).
 
-`/mnt/user/appdata/calvin/kiosk-signing.key` signs kiosk updates. It is
-the key that [manifest signing](KIOSK_PROVISIONING.md#manifest-signing-closing-the-lan-mitm)
-calls `<data dir>/kiosk-signing.key`; read it with
-`cat /mnt/user/appdata/calvin/kiosk-signing.key`. If you lose it, a new
-key is generated, and every kiosk that has the old key baked in must be
-given the new one.
+`/mnt/user/appdata/calvin/kiosk-update-signing.key` signs kiosk updates
+([manifest signing](KIOSK_PROVISIONING.md#manifest-signing)). Keep it private
+and keep it backed up: if you lose it, a new key is generated, and every
+kiosk must run the install command again with `--replace-key` before it
+accepts updates from this server.
 
 ## Security
 

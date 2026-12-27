@@ -29,6 +29,7 @@ _DATA_PATHS = (
     "plugins_dir",
     "themes_dir",
     "kiosk_signing_key_path",
+    "kiosk_update_key_path",
     "backup_dir",
     "admin_auth_path",
 )
@@ -156,7 +157,11 @@ class Settings(BaseSettings):
     update_script_path: Path = Path("/usr/local/bin/update-calvin.sh")
     repo_dir: Path = Path("/home/calvin/calvin")
     system_path: str = "/home/calvin/.local/bin:/usr/local/bin:/usr/bin:/bin"
+    # Shared HMAC key of earlier versions. Only read, and only if it exists: it
+    # keeps screens installed with it updating until they pin the key below.
     kiosk_signing_key_path: Path = Path("kiosk-signing.key")
+    # Ed25519 key that signs kiosk updates; screens pin its public half.
+    kiosk_update_key_path: Path = Path("kiosk-update-signing.key")
     # Where the kiosk bundle + installer scripts live (deploy/, scripts/ layout).
     # Unset = repo_dir (a Pi/source checkout); the Docker image sets it explicitly.
     kiosk_bundle_dir: Path | None = None

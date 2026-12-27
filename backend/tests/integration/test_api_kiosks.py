@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -356,6 +357,51 @@ def test_agent_manifest_served(test_client: TestClient):
     assert len(body["version"]) == 16
     assert body["min_python"] == "3.9"
     assert any(f["name"] == "calvin_display_agent.py" for f in body["files"])
+
+
+@pytest.mark.integration
+def test_agent_manifest_is_signed_by_the_published_key(test_client: TestClient):
+    from app.services import kiosk_bundle, kiosk_signing
+
+    with patch.object(kiosk_bundle.settings, "repo_dir", _REPO_ROOT):
+        manifest = test_client.get("/api/kiosks/agent/manifest").json()
+    r = test_client.get("/api/kiosks/agent/signing-key")
+    assert r.status_code == 200
+    info = r.json()
+    assert info["alg"] == "ed25519"
+    assert info["fingerprint"] == kiosk_signing.fingerprint(info["publicKey"])
+    assert manifest["signing_key"] == info["publicKey"]
+    assert kiosk_signing.verify_ed25519(manifest, info["publicKey"]) is True
+    # The private half never leaves the server.
+    private = kiosk_bundle.settings.kiosk_update_key_path.read_text().strip()
+    assert private not in r.text and private not in json.dumps(manifest)
+
+
+@pytest.mark.integration
+def test_signing_key_503_when_the_key_file_is_damaged(test_client: TestClient):
+    from app.services import kiosk_bundle
+
+    path = kiosk_bundle.settings.kiosk_update_key_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not a key")
+    r = test_client.get("/api/kiosks/agent/signing-key")
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "kiosk_signing_key_unavailable"
+    with patch.object(kiosk_bundle.settings, "repo_dir", _REPO_ROOT):
+        assert test_client.get("/api/kiosks/agent/manifest").status_code == 503
+        assert test_client.get("/api/kiosks/install.sh").status_code == 503
+    assert path.read_text() == "not a key"  # never silently replaced
+
+
+@pytest.mark.integration
+def test_install_script_carries_the_server_key(test_client: TestClient):
+    from app.services import kiosk_bundle
+
+    with patch.object(kiosk_bundle.settings, "repo_dir", _REPO_ROOT):
+        r = test_client.get("/api/kiosks/install.sh")
+    public = test_client.get("/api/kiosks/agent/signing-key").json()["publicKey"]
+    assert f"SERVER_KEY='{public}'" in r.text
+    assert "@CALVIN_SERVER_KEY@" not in r.text
 
 
 @pytest.mark.integration

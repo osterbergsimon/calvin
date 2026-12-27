@@ -7,6 +7,17 @@ from loguru import logger
 GENERIC_INTERNAL_ERROR = "Something went wrong on the server. Check the server logs for details."
 
 
+def raise_site(error: BaseException) -> str:
+    """``file:line in function`` of the innermost frame, with no values."""
+    tb = error.__traceback__
+    if tb is None:
+        return "unknown"
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    code = tb.tb_frame.f_code
+    return f"{code.co_filename}:{tb.tb_lineno} in {code.co_name}"
+
+
 def internal_error(
     code: str,
     message: str = GENERIC_INTERNAL_ERROR,

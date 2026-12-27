@@ -13,6 +13,7 @@
         <InlineNote v-if="isUpdateBlocked(kiosk)">
           Reinstall this kiosk with a current Raspberry Pi OS, then update.
         </InlineNote>
+        <KioskUpdateProblem v-if="problem" :problem="problem" />
       </template>
       <Button
         v-if="showUpdateButton(kiosk, availableVersion) || kiosk.agentUpdateRequested"
@@ -22,7 +23,7 @@
         @click="onUpdate"
       >
         <template v-if="kiosk.agentUpdateRequested">Updating…</template>
-        <template v-else-if="hasUpdateError(kiosk)">Try again</template>
+        <template v-else-if="canTryAgain"> Try again </template>
         <template v-else>Update</template>
       </Button>
     </SettingRow>
@@ -37,12 +38,19 @@
 </template>
 
 <script setup>
+import { computed } from "vue";
 import Button from "@/components/ui/Button.vue";
 import InlineNote from "@/components/ui/InlineNote.vue";
+import KioskUpdateProblem from "@/components/settings/shared/KioskUpdateProblem.vue";
 import SettingRow from "@/components/settings/shell/SettingRow.vue";
 import SettingsSection from "@/components/settings/shell/SettingsSection.vue";
 import { useKiosksStore } from "@/stores/kiosks";
-import { hasUpdateError, isUpdateBlocked } from "@/utils/kioskSoftware";
+import {
+  failedForOneVersion,
+  hasUpdateError,
+  isUpdateBlocked,
+  updateProblem,
+} from "@/utils/kioskSoftware";
 import { showUpdateButton, softwareLine } from "./screenSoftware";
 
 const props = defineProps({
@@ -53,6 +61,11 @@ const props = defineProps({
   showStack: { type: Boolean, default: false },
 });
 const store = useKiosksStore();
+const problem = computed(() => updateProblem(props.kiosk, props.availableVersion));
+// The same version can be tried again; after a version that failed it is the next one.
+const canTryAgain = computed(
+  () => hasUpdateError(props.kiosk) && !failedForOneVersion(props.kiosk)
+);
 
 async function onUpdate() {
   await store.triggerUpdate(props.kiosk.id);
