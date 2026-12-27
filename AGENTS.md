@@ -135,7 +135,7 @@ change them only when an issue says so. The plugin contract is in
 ## Routing
 
 Tier by the paths and the kind of work: the highest that applies wins, in doubt one tier up. How many lanes run
-never changes the tier. The `swift` and `top` tiers are off (`tiers` in `.bosun/project.toml`).
+never changes the tier. The `top` tier is off (`tiers` in `.bosun/project.toml`).
 
 | work | tier | review |
 |---|---|---|
@@ -143,6 +143,7 @@ never changes the tier. The `swift` and `top` tiers are off (`tiers` in `.bosun/
 | the plugin contract; kiosk setup or update flow, also when only its tests change | deep | code review on deep; the contract and the update path are "Owner first" (Coordinator) |
 | design judgment, an open design question, a diagnosis with unknown cause, a cross-cutting refactor | deep | code review on deep |
 | `AGENTS.md`, `CLAUDE.md`, `.bosun/`, `.claude/`, `.agents/`, `orca.yaml` (they steer agents) | deep | code review on deep |
+| docs, mechanical edits, and small, well-specified changes or tests, outside every path and kind of work above | swift | code review on deep |
 | everything else | standard | code review on deep |
 
 A change a user sees also gets a design review beside the code review. A PR that touches a path above its
@@ -174,12 +175,11 @@ starts, when an install fails or `bd` cannot find the project's issues.
 
 - Merge a lane PR once it is reviewed (no blocker or major left) and CI is green, except "Owner first" below.
   A PR on security or saved data also needs the owner's yes to its spec statements first. A yes counts only when the owner types it to you.
-- Merge commits only, with the head pinned, and the PR up to date with `develop`.
-  `bosun lane merge` can only squash and deletes the branch, so it does not fit this rule: ask the owner which way
-  to merge before the first one.
-- `main` gets only the promote PR (the "Promote develop to main" action, run by hand) and release-please PRs.
-  A release is the owner's decision ([docs/RELEASING.md](docs/RELEASING.md)). After each one, calvin-plugins
-  bumps `CALVIN_REF`.
+- Merge with the head pinned, and the PR up to date with `develop`. Lane PRs are squash-merged into `develop` with
+  `bosun lane merge`, which deletes the branch.
+- `main` gets only the promote PR (the "Promote develop to main" action, run by hand) and release-please PRs,
+  both as merge commits. A release is the owner's decision ([docs/RELEASING.md](docs/RELEASING.md)).
+  After each one, calvin-plugins bumps `CALVIN_REF`.
 - A design change starts with a mock the owner picks from.
 - Reviews: two rounds at most, by a fresh reviewer. What is left becomes issues, and the owner chooses.
 - Reviewers run on opus: open them with `--tier deep`.
