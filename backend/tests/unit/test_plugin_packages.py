@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from app.services import plugin_packages
 from app.services.plugin_installer import PluginInstaller
 from app.services.plugin_packages import (
@@ -157,8 +159,12 @@ class TestInstallerTarget:
         install._install_pip_requirements({"id": "demo", "dependencies": {"packages": ["six"]}})
 
         target = plugin_packages_dir(tmp_path)
-        assert len(calls) == 1
-        cmd = calls[0]
+        installs = [cmd for cmd in calls if cmd[2] == "install"]
+        # Into a staging directory next to the target first.
+        assert len(installs) == 2
+        assert Path(installs[0][4]).parent == target.parent
+        assert list(target.parent.iterdir()) == [target]
+        cmd = installs[1]
         assert cmd[:4] == ["/usr/bin/uv", "pip", "install", "--target"]
         assert str(target) in cmd
         # CLAUDE.md gotcha: --python comes after `install`, never before it.
@@ -167,29 +173,23 @@ class TestInstallerTarget:
         # The target is importable in this process right away, after image packages.
         assert sys.path[-1] == str(target)
 
-    def test_uninstall_targets_the_persistent_dir_when_it_exists(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("target_exists", [True, False])
+    def test_uninstall_always_targets_the_persistent_dir(
+        self, tmp_path, monkeypatch, target_exists
+    ):
+        """Never Calvin's own environment, also when no plugin has packages yet."""
         monkeypatch.setattr(plugin_packages.settings, "data_dir", tmp_path)
-        ensure_plugin_packages_dir()
+        if target_exists:
+            ensure_plugin_packages_dir()
         monkeypatch.setattr(
             "app.services.plugin_installer.shutil.which",
             lambda name: "/usr/bin/uv" if name == "uv" else None,
         )
 
-        cmd = PluginInstaller._resolve_uninstall_pip(plugin_packages_dir(tmp_path))
+        cmd = PluginInstaller._uv_pip("uninstall")
 
         assert cmd[:4] == ["/usr/bin/uv", "pip", "uninstall", "--target"]
-        assert str(plugin_packages_dir(tmp_path)) in cmd
-
-    def test_uninstall_uses_the_venv_without_a_target(self, monkeypatch):
-        monkeypatch.setattr(
-            "app.services.plugin_installer.shutil.which",
-            lambda name: "/usr/bin/uv" if name == "uv" else None,
-        )
-
-        cmd = PluginInstaller._resolve_uninstall_pip()
-
-        assert "--target" not in cmd
-        assert cmd[:3] == ["/usr/bin/uv", "pip", "uninstall"]
+        assert cmd[4] == str(plugin_packages_dir(tmp_path))
 
 
 def test_isolated_check_imports_a_dependency_from_the_target(

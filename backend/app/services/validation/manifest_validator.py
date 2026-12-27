@@ -185,6 +185,13 @@ def validate_plugin_optional_fields(manifest: dict[str, Any]) -> None:
                     "dependencies.packages must be a list of pip requirement strings "
                     '(e.g. ["psutil>=5.9"])'
                 )
+            for pkg in packages:
+                # An option would reach pip as one ("-r <file>", "--index-url ..."),
+                # and docker/entrypoint.sh splits entries at tabs and newlines.
+                if pkg.strip().startswith("-") or not pkg.isprintable():
+                    raise ValueError(
+                        f"dependencies.packages may only name packages, not pip options: {pkg!r}"
+                    )
 
     # Validate files structure
     if "files" in manifest:
