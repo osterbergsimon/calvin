@@ -379,3 +379,76 @@ async def test_turning_sealed_mode_on_leaves_other_errors_alone(test_client):
         test_client.put("/api/security/sealed-mode", json={"sealed_mode": False}).status_code == 200
     )
     assert (await _row()).error_message == "ImportError: boom"
+
+
+# --- calvin-grsx: the host's own writes change only their own columns ---------
+
+
+def _switched_on_meanwhile(monkeypatch):
+    """Before the first write of a type row goes out, the type is switched on by another save."""
+    real_update = PluginTypeDB.update
+    done = False
+
+    async def update(self, *args, **kwargs):
+        nonlocal done
+        if not done:
+            done = True
+            other = await PluginTypeDB.objects.get(type_id=self.type_id)
+            await real_update(other, _columns=["enabled"], enabled=True)
+        return await real_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(PluginTypeDB, "update", update)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("writer", ["install", "unsealing", "theme"])
+async def test_a_switch_during_a_host_write_of_the_type_stays(monkeypatch, writer):
+    from app.api.routes.plugins.themes import _register_theme_in_db
+    from app.plugins.registry.enable_policy import clear_sealed_reasons
+
+    await _blocked_type()
+    _switched_on_meanwhile(monkeypatch)
+    with patch("app.plugins.registry.loader.plugin_loader") as loader:
+        loader.get_plugin_types.return_value = [_meta([])]
+        if writer == "install":
+            await load_plugin_types_for_single("castish")
+        elif writer == "unsealing":
+            assert await clear_sealed_reasons() == 1
+        else:
+            await _register_theme_in_db({"id": "castish", "name": "Castish"})
+
+    row = await _row()
+    assert row.enabled is True
+    assert row.error_message is None
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_a_place_saved_during_an_install_stays(monkeypatch):
+    import asyncio
+
+    from app.plugins.instance_store import save_columns, saving
+
+    await _off_type()
+    saves = []
+
+    async def place():
+        async with saving("castish"):
+            row = await _row()
+            await save_columns(
+                row, common_config_schema={**(row.common_config_schema or {}), "display_order": 9}
+            )
+
+    async def meanwhile(db_type):
+        saves.append(asyncio.create_task(place()))
+        await asyncio.sleep(0.2)
+        return False
+
+    monkeypatch.setattr("app.plugins.registry.loader.keeps_reason", meanwhile)
+    with patch("app.plugins.registry.loader.plugin_loader") as loader:
+        loader.get_plugin_types.return_value = [_meta([])]
+        await load_plugin_types_for_single("castish")
+    await asyncio.gather(*saves)
+
+    assert (await _row()).common_config_schema["display_order"] == 9

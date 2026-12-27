@@ -84,3 +84,62 @@ def refill_secrets(
         else:
             missing.add(path)
     return config, missing
+
+
+def _nested_addresses(value: Any, prefix: str = "") -> dict[str, str]:
+    """The addresses inside the lists and dicts of a config, by dotted path."""
+    from app.plugins.utils.secrets import endpoint_keys
+
+    if isinstance(value, list):
+        items: Any = enumerate(value)
+        names: set[str] = set()
+    else:
+        items = value.items()
+        names = endpoint_keys(None, value)
+    found: dict[str, str] = {}
+    for key, item in items:
+        if isinstance(item, dict | list):
+            found.update(_nested_addresses(item, f"{prefix}{key}."))
+        elif prefix and key in names:
+            found[f"{prefix}{key}"] = "" if item is None else str(item).strip()
+    return found
+
+
+def fill_secrets(
+    type_id: str, config: dict[str, Any], current: dict[str, Any], paths: set[str]
+) -> tuple[dict[str, Any], set[str], set[str]]:
+    """Fill the secrets a backup leaves out from the ``current`` config of the same plugin.
+
+    Those are the listed ``paths``, and the ones the backup holds blank or has no
+    entry for. A stored secret stays with the address it was stored for: when the
+    backup gives another one, none is filled.
+
+    Returns:
+        The config, the secrets that still have no value, and those of them left
+        out because of the address.
+    """
+    from app.plugins.loader import plugin_loader
+    from app.plugins.utils.secrets import (
+        changed_addresses,
+        is_unchanged_secret,
+        secret_keys_for_type,
+    )
+
+    secrets = secret_keys_for_type(type_id, {**current, **config})
+    blank = {key for key in secrets if is_unchanged_secret(config.get(key)) and current.get(key)}
+    filled, missing = refill_secrets(config, current, paths | blank)
+    taken = (paths | blank) - missing
+    if not taken:
+        return config, missing, set()
+    changed: Any = changed_addresses(type_id, current, filled)
+    if any("." in path for path in taken):
+        changed = changed or _nested_addresses(current) != _nested_addresses(filled)
+    if plugin_loader.get_plugin_class(type_id) is None:
+        # Which fields are the address is not known, so every other one counts.
+        known = secrets | taken
+        changed = changed or any(
+            current.get(key) != filled.get(key) for key in {*current, *filled} - known
+        )
+    if changed:
+        return config, missing | taken, taken
+    return filled, missing, set()
