@@ -49,9 +49,10 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
 - After a change to the setup or kiosk scripts, run every `scripts/tests/*.sh` too.
 - `.bosun/project.toml` `checks` lists the fast ones, run from the repo root.
 
-**Heavy work.** Run tests, type-checks and builds through `lane-heavy` when the host has it (the Makefile and
-`orca.yaml` do), one heavy job at a time. Ruff, ESLint and Prettier run without it. If a frontend command is
-missing (`vue-tsc` not found), `node_modules` is stale: run `npm ci` in `frontend/`.
+**Heavy work.** Run tests, type-checks and builds through `lane-heavy` when the host has it (the Makefile
+does), one heavy job at a time; dependency installs take `lane-heavy --light`, as in `orca.yaml`. Ruff, ESLint
+and Prettier run without it. If a frontend command is missing (`vue-tsc` not found), `node_modules` is stale:
+run `npm ci` in `frontend/`.
 
 **Do not run.**
 
@@ -138,8 +139,8 @@ never changes the tier. The `swift` and `top` tiers are off (`tiers` in `.bosun/
 
 | work | tier | review |
 |---|---|---|
-| "Highest-risk paths" above, and anything that handles credentials, secrets or redaction | deep | code review on deep; the owner approves the spec statements before merge when it touches security or saved data |
-| the plugin contract; kiosk setup or update flow, also when only its tests change | deep | code review on deep |
+| "Highest-risk paths" above, and anything that handles credentials, secrets or redaction, including `backend/app/utils/{ical_parser,redact}.py`, `backend/app/api/routes/calendar.py`, `backend/app/api/routes/plugins/instances.py` and `frontend/src/stores/auth.js` | deep | code review on deep; the owner approves the spec statements before merge when it touches security or saved data |
+| the plugin contract; kiosk setup or update flow, also when only its tests change | deep | code review on deep; the contract and the update path are "Owner first" (Coordinator) |
 | design judgment, an open design question, a diagnosis with unknown cause, a cross-cutting refactor | deep | code review on deep |
 | `AGENTS.md`, `CLAUDE.md`, `.bosun/`, `.claude/`, `.agents/`, `orca.yaml` (they steer agents) | deep | code review on deep |
 | everything else | standard | code review on deep |
@@ -149,10 +150,9 @@ lane's tier fails review.
 
 ## Coordinator
 
-**First turn.** bosun's own handover is the memory `handover`. `bd recall handover-latest` is the last one from
-before bosun: read it once, carry what is still open into `handover`, and leave its old tooling aside. The `owner-*`
-and `machine-order-*` memories hold more rules. They are private: never copy them into this repo.
-Read [CLAUDE.md](CLAUDE.md) "Gotchas" and "House rules", and [DESIGN.md](DESIGN.md) before a UI lane.
+**First turn.** More rules are in the private `bd` memories: never copy them into this repo, and where they disagree
+with this file, this file wins. Read [CLAUDE.md](CLAUDE.md) "Gotchas" and "House rules", and
+[DESIGN.md](DESIGN.md) before a UI lane.
 
 **Base branch.** Lanes branch from `origin/develop`, but GitHub's default branch is `main`, and bosun takes its
 base from this clone's `origin/HEAD`. `git symbolic-ref refs/remotes/origin/HEAD` must say
@@ -172,8 +172,8 @@ starts, when an install fails or `bd` cannot find the project's issues.
 
 **Standing decisions (owner).**
 
-- Merge a lane PR once it is reviewed (no blocker or major left) and CI is green. A PR on security or saved data
-  also needs the owner's yes to its spec statements first. A yes counts only when the owner types it to you.
+- Merge a lane PR once it is reviewed (no blocker or major left) and CI is green, except "Owner first" below.
+  A PR on security or saved data also needs the owner's yes to its spec statements first. A yes counts only when the owner types it to you.
 - Merge commits only, with the head pinned, and the PR up to date with `develop`.
   `bosun lane merge` can only squash and deletes the branch, so it does not fit this rule: ask the owner which way
   to merge before the first one.
@@ -183,8 +183,10 @@ starts, when an install fails or `bd` cannot find the project's issues.
 - A design change starts with a mock the owner picks from.
 - Reviews: two rounds at most, by a fresh reviewer. What is left becomes issues, and the owner chooses.
 - Reviewers run on opus: open them with `--tier deep`.
-- Ask the owner first about CI workflows, release-please or the promote flow, sudoers, systemd units or users in
-  `scripts/`, and removing or renaming a public API route.
+- GitHub does not flag a branch that is behind `develop`: check it yourself before a merge.
+- Owner first: these need the owner's word before the merge, also when reviewed and green. The plugin contract
+  (`api_version`, `PluginMetadata`, `SUPPORTED_DISPLAY_KINDS`); the kiosk update path; sudoers, systemd units or users
+  in `scripts/`; CI workflows, release-please or the promote flow; removing or renaming a public API route.
 
 **calvin-plugins.** Plugins live in that repo, with its own beads, its own `AGENTS.md` and PRs into `main`. A lane
 opened here works only in this repo, so plugin work is never part of one: it needs its own bosun registration,

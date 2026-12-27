@@ -1,12 +1,13 @@
 # Orca runs scripts.setup in every new worktree of this repo. Built from the lockfiles; edit freely.
 # bosun waits for the status the trap writes: keep that line first, and do not add another EXIT trap. A failed step
-# makes the setup fail, and then bosun starts no agent. Heavy steps go through lane-heavy when the host has it.
+# makes the setup fail, and then bosun starts no agent. The installs take lane-heavy's light slots when
+# the host has it: a build slot could keep them waiting past bosun's 10 minutes.
 # Issues live in the main checkout's .beads, which bd finds from any worktree; no link is needed.
 scripts:
   setup: |
     trap 'echo $? > "$(git rev-parse --git-dir)/bosun-setup-status"' EXIT
     failed=0
-    h=""; if [ -x "$HOME/.agents/bin/lane-heavy" ]; then h="$HOME/.agents/bin/lane-heavy"; fi
+    h=""; if [ -x "$HOME/.agents/bin/lane-heavy" ]; then h="$HOME/.agents/bin/lane-heavy --light"; fi
     bd where >/dev/null || { echo "setup: .beads does not resolve" >&2; failed=1; }
     (cd backend && $h uv sync --frozen --quiet) || { echo "setup: uv in backend failed" >&2; failed=1; }
     (cd frontend && $h npm ci --no-audit --no-fund --loglevel=error) || { echo "setup: npm in frontend failed" >&2; failed=1; }

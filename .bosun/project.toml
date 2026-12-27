@@ -13,5 +13,6 @@ checks = [
     "npm --prefix frontend ci --no-audit --no-fund --loglevel=error",
     "npm --prefix frontend run lint",
     "npm --prefix frontend run format:check",
+    'npm --prefix frontend exec -- prettier --check "frontend/tests/**/*.{js,jsx,vue,json,css}"',
     "npm --prefix frontend run type-check",
 ]
