@@ -143,6 +143,12 @@ const onKeyDown = async event => {
       )
     );
 
+  // Up and Down in a focused list that scrolls (the side bar's tiles) are the
+  // list's own (calvin-p2g5); every other key keeps its action there.
+  const scrollsList =
+    (keyCode === "KEY_UP" || keyCode === "KEY_DOWN") &&
+    !!event.target?.closest?.("[data-scroll-keys]");
+
   // Find action for this key (single unified map)
   const mappings = keyboardStore.mappings || {};
   // Space pauses photos wherever a saved map leaves it free; nothing is saved.
@@ -158,7 +164,7 @@ const onKeyDown = async event => {
     }
   }
 
-  if (action && action !== "none" && !nativeActivation && !pressesControl) {
+  if (action && action !== "none" && !nativeActivation && !pressesControl && !scrollsList) {
     event.preventDefault();
     // Reset inactivity timer on any keyboard action
     resetInactivityTimer();

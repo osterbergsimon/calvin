@@ -80,6 +80,22 @@ describe("ClockBarVertical", () => {
     expect(bar.attributes("aria-live")).toBeUndefined();
   });
 
+  it("marks the zone that holds tiles, also when they arrive later", async () => {
+    const zones = { top: ["logo"], middle: ["time"], bottom: ["status"] };
+    const design = { paddingPx: 8, tileSizePx: 16, zones, parts: {} };
+    const wrapper = mount(ClockBarVertical, {
+      props: { position: "left", alwaysShow: true, design },
+      global: { ...globalMountOptions },
+    });
+    expect(wrapper.findAll(".has-tiles")).toHaveLength(0);
+    await wrapper.setProps({
+      design: { ...design, zones: { ...zones, bottom: ["tile:yr", "status"] } },
+    });
+    expect(wrapper.findAll(".has-tiles").map(zone => zone.attributes("data-drop-zone"))).toEqual([
+      "bottom",
+    ]);
+  });
+
   it("should not render when enabled but showInNonKiosk is false and UI is visible", () => {
     const store = useConfigStore();
     store.showUI = true;

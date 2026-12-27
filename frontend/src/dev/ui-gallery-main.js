@@ -1,6 +1,7 @@
 // Dev-only entry for the UI gallery (see /ui-gallery.html).
 import { createApp } from "vue";
 import { createPinia } from "pinia";
+import { VueQueryPlugin } from "@tanstack/vue-query";
 import { createMemoryHistory, createRouter } from "vue-router";
 import "../styles/main.css";
 import "../styles/theme.css";
@@ -22,6 +23,7 @@ import MonthBusyGallery from "./MonthBusyGallery.vue";
 import DayEventsGallery from "./DayEventsGallery.vue";
 import MonthAllDayGallery from "./MonthAllDayGallery.vue";
 import PlaceSourceGallery from "./PlaceSourceGallery.vue";
+import ClockBarGallery from "./ClockBarGallery.vue";
 import PhotoSlideshowGallery from "./PhotoSlideshowGallery.vue";
 import FieldBordersGallery from "./FieldBordersGallery.vue";
 import ShareLinksGallery from "./ShareLinksGallery.vue";
@@ -37,7 +39,7 @@ const router = createRouter({
 
 // The calendar chip reads its colours and ink through the calendar/config
 // stores, exactly as it does in the app.
-// ?section=screens, holidays, auth, services-tab, month-busy, month-all-day, week-chips, day-sheet, sources, osk-select, osk-popover, select-pill, place-source, theme-editor, theme-picker, share-links, photo-slideshow, field-borders, region-swap and native-controls show those pieces
+// ?section=screens, holidays, auth, services-tab, month-busy, month-all-day, week-chips, day-sheet, sources, osk-select, osk-popover, select-pill, place-source, theme-editor, theme-picker, share-links, photo-slideshow, field-borders, region-swap, native-controls and clock-bar show those pieces
 // on their own page, so the snapshot suite's baselines of the shared blocks stay as they are.
 const sections = {
   screens: ScreensEditorsGallery,
@@ -55,6 +57,7 @@ const sections = {
   "select-pill": SelectPillRowsGallery,
   "theme-editor": ThemeEditorGallery,
   "place-source": PlaceSourceGallery,
+  "clock-bar": ClockBarGallery,
   "theme-picker": ThemePickerGallery,
   "photo-slideshow": PhotoSlideshowGallery,
   "field-borders": FieldBordersGallery,
@@ -64,4 +67,4 @@ const sections = {
 };
 const root = sections[new URLSearchParams(window.location.search).get("section")] ?? UiGallery;
 
-createApp(root).use(createPinia()).use(router).mount("#gallery");
+createApp(root).use(createPinia()).use(router).use(VueQueryPlugin).mount("#gallery");

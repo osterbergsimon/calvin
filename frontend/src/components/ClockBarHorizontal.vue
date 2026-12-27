@@ -413,4 +413,31 @@ onMounted(() => {
   gap: var(--gap-4);
   min-width: min-content;
 }
+
+/* A large clock on a phone: when the parts are too wide even with every tile
+   left out, the fit pass lets the date drop under the time and wrap, rather than
+   push the menu off the screen (calvin-n12y). */
+.clock-bar-horizontal[data-fit-wrap] .clock-bar-zone {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* A side zone takes the width the others leave, and its date starts at its
+   narrowest and grows into what is free: the menu stays beside it. */
+.clock-bar-horizontal[data-fit-wrap] .clock-bar-side {
+  flex: 1 1 auto;
+}
+
+.clock-bar-horizontal[data-fit-wrap]
+  .clock-bar-side
+  > :deep(:is(.clock-date, .clock-bar-chip[data-part-id="date"])) {
+  flex: 1 1 min-content;
+  max-width: max-content;
+}
+
+.clock-bar-horizontal[data-fit-wrap] :deep(.clock-date) {
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
 </style>

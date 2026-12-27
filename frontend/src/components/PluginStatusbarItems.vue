@@ -157,10 +157,11 @@ onMounted(() => {
   min-width: 0;
 }
 
+/* Tiles stand clearly further apart than the rows inside one, so the space alone
+   says which rows belong together. */
 .plugin-statusbar-items.orientation-vertical .plugin-statusbar-items__row {
   flex-direction: column;
-  gap: 0.5rem;
-  column-gap: 0.5rem;
+  gap: var(--gap-3);
 }
 
 .plugin-statusbar-items.orientation-vertical {
@@ -169,6 +170,49 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+/* In a side bar a tile's cells stack, and a name or value too long for the
+   capped bar wraps: nothing is cut or left out (calvin-p2g5). */
+.plugin-statusbar-items.orientation-vertical :deep(.status--row) {
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell) {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0;
+  padding: 0;
+  white-space: normal;
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell + .status__cell) {
+  margin-top: var(--gap-1);
+  border-left: 0;
+}
+
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-label),
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-text),
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-value) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  /* Room for the letters inside the scrolling list, and between wrapped lines. */
+  line-height: 1.3;
+}
+
+/* A value breaks between its parts first, after the separator dot. */
+.plugin-statusbar-items.orientation-vertical :deep(.status__cell-part) {
+  display: inline-block;
+  max-width: 100%;
 }
 
 /* Every tile in this group was left out of a crowded bar (CLV-514). */

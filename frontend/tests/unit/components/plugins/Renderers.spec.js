@@ -188,6 +188,18 @@ describe("StatusRenderer", () => {
     expect(cells[1].classes()).toContain("calvin-plugin-readout--warn");
   });
 
+  it("keeps each part of a dotted value together, the unit with the last one", () => {
+    const wrapper = mount(StatusRenderer, {
+      props: {
+        schema: { kind: "status", layout: "row", item: { value_path: "v", unit_path: "u" } },
+        data: { v: "Buss 53 · 7", u: "min" },
+      },
+    });
+    const parts = wrapper.findAll(".status__cell-part").map(part => part.text());
+    expect(parts).toEqual(["Buss 53 ·", "7min"]);
+    expect(wrapper.find(".status__cell-value").text()).toBe("Buss 53 · 7min");
+  });
+
   it("defaults to row layout in the statusbar and tile layout in panels", () => {
     const props = {
       schema: { kind: "status", item: itemSpec },

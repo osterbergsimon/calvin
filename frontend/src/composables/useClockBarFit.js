@@ -4,7 +4,8 @@ import { fitClockBar } from "../utils/clockBarFitDom";
 // Where a change can alter what a tile needs.
 const TILES = ".status--row, .plugin-statusbar-items";
 // Every part of a bar: a chip in the editor, the part itself in the live bar.
-const PARTS = "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip > *";
+const PARTS =
+  "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip > *, [data-tile-scroll] > *";
 
 /**
  * Keeps one clock bar fitted (CLV-514). A fit is needed when a tile changes
@@ -12,10 +13,11 @@ const PARTS = "[data-drop-zone] > *, .clock-bar-time-stack > *, .clock-bar-chip 
  * from the bar, or when a part's box or the bar's own changes size. A new text
  * in a fixed part of the same size is none of those, so a ticking clock costs
  * nothing. Each fit starts from scratch and gives the same answer for the same
- * bar, and its own changes are discarded from the observer, so it cannot feed
- * itself.
+ * bar (known fault: a side bar in WebKit, calvin-2dzd), and its own changes are
+ * discarded from the observer, so it cannot feed itself.
  *
- * `onChange` gets the tiles that are not drawn whole, each time that changes.
+ * `onChange` gets the tiles that are not drawn whole (on a side bar, those out
+ * of view until its list is scrolled), each time that changes.
  */
 export function useClockBarFit(rootRef, onChange = () => {}) {
   let observer = null;

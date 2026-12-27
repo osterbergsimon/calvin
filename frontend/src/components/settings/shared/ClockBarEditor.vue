@@ -69,10 +69,13 @@
           :style="sheetCover ? { paddingBottom: `${sheetCover}px` } : null"
           @pointerdown="startDrag"
         >
-          <!-- What the previewed bar leaves out, named next to the bar so it is
-               in view without scrolling (CLV-514). -->
+          <!-- What the previewed bar leaves out, or on a side bar what its list
+               has to be scrolled to, named next to the bar so it is in view
+               without scrolling (CLV-514, calvin-p2g5). -->
           <div v-if="leftOut.length" class="cbe-unfit" data-test="clock-bar-unfit">
-            <span class="cbe-unfit-title">Left out of this bar:</span>
+            <span class="cbe-unfit-title">{{
+              shape === "vertical" ? "Out of view until you scroll:" : "Left out of this bar:"
+            }}</span>
             <button
               v-for="entry in leftOut"
               :key="entry.partId"
@@ -601,6 +604,9 @@ const orientationBadge = computed(() =>
 // The bar is drawn at the previewed screen's own width and scaled down to fit
 // the stage, so the zones lay out as they do on the screen (spec section 8).
 const PREVIEW_WIDTH = { landscape: 800, portrait: 480 };
+// A side bar is as tall as its screen: the preview's is held to the wall
+// panel's height, so its tiles overflow where the live bar's do (calvin-p2g5).
+const PREVIEW_HEIGHT = { landscape: 480, portrait: 800 };
 const previewWidth = computed(() => PREVIEW_WIDTH[orientation.value] || PREVIEW_WIDTH.landscape);
 // A top or bottom bar this narrow follows the live bar's phone rule.
 const phonePreview = computed(
@@ -629,6 +635,7 @@ watch(deviceEl, element => {
 onBeforeUnmount(() => deviceObserver?.disconnect());
 const deviceStyle = computed(() => ({
   width: `${previewWidth.value}px`,
+  "--cbe-screen-height": `${PREVIEW_HEIGHT[orientation.value] || PREVIEW_HEIGHT.landscape}px`,
   ...(previewScale.value < 1
     ? { transform: `scale(${previewScale.value})`, transformOrigin: "top left" }
     : {}),
@@ -667,7 +674,11 @@ const leftOut = computed(() => {
   const byPart = new Map(
     fitTiles.value.map(tile => [
       `tile:${tile.id}`,
-      tile.shown ? `Shows ${tile.shown} of ${tile.total} at this size` : "Doesn't fit at this size",
+      tile.shown
+        ? `Shows ${tile.shown} of ${tile.total} at this size`
+        : shape.value === "vertical"
+          ? "Below the edge at this size"
+          : "Doesn't fit at this size",
     ])
   );
   const onBar = zoneKeys.value.flatMap(key => shapeDesign.value.zones[key] || []);
@@ -746,8 +757,28 @@ const movePart = (partId, zone, index = null) => {
   announceMove(partId);
 };
 
+// A side bar's tile picked from the row above may be out of view in its list. A
+// finger cannot scroll there (the chips take the drag), so bring it in. Only the
+// list moves, never the stage.
+const showInSideBar = partId => {
+  const chip = stageEl.value?.querySelector(
+    `.clock-bar-chip[data-part-id="${CSS.escape(partId)}"]`
+  );
+  const view = chip?.closest("[data-tile-scroll]");
+  if (!view) return;
+  const scale = previewScale.value || 1;
+  const box = chip.getBoundingClientRect();
+  const frame = view.getBoundingClientRect();
+  const edge = parseFloat(getComputedStyle(view).scrollPaddingBottom) || 0;
+  const past = (box.bottom - frame.bottom) / scale + edge;
+  const before = (frame.top - box.top) / scale + edge;
+  if (past > 0) view.scrollTop += Math.ceil(past);
+  else if (before > 0) view.scrollTop -= Math.ceil(before);
+};
+
 const selectPart = partId => {
   selectedPart.value = partId;
+  showInSideBar(partId);
   if (isPhone.value) sheetOpen.value = true;
 };
 
@@ -1329,6 +1360,10 @@ onMounted(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--bg-1);
+}
+
+.cbe-page :deep(.clock-bar-vertical) {
+  max-height: var(--cbe-screen-height);
 }
 
 .cbe-device.is-portrait .cbe-page {
