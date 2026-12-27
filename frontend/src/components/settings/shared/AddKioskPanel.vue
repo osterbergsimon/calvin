@@ -42,6 +42,38 @@
             </Button>
           </template>
         </InlineNote>
+        <InlineNote v-if="keyFingerprint" data-test="add-kiosk-key">
+          The Pi shows a line called "server key fingerprint" and waits. It should be:
+          <code class="add-kiosk__key-value" data-test="add-kiosk-key-fingerprint"
+            ><span v-for="part in fingerprintParts" :key="part.at" class="add-kiosk__key-part">{{
+              part.text
+            }}</span></code
+          >
+          If the Pi shows a different one, press Ctrl+C there and check the address in the command.
+          The same one doesn't prove the download came from this server. The SSH and SD card ways in
+          the
+          <ExternalLink class="add-kiosk__guide" :href="GUIDE">kiosk install guide</ExternalLink>
+          do check that.
+        </InlineNote>
+        <InlineNote
+          v-else-if="keyFailed"
+          tone="warn"
+          data-test="add-kiosk-key-failed"
+          role="status"
+        >
+          Couldn't get this server's key, so you can't compare it yet.
+          <template #action>
+            <Button
+              ref="keyAction"
+              variant="link"
+              size="sm"
+              data-test="add-kiosk-key-retry"
+              @click="retryKeyFingerprint"
+            >
+              Try again
+            </Button>
+          </template>
+        </InlineNote>
       </div>
     </Card>
 
@@ -75,6 +107,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import Button from "@/components/ui/Button.vue";
 import Card from "@/components/ui/Card.vue";
+import ExternalLink from "@/components/ui/ExternalLink.vue";
 import InlineNote from "@/components/ui/InlineNote.vue";
 import TextField from "@/components/ui/TextField.vue";
 import PhoneSetupCard from "@/components/ui/PhoneSetupCard.vue";
@@ -91,6 +124,8 @@ const props = defineProps({
   timezone: { type: String, default: null },
 });
 
+const GUIDE = "https://osterbergsimon.github.io/calvin/setup/KIOSK_INSTALL/";
+
 const store = useKiosksStore();
 const serverUrl = ref("");
 const name = ref("kiosk-1");
@@ -98,6 +133,18 @@ const copied = ref(false);
 const installState = ref("loading"); // loading | ready | expired | failed | unauthorized
 const installCode = ref(null);
 const installError = ref(null);
+// Fingerprint of the key this server signs kiosk updates with; the installer
+// prints the same one on the Pi, so the two can be compared.
+const keyFingerprint = ref("");
+// Two halves of four groups: a phone breaks between them, never inside one.
+const fingerprintParts = computed(() =>
+  [
+    { at: 0, text: keyFingerprint.value.slice(0, 20) },
+    { at: 20, text: keyFingerprint.value.slice(20) },
+  ].filter(part => part.text)
+);
+const keyFailed = ref(false);
+const keyAction = ref(null);
 const codeAction = ref(null);
 const copyButton = ref(null);
 let expiryTimer = null;
@@ -227,9 +274,28 @@ const copyCommand = async () => {
   }
 };
 
+async function loadKeyFingerprint() {
+  try {
+    const key = await store.fetchSigningKey();
+    keyFingerprint.value = typeof key?.fingerprint === "string" ? key.fingerprint : "";
+  } catch {
+    keyFingerprint.value = "";
+  }
+  keyFailed.value = keyFingerprint.value === "";
+}
+
+async function retryKeyFingerprint() {
+  const focused = document.activeElement === keyAction.value?.$el;
+  await loadKeyFingerprint();
+  if (!focused || keyFailed.value) return;
+  await nextTick();
+  // Try again is gone with its note, so focus lands on Copy rather than the page body.
+  copyButton.value?.$el?.focus?.();
+}
+
 onMounted(async () => {
   serverUrl.value = await resolveServerUrl();
-  await mintInstallCode();
+  await Promise.all([mintInstallCode(), loadKeyFingerprint()]);
 });
 
 onUnmounted(clearExpiryTimer);
@@ -269,6 +335,27 @@ onUnmounted(clearExpiryTimer);
   background: var(--bg-0);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
+}
+
+.add-kiosk__key-value {
+  /* On its own line, so the eight groups are easy to compare. */
+  display: block;
+  margin: var(--gap-tight) 0;
+  font-family: var(--font-data);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.add-kiosk__key-part {
+  display: inline-block;
+}
+
+.add-kiosk :deep(.add-kiosk__guide) {
+  /* Inside a sentence: it wraps with the text, at the text's size. ExternalLink has
+     more than one root node, so this panel's scope id is not on its <a>. */
+  display: inline;
+  font-size: inherit;
 }
 
 .add-kiosk__cmd--waiting {

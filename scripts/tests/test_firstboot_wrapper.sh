@@ -57,7 +57,7 @@ rm -f "$tmp/curl.log"
 bash "$WRAPPER"
 grep -q 'http://homeserver.local:8000/api/health' "$tmp/curl.log" \
     || { echo "FAIL: server health not probed"; exit 1; }
-grep -qx 'INSTALL --backend-url http://homeserver.local:8000 --no-reboot' "$tmp/install.log" \
+grep -qx 'INSTALL --backend-url http://homeserver.local:8000 --no-reboot --unattended' "$tmp/install.log" \
     || { echo "FAIL: installer not run with backend url"; cat "$tmp/install.log"; exit 1; }
 [ -f "$CALVIN_FIRSTBOOT_SENTINEL" ] || { echo "FAIL: sentinel not written"; exit 1; }
 grep -q "disable calvin-kiosk-firstboot.service" "$tmp/systemctl.log" \

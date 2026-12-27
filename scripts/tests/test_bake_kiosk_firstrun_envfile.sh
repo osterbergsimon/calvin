@@ -21,7 +21,7 @@ generated="$(emit_firstrun)"
     echo "set -euo pipefail"
     echo "${generated}" | grep -E '^(BACKEND_URL|SSH_PUBKEY)='
     echo "ENV_FILE='$tmp/calvin-kiosk'"
-    echo "${generated}" | sed -n '/^# 4\. Seed/,/^# 4b\./p'
+    echo "${generated}" | sed -n '/^# 4\. Seed/,/^# 5\./p'
 } > "$tmp/step4.sh"
 bash "$tmp/step4.sh"
 

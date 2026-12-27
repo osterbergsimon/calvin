@@ -1,131 +1,128 @@
 #!/usr/bin/env bash
+# bootstrap_kiosk (setup-common.sh) runs a trusted copy of the updater in
+# --bootstrap mode. It never fetches an updater itself: the copy comes from
+# install-kiosk.sh (checked against the signed manifest) or from the checkout.
 # shellcheck disable=SC2031  # the (subshell) blocks only read $tmp
+# shellcheck disable=SC2016  # the bash -c bodies take $1 from their own arguments
 set -euo pipefail
-here="$(dirname "$0")"
+here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 export MARKER="$tmp/bootstrapped"
 
-# Stub updater the shim will fetch + run. On --bootstrap it records the backend url.
+# A curl that records every call: bootstrap_kiosk must not download anything.
+cat > "$tmp/bin/curl" <<CEOF
+#!/usr/bin/env bash
+echo "\$*" >> "$tmp/curl.log"
+exit 22
+CEOF
+chmod +x "$tmp/bin/curl"; export PATH="$tmp/bin:$PATH"
+
+# Stub updater. On --bootstrap it records the backend url.
 cat > "$tmp/updater.sh" <<'UEOF'
 #!/usr/bin/env bash
 [ "${1:-}" = "--bootstrap" ] && { echo "BOOTSTRAPPED $CALVIN_BACKEND_URL" > "$MARKER"; exit 0; }
 exit 1
 UEOF
-UPD_SHA="$(sha256sum "$tmp/updater.sh" | cut -d' ' -f1)"
-cat > "$tmp/manifest.json" <<EOF
-{"version":"setup00000000000","min_python":"3.9","files":[
- {"name":"update-kiosk.sh","sha256":"${UPD_SHA}","mode":"0755","target_path":"/usr/local/bin/update-kiosk.sh","restart_unit":"","enable":false}]}
-EOF
-sed 's/'"${UPD_SHA}"'/0000000000000000000000000000000000000000000000000000000000000000/' \
-    "$tmp/manifest.json" > "$tmp/manifest-bad.json"
-
-cat > "$tmp/bin/curl" <<CEOF
-#!/usr/bin/env bash
-outfile=""; url=""
-args=("\$@"); i=0
-while [ \$i -lt \${#args[@]} ]; do
-  case "\${args[\$i]}" in
-    -o) i=\$((i+1)); outfile="\${args[\$i]}";;
-    http*) url="\${args[\$i]}";;
-  esac; i=\$((i+1))
-done
-case "\$url" in
-  */agent/manifest)
-    body="\$(cat "\${MOCK_MANIFEST}")"
-    if [ -n "\$outfile" ]; then printf '%s' "\$body" > "\$outfile"; else printf '%s' "\$body"; fi;;
-  */agent/files/update-kiosk.sh)
-    if [ -n "\$outfile" ]; then cat "$tmp/updater.sh" > "\$outfile"; else cat "$tmp/updater.sh"; fi;;
-  *) exit 22;;
-esac
-CEOF
-chmod +x "$tmp/bin/curl"; export PATH="$tmp/bin:$PATH"
 
 # shellcheck disable=SC1090
 . "$here/../setup-common.sh"
 
-# --- Happy path: shim fetches + verifies + runs --bootstrap ---
-export MOCK_MANIFEST="$tmp/manifest.json"
-bootstrap_kiosk "http://server.local:8000"
-grep -q 'BOOTSTRAPPED http://server.local:8000' "$MARKER" || { echo "FAIL: --bootstrap not invoked with backend url"; exit 1; }
-echo "PASS bootstrap-shim-runs-updater"
+# --- the copy handed over by the installer is the one that runs ---
+CALVIN_BOOTSTRAP_UPDATER="$tmp/updater.sh" bootstrap_kiosk "http://server.local:8000/"
+grep -q 'BOOTSTRAPPED http://server.local:8000$' "$MARKER" || { echo "FAIL: --bootstrap not invoked with backend url"; exit 1; }
+[ ! -e "$tmp/curl.log" ] || { echo "FAIL: bootstrap_kiosk downloaded something"; exit 1; }
+echo "PASS bootstrap-runs-handed-over-updater"
 
-# --- Negative: wrong updater sha in manifest aborts before running it ---
+# --- without one, the checkout's own updater is used (never a download) ---
 rm -f "$MARKER"
-if ( export MOCK_MANIFEST="$tmp/manifest-bad.json"
-     . "$here/../setup-common.sh"
-     bootstrap_kiosk "http://server.local:8000" ) 2>/dev/null; then
-  echo "FAIL: bootstrap_kiosk should reject a bad updater checksum"; exit 1
+mkdir -p "$tmp/checkout/scripts" "$tmp/checkout/deploy/kiosk-agent"
+cp "$here/../setup-common.sh" "$tmp/checkout/scripts/"
+cp "$tmp/updater.sh" "$tmp/checkout/deploy/kiosk-agent/update-kiosk.sh"
+# A fresh shell: setup-common.sh cannot be sourced twice (readonly variables).
+env -u CALVIN_BOOTSTRAP_UPDATER bash -c '. "$1"; bootstrap_kiosk "http://server.local:8000"' _ \
+  "$tmp/checkout/scripts/setup-common.sh"
+grep -q 'BOOTSTRAPPED http://server.local:8000$' "$MARKER" || { echo "FAIL: checkout updater not used"; exit 1; }
+[ ! -e "$tmp/curl.log" ] || { echo "FAIL: bootstrap_kiosk downloaded something"; exit 1; }
+echo "PASS bootstrap-uses-checkout-updater"
+
+# --- no trusted updater at all => stop with a pointer to the installer ---
+rm -f "$MARKER"
+mkdir -p "$tmp/alone"; cp "$here/../setup-common.sh" "$tmp/alone/"
+if err="$(env -u CALVIN_BOOTSTRAP_UPDATER bash -c '. "$1"; bootstrap_kiosk "http://server.local:8000"' _ \
+     "$tmp/alone/setup-common.sh" 2>&1)"; then
+  echo "FAIL: bootstrap_kiosk should stop without an updater"; exit 1
 fi
-[ ! -f "$MARKER" ] || { echo "FAIL: updater ran despite checksum mismatch"; exit 1; }
-echo "PASS bootstrap-shim-rejects-bad-sha"
+echo "$err" | grep -q 'api/kiosks/install.sh' || { echo "FAIL: no pointer to the installer: $err"; exit 1; }
+[ ! -f "$MARKER" ] || { echo "FAIL: something was bootstrapped"; exit 1; }
+[ ! -e "$tmp/curl.log" ] || { echo "FAIL: bootstrap_kiosk downloaded something"; exit 1; }
+echo "PASS bootstrap-needs-trusted-updater"
 
-# ===== manifest signature verification in bootstrap (calvin-5vw) =====
-SIG_KEY="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-export CALVIN_KIOSK_SIGNING_ENV_FILE="$tmp/signing.env"
+# --- a failing updater fails the bootstrap ---
+printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/bad-updater.sh"
+if ( CALVIN_BOOTSTRAP_UPDATER="$tmp/bad-updater.sh" bootstrap_kiosk "http://server.local:8000" ) 2>/dev/null; then
+  echo "FAIL: a failing updater should fail the bootstrap"; exit 1
+fi
+echo "PASS bootstrap-fails-with-updater"
 
-# install_signing_key writes a 0600 file with the key
-install_signing_key "$SIG_KEY"
-grep -q "CALVIN_KIOSK_SIGNING_KEY=$SIG_KEY" "$tmp/signing.env" || { echo "FAIL: signing key not written"; exit 1; }
-[ "$(stat -c '%a' "$tmp/signing.env")" = "600" ] || { echo "FAIL: signing file not 0600"; exit 1; }
-echo "PASS install-signing-key-0600"
-
-# Build a SIGNED manifest (update-kiosk.sh entry) served by the mock curl.
-cat > "$tmp/updater.sh" <<'UEOF'
-#!/usr/bin/env bash
-[ "${1:-}" = "--bootstrap" ] && { echo "BOOTSTRAPPED $CALVIN_BACKEND_URL" > "$MARKER"; exit 0; }
-exit 1
-UEOF
-UPD_SHA="$(sha256sum "$tmp/updater.sh" | cut -d' ' -f1)"
-cat > "$tmp/manifest-unsigned.json" <<EOF
-{"version":"setupsig00000000","min_python":"3.9","files":[
- {"name":"update-kiosk.sh","sha256":"${UPD_SHA}","mode":"0755","target_path":"/usr/local/bin/update-kiosk.sh","restart_unit":"","enable":false}]}
-EOF
-sign_manifest_file() {  # $1 in -> $2 out, signed with SIG_KEY
-  CALVIN_KIOSK_SIGNING_KEY="$SIG_KEY" python3 - "$1" "$2" <<'PY'
-import sys, json, hmac, hashlib, os
-m = json.load(open(sys.argv[1]))
-key = bytes.fromhex(os.environ["CALVIN_KIOSK_SIGNING_KEY"])
-canon = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
-m["signature"] = hmac.new(key, canon, hashlib.sha256).hexdigest(); m["sig_alg"] = "hmac-sha256"
-json.dump(m, open(sys.argv[2], "w"))
+# --- the real installer and updater together: one install, end to end ---
+# install-kiosk.sh pins the key and checks the files; the real update-kiosk.sh it
+# hands over then bootstraps against the same signed manifest.
+SIGN="$here/helpers/sign-manifest.py"
+REPO="$here/../.."
+mkdir -p "$tmp/e2e/srv" "$tmp/e2e/bin" "$tmp/e2e/local" "$tmp/e2e/systemd" "$tmp/e2e/state"
+cat > "$tmp/e2e/srv/setup-kiosk.sh" <<'SEOF'
+#!/bin/bash
+set -euo pipefail
+. ./setup-common.sh
+bootstrap_kiosk "$2"
+SEOF
+cp "$REPO/scripts/setup-common.sh" "$tmp/e2e/srv/setup-common.sh"
+cp "$REPO/deploy/kiosk-agent/update-kiosk.sh" "$tmp/e2e/srv/update-kiosk.sh"
+printf 'import sys\nsys.exit(0)\n' > "$tmp/e2e/srv/calvin_display_agent.py"
+E="$tmp/e2e" python3 - <<'PY'
+import hashlib, json, os
+e = os.environ["E"]
+sha = lambda n: hashlib.sha256(open(f"{e}/srv/{n}", "rb").read()).hexdigest()
+m = {"version": "e2e0000000000000", "min_python": "3.9",
+     "files": [{"name": n, "sha256": sha(n), "mode": "0755", "target_path": f"{e}/local/{n}",
+                "restart_unit": None, "enable": False}
+               for n in ("calvin_display_agent.py", "update-kiosk.sh")],
+     "installer": [{"name": n, "sha256": sha(n)} for n in ("setup-kiosk.sh", "setup-common.sh")]}
+json.dump(m, open(f"{e}/srv/manifest.plain", "w"))
 PY
-}
-sign_manifest_file "$tmp/manifest-unsigned.json" "$tmp/manifest-signed.json"
-
-# Mock curl serving the SIGNED manifest + the updater bytes verbatim.
-cat > "$tmp/bin/curl" <<CEOF
+python3 "$SIGN" "$tmp/e2e/srv/manifest.plain" > "$tmp/e2e/srv/manifest.json"
+cat > "$tmp/e2e/bin/curl" <<CEOF
 #!/usr/bin/env bash
-outfile=""; url=""
-args=("\$@"); i=0
-while [ \$i -lt \${#args[@]} ]; do
-  case "\${args[\$i]}" in
-    -o) i=\$((i+1)); outfile="\${args[\$i]}";;
-    http*) url="\${args[\$i]}";;
-  esac; i=\$((i+1))
+out=""; url=""
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in -o) out="\$2"; shift ;; http*) url="\$1" ;; esac; shift
 done
 case "\$url" in
-  */agent/manifest) [ -n "\$outfile" ] && cat "\${MOCK_SIGNED}" > "\$outfile" || cat "\${MOCK_SIGNED}";;
-  */agent/files/update-kiosk.sh) [ -n "\$outfile" ] && cat "$tmp/updater.sh" > "\$outfile" || cat "$tmp/updater.sh";;
-  *) exit 22;;
+  */agent/manifest) src="$tmp/e2e/srv/manifest.json" ;;
+  */installer/*|*/agent/files/*) src="$tmp/e2e/srv/\${url##*/}" ;;
+  *) exit 22 ;;
 esac
+if [ -n "\$out" ]; then cat "\$src" > "\$out"; else cat "\$src"; fi
 CEOF
-chmod +x "$tmp/bin/curl"
-
-# --- valid signature -> bootstrap verifies + runs updater ---
-rm -f "$MARKER"
-export MOCK_SIGNED="$tmp/manifest-signed.json"
-bootstrap_kiosk "http://server.local:8000"
-grep -q 'BOOTSTRAPPED' "$MARKER" || { echo "FAIL: valid-signature bootstrap did not run updater"; exit 1; }
-echo "PASS bootstrap-valid-signature-runs"
-
-# --- tampered signed manifest -> abort, updater never runs ---
-rm -f "$MARKER"
-cp "$tmp/manifest-signed.json" "$tmp/manifest-bad.json"
-sed -i 's/setupsig00000000/TAMPERED00000000/' "$tmp/manifest-bad.json"
-if ( export MOCK_SIGNED="$tmp/manifest-bad.json"
-     . "$here/../setup-common.sh"
-     bootstrap_kiosk "http://server.local:8000" ) 2>/dev/null; then
-  echo "FAIL: bootstrap should reject a bad manifest signature"; exit 1; fi
-[ ! -f "$MARKER" ] || { echo "FAIL: updater ran despite bad signature"; exit 1; }
-echo "PASS bootstrap-bad-signature-aborts"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/e2e/bin/systemctl"
+# shellcheck disable=SC2016  # literal text of the mock script
+printf '#!/usr/bin/env bash\n[ "${1:-}" = "-u" ] && { echo 0; exit 0; }\nexec /usr/bin/env -u PATH id "$@"\n' > "$tmp/e2e/bin/id"
+chmod +x "$tmp/e2e/bin/"*
+sed -e "s|@CALVIN_SERVER_URL@|http://server.local:8000|" \
+    -e "s|@CALVIN_SERVER_KEY@|$(python3 "$SIGN" --public)|" \
+    "$REPO/deploy/kiosk-agent/install-kiosk.sh" > "$tmp/e2e/install.sh"
+( export PATH="$tmp/e2e/bin:$PATH"
+  export CALVIN_KIOSK_SERVER_KEY_FILE="$tmp/e2e/etc/server-key"
+  export CALVIN_CURL="$tmp/e2e/bin/curl" CALVIN_SYSTEMCTL="$tmp/e2e/bin/systemctl"
+  export CALVIN_BIN_DIR="$tmp/e2e/local" CALVIN_SYSTEMD_DIR="$tmp/e2e/systemd"
+  export CALVIN_AGENT_STATE_DIR="$tmp/e2e/state" CALVIN_KIOSK_ENV_FILE="$tmp/e2e/none.env"
+  export CALVIN_KIOSK_SIGNING_ENV_FILE="$tmp/e2e/none-signing.env"
+  export CALVIN_KIOSK_DISPLAY_ENV_FILE="$tmp/e2e/display.env"
+  bash "$tmp/e2e/install.sh" --no-reboot ) > "$tmp/e2e/out.log" 2>&1 \
+  || { cat "$tmp/e2e/out.log"; echo "FAIL: end-to-end install failed"; exit 1; }
+[ "$(cat "$tmp/e2e/etc/server-key")" = "$(python3 "$SIGN" --public)" ] || { echo "FAIL e2e: key not pinned"; exit 1; }
+cmp -s "$REPO/deploy/kiosk-agent/update-kiosk.sh" "$tmp/e2e/local/update-kiosk.sh" || { echo "FAIL e2e: updater not installed"; exit 1; }
+[ -f "$tmp/e2e/local/calvin_display_agent.py" ] || { echo "FAIL e2e: agent not installed"; exit 1; }
+grep -q 'e2e0000000000000' "$tmp/e2e/state/agent-version.json" || { echo "FAIL e2e: version not recorded"; exit 1; }
+echo "PASS install-and-bootstrap-end-to-end"

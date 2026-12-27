@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Calvin kiosk agent updater. Pulls the kiosk bundle from the local Calvin
-# backend, verifies (sha256 + py_compile + min_python), backs up, atomic-swaps
+# backend, verifies (manifest signature against the pinned server key, sha256,
+# py_compile, min_python), backs up, atomic-swaps
 # only changed files, restarts only affected services, auto-rolls-back if the
 # agent fails to come up healthy. Pure bash + python3 (no jq).
 set -euo pipefail
@@ -11,6 +12,11 @@ ENV_FILE="${CALVIN_KIOSK_ENV_FILE:-/etc/default/calvin-kiosk}"
 CALVIN_CHROMIUM_GPU_ENV="${CALVIN_CHROMIUM_GPU:-}"
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
+# The Calvin server's public update key, pinned at install (or by the first run
+# of this updater on a screen installed before keys were pinned). Root-owned;
+# read, never sourced.
+SERVER_KEY_FILE="${CALVIN_KIOSK_SERVER_KEY_FILE:-/etc/calvin-kiosk/server-key}"
+# Shared key of an older install, if any: it only vouches for the first pin.
 SIGNING_ENV_FILE="${CALVIN_KIOSK_SIGNING_ENV_FILE:-/etc/default/calvin-kiosk-signing}"
 # shellcheck disable=SC1090
 [ -f "$SIGNING_ENV_FILE" ] && . "$SIGNING_ENV_FILE"
@@ -41,9 +47,238 @@ BACKUP_DIR="${STATE_DIR}/agent-backup"
 VERSION_FILE="${STATE_DIR}/agent-version.json"
 STATE_FILE="${STATE_DIR}/agent-update-state.json"
 RECEIPT_FILE="${STATE_DIR}/agent-manifest.json"
+KEY_SEEN_FILE="${STATE_DIR}/server-key-saved"
 BASE="${CALVIN_BACKEND_URL%/}"
 
 log() { printf '[update-kiosk] %s\n' "$*"; }
+
+# --- signed manifest, pinned server key ---
+# Nothing is downloaded or installed from a manifest that is not signed by the
+# pinned key. A screen without a pin saves the key of the first manifest it
+# verifies (once), and is strict from then on.
+
+key_fingerprint() {  # $1 = public key (64 hex) -> xxxx-xxxx-... (8 groups)
+  "$PYTHON" -c 'import hashlib, sys
+h = hashlib.sha256(bytes.fromhex(sys.argv[1])).hexdigest()[:32]
+print("-".join(h[i:i + 4] for i in range(0, 32, 4)))' "$1" 2>/dev/null || echo "unreadable"
+}
+
+# The pinned key, or nothing when there is no pin file. A pin file that is
+# empty or unreadable yields "damaged", which never verifies; so does a missing
+# one on a screen that has saved or used one before (KEY_SEEN_FILE).
+read_pinned_key() {
+  if [ ! -e "$SERVER_KEY_FILE" ]; then
+    if [ -e "$KEY_SEEN_FILE" ]; then printf damaged; fi
+    return 0
+  fi
+  local key
+  key="$(tr -d '[:space:]' < "$SERVER_KEY_FILE" 2>/dev/null || true)"
+  printf '%s' "${key:-damaged}"
+}
+
+# From here on a missing pin file is damage, not first use.
+mark_key_saved() {
+  { mkdir -p "$STATE_DIR" && : > "$KEY_SEEN_FILE"; } 2>/dev/null \
+    || log "could not write ${KEY_SEEN_FILE}"
+}
+
+save_pinned_key() {  # $1 = public key (64 hex)
+  local dir tmp
+  [[ "$1" =~ ^[0-9a-f]{64}$ ]] || return 1
+  dir="$(dirname "$SERVER_KEY_FILE")"
+  mkdir -p "$dir" || return 1
+  tmp="$(mktemp "$dir/.server-key.XXXXXX")" || return 1
+  if printf '%s\n' "$1" > "$tmp" && chmod 0644 "$tmp" && sync "$tmp" \
+    && mv -f "$tmp" "$SERVER_KEY_FILE"; then
+    sync "$dir" || true  # a power cut must not leave an empty or missing key
+    mark_key_saved
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
+}
+
+manifest_verdict() {  # $1 = manifest JSON, $2 = pinned key or empty
+  MANIFEST_JSON="$1" CALVIN_PINNED_KEY="$2" \
+    CALVIN_LEGACY_HMAC_KEY="${CALVIN_KIOSK_SIGNING_KEY:-}" "$PYTHON" - <<'PY'
+# >>> calvin-manifest-verify (identical in install-kiosk.sh and update-kiosk.sh)
+# Checks the Ed25519 signature on a kiosk bundle manifest; standard library only.
+#   MANIFEST_JSON           the manifest as fetched
+#   CALVIN_PINNED_KEY       the trusted public key (64 hex), or empty: first use
+#   CALVIN_LEGACY_HMAC_KEY  shared key of an older install; checked on first use
+# Prints "ok <key>" (the pin stands) or "pin <key>" (save this key) and exits 0;
+# prints why not and exits 1.
+import hashlib, hmac, json, os, sys
+
+P = 2**255 - 19
+L = 2**252 + 27742317777372353535851937790883648493
+D = -121665 * pow(121666, P - 2, P) % P
+SQRT_M1 = pow(2, (P - 1) // 4, P)
+
+def recover_x(y, sign):
+    if y >= P:
+        return None
+    x2 = (y * y - 1) * pow(D * y * y + 1, P - 2, P) % P
+    if x2 == 0:
+        return None if sign else 0
+    x = pow(x2, (P + 3) // 8, P)
+    if (x * x - x2) % P:
+        x = x * SQRT_M1 % P
+    if (x * x - x2) % P:
+        return None
+    return P - x if (x & 1) != sign else x
+
+def decode_point(raw):
+    y = int.from_bytes(raw, "little")
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    x = recover_x(y, sign)
+    return None if x is None else (x, y, 1, x * y % P)
+
+def add(a, b):
+    A = (a[1] - a[0]) * (b[1] - b[0]) % P
+    B = (a[1] + a[0]) * (b[1] + b[0]) % P
+    C = 2 * a[3] * b[3] * D % P
+    Z = 2 * a[2] * b[2] % P
+    E, F, G, H = B - A, Z - C, Z + C, B + A
+    return (E * F % P, G * H % P, F * G % P, E * H % P)
+
+def mul(s, p):
+    q = (0, 1, 1, 0)
+    while s:
+        if s & 1:
+            q = add(q, p)
+        p = add(p, p)
+        s >>= 1
+    return q
+
+def same_point(a, b):
+    return (a[0] * b[2] - b[0] * a[2]) % P == 0 and (a[1] * b[2] - b[1] * a[2]) % P == 0
+
+BASE_Y = 4 * pow(5, P - 2, P) % P
+BASE = (recover_x(BASE_Y, 0), BASE_Y, 1, recover_x(BASE_Y, 0) * BASE_Y % P)
+
+def ed25519_verify(public, message, signature):
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    A = decode_point(public)
+    R = decode_point(signature[:32])
+    s = int.from_bytes(signature[32:], "little")
+    if A is None or R is None or s >= L:
+        return False
+    h = int.from_bytes(hashlib.sha512(signature[:32] + public + message).digest(), "little") % L
+    return same_point(mul(s, BASE), add(R, mul(h, A)))
+
+def fail(message):
+    sys.stdout.write(message + "\n")
+    sys.exit(1)
+
+def is_key(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+def check_manifest():
+    try:
+        m = json.loads(os.environ["MANIFEST_JSON"])
+    except Exception:
+        m = None
+    if not isinstance(m, dict):
+        fail("Update refused: the server's answer could not be read.")
+    pinned = os.environ.get("CALVIN_PINNED_KEY", "")
+    legacy = os.environ.get("CALVIN_LEGACY_HMAC_KEY", "")
+    if pinned and not is_key(pinned):
+        fail("Update refused: the server key saved on this screen is damaged or missing. "
+             "Run the install command on this screen again.")
+    legacy_sig = m.pop("signature", None)
+    legacy_alg = m.pop("sig_alg", None)
+    if legacy and not pinned:
+        # A screen installed with the shared key: that key vouches for the manifest
+        # (and so for the public key in it) before the public key is saved.
+        try:
+            tag = hmac.new(bytes.fromhex(legacy), canonical(m), hashlib.sha256).hexdigest()
+        except ValueError:
+            tag = ""
+        if legacy_alg != "hmac-sha256" or not tag or not hmac.compare_digest(tag, str(legacy_sig)):
+            fail("Update refused: it is not signed by the Calvin server this screen trusts. "
+                 "Nothing was changed. If the server was reinstalled or moved, run the "
+                 "install command here again, ending with: sudo bash -s -- --replace-key")
+    signatures = m.pop("ed25519_signatures", None)
+    current = m.get("signing_key")
+    if not is_key(current) or not isinstance(signatures, list):
+        fail("Update refused: this Calvin server does not sign its updates. "
+             "Update the server, then try again.")
+    message = b"calvin-kiosk-manifest-v1\n" + canonical(m)
+
+    def signed_by(key):
+        for entry in signatures:
+            if not isinstance(entry, dict) or entry.get("key") != key:
+                continue
+            try:
+                sig = bytes.fromhex(str(entry.get("sig")))
+            except ValueError:
+                continue
+            if ed25519_verify(bytes.fromhex(key), message, sig):
+                return True
+        return False
+
+    if pinned and not signed_by(pinned):
+        fail("Update refused: it is not signed by the Calvin server this screen trusts. "
+             "Nothing was changed. If the server was reinstalled or moved, run the "
+             "install command here again, ending with: sudo bash -s -- --replace-key")
+    if current != pinned and not signed_by(current):
+        fail("Update refused: its signature does not match the key the server names. "
+             "Nothing was changed.")
+    sys.stdout.write(("ok " if current == pinned else "pin ") + current + "\n")
+
+if __name__ == "__main__":
+    check_manifest()
+# <<< calvin-manifest-verify
+PY
+}
+
+# $1 = manifest JSON. Returns 0 when the manifest may be used (saving the pin
+# first when this is the first use or the server moved to a new key). Otherwise
+# returns non-zero with the reason in SIG_REASON.
+SIG_REASON=""
+check_manifest_signature() {
+  local pinned verdict key
+  SIG_REASON=""
+  pinned="$(read_pinned_key)"
+  if ! verdict="$(manifest_verdict "$1" "$pinned")"; then
+    SIG_REASON="${verdict:-Update refused: the signature check could not run on this screen.}"
+    return 1
+  fi
+  case "$verdict" in
+    "ok "*) return 0 ;;
+    "pin "*)
+      key="${verdict#pin }"
+      if ! save_pinned_key "$key"; then
+        SIG_REASON="Update stopped: could not save the server's key on this screen (${SERVER_KEY_FILE})."
+        return 1
+      fi
+      if [ -n "$pinned" ]; then
+        log "the server moved to a new update key; this screen now trusts $(key_fingerprint "$key")"
+      else
+        log "this screen now trusts the server's update key $(key_fingerprint "$key")"
+      fi
+      return 0
+      ;;
+  esac
+  SIG_REASON="Update refused: the signature check gave no answer."
+  return 1
+}
+
+if [ "${1:-}" = "--show-key" ]; then
+  _pinned="$(read_pinned_key)"
+  if [ -z "$_pinned" ]; then
+    log "no server key is saved on this screen yet"
+  else
+    log "server key fingerprint: $(key_fingerprint "$_pinned")"
+  fi
+  exit 0
+fi
 
 # Display stack of THIS kiosk (x11|wayland|cog). setup-kiosk records the resolved
 # stack (cog by default on every board), so auto/missing only appears on an
@@ -238,49 +473,19 @@ name_allowed() {  # $1 = manifest file name; must be a bare filename (calvin-10n
   esac
 }
 
-# Verify the manifest HMAC signature when a signing key is configured (calvin-5vw).
-# $1 = manifest JSON. Prints a failure reason to stdout and returns non-zero on failure.
-# No key configured -> returns 0 (LAN-trust, unchanged behavior).
-verify_manifest_sig() {
-  [ -n "${CALVIN_KIOSK_SIGNING_KEY:-}" ] || return 0
-  CALVIN_KIOSK_SIGNING_KEY="$CALVIN_KIOSK_SIGNING_KEY" MANIFEST_JSON="$1" "$PYTHON" - <<'PY'
-import sys, json, hmac, hashlib, os
-key_hex = os.environ.get("CALVIN_KIOSK_SIGNING_KEY", "")
-def fail(msg):
-    sys.stdout.write(msg)
-    sys.exit(1)
-try:
-    m = json.loads(os.environ["MANIFEST_JSON"])
-except Exception:
-    fail("signature: manifest unparseable")
-sig = m.pop("signature", None)
-alg = m.pop("sig_alg", None)
-if sig is None or alg is None:
-    fail("signature required but missing")
-if alg != "hmac-sha256":
-    fail("unsupported manifest sig_alg")
-try:
-    key = bytes.fromhex(key_hex)
-except ValueError:
-    fail("signing key malformed")
-canon = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
-tag = hmac.new(key, canon, hashlib.sha256).hexdigest()
-if not hmac.compare_digest(tag, str(sig)):
-    fail("signature invalid")
-PY
-}
-
-# --self-check: read-only validation of THIS updater's startup + fetch/parse path.
+# --self-check: validation of THIS updater's startup + fetch/verify path.
 # A running updater invokes this on a STAGED new updater before adopting it, so a
-# dead-on-arrival updater is never installed. Mutates nothing (no state-dir mkdir,
-# no swap/restart/state/version/backup/marker writes) and triggers no update, so it
-# cannot recurse.
+# dead-on-arrival updater is never installed. It writes no update state (no
+# swap/restart/state/version/backup/ready-marker writes) and triggers no update,
+# so it cannot recurse. The one thing it may save is the server key (and the mark
+# that one is saved), on a screen that has none: that is how a screen installed before
+# keys were pinned gets its pin, and why an updater that cannot verify this
+# server's manifest on this device is never adopted.
 if [ "${1:-}" = "--self-check" ]; then
   _m="$("$CURL" -fsSL "$BASE/api/kiosks/agent/manifest")" || { log "self-check: manifest fetch failed"; exit 1; }
   printf '%s' "$_m" | "$PYTHON" -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("version") and isinstance(d.get("files"), list) else 1)' || {
     log "self-check: manifest invalid"; exit 1; }
-  _sc_reason="$(verify_manifest_sig "$_m")" || {
-    log "self-check: manifest ${_sc_reason:-signature verification failed}"; exit 1; }
+  check_manifest_signature "$_m" || { log "self-check: ${SIG_REASON}"; exit 1; }
   log "self-check: ok"; exit 0
 fi
 
@@ -438,9 +643,10 @@ PY
 manifest="$("$CURL" -fsSL "$BASE/api/kiosks/agent/manifest")" || {
   write_state error fetch "manifest fetch failed"; log "manifest fetch failed"; exit 1; }
 
-_sig_reason="$(verify_manifest_sig "$manifest")" || {
-  write_state error verify "manifest ${_sig_reason:-signature verification failed}"
-  log "manifest ${_sig_reason:-signature verification failed}"; exit 1; }
+check_manifest_signature "$manifest" || {
+  write_state error verify "$SIG_REASON"
+  log "$SIG_REASON"; exit 1; }
+mark_key_saved   # also for a key the installer saved
 
 version="$(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(json.load(sys.stdin)["version"])')"
 ALL_NAMES=" $(printf '%s' "$manifest" | "$PYTHON" -c 'import sys,json;print(" ".join(f["name"] for f in json.load(sys.stdin)["files"]))') "

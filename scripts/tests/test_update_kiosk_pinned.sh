@@ -12,13 +12,17 @@ SCRIPT="$HERE/../../deploy/kiosk-agent/update-kiosk.sh"
 # shellcheck source=helpers/assert.sh
 . "$HERE/helpers/assert.sh"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The updater only installs from a signed manifest: the mock server signs with
+# the test key (helpers/sign-manifest.py) and this run keeps its own pin file.
+CALVIN_TEST_SIGN="$(cd "$(dirname "$0")" && pwd)/helpers/sign-manifest.py"; export CALVIN_TEST_SIGN
+export CALVIN_KIOSK_SERVER_KEY_FILE="$tmp/server-key"
 mkdir -p "$tmp/bin" "$tmp/srv" "$tmp/systemd" "$tmp/local" "$tmp/run"
 
 # mock curl: serves $tmp/srv/manifest.json and $tmp/srv/<name>
 cat > "$tmp/bin/curl" <<EOF
 #!/usr/bin/env bash
 for a in "\$@"; do case "\$a" in
-  */agent/manifest) cat "$tmp/srv/manifest.json"; exit 0;;
+  */agent/manifest) python3 "$CALVIN_TEST_SIGN" "$tmp/srv/manifest.json"; exit 0;;
   */agent/files/*) f="\${a##*/}"; [ -f "$tmp/srv/\$f" ] && { cat "$tmp/srv/\$f"; exit 0; };;
 esac; done
 exit 22
