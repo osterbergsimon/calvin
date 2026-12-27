@@ -383,12 +383,9 @@ class PluginCalendarService:
                     )
                     try:
                         plugin.disable()
-                        from app.models.db_models import PluginDB
+                        from app.plugins.instance_store import switch_row_off
 
-                        db_plugin = await PluginDB.objects.get_or_none(id=plugin.plugin_id)
-                        if db_plugin:
-                            db_plugin.enabled = False
-                            await db_plugin.save_with_timestamp()
+                        if await switch_row_off(plugin.plugin_id):
                             logger.info("Disabled {} in database due to 404", plugin.plugin_id)
                     except Exception:
                         logger.exception("Failed to disable {}", plugin.plugin_id)

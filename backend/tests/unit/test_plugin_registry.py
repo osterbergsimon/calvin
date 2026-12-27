@@ -133,6 +133,7 @@ class TestPluginRegistry:
         mock_plugin = MagicMock()
         mock_plugin.configure = AsyncMock()
         mock_plugin.initialize = AsyncMock()
+        mock_plugin.is_running.return_value = False
         mock_plugin.plugin_type = PluginType.SERVICE  # Required attribute
         mock_plugin.plugin_id = "test-1"  # Required attribute
         mock_plugin_loader.create_plugin_instance.return_value = mock_plugin
