@@ -49,10 +49,12 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
 - After a change to the setup or kiosk scripts, run every `scripts/tests/*.sh` too.
 - `.bosun/project.toml` `checks` lists the fast ones, run from the repo root.
 
-**Heavy work.** Run tests, type-checks and builds through `lane-heavy` when the host has it (the Makefile
-does), one heavy job at a time; dependency installs take `lane-heavy --light`, as in `orca.yaml`. Ruff, ESLint
-and Prettier run without it. If a frontend command is missing (`vue-tsc` not found), `node_modules` is stale:
-run `npm ci` in `frontend/`.
+**Heavy work.** Run tests, type-checks and builds through `heavy --mem <size> -- <command>` when the host has it
+(the Makefile does), one heavy job at a time. Sizes, from measured peaks: `1G` for pytest, mypy,
+`npm run type-check` and `npm run build`; vitest `2G` for one file, `5G` for a folder; Playwright `4G` for one spec.
+Every Playwright run also takes `--lock calvin-playwright` (before the `--`), which keeps it to one run at a time
+across lanes. Dependency installs, Ruff, ESLint and Prettier run without `heavy`. If a frontend command is missing
+(`vue-tsc` not found), `node_modules` is stale: run `npm ci` in `frontend/`.
 
 **Do not run.**
 
