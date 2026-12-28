@@ -1,7 +1,8 @@
 // The one fit pass over a drawn clock bar (CLV-514). It starts with every tile
 // restored, so its answer does not depend on what loaded first or on an earlier
-// size, and it runs synchronously, so no half-fitted bar is ever painted. What it
-// leaves out is marked `data-fit-dropped`, an attribute Vue does not own.
+// size (known fault: a top or bottom bar in WebKit with reduced motion,
+// calvin-ezi9), and it runs synchronously, so no half-fitted bar is ever painted.
+// What it leaves out is marked `data-fit-dropped`, an attribute Vue does not own.
 import {
   CLOCK_BAR_MIN_VALUE_CHARS,
   isClockBarValueUnreadable,

@@ -173,7 +173,8 @@ shown again returns to the place it was hidden from.
 
 One pass per top or bottom bar (a side bar never drops a tile, see below) ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
 [useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
-starts with every tile restored, so what is drawn does not depend on load order or earlier sizes.
+starts with every tile restored, so what is drawn does not depend on load order or earlier sizes, with one known
+fault: a top or bottom bar in WebKit with reduced motion (calvin-ezi9).
 
 1. Names give way first, across all tiles. A value of up to four characters is never cut.
 2. A cut value must show four characters and the ellipsis after them. If one would not, cells are
