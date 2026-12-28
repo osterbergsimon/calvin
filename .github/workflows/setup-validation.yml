@@ -1,7 +1,6 @@
 name: Setup Validation
 
-# Called by ci.yml when a change touches the setup scripts, the kiosk agent, the
-# units or docker/, and on every full run (PR into main, nightly).
+# Called by ci.yml: on full runs, and when its `setup` path filter matches.
 on:
   workflow_call:
   workflow_dispatch:

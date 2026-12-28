@@ -49,7 +49,7 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
 - After a change to the setup or kiosk scripts, run every `scripts/tests/*.sh` too.
 - `.bosun/project.toml` `checks` lists the fast ones, run from the repo root.
 
-**CI.** It runs only as the last step before a merge; until then local checks do.
+**CI.** It runs only as the last step before a merge.
 
 - Open every PR as a draft: CI skips drafts. Marking it ready starts CI, and that happens only when its review has no
   blocker or major left and it is about to merge. After a CI failure it goes back to draft

@@ -223,7 +223,6 @@ jobs:
         working-directory: ./backend
         run: uv run mypy app --ignore-missing-imports
 
-      # Unit and integration tests.
       - name: Run backend tests
         working-directory: ./backend
         run: uv run pytest ${{ env.COVERAGE == 'true' && '--cov=app --cov-report=html --cov-report=term' || '' }}

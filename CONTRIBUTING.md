@@ -92,10 +92,10 @@ such as `CLAUDE.md` or a `claude/...` branch name in a merge subject are fine.
 ## Quality gates
 
 All of them must pass before review, and CI has not run by then — run the ones
-for the side you touched (`make` targets; `.\make.ps1` on Windows). When the pull
-request is marked ready, CI runs the gates its changed paths need, on Python 3.13
-and Node.js 22. Python 3.12, Node.js 20, coverage and the Windows setup script are
-checked nightly on `develop` and on pull requests into `main`.
+for the side you touched (`make` targets; `.\make.ps1` on Windows). CI then runs
+the gates your changed paths need, on Python 3.13 and Node.js 22. Python 3.12,
+Node.js 20, coverage and the Windows setup script are checked nightly on
+`develop` and on pull requests into `main`.
 
 | Gate | Make target | What it runs |
 | --- | --- | --- |
