@@ -6,10 +6,10 @@ name: CI
 #                         one Node version; main: the full set
 #   workflow_dispatch  -> the full set on the chosen branch; nightly.yml starts
 #                         one on develop
-# "Full" adds Python 3.12, Node 20, coverage and the Windows script check, and
-# ignores the path filters. A PR into main also builds the arm images; every push
-# to develop builds those too, in docker-build.yml. No other push runs CI: a PR is
-# up to date with its base when it merges, so its own run covered that commit.
+# "Full" adds the Python 3.13 job, Node 20, coverage and the Windows script check,
+# and ignores the path filters. A PR into main also builds the arm images; every
+# push to develop builds those too, in docker-build.yml. No other push runs CI: a PR
+# is up to date with its base when it merges, so its own run covered that commit.
 on:
   pull_request:
     branches: [main, develop]
@@ -150,7 +150,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.12"
 
       - name: Install backend dependencies
         working-directory: ./backend
@@ -196,7 +196,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["3.12", "3.13"]' || '["3.13"]') }}
+        python-version: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["3.12", "3.13"]' || '["3.12"]') }}
     env:
       COVERAGE: ${{ needs.changes.outputs.full == 'true' && matrix.python-version == '3.13' }}
     steps:
