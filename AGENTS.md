@@ -30,9 +30,9 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   `uv run mypy app --ignore-missing-imports`, `uv run bandit -r app -ll` (CI only), `uv run pytest -q`.
   The plugin contract test needs a calvin-plugins checkout: it finds `../calvin-plugins`
   or `CALVIN_PLUGINS_DIR`, and skips without one. A skipped contract test is not a pass; say so.
-- Frontend: `npm run lint`, `npx prettier --check "src/**/*.{js,jsx,vue,json,css}"`,
-  `npm run type-check`, `npx vitest run`, `npm run build` (its postbuild step enforces the bundle budget).
-  CI runs Prettier on all of `frontend/`, not only `src/**`: `npx prettier --check "**/*.{js,jsx,vue,json,css}"`.
+- Frontend: `npx eslint --fix .` (`npm run lint` passes on warnings that CI rejects),
+  `npx prettier --check "**/*.{js,jsx,vue,json,css}"`, `npm run type-check`, `npx vitest run`,
+  `npm run build` (its postbuild step enforces the bundle budget).
 - After an API schema change, run `npm run gen:api` and commit `frontend/src/api/types.ts`
   (CI fails if it is stale). The generated file is not hand-edited.
 - UI change: `npm run test:e2e:a11y`. Docs change: `mkdocs build --strict` (command in
