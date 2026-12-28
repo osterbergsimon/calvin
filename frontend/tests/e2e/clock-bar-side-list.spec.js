@@ -10,6 +10,7 @@ import {
   MANY,
   OFFLINE,
   TILES,
+  cellCount,
   openDashboard,
   openEditor,
   row,
@@ -142,6 +143,65 @@ for (const [when, scrolls] of [
     expectWholeAtRest(await measure(page));
   });
 }
+
+// Reduced motion leaves every property a transition of a thousandth of a millisecond,
+// and WebKit then answers a fit pass with the padding of the pass before it
+// (calvin-2dzd). Motion changes no size, so the first load is the yardstick.
+test.describe("the same tiles give the same list", () => {
+  for (const [label, tiles] of [
+    ["four tiles", TILES],
+    ["nine tiles", MANY],
+  ]) {
+    test(`${label}, text 1.15: data at once or late, motion reduced or not`, async ({ page }) => {
+      // Three page loads.
+      test.slow();
+      await page.setViewportSize(WALL);
+      const drawn = async () => {
+        const { below, count } = await measure(page);
+        const height = await page.locator(VIEW).evaluate(view => view.offsetHeight);
+        return { below, count, height };
+      };
+      const load = async (reducedMotion, late) => {
+        let answer;
+        const after = late ? new Promise(done => (answer = done)) : undefined;
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.emulateMedia({ reducedMotion });
+        await openDashboard(page, {
+          mode: "vertical",
+          position: "left",
+          tiles: tiles.map(tile => ({ ...tile, after })),
+          shape: { scale: 1.15 },
+        });
+        answer?.();
+        await expect(page.locator(".status__cell")).toHaveCount(cellCount(tiles));
+        await page.waitForTimeout(400);
+        return drawn();
+      };
+
+      const expected = await load("no-preference", false);
+      expect(expected.below).toBeGreaterThan(0);
+      expect(await load("reduce", true), "late data").toEqual(expected);
+      expect(await load("reduce", false), "a normal load").toEqual(expected);
+      // Further passes over the same bar: there and back, each once it is fitted.
+      for (const height of [WALL.height + 1, WALL.height]) {
+        const fitted = await page.evaluateHandle(target => {
+          const pass = new Promise(done => {
+            const seen = () => {
+              if (window.innerHeight !== target) return;
+              document.removeEventListener("clock-bar-side-fit", seen, true);
+              done();
+            };
+            document.addEventListener("clock-bar-side-fit", seen, true);
+          });
+          return { pass };
+        }, height);
+        await page.setViewportSize({ ...WALL, height });
+        await fitted.evaluate(({ pass }) => pass);
+      }
+      expect(await drawn(), "a later pass").toEqual(expected);
+    });
+  }
+});
 
 test("the editable bar alone on a page fits its tiles as they arrive", async ({ page }) => {
   await page.setViewportSize(WALL);
