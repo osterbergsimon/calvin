@@ -6,7 +6,7 @@
  * narrow calendar header wraps so the month title survives and every control
  * stays visible, and the phone Settings top bar shows only the save dot.
  */
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { mount } from "@vue/test-utils";
@@ -133,7 +133,14 @@ describe("calendar header in a narrow region", () => {
   describe("at 390px", () => {
     let wrapper;
 
+    // Today is fixed outside the shown month, so "Today" renders on any run date.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 5, 15, 12));
+    });
+
     afterEach(() => {
+      vi.useRealTimers();
       wrapper?.unmount();
       wrapper = null;
       document.body.innerHTML = "";

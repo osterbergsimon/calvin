@@ -83,8 +83,15 @@ function mountHeader(view = VIEW, { touchControlSize } = {}) {
 const segments = w => w.findAll(".calendar-header__view-switch .seg__btn");
 const segmentByLabel = (w, label) => segments(w).find(seg => seg.text() === label);
 
+// Today is fixed outside the shown month, so "Today" renders on any run date.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 5, 15, 12));
+});
+
 afterEach(() => {
   setViewportWidth(originalWidth);
+  vi.useRealTimers();
 });
 
 describe("CalendarView header view selector", () => {
