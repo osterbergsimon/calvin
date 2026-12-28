@@ -1,27 +1,13 @@
 name: Setup Validation
 
+# Called by ci.yml when a change touches the setup scripts, the kiosk agent, the
+# units or docker/, and on every full run (PR into main, nightly).
 on:
-  push:
-    branches: [main, develop]
-    paths:
-      - 'scripts/**'
-      - 'deploy/kiosk-agent/**'
-      - 'deploy/systemd/**'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
-  pull_request:
-    branches: [main, develop]
-    paths:
-      - 'scripts/**'
-      - 'deploy/kiosk-agent/**'
-      - 'deploy/systemd/**'
-      - 'backend/pyproject.toml'
-      - 'backend/uv.lock'
-      - 'frontend/package.json'
-      - 'frontend/package-lock.json'
+  workflow_call:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate-scripts:
@@ -36,7 +22,7 @@ jobs:
       - name: Check bash script syntax
         run: |
           echo "Checking bash script syntax..."
-          find scripts deploy/kiosk-agent -name "*.sh" -type f | while read script; do
+          find scripts deploy/kiosk-agent -name "*.sh" -type f | while read -r script; do
             echo "Checking $script..."
             bash -n "$script" || exit 1
           done
@@ -52,7 +38,7 @@ jobs:
       - name: Check script permissions
         run: |
           echo "Checking script permissions..."
-          find scripts -name "*.sh" -type f | while read script; do
+          find scripts -name "*.sh" -type f | while read -r script; do
             if [ ! -x "$script" ]; then
               echo "::warning file=$script::Script should be executable"
             fi
@@ -116,84 +102,155 @@ jobs:
           python3 -m pip install --quiet pytest
           python3 -m pytest -q deploy/kiosk-agent/test_display_agent.py
 
-  test-dependency-installation:
-    name: Test Dependency Installation
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+      - name: Check systemd unit syntax
+        run: |
+          sudo install -m 0755 scripts/update-calvin.sh /usr/local/bin/update-calvin.sh
+          systemd-analyze verify deploy/systemd/calvin-app.service
+          systemd-analyze verify deploy/systemd/calvin-kiosk.service
+          systemd-analyze verify deploy/systemd/calvin-x.service
+
+      - name: Check compose YAML is parseable
+        run: |
+          # `docker compose config` does full validation incl. var
+          # substitution. Cheaper alternative: just yaml-load.
+          python3 -c "import yaml; yaml.safe_load(open('docker/docker-compose.yml'))"
+          python3 -c "import yaml; yaml.safe_load(open('docker/docker-compose.dev.yml'))"
+
+      - name: Confirm dev wrapper still execs setup.sh --mode dev
+        run: |
+          # Catches regressions where setup-dev.sh diverges from the
+          # canonical setup.sh while the docker-in-docker e2e job
+          # below only exercises --mode prod.
+          grep -q "exec bash.*setup.sh.*--mode dev" scripts/setup-dev.sh
+
+  # P2: a fresh Raspberry Pi OS is Debian Bookworm/Trixie arm64 underneath.
+  # Install Docker CE + the compose plugin the way setup.sh does, and check
+  # every kiosk package exists, on native arm64 runners.
+  pi-os-docker-smoke:
+    name: Pi OS smoke (${{ matrix.suite }} arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
-        test-type: [backend, frontend]
-    
+        suite: [bookworm, trixie]
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      - name: Cache UV packages
-        if: matrix.test-type == 'backend'
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/uv
-            backend/.venv
-          key: ${{ runner.os }}-uv-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
-      
-      - name: Test Backend Dependencies
-        if: matrix.test-type == 'backend'
-        working-directory: ./backend
-        run: |
-          echo "::group::Backend Dependency Installation"
-          echo "Testing backend dependency installation..."
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-          echo "Installing backend dependencies with UV..."
-          START_TIME=$(date +%s)
-          uv sync || uv sync
-          END_TIME=$(date +%s)
-          DURATION=$((END_TIME - START_TIME))
-          echo "Installation took ${DURATION} seconds"
-          uv run python -c "import app; print('Backend imports successfully')" || exit 1
-          echo "Backend dependencies installed successfully ✓"
-          echo "::endgroup::"
-      
-      - name: Cache npm packages
-        if: matrix.test-type == 'frontend'
-        uses: actions/cache@v4
-        with:
-          path: frontend/node_modules
-          key: ${{ runner.os }}-npm-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-
-      
-      - name: Test Frontend Dependencies
-        if: matrix.test-type == 'frontend'
-        working-directory: ./frontend
-        run: |
-          echo "::group::Frontend Dependency Installation"
-          echo "Testing frontend dependency installation..."
-          curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-          sudo apt-get install -y nodejs
-          echo "Installing frontend dependencies..."
-          START_TIME=$(date +%s)
-          npm ci || npm install
-          END_TIME=$(date +%s)
-          DURATION=$((END_TIME - START_TIME))
-          echo "Installation took ${DURATION} seconds"
-          if [ ! -d "node_modules" ] || [ ! -d "node_modules/axios" ]; then
-            echo "::error::Frontend dependencies not installed correctly"
-            exit 1
-          fi
-          echo "Frontend dependencies installed successfully ✓"
-          echo "::endgroup::"
 
-  # Note: Full setup script testing is in setup-validation-prod.yml.
+      - name: Install Docker CE in debian:${{ matrix.suite }}
+        run: |
+          docker run --rm -v "$PWD:/calvin:ro" "debian:${{ matrix.suite }}" \
+            bash /calvin/scripts/ci/pi-os-smoke.sh
+
+  test-production-setup:
+    name: Test setup.sh --mode prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run setup in Docker and assert health
+        run: |
+          cat > /tmp/ci-test-setup-prod.sh <<'TEST_EOF'
+          #!/bin/bash
+          set -euo pipefail
+
+          cp -r /calvin /tmp/calvin-test
+          cd /tmp/calvin-test
+          chmod +x scripts/*.sh
+
+          export CALVIN_DIR="/home/calvin/calvin"
+          export CALVIN_USER="calvin"
+          export CALVIN_DATA_DIR="/var/lib/calvin"
+          export CALVIN_SKIP_GIT_UPDATE="1"
+          export LOG_FILE="/tmp/calvin-setup.log"
+          export GIT_REPO="https://github.com/osterbergsimon/calvin.git"
+          export GIT_BRANCH="${GITHUB_HEAD_REF:-develop}"
+
+          if ! id calvin >/dev/null 2>&1; then
+            useradd -m -s /bin/bash calvin
+          fi
+
+          mkdir -p /home/calvin
+          cp -r /tmp/calvin-test /home/calvin/calvin
+          chown -R calvin:calvin /home/calvin/calvin
+
+          mkdir -p /tmp/calvin-ci-image
+          cat > /tmp/calvin-ci-image/server.py <<'PY'
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+          class Handler(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  if self.path == "/api/health":
+                      body = b'{"status":"healthy"}'
+                      self.send_response(200)
+                      self.send_header("Content-Type", "application/json")
+                      self.send_header("Content-Length", str(len(body)))
+                      self.end_headers()
+                      self.wfile.write(body)
+                  else:
+                      self.send_response(404)
+                      self.end_headers()
+
+
+          HTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+          PY
+          cat > /tmp/calvin-ci-image/Dockerfile <<'DOCKERFILE'
+          FROM debian:sid-slim
+          RUN apt-get update -qq && apt-get install -y -qq python3 curl ca-certificates && rm -rf /var/lib/apt/lists/*
+          COPY server.py /server.py
+          EXPOSE 8000
+          CMD ["python3", "/server.py"]
+          DOCKERFILE
+          docker build -q -t ghcr.io/osterbergsimon/calvin:develop /tmp/calvin-ci-image
+
+          bash scripts/setup.sh --mode prod
+
+          test -f /etc/calvin/docker-compose.yml
+          test -f /etc/calvin/.env
+          test -d /var/lib/calvin/db
+          test -d /var/lib/calvin/images
+          test -d /var/lib/calvin/plugins
+          test -d /var/lib/calvin/logs
+          test -f /etc/systemd/system/calvin-app.service
+          test -f /etc/systemd/system/calvin-kiosk.service
+          test ! -f /etc/systemd/system/calvin-backend.service
+          test ! -f /etc/systemd/system/calvin-frontend.service
+
+          timeout 180 bash -c 'until curl -fsS http://localhost:8000/api/health; do sleep 3; done'
+          TEST_EOF
+
+          chmod +x /tmp/ci-test-setup-prod.sh
+
+          docker run --rm --privileged \
+            --network host \
+            --tmpfs /tmp --tmpfs /run --tmpfs /run/lock \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/calvin:ro" \
+            -v "/tmp/ci-test-setup-prod.sh:/tmp/ci-test-setup-prod.sh:ro" \
+            debian:sid-slim \
+            bash -c "
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq curl git sudo bash python3 ca-certificates sed systemd systemd-sysv dbus docker.io
+              docker compose version >/dev/null 2>&1 || apt-get install -y -qq docker-compose-plugin || true
+              docker compose version >/dev/null 2>&1 || apt-get install -y -qq docker-compose-v2 || true
+              docker compose version >/dev/null 2>&1 || command -v docker-compose >/dev/null 2>&1 || apt-get install -y -qq docker-compose
+              bash /tmp/ci-test-setup-prod.sh
+            "
 
   validate-windows-setup:
     name: Validate Windows Setup Script
     runs-on: windows-latest
-    # Only check if PowerShell script exists and is valid
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch'
+    # Full runs only: a PR into main, the nightly, or by hand.
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     
     steps:
       - name: Checkout code

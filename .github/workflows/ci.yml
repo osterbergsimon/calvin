@@ -1,69 +1,142 @@
 name: CI
 
+# CI is the last step before a merge, so one run does all of it:
+#   draft PR           -> nothing: every job is skipped and the run says "skipped"
+#   ready PR           -> develop: what the changed paths need, on one Python and
+#                         one Node version; main: the full set
+#   workflow_dispatch  -> the full set on the chosen branch; nightly.yml starts
+#                         one on develop
+# "Full" adds Python 3.12, Node 20, coverage and the Windows script check, and
+# ignores the path filters. A PR into main also builds the arm images; every push
+# to develop builds those too, in docker-build.yml. No other push runs CI: a PR is
+# up to date with its base when it merges, so its own run covered that commit.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
     branches: [main, develop]
+    # converted_to_draft starts a run that only skips; it cancels the one in progress.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FULL: ${{ github.event_name == 'workflow_dispatch' || github.base_ref == 'main' }}
 
 jobs:
-  backend:
-    name: Backend Tests & Lint
+  # The jobs that need this one are skipped with it on a draft.
+  changes:
+    name: Detect changes
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12", "3.13"]
-    
+    permissions:
+      pull-requests: read
+    outputs:
+      full: ${{ env.FULL }}
+      backend: ${{ env.FULL == 'true' || steps.filter.outputs.backend == 'true' }}
+      frontend: ${{ env.FULL == 'true' || steps.filter.outputs.frontend == 'true' }}
+      e2e: ${{ env.FULL == 'true' || steps.filter.outputs.e2e == 'true' }}
+      setup: ${{ env.FULL == 'true' || steps.filter.outputs.setup == 'true' }}
+      image: ${{ env.FULL == 'true' || steps.filter.outputs.image == 'true' }}
+      docs: ${{ env.FULL == 'true' || steps.filter.outputs.docs == 'true' }}
+    steps:
+      # Some tests read files of the other side; those files are listed one by one.
+      - name: Filter changed paths
+        id: filter
+        if: env.FULL != 'true'
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'deploy/**'
+              - 'docker/**'
+              - 'scripts/**'
+              - 'release-please-config.json'
+              - '.release-please-manifest.json'
+              - 'frontend/src/utils/offlineCopy.js'
+              - 'frontend/src/components/plugins/rendererRegistry.js'
+              - 'frontend/src/components/settings/categories/ScreensSettings.vue'
+              - '.github/workflows/**'
+            frontend:
+              - 'frontend/**'
+              - 'backend/data/themes/builtin.json'
+              - 'backend/tests/contract/openapi.json'
+              - 'backend/tests/fixtures/**'
+              - 'backend/app/services/update_lifecycle.py'
+              - 'scripts/update-calvin.sh'
+              - '.github/workflows/**'
+            e2e:
+              - 'frontend/**'
+              - '!frontend/tests/unit/**'
+              - 'backend/data/themes/builtin.json'
+              - '.github/actions/**'
+              - '.github/workflows/**'
+            setup:
+              - 'scripts/**'
+              - 'deploy/**'
+              - 'docker/**'
+              - 'setup-windows.ps1'
+              - 'backend/app/services/kiosk_bundle.py'
+              - '.github/workflows/**'
+            image:
+              - 'backend/**'
+              - '!backend/tests/**'
+              - 'deploy/**'
+              - 'docker/**'
+              - '.dockerignore'
+              - 'scripts/setup-*.sh'
+              - 'frontend/package.json'
+              - 'frontend/package-lock.json'
+              - '.github/workflows/**'
+            docs:
+              - 'docs/**'
+              - 'mkdocs.yml'
+              - '.github/workflows/**'
+
+  commits:
+    name: Commit Attribution & Secret Scan
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
-      - name: Install UV
-        uses: astral-sh/setup-uv@v3
         with:
-          version: "latest"
-      
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      
-      - name: Install backend dependencies
-        working-directory: ./backend
-        run: uv sync --extra dev
-      
-      - name: Run Ruff linter
-        working-directory: ./backend
-        run: uv run ruff check .
-      
-      - name: Run Ruff formatter check
-        working-directory: ./backend
-        run: uv run ruff format --check .
-      
-      - name: Run MyPy type checker
-        working-directory: ./backend
-        run: uv run mypy app --ignore-missing-imports
-      
-      - name: Run Bandit security linter
-        working-directory: ./backend
-        run: uv run bandit -r app -ll
-      
-      - name: Run backend tests
-        working-directory: ./backend
-        run: uv run pytest --cov=app --cov-report=xml --cov-report=term
-        # Note: Runs both unit and integration tests (marked with @pytest.mark.unit/integration)
-      
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
-        with:
-          file: ./backend/coverage.xml
-          flags: backend
-          name: backend-coverage
-          fail_ci_if_error: false
+          fetch-depth: 0 # full history so the PR base and head are both present
 
+      - name: Reject AI attribution in commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-commit-attribution.sh "${BASE_SHA}..${HEAD_SHA}"
+
+      # The action scans the commits the PR adds (not all of history), so the
+      # pre-publication history — and the fixtures allowlisted in .gitleaks.toml —
+      # cannot fail an unrelated PR.
+      - name: Run gitleaks
+        if: ${{ !cancelled() }}
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: ${{ github.workspace }}/.gitleaks.toml
+          # Pin the scanner so config behaviour does not change under us.
+          GITLEAKS_VERSION: "8.30.1"
+
+  # Runs on every ready PR, whatever it changes.
   plugin-contracts:
-    name: calvin-plugins Contract Tests
+    name: calvin-plugins Contract Tests & Bandit
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    env:
+      CALVIN_PLUGINS_DIR: ${{ github.workspace }}/calvin-plugins
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -75,8 +148,6 @@ jobs:
           path: calvin-plugins
 
       - name: Verify calvin-plugins checkout
-        env:
-          CALVIN_PLUGINS_DIR: ${{ github.workspace }}/calvin-plugins
         run: |
           if [ ! -d "$CALVIN_PLUGINS_DIR" ]; then
             echo "::error::calvin-plugins checkout missing at $CALVIN_PLUGINS_DIR"
@@ -95,7 +166,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install backend dependencies
         working-directory: ./backend
@@ -105,44 +176,103 @@ jobs:
       # skipping) when the configured checkout is not there.
       - name: Run plugin contract tests
         working-directory: ./backend
-        env:
-          CALVIN_PLUGINS_DIR: ${{ github.workspace }}/calvin-plugins
         run: uv run pytest tests/integration/test_calvin_plugins_contracts.py
 
-  frontend:
-    name: Frontend Tests & Lint
+      - name: Run Bandit security linter
+        if: ${{ !cancelled() }}
+        working-directory: ./backend
+        run: uv run bandit -r app -ll
+
+  backend:
+    name: Backend Tests & Lint
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: ["20", "22"]
-    
+        python-version: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["3.12", "3.13"]' || '["3.13"]') }}
+    env:
+      COVERAGE: ${{ needs.changes.outputs.full == 'true' && matrix.python-version == '3.13' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
+      - name: Install UV
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: uv sync --extra dev
+
+      - name: Run Ruff linter
+        working-directory: ./backend
+        run: uv run ruff check . --output-format=github
+
+      - name: Run Ruff formatter check
+        working-directory: ./backend
+        run: uv run ruff format --check .
+
+      - name: Run MyPy type checker
+        working-directory: ./backend
+        run: uv run mypy app --ignore-missing-imports
+
+      # Unit and integration tests.
+      - name: Run backend tests
+        working-directory: ./backend
+        run: uv run pytest ${{ env.COVERAGE == 'true' && '--cov=app --cov-report=html --cov-report=term' || '' }}
+
+      - name: Upload backend coverage HTML
+        if: env.COVERAGE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-html
+          path: backend/htmlcov
+
+  frontend:
+    name: Frontend Tests & Lint
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["20", "22"]' || '["22"]') }}
+    env:
+      COVERAGE: ${{ needs.changes.outputs.full == 'true' && matrix.node-version == '22' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Set up Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: frontend/package-lock.json
-      
+
       - name: Install frontend dependencies
         working-directory: ./frontend
         run: npm ci
-      
+
       - name: Run ESLint
         working-directory: ./frontend
         run: npm run lint
-      
+
+      # The same files as the pre-commit hook: tests and config too, not only src.
       - name: Run Prettier check
         working-directory: ./frontend
-        run: npx prettier --check "src/**/*.{js,jsx,vue,json,css}"
+        run: npx prettier --check "**/*.{js,jsx,vue,json,css}"
 
       - name: Run TypeScript type check
         working-directory: ./frontend
         run: npm run type-check
-      
+
       - name: Verify generated API types are up to date
         working-directory: ./frontend
         run: |
@@ -155,81 +285,122 @@ jobs:
 
       - name: Run frontend tests
         working-directory: ./frontend
-        run: npm run test -- --coverage --reporter=verbose
-      
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
-        with:
-          file: ./frontend/coverage/coverage-final.json
-          flags: frontend
-          name: frontend-coverage
-          fail_ci_if_error: false
+        run: npm run ${{ env.COVERAGE == 'true' && 'test:coverage' || 'test' }}
 
-  pre-commit:
-    name: Pre-commit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend deps (for local eslint hook)
-        working-directory: frontend
-        run: npm ci
-      - uses: pre-commit/action@v3.0.1
+      # The postbuild step enforces the bundle budget.
+      - name: Build frontend
+        working-directory: ./frontend
+        run: npm run build
 
-  build:
-    name: Build Check
+      - name: Upload frontend coverage HTML
+        if: env.COVERAGE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage-html
+          path: frontend/coverage
+
+  e2e:
+    name: E2E
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    uses: ./.github/workflows/e2e.yml
+
+  setup:
+    name: Setup
+    needs: changes
+    if: needs.changes.outputs.setup == 'true'
+    uses: ./.github/workflows/setup-validation.yml
+
+  docs:
+    name: Build documentation
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
-    
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-      
+
       - name: Install UV
         uses: astral-sh/setup-uv@v3
         with:
           version: "latest"
-      
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      
-      - name: Install backend dependencies
-        working-directory: ./backend
-        run: uv sync
-      
-      - name: Verify backend can import
-        working-directory: ./backend
-        run: uv run python -c "import app; print('Backend imports successfully')"
-      
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-      
-      - name: Install frontend dependencies
-        working-directory: ./frontend
-        run: npm ci
-      
-      - name: Build frontend
-        working-directory: ./frontend
-        run: npm run build
-      
-      - name: Check build output
-        run: |
-          if [ ! -d "frontend/dist" ]; then
-            echo "Build failed: dist directory not found"
-            exit 1
-          fi
-          echo "Build successful!"
 
+      - name: Install documentation dependencies
+        working-directory: ./backend
+        run: uv sync --extra docs
+
+      # --strict turns broken links and nav problems into build failures.
+      - name: Build documentation
+        run: uv run --directory backend -- mkdocs build --strict --config-file "${{ github.workspace }}/mkdocs.yml" --site-dir "${{ github.workspace }}/site"
+
+  # Nothing is pushed: docker-build.yml publishes, from develop and from release tags.
+  image:
+    name: Build Calvin Runtime Image
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build runtime image (amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VITE_API_URL=/api
+            CALVIN_CHANNEL=develop
+            CALVIN_GIT_SHA=${{ github.sha }}
+          platforms: linux/amd64
+          load: true
+          tags: calvin-smoke:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Catches install-layout regressions the dev-venv tests cannot see: in the
+      # runtime image `app` is only importable via the cwd, and `python -I` drops
+      # that, so the child check must put the backend dir on sys.path itself.
+      - name: Smoke-test the isolated plugin check inside the image
+        run: |
+          docker run --rm --entrypoint /bin/sh \
+            -v "$PWD/docker/smoke-plugin-check.sh:/smoke.sh:ro" \
+            calvin-smoke:ci /smoke.sh
+
+  # A dependency without an armv7 wheel builds fine on amd64 and fails only on arm.
+  image-arm:
+    name: Build Calvin Runtime Image (arm64, arm/v7)
+    needs: changes
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build arm64 + arm/v7 runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          build-args: |
+            VITE_API_URL=/api
+            CALVIN_CHANNEL=develop
+            CALVIN_GIT_SHA=${{ github.sha }}
+          platforms: linux/arm64,linux/arm/v7
+          push: false
+          # Reads the amd64 build's cache for the platform-independent layers and
+          # keeps its own scope, so the two jobs never fight over one cache record.
+          cache-from: |
+            type=gha
+            type=gha,scope=pr-arm
+          cache-to: type=gha,mode=max,scope=pr-arm

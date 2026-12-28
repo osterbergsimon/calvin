@@ -56,8 +56,11 @@ Workflow:
    `git switch -c fix/calendar-timezone develop`
 2. Make the change, with a test.
 3. Run the gates below.
-4. Open a pull request **into `develop`**.
+4. Open a **draft** pull request **into `develop`**. CI skips drafts.
 5. Keep the branch focused — one topic per pull request, no drive-by refactors.
+6. When review has no open points, the pull request is marked ready. That starts
+   CI, the last step before the merge. If CI fails, it goes back to draft until
+   the fix is ready.
 
 ## Commit messages
 
@@ -88,8 +91,11 @@ such as `CLAUDE.md` or a `claude/...` branch name in a merge subject are fine.
 
 ## Quality gates
 
-CI runs the same gates. All of them must pass before review — run the ones for
-the side you touched (`make` targets; `.\make.ps1` on Windows).
+All of them must pass before review, and CI has not run by then — run the ones
+for the side you touched (`make` targets; `.\make.ps1` on Windows). When the pull
+request is marked ready, CI runs the gates its changed paths need, on Python 3.13
+and Node.js 22. Python 3.12, Node.js 20, coverage and the Windows setup script are
+checked nightly on `develop` and on pull requests into `main`.
 
 | Gate | Make target | What it runs |
 | --- | --- | --- |
@@ -111,7 +117,7 @@ uv run pytest -q
 # frontend/  (run npm ci first if node_modules is missing)
 npx vitest run                     # not `npm run test:watch`
 npm run lint
-npx prettier --check "src/**/*.{js,jsx,vue,json,css}" "tests/**/*.{js,ts}"
+npx prettier --check "**/*.{js,jsx,vue,json,css}"
 npm run build
 ```
 
@@ -126,8 +132,8 @@ uv run mkdocs build --strict --config-file ../mkdocs.yml
 
 ### Accessibility (axe)
 
-An automated accessibility baseline runs on every PR that touches
-`frontend/**`. It audits the dashboard, every Settings category (including one
+An automated accessibility baseline runs on every ready PR that touches
+`frontend/**` (unit tests aside). It audits the dashboard, every Settings category (including one
 screen's page and the pages editor) and the lock / first-run screens at phone
 (390x844) and kiosk (1280x800) sizes, in one light and one dark theme. Serious
 and critical axe violations fail CI; moderate findings are attached to the

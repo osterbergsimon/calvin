@@ -32,7 +32,7 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   or `CALVIN_PLUGINS_DIR`, and skips without one. A skipped contract test is not a pass; say so.
 - Frontend: `npm run lint`, `npx prettier --check "src/**/*.{js,jsx,vue,json,css}"`,
   `npm run type-check`, `npx vitest run`, `npm run build` (its postbuild step enforces the bundle budget).
-  CI's pre-commit runs Prettier on `frontend/tests/**` too, not only `src/**`; check both.
+  CI runs Prettier on all of `frontend/`, not only `src/**`: `npx prettier --check "**/*.{js,jsx,vue,json,css}"`.
 - After an API schema change, run `npm run gen:api` and commit `frontend/src/api/types.ts`
   (CI fails if it is stale). The generated file is not hand-edited.
 - UI change: `npm run test:e2e:a11y`. Docs change: `mkdocs build --strict` (command in
@@ -43,11 +43,23 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   inside a quoted `ExecStart`; the unit simulations in `scripts/tests` do not, so test escapes
   on a real unit or by hand.
 - Before opening a PR: `scripts/check-commit-attribution.sh origin/develop..HEAD`.
-- CI on the PR is the full gate: do not run the full suites locally, run the tests you name. Three backend
-  files take about three minutes or more each: `test_backup_restore.py`, `test_api_plugin_reinstall.py` and
-  `test_api_config_signed_out.py`.
+- Until CI runs (next section) these checks are the proof. Run the tests for what you touched by name, not the full
+  suites. Three backend files take about three minutes or more each: `test_backup_restore.py`,
+  `test_api_plugin_reinstall.py` and `test_api_config_signed_out.py`.
 - After a change to the setup or kiosk scripts, run every `scripts/tests/*.sh` too.
 - `.bosun/project.toml` `checks` lists the fast ones, run from the repo root.
+
+**CI.** It runs only as the last step before a merge; until then local checks do.
+
+- Open every PR as a draft: CI skips drafts. Marking it ready starts CI, and that happens only when its review has no
+  blocker or major left and it is about to merge. After a CI failure it goes back to draft
+  (`gh pr ready --undo <n>`) until the fix is ready.
+- A ready PR into `develop` runs what its changed paths need, on Python 3.13 and Node 22. The secret scan, commit
+  attribution, bandit and the plugin contract tests run on every ready PR.
+- The full set adds Python 3.12, Node 20, coverage and the Windows script check. It runs nightly on `develop` and on
+  every PR into `main`, which also builds the arm images. A push to `develop` only builds and publishes the image.
+- When a test starts to read a file outside its own side (`backend/`, `frontend/`), add that file to the path
+  filters in `.github/workflows/ci.yml`, or a PR that changes only that file skips the test.
 
 **Heavy work.** Run tests, type-checks and builds through `lane-heavy` when the host has it (the Makefile
 does), one heavy job at a time; dependency installs take `lane-heavy --light`, as in `orca.yaml`. Ruff, ESLint
@@ -143,7 +155,8 @@ never changes the tier. The `top` tier is off (`tiers` in `.bosun/project.toml`)
 | the plugin contract; kiosk setup or update flow, also when only its tests change | deep | code review on deep; the contract and the update path are "Owner first" (Coordinator) |
 | design judgment, an open design question, a diagnosis with unknown cause, a cross-cutting refactor | deep | code review on deep |
 | `AGENTS.md`, `CLAUDE.md`, `.bosun/`, `.claude/`, `.agents/`, `orca.yaml` (they steer agents) | deep | code review on deep |
-| docs, mechanical edits, and small, well-specified changes or tests, outside every path and kind of work above | swift | code review on deep |
+| `.github/workflows/`, `.github/actions/`, the release-please config and manifest | deep | code review on deep; "Owner first" (Coordinator) |
+| docs, mechanical edits, and small, well-specified changes or tests, outside every path and kind of work above and not "Owner first" (Coordinator) | swift | code review on deep |
 | everything else | standard | code review on deep |
 
 A change a user sees also gets a design review beside the code review. A PR that touches a path above its
@@ -177,8 +190,20 @@ starts, when an install fails or `bd` cannot find the project's issues.
   A PR on security or saved data also needs the owner's yes to its spec statements first. A yes counts only when the owner types it to you.
 - Merge with the head pinned, and the PR up to date with `develop`. Lane PRs are squash-merged into `develop` with
   `bosun lane merge`, which deletes the branch.
+- Mark a PR ready yourself, after the review, with `develop` merged in first, so that CI runs once and on the head
+  that merges. A skipped check counts as passing, for GitHub and for `bosun lane merge`, and right after "ready" the
+  draft's skipped results are still on that commit. So before every merge look at the newest CI run on the head:
+  `gh run list --workflow ci.yml --event pull_request --commit <full head sha> --limit 1 --json status,conclusion`
+  must say `completed` and `success`. `skipped`, or no run, means CI has not run: wait for it.
+- Nobody is told when the nightly full run fails. In your first turn and before a promotion, look at
+  `gh run list --workflow ci.yml --branch develop --event workflow_dispatch --limit 3`; a failure becomes an issue.
+  `nightly.yml` starts only once it is on `main`; until then, or for a run now, use
+  `gh workflow run ci.yml --ref develop`.
 - `main` gets only the promote PR (the "Promote develop to main" action, run by hand) and release-please PRs,
-  both as merge commits. A release is the owner's decision ([docs/RELEASING.md](docs/RELEASING.md)).
+  both as merge commits. A workflow opens them, so their CI waits until someone approves it on the PR page: merge
+  only after that run is green. A release is the owner's decision ([docs/RELEASING.md](docs/RELEASING.md)).
+  A PR that merges `main` back into `develop` after a release is a merge commit too: `gh pr merge --merge` with the
+  head pinned, never `bosun lane merge`, which squashes.
   After each one, calvin-plugins bumps `CALVIN_REF`.
 - A design change starts with a mock the owner picks from.
 - Reviews: two rounds at most, by a fresh reviewer. What is left becomes issues, and the owner chooses.
@@ -196,6 +221,7 @@ needs a new host feature waits for the next Calvin release.
 ## Builder
 
 - "Checks", "Do not run", "Private data" and "Host-acting routes" above bind every lane.
+- Open the PR as a draft and leave it one: the coordinator marks it ready.
 - A bug fix ships with a test that fails without it.
 - Stop only processes you started, by the pid you saved. Ports 5173 and 8000 may be the owner's: use others.
 - Never start a container that boots systemd with the host's cgroups (`--cgroupns=host` or a `/sys/fs/cgroup`
@@ -216,7 +242,8 @@ Nothing here lowers a finding's level.
 - Database writes without `retry_on_db_locked`; a relative `Path("data/...")` instead of `settings`.
 - Frontend: a ref not unwrapped in a URL, raw `axios` in a store, mismatched renderer kinds.
 
-**How to exercise a change.** Run the touched tests by name. The Playwright a11y and phone projects stub the
+**How to exercise a change.** CI has not run yet: a draft's skipped checks are neither a pass nor a finding. Run
+the touched tests by name. The Playwright a11y and phone projects stub the
 backend, so they need no server. Read host scripts and migrations; run only their tests, never on a real data dir.
 
 **Also blockers here.** A host-acting route or script run for real; a bug fix without a test that fails without it;

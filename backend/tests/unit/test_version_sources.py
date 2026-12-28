@@ -41,7 +41,9 @@ def test_dockerfile_bakes_the_version_and_revision_into_the_image():
 def test_docker_workflow_passes_version_and_revision_to_every_image_build():
     workflow = (REPO_ROOT / ".github/workflows/docker-build.yml").read_text()
 
-    assert workflow.count("CALVIN_GIT_SHA=${{ steps.version.outputs.sha }}") == 3
+    # Two builds: the published image and the copy the smoke test runs in.
+    assert workflow.count("uses: docker/build-push-action@") == 2
+    assert workflow.count("CALVIN_GIT_SHA=${{ steps.version.outputs.sha }}") == 2
     assert 'echo "sha=${GITHUB_SHA::7}"' in workflow
-    assert workflow.count("CALVIN_VERSION=${{ steps.version.outputs.value }}") == 3
+    assert workflow.count("CALVIN_VERSION=${{ steps.version.outputs.value }}") == 2
     assert "id: version" in workflow
