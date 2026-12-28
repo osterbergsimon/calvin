@@ -56,7 +56,7 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   (`gh pr ready --undo <n>`) until the fix is ready.
 - A ready PR into `develop` runs what its changed paths need, on Python 3.12 and Node 22. The secret scan, commit
   attribution, bandit, the repo hygiene test and the plugin contract tests run on every ready PR.
-- The full set adds the Python 3.13 job, Node 20, coverage and the Windows script check. It runs nightly on
+- The full set adds Python 3.13, Node 20, coverage and the Windows script check. It runs nightly on
   `develop` and on every PR into `main`, which also builds the arm images. A push to `develop` only builds and
   publishes the image.
 - When a test starts to read a file outside its own side (`backend/`, `frontend/`), add that file to the path
