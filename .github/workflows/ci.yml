@@ -62,6 +62,8 @@ jobs:
               - 'frontend/src/utils/offlineCopy.js'
               - 'frontend/src/components/plugins/rendererRegistry.js'
               - 'frontend/src/components/settings/categories/ScreensSettings.vue'
+              - 'frontend/src/styles/cornerPresets.js'
+              - 'frontend/src/styles/typeThemes.js'
               - '.github/workflows/**'
             frontend:
               - 'frontend/**'
@@ -81,7 +83,6 @@ jobs:
               - 'scripts/**'
               - 'deploy/**'
               - 'docker/**'
-              - 'setup-windows.ps1'
               - 'backend/app/services/kiosk_bundle.py'
               - '.github/workflows/**'
             image:
@@ -141,6 +142,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Install UV
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install backend dependencies
+        working-directory: ./backend
+        run: uv sync --extra dev
+
+      # Reads every file in the workspace, so it runs before calvin-plugins is there.
+      - name: Run repo hygiene test
+        working-directory: ./backend
+        run: uv run pytest tests/unit/test_repo_hygiene.py
+
       - name: Checkout calvin-plugins
         uses: actions/checkout@v4
         with:
@@ -157,20 +177,6 @@ jobs:
             echo "::error::no plugin.py found under $CALVIN_PLUGINS_DIR"
             exit 1
           fi
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install backend dependencies
-        working-directory: ./backend
-        run: uv sync --extra dev
 
       # CALVIN_PLUGINS_DIR is set on purpose: the test fails (rather than
       # skipping) when the configured checkout is not there.
@@ -259,9 +265,12 @@ jobs:
         working-directory: ./frontend
         run: npm ci
 
+      # Like the pre-commit hook: a warning that --fix can repair fails too.
       - name: Run ESLint
         working-directory: ./frontend
-        run: npm run lint
+        run: |
+          npx eslint --fix .
+          git diff --exit-code
 
       # The same files as the pre-commit hook: tests and config too, not only src.
       - name: Run Prettier check

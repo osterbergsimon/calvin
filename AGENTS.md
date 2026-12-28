@@ -55,7 +55,7 @@ Facts that [CLAUDE.md](CLAUDE.md) does not cover. Where they disagree, CLAUDE.md
   blocker or major left and it is about to merge. After a CI failure it goes back to draft
   (`gh pr ready --undo <n>`) until the fix is ready.
 - A ready PR into `develop` runs what its changed paths need, on Python 3.13 and Node 22. The secret scan, commit
-  attribution, bandit and the plugin contract tests run on every ready PR.
+  attribution, bandit, the repo hygiene test and the plugin contract tests run on every ready PR.
 - The full set adds Python 3.12, Node 20, coverage and the Windows script check. It runs nightly on `develop` and on
   every PR into `main`, which also builds the arm images. A push to `develop` only builds and publishes the image.
 - When a test starts to read a file outside its own side (`backend/`, `frontend/`), add that file to the path
@@ -194,9 +194,12 @@ starts, when an install fails or `bd` cannot find the project's issues.
   that merges. A skipped check counts as passing, for GitHub and for `bosun lane merge`, and right after "ready" the
   draft's skipped results are still on that commit. So before every merge look at the newest CI run on the head:
   `gh run list --workflow ci.yml --event pull_request --commit <full head sha> --limit 1 --json status,conclusion`
-  must say `completed` and `success`. `skipped`, or no run, means CI has not run: wait for it.
-- Nobody is told when the nightly full run fails. In your first turn and before a promotion, look at
-  `gh run list --workflow ci.yml --branch develop --event workflow_dispatch --limit 3`; a failure becomes an issue.
+  must say `completed` and `success`. `skipped`, or no run, means CI has not run: wait for it. For a PR into `main`,
+  also check that the run has the job `Build Calvin Runtime Image (arm64, arm/v7)` with conclusion `success`.
+- Nobody is told when the nightly full run or the image build on `develop`, the first arm build a change gets, fails.
+  In your first turn and before a promotion, look at
+  `gh run list --workflow ci.yml --branch develop --event workflow_dispatch --limit 3` and
+  `gh run list --workflow docker-build.yml --branch develop --event push --limit 3`; a failure becomes an issue.
   `nightly.yml` starts only once it is on `main`; until then, or for a run now, use
   `gh workflow run ci.yml --ref develop`.
 - `main` gets only the promote PR (the "Promote develop to main" action, run by hand) and release-please PRs,
