@@ -835,10 +835,15 @@ test.describe("ui gallery under forced colours", () => {
     await selected.focus();
     const focus = await selected.evaluate(el => {
       const style = getComputedStyle(el);
-      return { style: style.outlineStyle, offset: style.outlineOffset };
+      return {
+        style: style.outlineStyle,
+        offset: style.outlineOffset,
+        colour: style.outlineColor,
+      };
     });
     expect(focus.style).toBe("solid");
     expect(focus.offset).toBe("2px");
+    expect(focus.colour).toBe(colours.highlight);
   });
 
   test("the active tab keeps its underline", async ({ page }) => {
