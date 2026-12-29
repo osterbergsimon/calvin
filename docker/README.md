@@ -82,17 +82,20 @@ If you'd rather run the toolchain natively, see `docs/setup/QUICKSTART_DEVELOP.m
 to `ghcr.io/osterbergsimon/calvin`. `develop` is the deploy branch;
 `main` is release-only and not part of the deploy path.
 
-PR builds are amd64-only to stay fast, except when the PR touches the image
-inputs (backend dependencies, `docker/`, or this workflow): then arm64 and
-arm/v7 are built under QEMU too, so an architecture-specific failure (a
-dependency without an armv7 wheel, say) fails the PR instead of the
-post-merge `:develop` build.
+Pull requests build the image in `.github/workflows/ci.yml` and never publish
+it. A PR into `develop` that is ready for review and touches the image inputs
+builds amd64 only and runs the smoke test. A PR into `main` always builds, and
+builds arm64 and arm/v7 under QEMU too. So an arm-only failure (a dependency
+without an armv7 wheel, say) in a PR into `develop` shows up in the `:develop`
+build after the merge; that build then publishes nothing.
 
 | Trigger | Tags pushed | Platforms |
 |---|---|---|
 | Push to `develop` (docs-only pushes skipped) | `develop`, `sha-<commit>` | amd64, arm64, arm/v7 |
 | Push of a `v*` tag | `X.Y.Z`, `X.Y`, `latest`, `sha-<commit>` | amd64, arm64, arm/v7 |
-| Pull request | nothing (build + smoke test) | amd64; also arm64, arm/v7 when the PR touches `backend/pyproject.toml`, `backend/uv.lock`, `docker/**` or the workflow |
+| Pull request into `develop` (ready, image inputs changed) | nothing (build + smoke test) | amd64 |
+| Pull request into `main` (ready) | nothing (build + smoke test) | amd64; arm64, arm/v7 (build only) |
+| Nightly full CI run on `develop` | nothing (build + smoke test) | amd64 |
 | Manual run with *Push image* ticked | `sha-<commit>` (+ `develop` when run on develop) | amd64, arm64, arm/v7 |
 
 Servers (Unraid, the Pi compose default) run `:develop`. A merge to
@@ -101,10 +104,12 @@ it up on their next pull (`docker compose pull && docker compose up -d`,
 or *Check for Updates* on Unraid). Pin a `sha-<commit>` tag to freeze a
 deploy.
 
-There is no scheduled build: GitHub runs `schedule` triggers only from
-the default branch (`main`), so a nightly defined on `develop` never
-fires, and it disables scheduled workflows after 60 days without commits
-on `main`, which would also stop this workflow gating PRs.
+Nothing is published on a schedule. The nightly (`.github/workflows/nightly.yml`)
+starts the full CI on `develop`, unless that commit already passed it. GitHub
+runs schedules only from the default branch (`main`), so the nightly starts once
+that file has been promoted, and GitHub disables it after 60 days without
+activity in the repository. It is a file of its own, so that never stops the
+workflows that check PRs or publish.
 
 The package must be **public** so Unraid and Pis can pull it without a
 login. It already is; if it is ever recreated, set it again under

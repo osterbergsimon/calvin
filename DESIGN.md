@@ -174,7 +174,7 @@ shown again returns to the place it was hidden from.
 One pass per top or bottom bar (a side bar never drops a tile, see below) ([clockBarFitDom.js](frontend/src/utils/clockBarFitDom.js), rerun by
 [useClockBarFit](frontend/src/composables/useClockBarFit.js) on any change inside the bar or to its size). It
 starts with every tile restored, so what is drawn does not depend on load order or earlier sizes, with one known
-fault: a side bar in WebKit (calvin-2dzd, below).
+fault: a top or bottom bar in WebKit with reduced motion (calvin-ezi9).
 
 1. Names give way first, across all tiles. A value of up to four characters is never cut.
 2. A cut value must show four characters and the ellipsis after them. If one would not, cells are
@@ -202,9 +202,8 @@ the bar's one pass, `fitSideBar`). Nobody may take a scrolled list for a whole o
 - it rests on whole rows, and "+N more" stands under it: the month count's words and look (`--font-data`,
   `--ink-2`) one step larger (`--text-caption`), since it is read from across the room. N counts rows (cells) not
   wholly in view below; a tile that draws nothing is no row and has no slot. Overflow is measured without that
-  line, so the line itself costs no row that would have fitted; its place is kept at the end of the list. Known
-  fault (calvin-2dzd): in WebKit, which the wall screens use, a side bar can show one row fewer than fits after a
-  normal load; the "+N more" count is still right and the row can be scrolled to;
+  line, so the line itself costs no row that would have fitted; its place is kept at the end of the list. The
+  list itself never transitions: WebKit would measure its last padding instead of the new one (calvin-2dzd);
 - the lower edge takes `.calvin-plugin-scroll-shade--block` no taller than the gap the list ends in (`--gap-2`
   at most), so no whole row is faded; once scrolled, a 1px `--ink-3` line marks the upper edge. Every stop is the
   start of a row, the last one too (the fit pass adds the room it needs under the last row). An unscrolled list

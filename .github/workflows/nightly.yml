@@ -1,0 +1,32 @@
+name: Nightly
+
+# Starts the full CI set on develop. GitHub runs a schedule only from the default
+# branch (main), so this file does nothing until it has been promoted; what it
+# starts is develop's own ci.yml. Until then, or for a run right now:
+#   gh workflow run ci.yml --ref develop
+on:
+  schedule:
+    - cron: "23 1 * * *"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  start-full-ci:
+    name: Start the full CI on develop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start CI unless this commit already passed the full set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh api "repos/$GH_REPO/commits/develop" --jq .sha)
+          passed=$(gh run list --workflow ci.yml --event workflow_dispatch \
+            --commit "$sha" --status success --json databaseId --jq length)
+          if [ "$passed" -gt 0 ]; then
+            echo "$sha already passed the full set; nothing to do."
+            exit 0
+          fi
+          gh workflow run ci.yml --ref develop
