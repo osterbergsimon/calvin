@@ -35,9 +35,10 @@ feature PR ──▶ develop ──(you run it)──▶ promote PR ──▶ ma
    `gh workflow run promote-develop-to-main.yml --ref develop`). It opens (or
    updates) the **Promote develop to main** PR. It does not run on every
    `develop` merge, so no standing PR re-runs the full check suite between
-   releases. Merging it is a
-   release-candidate step: `main` now builds exactly what passed CI on
-   `develop`. Merge it as a **merge commit**, not a squash — `main` must stay a
+   releases. A workflow opened the PR, so its CI waits for approval: approve it on
+   the PR page and wait for the **CI** run, which is the full set, to pass. The
+   same goes for the release PR below. Merging it is a release-candidate step:
+   `main` now builds exactly what passed that run. Merge it as a **merge commit**, not a squash — `main` must stay a
    descendant of `develop` or the next promotion conflicts.
 3. **release-please opens the release PR.** Every push to `main` runs
    [`release-please.yml`](https://github.com/osterbergsimon/calvin/blob/develop/.github/workflows/release-please.yml)
@@ -120,8 +121,8 @@ These are repository settings, not code. Check them once:
 - **`main` protection**: allow PRs from `develop` (the promotion PR) and the
   `autorelease: pending` release PR to be merged by a maintainer. Do not let
   anyone push tags directly.
-- **`develop` branch protection**: include the **Commit Attribution** check from
-  `pr-checks.yml` in the required status checks. It rejects commits carrying AI
+- **`develop` branch protection**: include the **Commit Attribution & Secret Scan**
+  check from `ci.yml` in the required status checks. It rejects commits carrying AI
   co-author or `Claude-Session` trailers, generated-by lines, or
   `@anthropic.com` / `@openai.com` author emails; the rule is documented in
   [CONTRIBUTING.md](CONTRIBUTING.md).
