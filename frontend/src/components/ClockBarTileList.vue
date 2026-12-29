@@ -124,6 +124,10 @@ onBeforeUnmount(() => viewEl.value?.removeEventListener(SIDE_BAR_FIT_EVENT, read
   min-height: 0;
   max-width: 100%;
   overflow: hidden;
+  /* The fit pass sets this box's padding and measures it in one go. Reduced motion
+     (base.css) gives every property a very short transition, and WebKit reports the
+     old value until it has run (calvin-2dzd). */
+  transition-property: none;
   /* Letters stand a little taller than their line box. */
   padding-block: var(--gap-1);
 }
