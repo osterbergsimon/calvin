@@ -8,8 +8,8 @@ COMPOSE_DEV := docker compose -p $(DEV_PROJECT) -f docker/docker-compose.dev.yml
 COMPOSE_PROD := docker compose -f docker/docker-compose.yml
 
 # Machine-wide limit on heavy jobs (builds, tests, type-checks): used when the
-# host has lane-heavy, empty (no effect) otherwise. Lint and format run without it.
-HEAVY := $(firstword $(wildcard $(HOME)/.agents/bin/lane-heavy))
+# host has `heavy`, empty (no effect) otherwise. Lint and format run without it.
+HEAVY := $(patsubst %,% --mem 8G --,$(wildcard $(HOME)/.local/bin/heavy))
 
 help:
 	@echo "Available commands:"
