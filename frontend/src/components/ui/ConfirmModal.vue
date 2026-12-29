@@ -130,6 +130,7 @@ const onDialogUpdate = value => {
   .confirm-modal__actions--stacked {
     display: flex;
     flex-direction: column;
+    gap: var(--gap-inline);
     width: 100%;
   }
 
